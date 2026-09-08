@@ -150,6 +150,14 @@ namespace SportHub.API.Services
                 );
             }
 
+            var permissionNames = user.UserRoles
+            .SelectMany(ur =>
+                ur.Role.RolePermissions
+                    .Select(rp => rp.Permission.Name)
+            )
+            .Distinct()
+            .ToList();
+
             string token =
                 _jwtHelper.GenerateToken(user);
 
@@ -162,12 +170,14 @@ namespace SportHub.API.Services
                 Username = user.Username,
 
                 Email = user.Email,
-                
+
                 AvatarUrl = user.Profile?.AvatarUrl,
 
                 Roles = user.UserRoles
                     .Select(ur => ur.Role.Name)
-                    .ToList()
+                    .ToList(),
+
+                Permissions = permissionNames
             };
         }
     }

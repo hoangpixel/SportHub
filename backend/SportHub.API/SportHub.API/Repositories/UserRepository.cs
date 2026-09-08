@@ -35,7 +35,9 @@ namespace SportHub.API.Repositories
             var users = await query
                 .Include(u => u.Profile)
                 .Include(u => u.UserRoles)
-                    .ThenInclude(ur => ur.Role)
+                .ThenInclude(ur => ur.Role)
+                    .ThenInclude(r => r.RolePermissions)
+                        .ThenInclude(rp => rp.Permission)
                 .OrderByDescending(u => u.CreatedAt)
                 .Skip((page - 1) * size)
                 .Take(size)
@@ -74,6 +76,8 @@ namespace SportHub.API.Repositories
                 .Include(u => u.Profile)
                 .Include(u => u.UserRoles)
                     .ThenInclude(ur => ur.Role)
+                        .ThenInclude(r => r.RolePermissions)
+                            .ThenInclude(rp => rp.Permission)
                 .FirstOrDefaultAsync(u =>
                     u.Username == value ||
                     u.Email == value.ToLowerInvariant()
@@ -85,7 +89,9 @@ namespace SportHub.API.Repositories
             return await _context.Users
                 .Include(u => u.Profile)
                 .Include(u => u.UserRoles)
-                .ThenInclude(ur => ur.Role)
+                    .ThenInclude(ur => ur.Role)
+                        .ThenInclude(r => r.RolePermissions)
+                            .ThenInclude(rp => rp.Permission)
                 .FirstOrDefaultAsync(u => u.Id == id);
         }
 

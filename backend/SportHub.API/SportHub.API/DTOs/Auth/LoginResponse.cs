@@ -13,5 +13,7 @@ namespace SportHub.API.DTOs.Auth
         public string? AvatarUrl { get; set; }
 
         public List<string> Roles { get; set; } = new();
+
+        public List<string> Permissions { get; set; } = new();
     }
 }

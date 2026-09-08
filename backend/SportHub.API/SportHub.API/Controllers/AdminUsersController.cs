@@ -2,12 +2,12 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SportHub.API.DTOs.User;
 using SportHub.API.Services.Interfaces;
+using SportHub.API.Helpers;
 
 namespace SportHub.API.Controllers
 {
     [ApiController]
     [Route("api/admin/users")]
-    [Authorize(Roles = "ADMIN")]
     public class AdminUsersController : ControllerBase
     {
         private readonly IUserService _userService;
@@ -19,6 +19,7 @@ namespace SportHub.API.Controllers
         }
 
 
+        [Authorize(Policy = Permissions.ViewUsers)]
         [HttpGet]
         public async Task<IActionResult> GetUsers(
             [FromQuery] int page = 1,
@@ -52,6 +53,7 @@ namespace SportHub.API.Controllers
         }
 
 
+        [Authorize(Policy = Permissions.ViewUsers)]
         [HttpGet("{id:int}")]
         public async Task<IActionResult> GetById(int id)
         {
@@ -70,6 +72,7 @@ namespace SportHub.API.Controllers
         }
 
 
+        [Authorize(Policy = Permissions.UpdateUserStatus)]
         [HttpPut("{id:int}/status")]
         public async Task<IActionResult> UpdateStatus(
             int id,
@@ -103,6 +106,7 @@ namespace SportHub.API.Controllers
         }
 
 
+        [Authorize(Policy = Permissions.UpdateUserRoles)]
         [HttpPut("{id:int}/roles")]
         public async Task<IActionResult> UpdateRoles(
             int id,

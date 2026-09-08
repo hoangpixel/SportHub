@@ -99,7 +99,22 @@ builder.Services
     });
 
 
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+{
+    foreach (var permission in Permissions.All)
+    {
+        options.AddPolicy(
+            permission,
+            policy =>
+            {
+                policy.RequireClaim(
+                    "permission",
+                    permission
+                );
+            }
+        );
+    }
+});
 
 
 // ==================================================
@@ -115,10 +130,10 @@ var app = builder.Build();
 
 using (var scope = app.Services.CreateScope())
 {
-    var dbContext =
-        scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
     await RoleSeeder.SeedAsync(dbContext);
+    await PermissionSeeder.SeedAsync(dbContext);
 }
 
 

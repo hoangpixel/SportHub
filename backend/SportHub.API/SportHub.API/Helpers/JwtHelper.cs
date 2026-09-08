@@ -59,6 +59,24 @@ namespace SportHub.API.Helpers
                 );
             }
 
+            var permissionNames = user.UserRoles
+            .SelectMany(ur =>
+                ur.Role.RolePermissions
+                    .Select(rp => rp.Permission.Name)
+            )
+            .Distinct()
+            .ToList();
+
+            foreach (var permissionName in permissionNames)
+            {
+                claims.Add(
+                    new Claim(
+                        "permission",
+                        permissionName
+                    )
+                );
+            }
+
             var key = new SymmetricSecurityKey(
                 Encoding.UTF8.GetBytes(jwtKey)
             );
