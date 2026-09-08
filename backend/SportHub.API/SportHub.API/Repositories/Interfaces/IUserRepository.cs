@@ -15,5 +15,9 @@ namespace SportHub.API.Repositories.Interfaces
         Task SaveChangesAsync();
 
         Task<User?> GetByIdAsync(int id);
+
+        Task<(List<User> Users, int TotalCount)> GetPagedAsync(int page, int size,string? keyword);
+
+        Task ReplaceRolesAsync(User user, IEnumerable<Role> roles);
     }
 }

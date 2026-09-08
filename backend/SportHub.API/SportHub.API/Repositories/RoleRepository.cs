@@ -19,5 +19,17 @@ namespace SportHub.API.Repositories
             return await _context.Roles
                 .FirstOrDefaultAsync(r => r.Name == name);
         }
+
+        public async Task<List<Role>> GetByNamesAsync(IEnumerable<string> names)
+        {
+            var normalizedNames = names
+                .Select(name => name.Trim().ToUpperInvariant())
+                .Distinct()
+                .ToList();
+
+            return await _context.Roles
+                .Where(r => normalizedNames.Contains(r.Name))
+                .ToListAsync();
+        }
     }
 }

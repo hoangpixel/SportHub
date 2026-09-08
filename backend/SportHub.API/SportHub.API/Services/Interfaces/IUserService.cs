@@ -1,3 +1,4 @@
+using SportHub.API.DTOs.Common;
 using SportHub.API.DTOs.User;
 
 namespace SportHub.API.Services.Interfaces
@@ -5,5 +6,23 @@ namespace SportHub.API.Services.Interfaces
     public interface IUserService
     {
         Task<UserMeResponse?> GetCurrentUserAsync(int userId);
+
+        Task<PagedResponse<AdminUserResponse>> GetUsersAsync(
+            int page,
+            int size,
+            string? keyword
+        );
+
+        Task<AdminUserResponse?> GetUserByIdAsync(int id);
+
+        Task<AdminUserResponse?> UpdateStatusAsync(
+            int id,
+            string status
+        );
+
+        Task<AdminUserResponse?> UpdateRolesAsync(
+            int id,
+            List<string> roles
+        );
     }
 }
