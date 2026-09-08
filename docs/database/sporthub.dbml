@@ -1,7 +1,7 @@
 // =======================================================
 // SPORTHUB DATABASE - 4 MEMBERS VERSION
 // ASP.NET Core Web API + React + EF Core + LINQ + MySQL
-// Tổng cộng: 22 bảng
+// Tổng cộng: 24 bảng
 // =======================================================
 
 
@@ -38,7 +38,22 @@ Table roles {
 
 
 // =======================================================
-// 3. USER_ROLES
+// 3. PERMISSIONS
+// Quyền chi tiết dùng cho Policy-Based Authorization
+// =======================================================
+
+Table permissions {
+  id int [pk, increment]
+
+  name varchar(100) [not null, unique]
+  description varchar(255)
+
+  created_at datetime [not null]
+}
+
+
+// =======================================================
+// 4. USER_ROLES
 // =======================================================
 
 Table user_roles {
@@ -56,7 +71,28 @@ Table user_roles {
 
 
 // =======================================================
-// 4. USER_PROFILES
+// 5. ROLE_PERMISSIONS
+// Quan hệ nhiều-nhiều giữa roles và permissions
+// =======================================================
+
+Table role_permissions {
+  id int [pk, increment]
+
+  role_id int [not null]
+  permission_id int [not null]
+
+  created_at datetime [not null]
+
+  indexes {
+    (role_id, permission_id) [unique]
+    role_id
+    permission_id
+  }
+}
+
+
+// =======================================================
+// 6. USER_PROFILES
 // =======================================================
 
 Table user_profiles {
@@ -80,7 +116,7 @@ Table user_profiles {
 
 
 // =======================================================
-// 5. SPORTS
+// 7. SPORTS
 // =======================================================
 
 Table sports {
@@ -98,7 +134,7 @@ Table sports {
 
 
 // =======================================================
-// 6. VENUES
+// 8. VENUES
 // Cơ sở thể thao
 // =======================================================
 
@@ -134,7 +170,7 @@ Table venues {
 
 
 // =======================================================
-// 7. COURTS
+// 9. COURTS
 // Sân cụ thể
 // =======================================================
 
@@ -166,7 +202,7 @@ Table courts {
 
 
 // =======================================================
-// 8. COURT_SCHEDULES
+// 10. COURT_SCHEDULES
 // Lịch hoạt động của sân
 // day_of_week: 1 -> 7
 // =======================================================
@@ -193,7 +229,7 @@ Table court_schedules {
 
 
 // =======================================================
-// 9. TIME_SLOTS
+// 11. TIME_SLOTS
 // =======================================================
 
 Table time_slots {
@@ -211,7 +247,7 @@ Table time_slots {
 
 
 // =======================================================
-// 10. COURT_PRICES
+// 12. COURT_PRICES
 // Giá theo sân + khung giờ
 // =======================================================
 
@@ -241,7 +277,7 @@ Table court_prices {
 
 
 // =======================================================
-// 11. BOOKINGS
+// 13. BOOKINGS
 // Phiếu đặt sân
 // =======================================================
 
@@ -275,7 +311,7 @@ Table bookings {
 
 
 // =======================================================
-// 12. BOOKING_DETAILS
+// 14. BOOKING_DETAILS
 // Một booking có thể chứa nhiều time slot
 // =======================================================
 
@@ -303,7 +339,7 @@ Table booking_details {
 
 
 // =======================================================
-// 13. PAYMENTS
+// 15. PAYMENTS
 // Payment method được gộp thành field thay vì bảng riêng
 // =======================================================
 
@@ -334,7 +370,7 @@ Table payments {
 
 
 // =======================================================
-// 14. VOUCHERS
+// 16. VOUCHERS
 // =======================================================
 
 Table vouchers {
@@ -367,7 +403,7 @@ Table vouchers {
 
 
 // =======================================================
-// 15. VOUCHER_USAGES
+// 17. VOUCHER_USAGES
 // =======================================================
 
 Table voucher_usages {
@@ -389,7 +425,7 @@ Table voucher_usages {
 
 
 // =======================================================
-// 16. REVIEWS
+// 18. REVIEWS
 // User chỉ review sau booking hoàn tất
 // =======================================================
 
@@ -417,7 +453,7 @@ Table reviews {
 
 
 // =======================================================
-// 17. TEAMS
+// 19. TEAMS
 // =======================================================
 
 Table teams {
@@ -444,7 +480,7 @@ Table teams {
 
 
 // =======================================================
-// 18. TEAM_MEMBERS
+// 20. TEAM_MEMBERS
 // =======================================================
 
 Table team_members {
@@ -465,7 +501,7 @@ Table team_members {
 
 
 // =======================================================
-// 19. TOURNAMENTS
+// 21. TOURNAMENTS
 // =======================================================
 
 Table tournaments {
@@ -503,7 +539,7 @@ Table tournaments {
 
 
 // =======================================================
-// 20. TOURNAMENT_TEAMS
+// 22. TOURNAMENT_TEAMS
 // =======================================================
 
 Table tournament_teams {
@@ -525,7 +561,7 @@ Table tournament_teams {
 
 
 // =======================================================
-// 21. TOURNAMENT_ROUNDS
+// 23. TOURNAMENT_ROUNDS
 // =======================================================
 
 Table tournament_rounds {
@@ -551,7 +587,7 @@ Table tournament_rounds {
 
 
 // =======================================================
-// 22. MATCHES
+// 24. MATCHES
 // =======================================================
 
 Table matches {
@@ -598,6 +634,9 @@ Table matches {
 
 Ref: user_roles.user_id > users.id
 Ref: user_roles.role_id > roles.id
+
+Ref: role_permissions.role_id > roles.id
+Ref: role_permissions.permission_id > permissions.id
 
 Ref: user_profiles.user_id > users.id
 
