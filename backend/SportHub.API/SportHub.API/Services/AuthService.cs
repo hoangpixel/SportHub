@@ -5,6 +5,7 @@ using SportHub.API.Enums;
 using SportHub.API.Exceptions;
 using SportHub.API.Repositories.Interfaces;
 using SportHub.API.Services.Interfaces;
+using SportHub.API.Helpers;
 
 namespace SportHub.API.Services
 {
@@ -13,19 +14,21 @@ namespace SportHub.API.Services
         private readonly IUserRepository _userRepository;
         private readonly IRoleRepository _roleRepository;
         private readonly IPasswordHasher<User> _passwordHasher;
+        private readonly JwtHelper _jwtHelper;
 
         public AuthService(
             IUserRepository userRepository,
             IRoleRepository roleRepository,
-            IPasswordHasher<User> passwordHasher)
+            IPasswordHasher<User> passwordHasher,
+            JwtHelper jwtHelper)
         {
             _userRepository = userRepository;
             _roleRepository = roleRepository;
             _passwordHasher = passwordHasher;
+            _jwtHelper = jwtHelper;
         }
 
-        public async Task<RegisterResponse> RegisterAsync(
-            RegisterRequest request)
+        public async Task<RegisterResponse> RegisterAsync(RegisterRequest request)
         {
             string username = request.Username.Trim();
             string email = request.Email.Trim().ToLowerInvariant();
@@ -108,6 +111,63 @@ namespace SportHub.API.Services
                 Username = user.Username,
                 Email = user.Email,
                 Role = userRole.Name
+            };
+        }
+
+        public async Task<LoginResponse> LoginAsync(LoginRequest request)
+        {
+            User? user =
+                await _userRepository.GetByUsernameOrEmailAsync(
+                    request.UsernameOrEmail
+                );
+
+            if (user == null)
+            {
+                throw new UnauthorizedAccessException(
+                    "Tên đăng nhập/email hoặc mật khẩu không chính xác."
+                );
+            }
+
+            var passwordResult =
+                _passwordHasher.VerifyHashedPassword(
+                    user,
+                    user.PasswordHash,
+                    request.Password
+                );
+
+            if (passwordResult ==
+                PasswordVerificationResult.Failed)
+            {
+                throw new UnauthorizedAccessException(
+                    "Tên đăng nhập/email hoặc mật khẩu không chính xác."
+                );
+            }
+
+            if (user.Status != UserStatus.Active)
+            {
+                throw new UnauthorizedAccessException(
+                    "Tài khoản hiện không hoạt động."
+                );
+            }
+
+            string token =
+                _jwtHelper.GenerateToken(user);
+
+            return new LoginResponse
+            {
+                AccessToken = token,
+
+                UserId = user.Id,
+
+                Username = user.Username,
+
+                Email = user.Email,
+                
+                AvatarUrl = user.Profile?.AvatarUrl,
+
+                Roles = user.UserRoles
+                    .Select(ur => ur.Role.Name)
+                    .ToList()
             };
         }
     }

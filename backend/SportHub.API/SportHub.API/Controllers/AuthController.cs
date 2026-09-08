@@ -16,9 +16,27 @@ namespace SportHub.API.Controllers
             _authService = authService;
         }
 
+        [HttpPost("login")]
+        public async Task<ActionResult<LoginResponse>> Login(LoginRequest request)
+        {
+            try
+            {
+                LoginResponse result =
+                    await _authService.LoginAsync(request);
+
+                return Ok(result);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return Unauthorized(new
+                {
+                    message = ex.Message
+                });
+            }
+        }
+
         [HttpPost("register")]
-        public async Task<ActionResult<RegisterResponse>> Register(
-            RegisterRequest request)
+        public async Task<ActionResult<RegisterResponse>> Register(RegisterRequest request)
         {
             try
             {

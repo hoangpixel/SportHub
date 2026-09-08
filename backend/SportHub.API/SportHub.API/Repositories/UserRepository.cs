@@ -35,5 +35,28 @@ namespace SportHub.API.Repositories
         {
             await _context.SaveChangesAsync();
         }
+
+        public async Task<User?> GetByUsernameOrEmailAsync(string usernameOrEmail)
+        {
+            string value = usernameOrEmail.Trim();
+
+            return await _context.Users
+                .Include(u => u.Profile)
+                .Include(u => u.UserRoles)
+                    .ThenInclude(ur => ur.Role)
+                .FirstOrDefaultAsync(u =>
+                    u.Username == value ||
+                    u.Email == value.ToLowerInvariant()
+                );
+        }
+
+        public async Task<User?> GetByIdAsync(int id)
+        {
+            return await _context.Users
+                .Include(u => u.Profile)
+                .Include(u => u.UserRoles)
+                .ThenInclude(ur => ur.Role)
+                .FirstOrDefaultAsync(u => u.Id == id);
+        }
     }
 }

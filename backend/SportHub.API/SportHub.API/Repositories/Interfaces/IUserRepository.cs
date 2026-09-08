@@ -8,8 +8,12 @@ namespace SportHub.API.Repositories.Interfaces
 
         Task<bool> ExistsByEmailAsync(string email);
 
+        Task<User?> GetByUsernameOrEmailAsync(string usernameOrEmail);
+
         Task AddAsync(User user);
 
         Task SaveChangesAsync();
+
+        Task<User?> GetByIdAsync(int id);
     }
 }
