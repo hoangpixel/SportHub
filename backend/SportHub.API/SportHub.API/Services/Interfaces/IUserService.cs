@@ -24,5 +24,15 @@ namespace SportHub.API.Services.Interfaces
             int id,
             List<string> roles
         );
+
+        Task<UserMeResponse?> UpdateProfileAsync(
+            int userId,
+            UpdateProfileRequest request
+        );
+
+        Task<bool> ChangePasswordAsync(
+            int userId,
+            ChangePasswordRequest request
+        );
     }
 }
