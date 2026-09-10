@@ -1,0 +1,56 @@
+﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
+
+namespace SportHub.API.Entities
+{
+    [Table("courts")]
+    public class Court
+    {
+        [Key]
+        [Column("id")]
+        public int Id { get; set; }
+
+        [Required]
+        [Column("venue_id")]
+        public int VenueId { get; set; }
+
+        [Required]
+        [Column("sport_id")]
+        public int SportId { get; set; }
+
+        [Required]
+        [MaxLength(150)]
+        [Column("name")]
+        public string Name { get; set; } = string.Empty;
+
+        [Column("description")]
+        public string? Description { get; set; }
+
+        [MaxLength(500)]
+        [Column("image_url")]
+        public string? ImageUrl { get; set; }
+
+        [MaxLength(100)]
+        [Column("court_type")]
+        public string? CourtType { get; set; }
+
+        [Column("capacity")]
+        public int? Capacity { get; set; }
+
+        [MaxLength(30)]
+        [Column("status")]
+        public string Status { get; set; } = "AVAILABLE";
+
+        [Column("created_at")]
+        public DateTime? CreatedAt { get; set; } = DateTime.Now;
+
+        [Column("updated_at")]
+        public DateTime? UpdatedAt { get; set; }
+
+        [ForeignKey("VenueId")]
+        public Venue? Venue { get; set; }
+
+        public ICollection<CourtSchedule> CourtSchedules { get; set; } = new List<CourtSchedule>();
+        public ICollection<CourtPrice> CourtPrices { get; set; } = new List<CourtPrice>();
+    }
+}
