@@ -8,7 +8,9 @@ namespace SportHub.API.Helpers
         public const string UpdateUserRoles = "UPDATE_USER_ROLES";
 
         // SPORT
-        public const string ManageSports = "MANAGE_SPORTS";
+        public const string CreateSport = "CREATE_SPORT";
+        public const string UpdateSport = "UPDATE_SPORT";
+        public const string DeleteSport = "DELETE_SPORT";
 
         // VENUE / COURT
         public const string CreateVenue = "CREATE_VENUE";
@@ -39,7 +41,9 @@ namespace SportHub.API.Helpers
             UpdateUserStatus,
             UpdateUserRoles,
 
-            ManageSports,
+            CreateSport,
+            UpdateSport,
+            DeleteSport,
 
             CreateVenue,
             UpdateOwnVenue,

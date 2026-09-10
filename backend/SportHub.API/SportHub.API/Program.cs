@@ -132,10 +132,31 @@ var app = builder.Build();
 
 using (var scope = app.Services.CreateScope())
 {
-    var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    var dbContext =
+        scope.ServiceProvider
+            .GetRequiredService<AppDbContext>();
 
+    var passwordHasher =
+        scope.ServiceProvider
+            .GetRequiredService<
+                IPasswordHasher<User>
+            >();
+
+
+    // Dữ liệu nền bắt buộc
     await RoleSeeder.SeedAsync(dbContext);
+
     await PermissionSeeder.SeedAsync(dbContext);
+
+
+    // Dữ liệu dummy chỉ dùng khi Development
+    if (app.Environment.IsDevelopment())
+    {
+        await DevelopmentSeeder.SeedAsync(
+            dbContext,
+            passwordHasher
+        );
+    }
 }
 
 

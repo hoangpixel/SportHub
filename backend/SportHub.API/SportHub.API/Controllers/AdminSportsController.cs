@@ -8,7 +8,6 @@ namespace SportHub.API.Controllers
 {
     [ApiController]
     [Route("api/admin/sports")]
-    [Authorize(Policy = Permissions.ManageSports)]
     public class AdminSportsController : ControllerBase
     {
         private readonly ISportService _sportService;
@@ -21,6 +20,7 @@ namespace SportHub.API.Controllers
 
 
         // Tạo môn thể thao mới
+        [Authorize(Policy = Permissions.CreateSport)]
         [HttpPost]
         public async Task<IActionResult> Create(
             [FromBody] CreateSportRequest request)
@@ -48,6 +48,7 @@ namespace SportHub.API.Controllers
 
 
         // Cập nhật môn thể thao
+        [Authorize(Policy = Permissions.UpdateSport)]
         [HttpPut("{id:int}")]
         public async Task<IActionResult> Update(
             int id,
@@ -90,6 +91,7 @@ namespace SportHub.API.Controllers
 
 
         // Xóa môn thể thao
+        [Authorize(Policy = Permissions.DeleteSport)]
         [HttpDelete("{id:int}")]
         public async Task<IActionResult> Delete(int id)
         {
