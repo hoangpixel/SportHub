@@ -25,11 +25,13 @@ builder.Services.AddControllers();
 // Repository
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IRoleRepository, RoleRepository>();
+builder.Services.AddScoped<ISportRepository, SportRepository>();
 
 
 // Service
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IUserService, UserService>();
+builder.Services.AddScoped<ISportService, SportService>();
 
 // Password Hasher
 builder.Services.AddScoped<
