@@ -11,19 +11,19 @@ export const metadata = {
     icons: {
         icon: [
             {
-                url: '/icon-light-32x32.png',
+                url: '/cr71-removebg-preview.png',
                 media: '(prefers-color-scheme: light)',
             },
             {
-                url: '/icon-dark-32x32.png',
+                url: '/cr7-dark.png',
                 media: '(prefers-color-scheme: dark)',
             },
             {
-                url: '/icon.svg',
+                url: '/cr7-logo.png',
                 type: 'image/svg+xml',
             },
         ],
-        apple: '/apple-icon.png',
+        apple: '/cr7-logo.png',
     },
 };
 export const viewport = {
