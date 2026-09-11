@@ -1,8 +1,10 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SportHub.API.Data;
 using SportHub.API.DTOs;
 using SportHub.API.Entities;
+using SportHub.API.Helpers;
 
 namespace SportHub.API.Controllers
 {
@@ -18,6 +20,7 @@ namespace SportHub.API.Controllers
         }
 
         // GET: /api/courts (Search + Filter + Sort + Pagination bằng LINQ)
+        [AllowAnonymous]
         [HttpGet]
         public async Task<ActionResult<PagedResult<CourtSummaryDto>>> GetCourts([FromQuery] CourtQueryParameters queryParams)
         {
@@ -88,6 +91,7 @@ namespace SportHub.API.Controllers
         }
 
         // GET: /api/courts/{id}
+        [AllowAnonymous]
         [HttpGet("{id}")]
         public async Task<ActionResult<CourtDetailDto>> GetCourt(int id)
         {
@@ -139,6 +143,7 @@ namespace SportHub.API.Controllers
         }
 
         // POST: /api/owner/courts
+        [Authorize(Policy = Permissions.ManageOwnCourts)]
         [HttpPost("/api/owner/courts")]
         public async Task<ActionResult<CourtSummaryDto>> CreateCourt([FromBody] CreateCourtDto dto)
         {
@@ -174,6 +179,7 @@ namespace SportHub.API.Controllers
         }
 
         // PUT: /api/owner/courts/{id}
+        [Authorize(Policy = Permissions.ManageOwnCourts)]
         [HttpPut("/api/owner/courts/{id}")]
         public async Task<IActionResult> UpdateCourt(int id, [FromBody] UpdateCourtDto dto)
         {
@@ -194,6 +200,7 @@ namespace SportHub.API.Controllers
         }
 
         // PUT: /api/owner/courts/{id}/schedule
+        [Authorize(Policy = Permissions.ManageOwnCourts)]
         [HttpPut("/api/owner/courts/{id}/schedule")]
         public async Task<IActionResult> UpdateCourtSchedule(int id, [FromBody] List<SetCourtScheduleDto> schedules)
         {
@@ -226,6 +233,7 @@ namespace SportHub.API.Controllers
         }
 
         // PUT: /api/owner/courts/{id}/prices
+        [Authorize(Policy = Permissions.ManageOwnCourts)]
         [HttpPut("/api/owner/courts/{id}/prices")]
         public async Task<IActionResult> UpdateCourtPrices(int id, [FromBody] List<SetCourtPriceDto> prices)
         {
@@ -259,6 +267,7 @@ namespace SportHub.API.Controllers
 
         // GET: /api/courts/{id}/base-slots?date=YYYY-MM-DD
         // (API nền tảng bàn giao cho Người 3: trả về danh sách slot hoạt động và giá gốc trong ngày)
+        [AllowAnonymous]
         [HttpGet("{id}/base-slots")]
         public async Task<ActionResult<IEnumerable<CourtBaseSlotDto>>> GetCourtBaseSlots(int id, [FromQuery] DateTime date)
         {
@@ -315,6 +324,7 @@ namespace SportHub.API.Controllers
         }
 
         // GET: /api/owner/courts/{id}/schedule (Lấy lịch tuần hiện tại của sân để sửa)
+        [Authorize(Policy = Permissions.ManageOwnCourts)]
         [HttpGet("/api/owner/courts/{id}/schedule")]
         public async Task<ActionResult<IEnumerable<CourtScheduleDto>>> GetCourtSchedule(int id)
         {
@@ -342,6 +352,7 @@ namespace SportHub.API.Controllers
         }
 
         // GET: /api/owner/courts/{id}/prices (Lấy bảng giá hiện tại của sân để sửa)
+        [Authorize(Policy = Permissions.ManageOwnCourts)]
         [HttpGet("/api/owner/courts/{id}/prices")]
         public async Task<ActionResult<IEnumerable<CourtPriceDto>>> GetCourtPrices(int id)
         {
@@ -371,6 +382,7 @@ namespace SportHub.API.Controllers
         }
 
         // PUT: /api/owner/courts/{id}/status (Đổi trạng thái sân AVAILABLE / INACTIVE)
+        [Authorize(Policy = Permissions.ManageOwnCourts)]
         [HttpPut("/api/owner/courts/{id}/status")]
         public async Task<IActionResult> ToggleCourtStatus(int id, [FromQuery] bool isActive)
         {

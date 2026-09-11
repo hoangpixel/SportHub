@@ -1,5 +1,9 @@
-﻿using Microsoft.EntityFrameworkCore;
+using System.Text;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
 using SportHub.API.Data;
+using SportHub.API.Helpers;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -25,6 +29,43 @@ builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseMySQL(connectionString!);
 });
 
+// JWT Authentication
+var jwtKey = builder.Configuration["Jwt:Key"]
+    ?? "SportHub_Local_Development_Key_2026_Change_Me_123456";
+var issuer = builder.Configuration["Jwt:Issuer"] ?? "SportHub.API";
+var audience = builder.Configuration["Jwt:Audience"] ?? "SportHub.Client";
+
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            ValidIssuer = issuer,
+            ValidAudience = audience,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey))
+        };
+    });
+
+// Authorization Policies based on Permissions
+builder.Services.AddAuthorization(options =>
+{
+    foreach (var permission in Permissions.All)
+    {
+        options.AddPolicy(permission, policy =>
+        {
+            policy.RequireAssertion(ctx =>
+                ctx.User.HasClaim("permission", permission) ||
+                ctx.User.IsInRole("ADMIN")
+            );
+        });
+    }
+});
+
 var app = builder.Build();
 
 // Tự động Seed Data mẫu
@@ -44,8 +85,10 @@ app.UseHttpsRedirection();
 
 app.UseCors("AllowAll");
 
+app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
 
 app.Run();
+

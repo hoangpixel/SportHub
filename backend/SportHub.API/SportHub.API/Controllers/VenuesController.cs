@@ -1,8 +1,11 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SportHub.API.Data;
 using SportHub.API.DTOs;
 using SportHub.API.Entities;
+using SportHub.API.Helpers;
 
 namespace SportHub.API.Controllers
 {
@@ -18,6 +21,7 @@ namespace SportHub.API.Controllers
         }
 
         // GET: /api/venues
+        [AllowAnonymous]
         [HttpGet]
         public async Task<ActionResult<IEnumerable<VenueDto>>> GetVenues([FromQuery] string? city)
         {
@@ -50,6 +54,7 @@ namespace SportHub.API.Controllers
         }
 
         // GET: /api/venues/{id}
+        [AllowAnonymous]
         [HttpGet("{id}")]
         public async Task<ActionResult<VenueDto>> GetVenue(int id)
         {
@@ -80,12 +85,23 @@ namespace SportHub.API.Controllers
         }
 
         // POST: /api/owner/venues
+        [Authorize(Policy = Permissions.CreateVenue)]
         [HttpPost("/api/owner/venues")]
         public async Task<ActionResult<VenueDto>> CreateVenue([FromBody] CreateVenueDto dto)
         {
+            var ownerId = dto.OwnerId;
+            if (ownerId <= 0)
+            {
+                var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+                if (int.TryParse(userIdClaim, out var parsedId))
+                {
+                    ownerId = parsedId;
+                }
+            }
+
             var venue = new Venue
             {
-                OwnerId = dto.OwnerId,
+                OwnerId = ownerId,
                 Name = dto.Name,
                 Address = dto.Address,
                 City = dto.City,
@@ -117,6 +133,7 @@ namespace SportHub.API.Controllers
         }
 
         // PUT: /api/owner/venues/{id}
+        [Authorize(Policy = Permissions.UpdateOwnVenue)]
         [HttpPut("/api/owner/venues/{id}")]
         public async Task<IActionResult> UpdateVenue(int id, [FromBody] UpdateVenueDto dto)
         {
@@ -140,7 +157,8 @@ namespace SportHub.API.Controllers
             return NoContent();
         }
 
-        // GET: /api/owner/venues (Lấy danh sách venues của owner - tạm thời nhận ownerId qua query trước khi tích hợp JWT)
+        // GET: /api/owner/venues (Lấy danh sách venues của owner - tự động nhận diện owner qua token nếu không truyền qua query)
+        [Authorize(Policy = Permissions.UpdateOwnVenue)]
         [HttpGet("/api/owner/venues")]
         public async Task<ActionResult<IEnumerable<VenueDto>>> GetOwnerVenues([FromQuery] int? ownerId)
         {
@@ -149,6 +167,14 @@ namespace SportHub.API.Controllers
             if (ownerId.HasValue)
             {
                 query = query.Where(v => v.OwnerId == ownerId.Value);
+            }
+            else
+            {
+                var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+                if (int.TryParse(userIdClaim, out var parsedId))
+                {
+                    query = query.Where(v => v.OwnerId == parsedId);
+                }
             }
 
             var venues = await query
@@ -173,6 +199,7 @@ namespace SportHub.API.Controllers
         }
 
         // PUT: /api/owner/venues/{id}/status (Đổi trạng thái Venue ACTIVE / INACTIVE)
+        [Authorize(Policy = Permissions.UpdateOwnVenue)]
         [HttpPut("/api/owner/venues/{id}/status")]
         public async Task<IActionResult> ToggleVenueStatus(int id, [FromQuery] bool isActive)
         {
@@ -190,3 +217,4 @@ namespace SportHub.API.Controllers
         }
     }
 }
+

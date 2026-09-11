@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SportHub.API.Data;
 using SportHub.API.Entities;
@@ -17,6 +18,7 @@ namespace SportHub.API.Controllers
         }
 
         // GET: /api/timeslots
+        [AllowAnonymous]
         [HttpGet]
         public async Task<ActionResult<IEnumerable<TimeSlot>>> GetTimeSlots()
         {
