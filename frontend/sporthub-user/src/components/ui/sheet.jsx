@@ -6,7 +6,7 @@ import { XIcon } from "lucide-react";
 function Sheet({ ...props }) {
     return <SheetPrimitive.Root data-slot="sheet" {...props}/>;
 }
-function SheetTrigger({ ...props }) {
+function SheetTrigger({ asChild, ...props }) {
     return <SheetPrimitive.Trigger data-slot="sheet-trigger" {...props}/>;
 }
 function SheetClose({ ...props }) {
