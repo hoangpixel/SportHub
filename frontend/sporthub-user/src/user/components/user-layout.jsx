@@ -1,8 +1,8 @@
-﻿import { useLocation, Link, useNavigate } from 'react-router-dom';
+import { useLocation, Link, useNavigate } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import {
-  Search, Bell, User, Menu, X, Moon, Sun, ChevronDown,
-  LogOut, Shield, KeyRound, CalendarDays, Users, Trophy
+  Search, Bell, User, Menu, X, Moon, Sun, ChevronDown, Send, Paperclip,
+  LogOut, Shield, KeyRound, CalendarDays, Users, Trophy, Maximize2, CheckCheck
 } from 'lucide-react';
 import { cn } from '@/services/utils';
 import { users } from '@/services/mock-data';
@@ -25,6 +25,14 @@ export function UserLayout({ children }) {
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [chatWidgetOpen, setChatWidgetOpen] = useState(false);
+  const [chatInput, setChatInput] = useState('');
+  const [widgetMessages, setWidgetMessages] = useState([
+    { id: 1, sender: 'admin', text: 'Xin chào Minh Huy! SportHub có thể hỗ trợ gì cho bạn?', time: '14:20' },
+    { id: 2, sender: 'user', text: 'Chào bạn, mình cần hỗ trợ thông tin đơn đặt sân ạ.', time: '14:22' },
+    { id: 3, sender: 'admin', text: 'Dạ, bạn vui lòng cho mình xin mã đơn hoặc số điện thoại nhé!', time: '14:23' },
+  ]);
+
   const [isDark, setIsDark] = useState(() => {
     if (typeof window !== 'undefined') {
       return (
@@ -51,6 +59,33 @@ export function UserLayout({ children }) {
     setMobileOpen(false);
     setUserMenuOpen(false);
   }, [pathname]);
+
+  const handleSendWidgetMsg = (e) => {
+    e.preventDefault();
+    if (!chatInput.trim()) return;
+
+    const newMsg = {
+      id: Date.now(),
+      sender: 'user',
+      text: chatInput,
+      time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+    };
+
+    setWidgetMessages((prev) => [...prev, newMsg]);
+    setChatInput('');
+
+    setTimeout(() => {
+      setWidgetMessages((prev) => [
+        ...prev,
+        {
+          id: Date.now() + 1,
+          sender: 'admin',
+          text: 'Cảm ơn bạn! Đội ngũ Admin SportHub đang kiểm tra và sẽ hỗ trợ ngay.',
+          time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+        },
+      ]);
+    }, 1000);
+  };
 
   return (
     <div className="min-h-screen bg-[#f8fafc] dark:bg-[#0f1115] text-foreground font-sans flex flex-col">
@@ -119,25 +154,23 @@ export function UserLayout({ children }) {
               <span className="absolute top-1.5 right-1.5 flex size-2 rounded-full bg-primary" />
             </Link>
 
-            {/* User Dropdown Profile */}
+            {/* User Dropdown */}
             <div className="relative">
               <button
                 onClick={() => setUserMenuOpen((v) => !v)}
-                className="flex items-center gap-2 rounded-full p-1 border border-border hover:bg-muted transition-colors cursor-pointer"
+                className="flex items-center gap-2 rounded-full p-1 hover:bg-muted transition-colors cursor-pointer border border-border/60"
               >
                 <div className="flex size-7 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
                   MH
                 </div>
-                <span className="hidden sm:inline text-xs font-semibold px-1">
-                  {currentUser.fullName}
-                </span>
+                <span className="text-xs font-bold hidden sm:inline-block">Minh Huy</span>
                 <ChevronDown className="size-3.5 text-muted-foreground mr-1" />
               </button>
 
               {userMenuOpen && (
                 <>
                   <div className="fixed inset-0 z-40" onClick={() => setUserMenuOpen(false)} />
-                  <div className="absolute right-0 top-full mt-2 z-50 w-52 rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-lg">
+                  <div className="absolute right-0 top-full mt-2 w-56 rounded-2xl bg-card p-2 shadow-xl border border-border z-50 text-foreground animate-in fade-in zoom-in-95 duration-100">
                     <div className="px-3 py-2 border-b border-border mb-1">
                       <p className="text-xs font-bold">{currentUser.fullName}</p>
                       <p className="text-[11px] text-muted-foreground">minhhuy@email.com</p>
@@ -242,16 +275,114 @@ export function UserLayout({ children }) {
         {children}
       </main>
 
-      {/* Floating Messenger / Chat Button (matching mockup) */}
-      <Link
-        to="/chat-support"
+      {/* FLOATING CHAT WIDGET POPUP OVERLAY */}
+      {chatWidgetOpen && (
+        <div className="fixed bottom-20 right-6 z-50 w-80 sm:w-96 rounded-2xl bg-card border border-border shadow-2xl overflow-hidden flex flex-col h-[480px] animate-in fade-in slide-in-from-bottom-5 duration-200">
+          {/* Header */}
+          <div className="p-3.5 bg-primary text-primary-foreground flex items-center justify-between shrink-0 shadow-sm">
+            <div className="flex items-center gap-2.5">
+              <div className="flex size-8 items-center justify-center rounded-full bg-white/20 font-bold text-white text-xs border border-white/30">
+                S
+              </div>
+              <div>
+                <h4 className="font-bold text-xs leading-tight text-white">Admin SportHub</h4>
+                <p className="text-[10px] text-white/80 flex items-center gap-1 font-medium">
+                  <span className="size-1.5 rounded-full bg-emerald-400" /> Trực tuyến hỗ trợ
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-1">
+              <button
+                onClick={() => { setChatWidgetOpen(false); navigate('/chat-support'); }}
+                className="p-1 rounded-md hover:bg-white/10 text-white/90 hover:text-white transition cursor-pointer"
+                title="Mở toàn màn hình"
+              >
+                <Maximize2 className="size-3.5" />
+              </button>
+              <button
+                onClick={() => setChatWidgetOpen(false)}
+                className="p-1 rounded-md hover:bg-white/10 text-white/90 hover:text-white transition cursor-pointer"
+                title="Đóng"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+          </div>
+
+          {/* Body Messages */}
+          <div className="flex-1 p-3.5 overflow-y-auto space-y-3 bg-muted/20 text-xs">
+            {widgetMessages.map((m) => {
+              const isUser = m.sender === 'user';
+              return (
+                <div key={m.id} className={cn('flex flex-col', isUser ? 'items-end' : 'items-start')}>
+                  <div
+                    className={cn(
+                      'max-w-[82%] rounded-2xl px-3.5 py-2 text-xs shadow-sm leading-relaxed',
+                      isUser
+                        ? 'bg-primary text-primary-foreground rounded-br-none'
+                        : 'bg-card border border-border text-foreground rounded-bl-none'
+                    )}
+                  >
+                    {m.text}
+                  </div>
+                  <span className="text-[9px] text-muted-foreground font-mono mt-0.5 px-1">{m.time}</span>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Quick Suggestions */}
+          <div className="px-3 py-1.5 bg-card border-t border-border/50 flex gap-1.5 overflow-x-auto text-[10px] shrink-0">
+            <button
+              onClick={() => setChatInput('Hỗ trợ đổi lịch sân bóng')}
+              className="px-2.5 py-1 rounded-full bg-muted hover:bg-primary/10 hover:text-primary transition shrink-0 font-medium cursor-pointer"
+            >
+              Hỏi đặt sân
+            </button>
+            <button
+              onClick={() => setChatInput('Kiểm tra thanh toán đơn SH20092601')}
+              className="px-2.5 py-1 rounded-full bg-muted hover:bg-primary/10 hover:text-primary transition shrink-0 font-medium cursor-pointer"
+            >
+              Hỗ trợ thanh toán
+            </button>
+          </div>
+
+          {/* Footer Input Form */}
+          <form onSubmit={handleSendWidgetMsg} className="p-2.5 border-t border-border bg-card flex items-center gap-1.5 shrink-0">
+            <input
+              type="text"
+              placeholder="Nhập tin nhắn..."
+              value={chatInput}
+              onChange={(e) => setChatInput(e.target.value)}
+              className="flex-1 bg-muted/50 border border-border rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-1 focus:ring-primary text-foreground"
+            />
+            <button
+              type="submit"
+              className="flex size-8 items-center justify-center rounded-xl bg-primary text-primary-foreground hover:brightness-110 transition shrink-0 cursor-pointer shadow-sm"
+            >
+              <Send className="size-3.5" />
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* Floating Messenger / Chat Button Trigger */}
+      <button
+        onClick={() => setChatWidgetOpen((v) => !v)}
         className="fixed bottom-6 right-6 z-40 flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg hover:scale-110 transition-transform cursor-pointer"
-        title="Chat hỗ trợ"
+        title="Chat hỗ trợ nhanh"
       >
-        <svg viewBox="0 0 24 24" className="size-6 fill-current">
-          <path d="M12 2C6.477 2 2 6.145 2 11.259c0 2.913 1.454 5.513 3.731 7.218v3.523l3.376-1.853c.928.257 1.905.394 2.893.394 5.523 0 10-4.145 10-9.282C22 6.145 17.523 2 12 2zm1.092 12.398l-2.553-2.724-4.981 2.724 5.48-5.817 2.617 2.724 4.917-2.724-5.48 5.817z" />
-        </svg>
-      </Link>
+        {chatWidgetOpen ? (
+          <X className="size-6 text-white" />
+        ) : (
+          <div className="relative">
+            <svg viewBox="0 0 24 24" className="size-6 fill-current">
+              <path d="M12 2C6.477 2 2 6.145 2 11.259c0 2.913 1.454 5.513 3.731 7.218v3.523l3.376-1.853c.928.257 1.905.394 2.893.394 5.523 0 10-4.145 10-9.282C22 6.145 17.523 2 12 2zm1.092 12.398l-2.553-2.724-4.981 2.724 5.48-5.817 2.617 2.724 4.917-2.724-5.48 5.817z" />
+            </svg>
+            <span className="absolute -top-1 -right-1 flex size-2.5 rounded-full bg-amber-400 ring-2 ring-primary" />
+          </div>
+        )}
+      </button>
     </div>
   );
 }
