@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SportHub.API.Data;
 using SportHub.API.DTOs;
+using SportHub.API.DTOs.Common;
 using SportHub.API.Entities;
 using SportHub.API.Helpers;
 
@@ -22,7 +23,7 @@ namespace SportHub.API.Controllers
         // GET: /api/courts (Search + Filter + Sort + Pagination bằng LINQ)
         [AllowAnonymous]
         [HttpGet]
-        public async Task<ActionResult<PagedResult<CourtSummaryDto>>> GetCourts([FromQuery] CourtQueryParameters queryParams)
+        public async Task<ActionResult<PagedResponse<CourtSummaryDto>>> GetCourts([FromQuery] CourtQueryParameters queryParams)
         {
             var query = _context.Courts
                 .Include(c => c.Venue)
@@ -81,12 +82,14 @@ namespace SportHub.API.Controllers
                 })
                 .ToListAsync();
 
-            return Ok(new PagedResult<CourtSummaryDto>
+            var totalPages = (int)Math.Ceiling((double)totalCount / queryParams.PageSize);
+            return Ok(new PagedResponse<CourtSummaryDto>
             {
                 Items = items,
-                TotalCount = totalCount,
-                PageNumber = queryParams.PageNumber,
-                PageSize = queryParams.PageSize
+                TotalItems = totalCount,
+                Page = queryParams.PageNumber,
+                Size = queryParams.PageSize,
+                TotalPages = totalPages
             });
         }
 
