@@ -177,7 +177,9 @@ export const users = [
 ];
 
 export const vouchers = [
-  { id: 1, code: 'SPORT20', description: 'Giảm 20% tối đa 50.000đ cho đơn đặt sân', discountPercent: 20, maxDiscount: 50000, active: true },
+  { id: 1, code: 'SPORT20', description: 'Giảm 20% tối đa 50.000đ cho đơn đặt sân', type: 'percent', value: 20, minOrder: 100000, maxDiscount: 50000, used: 45, usageLimit: 100, expiresAt: '2026-12-31', active: true },
+  { id: 2, code: 'SUMMER50K', description: 'Giảm trực tiếp 50.000đ cho đơn từ 200.000đ', type: 'fixed', value: 50000, minOrder: 200000, maxDiscount: 50000, used: 80, usageLimit: 100, expiresAt: '2026-10-31', active: true },
+  { id: 3, code: 'WELCOME10', description: 'Giảm 10% cho khách hàng mới', type: 'percent', value: 10, minOrder: 50000, maxDiscount: 30000, used: 12, usageLimit: 50, expiresAt: '2026-11-30', active: false },
 ];
 
 export const bookings = [

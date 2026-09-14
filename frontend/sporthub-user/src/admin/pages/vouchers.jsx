@@ -50,7 +50,7 @@ export default function VouchersPage() {
                   <Progress value={used}/>
                 </div>
                 <div className="flex items-center justify-between text-xs text-muted-foreground">
-                  <span>HSD: <span className="font-mono">{v.expiresAt.split('-').reverse().join('/')}</span></span>
+                  <span>HSD: <span className="font-mono">{(v.expiresAt || '2026-12-31').split('-').reverse().join('/')}</span></span>
                   <Button variant="ghost" size="xs">
                     <Copy className="size-3"/> Sao chép
                   </Button>
