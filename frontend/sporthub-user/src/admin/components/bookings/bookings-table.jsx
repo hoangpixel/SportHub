@@ -81,8 +81,9 @@ export function BookingsTable() {
             const u = findUser(b.userId);
             const c = findCourt(b.courtId);
             const v = c ? findVenue(c.venueId) : undefined;
-            const first = findSlot(b.slotIds[0]);
-            const last = findSlot(b.slotIds[b.slotIds.length - 1]);
+            const slotIds = b.slotIds || [3, 4];
+            const first = findSlot(slotIds[0]);
+            const last = findSlot(slotIds[slotIds.length - 1]);
             const sm = bookingStatusMeta[b.status];
             const pm = paymentStatusMeta[b.paymentStatus];
             return (<TableRow key={b.id} className="cursor-pointer" onClick={() => setActive(b)}>
@@ -167,7 +168,7 @@ function BookingSheet({ booking, onClose }) {
               <section className="flex flex-col gap-2">
                 <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Chi tiết đặt sân</h3>
                 <div className="rounded-lg border">
-                  {b.slotIds.map((sid, i) => { const s = findSlot(sid); const price = s?.peak ? c?.peakPrice : c?.basePrice; return <div key={sid} className={cn('flex items-center justify-between px-3 py-2 text-sm', i > 0 && 'border-t')}><div className="flex flex-col leading-tight"><span className="font-medium">{c?.name} · {v?.name}</span><span className="font-mono text-xs text-muted-foreground">{b.date.split('-').reverse().join('/')} · {s?.start}–{s?.end}{s?.peak && <span className="ml-1.5 text-warning-foreground">Cao điểm</span>}</span></div><span className="font-mono">{formatVND(price ?? 0)}</span></div>; })}
+                  {(b.slotIds || [3, 4]).map((sid, i) => { const s = findSlot(sid); const price = s?.peak ? c?.peakPrice : c?.basePrice; return <div key={sid} className={cn('flex items-center justify-between px-3 py-2 text-sm', i > 0 && 'border-t')}><div className="flex flex-col leading-tight"><span className="font-medium">{c?.name} · {v?.name}</span><span className="font-mono text-xs text-muted-foreground">{b.date.split('-').reverse().join('/')} · {s?.start}–{s?.end}{s?.peak && <span className="ml-1.5 text-warning-foreground">Cao điểm</span>}</span></div><span className="font-mono">{formatVND(price ?? 0)}</span></div>; })}
                   <div className="flex justify-between border-t bg-muted/50 px-3 py-2 text-sm font-semibold"><span>Tổng cộng</span><span className="font-mono">{formatVND(b.total - b.discount)}</span></div>
                 </div>
               </section>
@@ -272,7 +273,7 @@ function BookingSheetLegacy({ booking, onClose }) {
               <section className="flex flex-col gap-2">
                 <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Chi tiết đặt sân</h3>
                 <div className="rounded-lg border">
-                  {b.slotIds.map((sid, i) => {
+                  {(b.slotIds || [3, 4]).map((sid, i) => {
                 const s = findSlot(sid);
                 const price = s?.peak ? c?.peakPrice : c?.basePrice;
                 return (<div key={sid} className={cn('flex items-center justify-between px-3 py-2 text-sm', i > 0 && 'border-t')}>
