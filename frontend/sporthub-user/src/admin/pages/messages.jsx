@@ -17,6 +17,7 @@ const initialMessages = [
     { id: 5, from: 'customer', text: 'Mình muốn đổi giờ sân sang 19:00 được không ạ?', time: '14:36' },
 ];
 function initials(name) {
+    if (!name) return 'KH';
     return name.split(' ').slice(-2).map((part) => part[0]).join('').toUpperCase();
 }
 export default function MessagesPage() {
@@ -24,10 +25,11 @@ export default function MessagesPage() {
     const [query, setQuery] = useState('');
     const [draft, setDraft] = useState('');
     const [messages, setMessages] = useState(initialMessages);
-    const selected = users.find((user) => user.id === selectedId) ?? users[5];
+    const selected = users.find((user) => user.id === selectedId) ?? users[0] ?? { fullName: 'Khách hàng', email: 'khach@sporthub.vn', phone: '0901234567', joinedAt: '2024-01-01', bookings: 1 };
     const filtered = useMemo(() => conversations.filter((conversation) => {
-        const user = users.find((item) => item.id === conversation.id);
-        return user?.fullName.toLowerCase().includes(query.toLowerCase()) || conversation.preview.toLowerCase().includes(query.toLowerCase());
+        const user = users.find((item) => item.id === conversation.id) ?? { fullName: 'Khách hàng', email: 'khach@sporthub.vn' };
+        const name = user?.fullName || 'Khách hàng';
+        return name.toLowerCase().includes(query.toLowerCase()) || conversation.preview.toLowerCase().includes(query.toLowerCase());
     }), [query]);
     function sendMessage() {
         const text = draft.trim();
@@ -46,7 +48,7 @@ export default function MessagesPage() {
           <div className="border-b border-border p-4"><div className="relative"><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"/><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm khách hàng..." className="h-10 w-full rounded-lg border border-input bg-muted/50 pl-9 pr-3 text-sm outline-none ring-primary focus:ring-2"/></div></div>
           <div className="flex max-h-[570px] flex-col overflow-y-auto">
             {filtered.map((conversation) => {
-            const user = users.find((item) => item.id === conversation.id);
+            const user = users.find((item) => item.id === conversation.id) ?? { fullName: 'Khách hàng', email: 'khach@sporthub.vn' };
             return <button key={conversation.id} onClick={() => setSelectedId(conversation.id)} className={`flex items-start gap-3 border-b border-border p-4 text-left transition hover:bg-muted/60 ${selectedId === conversation.id ? 'bg-primary/8' : ''}`}>
                 <span className="relative flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-bold text-primary">{initials(user.fullName)}{conversation.online && <span className="absolute -bottom-0.5 -right-0.5 size-3 rounded-full border-2 border-card bg-success"/>}</span>
                 <span className="min-w-0 flex-1"><span className="flex items-center justify-between gap-2"><strong className="truncate text-sm">{user.fullName}</strong><small className="shrink-0 text-[10px] text-muted-foreground">{conversation.time}</small></span><span className="mt-1 flex items-center justify-between gap-2"><span className="truncate text-xs text-muted-foreground">{conversation.preview}</span>{conversation.unread > 0 && <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground">{conversation.unread}</span>}</span><span className="mt-2 inline-flex rounded-full bg-accent px-2 py-0.5 text-[10px] font-semibold text-accent-foreground">{conversation.tag}</span></span>
