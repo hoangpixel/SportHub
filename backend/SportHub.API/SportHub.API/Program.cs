@@ -32,6 +32,7 @@ builder.Services.AddScoped<ISportRepository, SportRepository>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.AddScoped<ISportService, SportService>();
+builder.Services.AddScoped<IImageStorageService, AzureBlobStorageService>();
 
 // Password Hasher
 builder.Services.AddScoped<

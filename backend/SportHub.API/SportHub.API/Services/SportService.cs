@@ -171,5 +171,26 @@ namespace SportHub.API.Services
                 Status = sport.Status
             };
         }
+
+        // Cập nhật URL hình ảnh của môn thể thao
+        public async Task<SportResponse?> UpdateImageAsync(
+            int id,
+            string imageUrl)
+        {
+            var sport =
+                await _sportRepository.GetByIdAsync(id);
+
+            if (sport == null)
+            {
+                return null;
+            }
+
+            sport.IconUrl = imageUrl;
+            sport.UpdatedAt = DateTime.Now;
+
+            await _sportRepository.SaveChangesAsync();
+
+            return MapSport(sport);
+        }
     }
 }

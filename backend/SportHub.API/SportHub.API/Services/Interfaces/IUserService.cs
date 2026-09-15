@@ -34,5 +34,10 @@ namespace SportHub.API.Services.Interfaces
             int userId,
             ChangePasswordRequest request
         );
+
+        Task<UserMeResponse?> UpdateAvatarAsync(
+            int userId,
+            string avatarUrl
+        );
     }
 }

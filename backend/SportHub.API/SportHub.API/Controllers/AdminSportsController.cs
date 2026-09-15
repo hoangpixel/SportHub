@@ -11,11 +11,12 @@ namespace SportHub.API.Controllers
     public class AdminSportsController : ControllerBase
     {
         private readonly ISportService _sportService;
+        private readonly IImageStorageService _imageStorageService;
 
-        public AdminSportsController(
-            ISportService sportService)
+        public AdminSportsController(ISportService sportService, IImageStorageService imageStorageService)
         {
             _sportService = sportService;
+            _imageStorageService = imageStorageService;
         }
 
 
@@ -112,6 +113,59 @@ namespace SportHub.API.Controllers
                 message =
                     "Xóa môn thể thao thành công."
             });
+        }
+
+        // Upload và cập nhật hình ảnh môn thể thao
+        [Authorize(Policy = Permissions.UpdateSport)]
+        [HttpPut("{id:int}/image")]
+        public async Task<IActionResult> UpdateImage(
+            int id,
+            [FromForm] IFormFile file)
+        {
+            try
+            {
+                var sport =
+                    await _sportService.GetByIdAsync(id);
+
+                if (sport == null)
+                {
+                    return NotFound(new
+                    {
+                        message =
+                            "Không tìm thấy môn thể thao."
+                    });
+                }
+
+                string? oldImage = sport.IconUrl;
+
+                string imageUrl =
+                    await _imageStorageService.UploadAsync(
+                        file,
+                        "sports"
+                    );
+
+                var result =
+                    await _sportService.UpdateImageAsync(
+                        id,
+                        imageUrl
+                    );
+
+                if (!string.IsNullOrWhiteSpace(oldImage))
+                {
+                    await _imageStorageService.DeleteAsync(
+                        oldImage
+                    );
+                }
+
+                return Ok(result);
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new
+                {
+                    message = ex.Message
+                });
+            }
         }
     }
 }

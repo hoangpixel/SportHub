@@ -295,5 +295,37 @@ namespace SportHub.API.Services
 
             return true;
         }
+
+        // Cập nhật URL ảnh đại diện của người dùng
+        public async Task<UserMeResponse?> UpdateAvatarAsync(
+            int userId,
+            string avatarUrl)
+        {
+            var user =
+                await _userRepository.GetByIdAsync(userId);
+
+            if (user == null)
+            {
+                return null;
+            }
+
+            if (user.Profile == null)
+            {
+                user.Profile = new UserProfile
+                {
+                    UserId = user.Id,
+                    CreatedAt = DateTime.Now
+                };
+            }
+
+            user.Profile.AvatarUrl = avatarUrl;
+            user.Profile.UpdatedAt = DateTime.Now;
+
+            user.UpdatedAt = DateTime.Now;
+
+            await _userRepository.SaveChangesAsync();
+
+            return await GetCurrentUserAsync(userId);
+        }
     }
 }

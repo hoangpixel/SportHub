@@ -18,5 +18,10 @@ namespace SportHub.API.Services.Interfaces
         );
 
         Task<bool> DeleteAsync(int id);
+
+        Task<SportResponse?> UpdateImageAsync(
+            int id,
+            string imageUrl
+        );
     }
 }
