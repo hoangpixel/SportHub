@@ -24,6 +24,18 @@ namespace SportHub.API.Data
         public DbSet<Permission> Permissions { get; set; }
 
         public DbSet<RolePermission> RolePermissions { get; set; }
+        
+        public DbSet<Booking> Bookings { get; set; }
+
+        public DbSet<BookingDetail> BookingDetails { get; set; }
+
+        public DbSet<Payment> Payments { get; set; }
+
+        public DbSet<Voucher> Vouchers { get; set; }
+
+        public DbSet<VoucherUsage> VoucherUsages { get; set; }
+
+        public DbSet<Review> Reviews { get; set; }
 
 
         protected override void OnModelCreating(
@@ -105,6 +117,26 @@ namespace SportHub.API.Data
                 .HasOne(rp => rp.Permission)
                 .WithMany(p => p.RolePermissions)
                 .HasForeignKey(rp => rp.PermissionId);
+
+            modelBuilder.Entity<Review>()
+                .HasOne(r => r.Booking)
+                .WithOne(b => b.Review)
+                .HasForeignKey<Review>(r => r.BookingId);
+
+            modelBuilder.Entity<VoucherUsage>()
+                .HasOne(vu => vu.Booking)
+                .WithMany(b => b.VoucherUsages)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<Payment>()
+                .HasOne(p => p.Booking)
+                .WithMany(b => b.Payments)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<BookingDetail>()
+                .HasOne(bd => bd.Booking)
+                .WithMany(b => b.BookingDetails)
+                .OnDelete(DeleteBehavior.Cascade);
         }
     }
 }

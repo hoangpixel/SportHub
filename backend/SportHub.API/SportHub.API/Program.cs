@@ -21,17 +21,22 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
 
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen();
+
 
 // Repository
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IRoleRepository, RoleRepository>();
 builder.Services.AddScoped<ISportRepository, SportRepository>();
+builder.Services.AddScoped<IBookingRepository,BookingRepository>();
 
 
 // Service
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.AddScoped<ISportService, SportService>();
+builder.Services.AddScoped<IBookingService,BookingService>();
 
 // Password Hasher
 builder.Services.AddScoped<
@@ -124,6 +129,9 @@ builder.Services.AddAuthorization(options =>
 // ==================================================
 
 var app = builder.Build();
+
+app.UseSwagger();
+app.UseSwaggerUI();
 
 
 // ==============================
