@@ -1,38 +1,70 @@
 # ==============================
+# J2EE / Java
+# ==============================
+*.class
+*.jar
+*.war
+*.ear
+*.nar
+target/
+**/target/
+build/
+**/build/
+.gradle/
+**/out/
+
+# IDEs & Editors
+.metadata/
+.classpath
+.project
+.settings/
+*.tmp
+*.bak
+*.eml
+.idea/
+**/.idea/
+*.iml
+*.iws
+*.ipr
+nbproject/
+**/nbproject/
+
+# App Servers & Runtime Logs
+*.log
+logs/
+**/logs/
+temp/
+**/temp/
+work/
+**/work/
+
+# ==============================
 # .NET
 # ==============================
-
 **/bin/
 **/obj/
-
 *.user
 *.suo
 .vs/
-
+**/[Bb]in/
+**/[Oo]bj/
 
 # ==============================
-# React / Node
+# React / Node / Web
 # ==============================
-
 **/.next/
 **/node_modules/
+dist/
 **/dist/
-
 .env
 .env.local
 .env.*.local
 
-
 # ==============================
-# IDE
+# IDE & System
 # ==============================
-
 .vscode/
-
-
-# ==============================
-# OS
-# ==============================
-
+**/[Vv]scode/
 .DS_Store
 Thumbs.db
+

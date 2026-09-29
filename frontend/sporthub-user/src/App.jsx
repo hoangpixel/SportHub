@@ -2,6 +2,7 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 
 // Admin Shell & Pages
 import { AdminShell } from '@/admin/components/admin-shell';
+import SportsPage from '@/admin/pages/sports';
 import DashboardPage from '@/admin/pages/dashboard';
 import BookingsPage from '@/admin/pages/bookings';
 import MessagesPage from '@/admin/pages/messages';
@@ -59,7 +60,9 @@ export default function App() {
       <Route path="/tournaments/:id" element={<UserLayout><UserTournamentsPage /></UserLayout>} />
 
       {/* ===== Admin Routes ===== */}
+      
       <Route path="/admin" element={<AdminShell><DashboardPage /></AdminShell>} />
+      <Route path="/admin/sports" element={<AdminShell><SportsPage /></AdminShell>} />
       <Route path="/admin/bookings" element={<AdminShell><BookingsPage /></AdminShell>} />
       <Route path="/admin/messages" element={<AdminShell><MessagesPage /></AdminShell>} />
       <Route path="/admin/permissions" element={<AdminShell><PermissionsPage /></AdminShell>} />
@@ -79,3 +82,7 @@ export default function App() {
     </Routes>
   );
 }
+
+
+
+

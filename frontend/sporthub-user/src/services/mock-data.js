@@ -1,4 +1,4 @@
-﻿// Data demo mô phỏng hoàn chỉnh hệ thống SportHub theo mockup thiết kế 24 trang
+// Data demo mô phỏng hoàn chỉnh hệ thống SportHub theo mockup thiết kế 24 trang
 
 export const sports = [
   { id: 1, name: 'Bóng đá', code: 'football', icon: '⚽' },
@@ -472,10 +472,7 @@ export const notifications = [
   { id: 3, title: 'Đánh giá 5 sao từ Minh Huy', time: '3 giờ trước', read: true },
 ];
 
-export const matches = [
-  { id: 1, homeTeamId: 1, awayTeamId: 2, homeScore: 2, awayScore: 1, status: 'live', minute: "38'" },
-  { id: 2, homeTeamId: 3, awayTeamId: 1, homeScore: 0, awayScore: 0, status: 'scheduled', time: '18:00' },
-];
+
 
 export const paymentMethods = [
   { id: 1, name: 'Thẻ ATM / Thẻ tín dụng', code: 'card' },
@@ -493,7 +490,22 @@ export const voucherUsages = [
 ];
 
 export const tournamentRounds = [
-  { id: 1, tournamentId: 1, roundName: 'Bán kết', matches: [ { team1: 'Saigon Smash', score1: 2, team2: 'Blue Wings', score2: 1 } ] },
+  { id: 1, tournamentId: 1, order: 1, name: 'Tứ kết' },
+  { id: 2, tournamentId: 1, order: 2, name: 'Bán kết' },
+  { id: 3, tournamentId: 1, order: 3, name: 'Chung kết' }
+];
+
+export const matches = [
+  // Tứ kết (4 matches)
+  { id: 1, tournamentId: 1, roundId: 1, matchOrder: 1, homeTeamId: 1, awayTeamId: 2, homeScore: 2, awayScore: 0, status: 'finished' },
+  { id: 2, tournamentId: 1, roundId: 1, matchOrder: 2, homeTeamId: 3, awayTeamId: 4, homeScore: 1, awayScore: 2, status: 'finished' },
+  { id: 3, tournamentId: 1, roundId: 1, matchOrder: 3, homeTeamId: 5, awayTeamId: 6, homeScore: 3, awayScore: 1, status: 'finished' },
+  { id: 4, tournamentId: 1, roundId: 1, matchOrder: 4, homeTeamId: 7, awayTeamId: 8, homeScore: 0, awayScore: 0, status: 'live', minute: '65\'' },
+  // Bán kết (2 matches)
+  { id: 5, tournamentId: 1, roundId: 2, matchOrder: 1, homeTeamId: 1, awayTeamId: 4, homeScore: null, awayScore: null, status: 'scheduled', time: 'Ngày mai 18:00' },
+  { id: 6, tournamentId: 1, roundId: 2, matchOrder: 2, homeTeamId: 5, awayTeamId: null, homeScore: null, awayScore: null, status: 'scheduled', time: 'Ngày mai 20:00' },
+  // Chung kết (1 match)
+  { id: 7, tournamentId: 1, roundId: 3, matchOrder: 1, homeTeamId: null, awayTeamId: null, homeScore: null, awayScore: null, status: 'scheduled', time: 'Chủ nhật 18:00' }
 ];
 
 export const tournamentTeams = [

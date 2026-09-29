@@ -1,7 +1,12 @@
-import { ArrowDownRight, ArrowUpRight } from 'lucide-react';
+﻿import { ArrowDownRight, ArrowUpRight } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { cn } from '@/services/utils';
+
+export { FormModal } from './shared/FormModal';
+export { ConfirmDeleteModal } from './shared/ConfirmDeleteModal';
+export { CrudHeader } from './shared/CrudHeader';
+
 export function PageHeader({ title, description, children, }) {
     return (<div className="subpage-heading motion-reveal">
       <div className="flex items-start gap-3">
