@@ -6,18 +6,27 @@ import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { sports, venues } from '@/services/mock-data';
 import { cn } from '@/services/utils';
+import AddressFilters from '@/components/shared/AddressFilters';
 
 export default function UserHomePage() {
   const navigate = useNavigate();
   const [selectedSport, setSelectedSport] = useState('all');
-  const [selectedCity, setSelectedCity] = useState('hcm');
+  const [selectedCity, setSelectedCity] = useState('TP. Hồ Chí Minh');
+  const [selectedDistrict, setSelectedDistrict] = useState('all');
+  const [selectedWard, setSelectedWard] = useState('all');
   const [selectedDate, setSelectedDate] = useState('');
   const [activeCategory, setActiveCategory] = useState('all');
 
   const featuredVenues = venues.slice(0, 3);
 
+
   const handleSearch = () => {
-    navigate('/venues?sport=' + selectedSport);
+    const params = new URLSearchParams({ sport: selectedSport });
+    if (selectedCity !== 'all') params.set('city', selectedCity);
+    if (selectedDistrict !== 'all') params.set('district', selectedDistrict);
+    if (selectedWard !== 'all') params.set('ward', selectedWard);
+    if (selectedDate) params.set('date', selectedDate);
+    navigate('/venues?' + params.toString());
   };
 
   return (
@@ -54,7 +63,7 @@ export default function UserHomePage() {
 
         {/* Content Container */}
         <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 z-10">
-          <div className="max-w-2xl space-y-4">
+          <div className="max-w-3xl space-y-4">
             <span className="text-[11px] font-extrabold tracking-wider text-muted-foreground uppercase">
               THỂ THAO KẾT NỐI MỌI NGƯỜI
             </span>
@@ -66,73 +75,37 @@ export default function UserHomePage() {
               Khám phá hàng trăm sân thể thao chất lượng trên toàn quốc. Đặt sân dễ dàng, nhanh chóng, và sẵn sàng cho những trận đấu tuyệt vời.
             </p>
 
-            {/* Search Floating Box */}
-            <div className="mt-8 bg-card/95 dark:bg-card/95 backdrop-blur-md border border-border/80 rounded-2xl p-2.5 shadow-xl grid grid-cols-1 sm:grid-cols-12 gap-2 items-center max-w-2xl">
-              {/* 1. Môn thể thao */}
-              <div className="sm:col-span-4 flex items-center gap-2.5 px-3 py-2 border-b sm:border-b-0 sm:border-r border-border/60">
-                <div className="flex size-8 items-center justify-center rounded-full bg-muted text-foreground text-sm shrink-0">
-                  ⚽
-                </div>
-                <div className="flex-1 min-w-0">
-                  <label className="text-[10px] font-semibold text-muted-foreground block uppercase">Môn thể thao</label>
-                  <Select value={selectedSport} onValueChange={setSelectedSport}>
-                    <SelectTrigger className="border-0 p-0 h-auto text-xs font-bold shadow-none focus:ring-0 text-foreground">
-                      <SelectValue placeholder="Tất cả môn" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">Tất cả môn</SelectItem>
-                      {sports.map((s) => (
-                        <SelectItem key={s.id} value={s.code}>{s.name}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+            <div className="mt-8 bg-card/95 backdrop-blur-md border border-border/80 rounded-2xl p-4 shadow-xl grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 items-end">
+              <div className="space-y-1.5 min-w-0">
+                <label id="home-sport-label" className="text-[10px] font-semibold text-muted-foreground block uppercase">Môn thể thao</label>
+                <Select value={selectedSport} onValueChange={setSelectedSport}>
+                  <SelectTrigger aria-labelledby="home-sport-label" className="bg-background text-xs font-bold">
+                    <SelectValue>{selectedSport === 'all' ? 'Tất cả môn' : sports.find((sport) => sport.code === selectedSport)?.name}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Tất cả môn</SelectItem>
+                    {sports.map((sport) => <SelectItem key={sport.id} value={sport.code}>{sport.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
               </div>
-
-              {/* 2. Khu vực */}
-              <div className="sm:col-span-4 flex items-center gap-2.5 px-3 py-2 border-b sm:border-b-0 sm:border-r border-border/60">
-                <div className="flex size-8 items-center justify-center rounded-full bg-muted text-primary text-sm shrink-0">
-                  <MapPin className="size-4" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <label className="text-[10px] font-semibold text-muted-foreground block uppercase">Khu vực</label>
-                  <Select value={selectedCity} onValueChange={setSelectedCity}>
-                    <SelectTrigger className="border-0 p-0 h-auto text-xs font-bold shadow-none focus:ring-0 text-foreground">
-                      <SelectValue placeholder="TP. Hồ Chí Minh" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="hcm">TP. Hồ Chí Minh</SelectItem>
-                      <SelectItem value="hn">Hà Nội</SelectItem>
-                      <SelectItem value="dn">Đà Nẵng</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
+              <AddressFilters city={selectedCity} district={selectedDistrict} ward={selectedWard}
+                onCityChange={setSelectedCity} onDistrictChange={setSelectedDistrict} onWardChange={setSelectedWard} />
+              <div className="space-y-1.5 min-w-0">
+                <label htmlFor="home-play-date" className="text-[10px] font-semibold text-muted-foreground block uppercase">Ngày chơi</label>
+                <input
+                  id="home-play-date"
+                  type="date"
+                  className="h-9 w-full min-w-0 rounded-lg border border-input bg-background px-2.5 text-xs font-bold text-foreground"
+                  value={selectedDate}
+                  onChange={(event) => setSelectedDate(event.target.value)}
+                />
               </div>
-
-              {/* 3. Ngày chơi */}
-              <div className="sm:col-span-4 flex items-center gap-2 px-2 py-1">
-                <div className="flex-1 flex items-center gap-2 px-2 py-1">
-                  <div className="flex size-8 items-center justify-center rounded-full bg-muted text-primary text-sm shrink-0">
-                    <Calendar className="size-4" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <label className="text-[10px] font-semibold text-muted-foreground block uppercase">Ngày chơi</label>
-                    <input
-                      type="date"
-                      className="w-full border-0 bg-transparent p-0 text-xs font-bold focus:outline-none text-foreground"
-                      value={selectedDate}
-                      onChange={(e) => setSelectedDate(e.target.value)}
-                    />
-                  </div>
-                </div>
-
-                <Button
-                  onClick={handleSearch}
-                  className="bg-primary hover:bg-primary/90 text-primary-foreground font-bold rounded-xl px-5 h-10 shadow-md shrink-0 cursor-pointer"
-                >
-                  Tìm sân
-                </Button>
-              </div>
+              <Button onClick={handleSearch} className="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-bold rounded-xl h-9 shadow-md cursor-pointer">
+                <Search className="size-4" /> Tìm sân
+              </Button>
+              <p className="sm:col-span-2 lg:col-span-3 text-[11px] text-muted-foreground">
+                Địa chỉ toàn quốc từ API · Bộ dữ liệu 3 cấp trước tháng 7/2025 (có quận/huyện).
+              </p>
             </div>
 
             {/* Sport Pills Category Bar */}

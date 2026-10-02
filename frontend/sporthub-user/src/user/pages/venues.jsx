@@ -5,8 +5,12 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { venues, courts, sports, cities, districts } from '@/services/mock-data';
+import { venues, courts, sports } from '@/services/mock-data';
 import { cn } from '@/services/utils';
+import AddressFilters from '@/components/shared/AddressFilters';
+import { getDistrict, getWard, sameLocation } from '@/services/venue-location';
+
+const normalizeSearch = (value = '') => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().trim();
 
 export default function UserVenuesPage() {
   const [searchParams] = useSearchParams();
@@ -14,18 +18,23 @@ export default function UserVenuesPage() {
 
   const [search, setSearch] = useState('');
   const [selectedSport, setSelectedSport] = useState(initialSport);
-  const [selectedCity, setSelectedCity] = useState('all');
-  const [selectedDistrict, setSelectedDistrict] = useState('all');
+  const [selectedCity, setSelectedCity] = useState(() => searchParams.get('city') || 'all');
+  const [selectedDistrict, setSelectedDistrict] = useState(() => searchParams.get('district') || 'all');
+  const [selectedWard, setSelectedWard] = useState(() => searchParams.get('ward') || 'all');
   const [sortBy, setSortBy] = useState('name');
   const [viewMode, setViewMode] = useState('venue'); // 'venue' (Trang 06) | 'court' (Trang 08)
 
+  const matchesLocation = (venue) => venue &&
+    (selectedCity === 'all' || sameLocation(venue.city || venue.province, selectedCity)) &&
+    (selectedDistrict === 'all' || sameLocation(getDistrict(venue), selectedDistrict)) &&
+    (selectedWard === 'all' || sameLocation(getWard(venue), selectedWard));
+  const matchesSearch = (venue, courtName = '') => normalizeSearch([
+    courtName, venue.name, venue.address, venue.district, venue.city, getWard(venue),
+  ].filter(Boolean).join(' ')).includes(normalizeSearch(search));
+
   // Filter venues
   const filteredVenues = venues.filter((v) => {
-    if (search && !v.name.toLowerCase().includes(search.toLowerCase()) && !v.address.toLowerCase().includes(search.toLowerCase())) {
-      return false;
-    }
-    if (selectedCity !== 'all' && !v.city.includes(selectedCity)) return false;
-    if (selectedDistrict !== 'all' && !v.district.includes(selectedDistrict)) return false;
+    if (!matchesLocation(v) || !matchesSearch(v)) return false;
     if (selectedSport !== 'all') {
       const venueCourts = courts.filter((c) => c.venueId === v.id);
       const hasSport = venueCourts.some((c) => {
@@ -40,7 +49,7 @@ export default function UserVenuesPage() {
   // Filter courts (Trang 08)
   const filteredCourts = courts.filter((c) => {
     const venue = venues.find((v) => v.id === c.venueId);
-    if (search && !c.name.toLowerCase().includes(search.toLowerCase()) && !venue?.name.toLowerCase().includes(search.toLowerCase())) {
+    if (!matchesLocation(venue) || !matchesSearch(venue, c.name)) {
       return false;
     }
     if (selectedSport !== 'all') {
@@ -55,6 +64,7 @@ export default function UserVenuesPage() {
     setSelectedSport('all');
     setSelectedCity('all');
     setSelectedDistrict('all');
+    setSelectedWard('all');
   };
 
   return (
@@ -97,7 +107,8 @@ export default function UserVenuesPage() {
             {/* Search Input */}
             <div className="relative w-64">
               <Input
-                placeholder={viewMode === 'venue' ? 'Tên cơ sở hoặc địa chỉ' : 'Tên sân hoặc tên cơ sở'}
+                placeholder="Tên sân, địa chỉ, quận, phường..."
+                aria-label="Tìm sân theo tên hoặc địa chỉ"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="bg-card text-xs pr-8"
@@ -123,37 +134,11 @@ export default function UserVenuesPage() {
                   </button>
                 </div>
 
-                {/* 1. Thành phố */}
-                <div className="space-y-2">
-                  <label className="text-xs font-bold text-muted-foreground uppercase">Thành phố</label>
-                  <Select value={selectedCity} onValueChange={setSelectedCity}>
-                    <SelectTrigger className="bg-background text-xs">
-                      <SelectValue placeholder="Tất cả thành phố" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">Tất cả thành phố</SelectItem>
-                      {cities.map((c) => (
-                        <SelectItem key={c.id} value={c.name}>{c.name}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                {/* 2. Quận / huyện */}
-                <div className="space-y-2">
-                  <label className="text-xs font-bold text-muted-foreground uppercase">Quận / huyện</label>
-                  <Select value={selectedDistrict} onValueChange={setSelectedDistrict}>
-                    <SelectTrigger className="bg-background text-xs">
-                      <SelectValue placeholder="Tất cả quận / huyện" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">Tất cả quận / huyện</SelectItem>
-                      {districts.map((d) => (
-                        <SelectItem key={d.id} value={d.name}>{d.name}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+                <AddressFilters city={selectedCity} district={selectedDistrict} ward={selectedWard}
+                  onCityChange={setSelectedCity} onDistrictChange={setSelectedDistrict} onWardChange={setSelectedWard} />
+                <p className="text-[11px] text-muted-foreground">
+                  Địa chỉ toàn quốc từ API · Bộ dữ liệu 3 cấp trước tháng 7/2025 (có quận/huyện).
+                </p>
 
                 {/* 3. Môn thể thao (Checkboxes) */}
                 <div className="space-y-3">

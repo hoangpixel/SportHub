@@ -1,57 +1,43 @@
-﻿let cachedProvinces = null;
+const requests = new Map();
+const apiUrl = 'https://provinces.open-api.vn/api/v1';
 
-/**
- * Fetch list of all 63 Vietnam provinces & cities with districts
- */
-export async function getVietnamProvinces() {
-  if (cachedProvinces) return cachedProvinces;
-  try {
-    const response = await fetch('https://provinces.open-api.vn/api/?depth=2');
-    if (!response.ok) throw new Error('Failed to fetch provinces');
-    const data = await response.json();
-    cachedProvinces = data.map((p) => ({
-      code: p.code,
-      name: p.name,
-      districts: (p.districts || []).map((d) => ({
-        code: d.code,
-        name: d.name,
-      })),
-    }));
-    return cachedProvinces;
-  } catch (error) {
-    console.error('Error loading Vietnam provinces:', error);
-    // Fallback data if offline or API error
-    return [
-      {
-        code: 79,
-        name: 'Thành phố Hồ Chí Minh',
-        districts: [
-          { code: 760, name: 'Quận 1' },
-          { code: 761, name: 'Quận 12' },
-          { code: 769, name: 'Thủ Đức' },
-          { code: 770, name: 'Quận Bình Thạnh' },
-          { code: 771, name: 'Quận Gò Vấp' },
-        ],
-      },
-      {
-        code: 1,
-        name: 'Thành phố Hà Nội',
-        districts: [
-          { code: 1, name: 'Quận Ba Đình' },
-          { code: 2, name: 'Quận Hoàn Kiếm' },
-          { code: 3, name: 'Quận Tây Hồ' },
-          { code: 4, name: 'Quận Cầu Giấy' },
-        ],
-      },
-      {
-        code: 48,
-        name: 'Thành phố Đà Nẵng',
-        districts: [
-          { code: 490, name: 'Quận Hải Châu' },
-          { code: 491, name: 'Quận Thanh Khê' },
-          { code: 492, name: 'Quận Sơn Trà' },
-        ],
-      },
-    ];
+async function getAddressData(path) {
+  if (!requests.has(path)) {
+    const request = (async () => {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 15000);
+      try {
+        const response = await fetch(apiUrl + path, { signal: controller.signal });
+        if (!response.ok) throw new Error('Không thể tải dữ liệu địa chỉ');
+        return await response.json();
+      } finally {
+        clearTimeout(timeout);
+      }
+    })().catch((error) => {
+      requests.delete(path);
+      throw error;
+    });
+    requests.set(path, request);
   }
+  return requests.get(path);
+}
+
+export async function getVietnamProvinces() {
+  const data = await getAddressData('/?depth=2');
+  if (!Array.isArray(data) || !data.length || data.some((province) => !Array.isArray(province.districts))) {
+    requests.delete('/?depth=2');
+    throw new Error('Dữ liệu tỉnh/thành phố không hợp lệ');
+  }
+  return data;
+}
+
+export async function getVietnamWards(districtCode) {
+  if (!/^\d+$/.test(String(districtCode))) throw new Error('Mã quận/huyện không hợp lệ');
+  const path = '/d/' + districtCode + '?depth=2';
+  const data = await getAddressData(path);
+  if (!Array.isArray(data.wards)) {
+    requests.delete(path);
+    throw new Error('Dữ liệu phường/xã không hợp lệ');
+  }
+  return data.wards;
 }

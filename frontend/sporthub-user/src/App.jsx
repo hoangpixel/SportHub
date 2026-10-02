@@ -21,6 +21,7 @@ import VouchersPage from '@/admin/pages/vouchers';
 // User Layout & Pages
 import { UserLayout } from '@/user/components/user-layout';
 import UserHomePage from '@/user/pages/home';
+import UserOpenPlayPage from '@/user/pages/open-play';
 import UserVenuesPage from '@/user/pages/venues';
 import UserVenueDetailPage from '@/user/pages/venue-detail';
 import UserCourtBookingPage from '@/user/pages/court-booking';
@@ -46,6 +47,7 @@ export default function App() {
       {/* ===== User Facing Routes ===== */}
       <Route path="/" element={<UserLayout><UserHomePage /></UserLayout>} />
       <Route path="/venues" element={<UserLayout><UserVenuesPage /></UserLayout>} />
+      <Route path="/open-play" element={<UserLayout><UserOpenPlayPage /></UserLayout>} />
       <Route path="/venues/:id" element={<UserLayout><UserVenueDetailPage /></UserLayout>} />
       <Route path="/court-booking/:courtId" element={<UserLayout><UserCourtBookingPage /></UserLayout>} />
       <Route path="/booking-confirm" element={<UserLayout><UserBookingConfirmPage /></UserLayout>} />
