@@ -10,12 +10,24 @@ namespace SportHub.API.DTOs.User
 
         public string? FullName { get; set; }
 
+        public string? Phone { get; set; }
+
+        public string? Gender { get; set; }
+
+        public DateTime? DateOfBirth { get; set; }
+
         public string? AvatarUrl { get; set; }
+
+        public string? Address { get; set; }
+
+        public string? City { get; set; }
 
         public string Status { get; set; } = string.Empty;
 
         public List<string> Roles { get; set; } = new();
 
         public DateTime CreatedAt { get; set; }
+
+        public DateTime? UpdatedAt { get; set; }
     }
 }

@@ -36,13 +36,16 @@ namespace SportHub.API.Data.Seed
             // ========================================
 
             var userRole = await context.Roles
-                .FirstAsync(r => r.Name == "USER");
+                .FirstOrDefaultAsync(r => r.Name == "USER");
 
             var ownerRole = await context.Roles
-                .FirstAsync(r => r.Name == "OWNER");
+                .FirstOrDefaultAsync(r => r.Name == "OWNER");
+
+            var staffRole = await context.Roles
+                .FirstOrDefaultAsync(r => r.Name == "STAFF");
 
             var adminRole = await context.Roles
-                .FirstAsync(r => r.Name == "ADMIN");
+                .FirstOrDefaultAsync(r => r.Name == "ADMIN");
 
 
             // ========================================
@@ -51,23 +54,25 @@ namespace SportHub.API.Data.Seed
 
             string[] userPermissions =
             {
+                Permissions.ViewSports,
                 Permissions.CreateBooking,
                 Permissions.ViewOwnBookings,
 
                 Permissions.CreateTeam,
                 Permissions.RegisterTournament,
 
-                Permissions.CreateReview
+                Permissions.CreateReview,
+                Permissions.ReplySupport
             };
 
 
             // ========================================
             // 4. PERMISSION CỦA OWNER
-            // OWNER có quyền USER + quyền OWNER
             // ========================================
 
             string[] ownerPermissions =
             {
+                Permissions.ViewSports,
                 Permissions.CreateBooking,
                 Permissions.ViewOwnBookings,
 
@@ -80,34 +85,52 @@ namespace SportHub.API.Data.Seed
                 Permissions.UpdateOwnVenue,
                 Permissions.ManageOwnCourts,
                 Permissions.ViewOwnerBookings,
-                Permissions.ViewOwnerDashboard
+                Permissions.ViewOwnerDashboard,
+                Permissions.ReplySupport
             };
 
 
             // ========================================
-            // 5. ADMIN CÓ TOÀN BỘ PERMISSION
+            // 5. PERMISSION CỦA STAFF
+            // ========================================
+
+            string[] staffPermissions =
+            {
+                Permissions.ViewUsers,
+                Permissions.ViewSports,
+                Permissions.ManageTournaments,
+                Permissions.RecordMatchResult,
+                Permissions.ManageSupport,
+                Permissions.ReplySupport
+            };
+
+
+            // ========================================
+            // 6. ADMIN CÓ TOÀN BỘ PERMISSION
             // ========================================
 
             string[] adminPermissions = Permissions.All;
 
 
-            await AssignPermissionsAsync(
-                context,
-                userRole,
-                userPermissions
-            );
+            if (userRole != null)
+            {
+                await AssignPermissionsAsync(context, userRole, userPermissions);
+            }
 
-            await AssignPermissionsAsync(
-                context,
-                ownerRole,
-                ownerPermissions
-            );
+            if (ownerRole != null)
+            {
+                await AssignPermissionsAsync(context, ownerRole, ownerPermissions);
+            }
 
-            await AssignPermissionsAsync(
-                context,
-                adminRole,
-                adminPermissions
-            );
+            if (staffRole != null)
+            {
+                await AssignPermissionsAsync(context, staffRole, staffPermissions);
+            }
+
+            if (adminRole != null)
+            {
+                await AssignPermissionsAsync(context, adminRole, adminPermissions);
+            }
 
             await context.SaveChangesAsync();
         }

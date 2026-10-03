@@ -1,3 +1,4 @@
+using SportHub.API.DTOs.Common;
 using SportHub.API.DTOs.Sport;
 
 namespace SportHub.API.Services.Interfaces
@@ -6,7 +7,18 @@ namespace SportHub.API.Services.Interfaces
     {
         Task<List<SportResponse>> GetAllAsync();
 
+        Task<PagedResponse<SportResponse>> GetPagedAsync(
+            int page,
+            int size,
+            string? keyword = null,
+            string? status = null
+        );
+
         Task<SportResponse?> GetByIdAsync(int id);
+
+        Task<SportDto?> GetSportDtoByIdAsync(int id);
+
+        Task<List<SportDto>> GetAllSportDtosAsync();
 
         Task<SportResponse> CreateAsync(
             CreateSportRequest request

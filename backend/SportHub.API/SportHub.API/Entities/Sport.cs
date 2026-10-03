@@ -1,4 +1,4 @@
-﻿namespace SportHub.API.Entities
+namespace SportHub.API.Entities
 {
     public class Sport
     {
@@ -9,6 +9,8 @@
         public string? Description { get; set; }
 
         public string? IconUrl { get; set; }
+
+        public int DefaultMatchDurationMinutes { get; set; } = 60;
 
         public string Status { get; set; } = "ACTIVE";
 
