@@ -30,35 +30,35 @@ import {
   Zap,
 } from 'lucide-react';
 import { jwtDecode } from 'jwt-decode';
-import { getAuthClaims } from '@/services/authz';
+import { getAuthClaims, hasPermission } from '@/services/authz';
 import axiosClient from '@/config/axiosClient';
 import { cn } from '@/services/utils';
 
 const operations = [
   { title: 'Tổng quan', href: '/admin', icon: Home },
-  { title: 'Cơ sở & Sân', href: '/admin/venues', icon: Goal },
-  { title: 'Lịch sân', href: '/admin/schedule', icon: CalendarDays },
-  { title: 'Đặt sân', href: '/admin/bookings', icon: Ticket },
-  { title: 'Môn thể thao', href: '/admin/sports', icon: Volleyball },
-  { title: 'Tin nhắn', href: '/admin/messages', icon: MessageCircle },
-  { title: 'Giải đấu', href: '/admin/tournaments', icon: Trophy },
-  { title: 'Đội thể thao', href: '/admin/teams', icon: Users },
-  { title: 'Thanh toán', href: '/admin/payments', icon: CircleDollarSign },
-  { title: 'Mã giảm giá', href: '/admin/vouchers', icon: Ticket },
-  { title: 'Người dùng', href: '/admin/users', icon: Shield },
-  { title: 'Phân quyền', href: '/admin/permissions', icon: KeyRound },
-  { title: 'Đánh giá', href: '/admin/reviews', icon: Star },
+  { title: 'Cơ sở & Sân', href: '/admin/venues', icon: Goal, permissions: ['VIEW_VENUES'] },
+  { title: 'Lịch sân', href: '/admin/schedule', icon: CalendarDays, permissions: ['VIEW_COURTS'] },
+  { title: 'Đặt sân', href: '/admin/bookings', icon: Ticket, permissions: ['MANAGE_BOOKINGS', 'VIEW_OWNER_BOOKINGS', 'VIEW_OWN_BOOKINGS'] },
+  { title: 'Môn thể thao', href: '/admin/sports', icon: Volleyball, permissions: ['VIEW_SPORTS'] },
+  { title: 'Tin nhắn', href: '/admin/messages', icon: MessageCircle, permissions: ['VIEW_SUPPORT', 'MANAGE_SUPPORT'] },
+  { title: 'Giải đấu', href: '/admin/tournaments', icon: Trophy, permissions: ['VIEW_TOURNAMENTS'] },
+  { title: 'Đội thể thao', href: '/admin/teams', icon: Users, permissions: ['VIEW_TEAMS'] },
+  { title: 'Thanh toán', href: '/admin/payments', icon: CircleDollarSign, permissions: ['VIEW_PAYMENTS'] },
+  { title: 'Mã giảm giá', href: '/admin/vouchers', icon: Ticket, permissions: ['VIEW_VOUCHERS'] },
+  { title: 'Người dùng', href: '/admin/users', icon: Shield, permissions: ['VIEW_USERS'] },
+  { title: 'Phân quyền', href: '/admin/permissions', icon: KeyRound, permissions: ['VIEW_ROLES', 'VIEW_PERMISSIONS', 'MANAGE_ROLE_PERMISSIONS'] },
+  { title: 'Đánh giá', href: '/admin/reviews', icon: Star, permissions: ['MODERATE_REVIEWS'] },
 ];
 
 const topNav = [
   { label: 'TỔNG QUAN', href: '/admin' },
-  { label: 'CƠ SỞ & SÂN', href: '/admin/venues' },
-  { label: 'LỊCH SÂN', href: '/admin/schedule' },
-  { label: 'ĐẶT SÂN', href: '/admin/bookings' },
-  { label: 'TIN NHẮN', href: '/admin/messages' },
-  { label: 'GIẢI ĐẤU', href: '/admin/tournaments' },
-  { label: 'ĐỘI THỂ THAO', href: '/admin/teams' },
-  { label: 'THANH TOÁN', href: '/admin/payments' },
+  { label: 'CƠ SỞ & SÂN', href: '/admin/venues', permissions: ['VIEW_VENUES'] },
+  { label: 'LỊCH SÂN', href: '/admin/schedule', permissions: ['VIEW_COURTS'] },
+  { label: 'ĐẶT SÂN', href: '/admin/bookings', permissions: ['MANAGE_BOOKINGS', 'VIEW_OWNER_BOOKINGS'] },
+  { label: 'TIN NHẮN', href: '/admin/messages', permissions: ['VIEW_SUPPORT', 'MANAGE_SUPPORT'] },
+  { label: 'GIẢI ĐẤU', href: '/admin/tournaments', permissions: ['VIEW_TOURNAMENTS'] },
+  { label: 'ĐỘI THỂ THAO', href: '/admin/teams', permissions: ['VIEW_TEAMS'] },
+  { label: 'THANH TOÁN', href: '/admin/payments', permissions: ['VIEW_PAYMENTS'] },
 ];
 
 function activePath(pathname, href) {
@@ -87,6 +87,20 @@ export function AdminShell({ children }) {
   const token = typeof window !== 'undefined' ? localStorage.getItem('accessToken') : null;
   const { roles, username: authUsername, isAuthenticated } = getAuthClaims();
   const username = authUsername;
+
+  const isAdmin = roles.includes('ROLE_ADMIN') || roles.includes('ADMIN');
+
+  const visibleOperations = operations.filter((item) => {
+    if (!item.permissions || item.permissions.length === 0) return true;
+    if (isAdmin) return true;
+    return hasPermission(item.permissions);
+  });
+
+  const visibleTopNav = topNav.filter((item) => {
+    if (!item.permissions || item.permissions.length === 0) return true;
+    if (isAdmin) return true;
+    return hasPermission(item.permissions);
+  });
 
   const getRoleLabel = () => {
     if (roles.includes('ROLE_ADMIN') || roles.includes('ADMIN')) return 'Admin';
@@ -146,7 +160,7 @@ export function AdminShell({ children }) {
         <div className="my-5 h-px bg-border/70" />
 
         <nav className="flex flex-col gap-2 px-2" aria-label="Điều hướng quản trị">
-          {operations.map((item) => {
+          {visibleOperations.map((item) => {
             const Icon = item.icon;
             const active = activePath(pathname, item.href);
 
@@ -178,7 +192,7 @@ export function AdminShell({ children }) {
           </Link>
 
           <nav className="top-nav hidden lg:flex" aria-label="Danh mục">
-            {topNav.map((item) => (
+            {visibleTopNav.map((item) => (
               <Link
                 key={item.label}
                 to={item.href}

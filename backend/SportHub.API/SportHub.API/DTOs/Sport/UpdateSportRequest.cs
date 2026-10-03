@@ -15,8 +15,7 @@ namespace SportHub.API.DTOs.Sport
         [MaxLength(500)]
         public string? IconUrl { get; set; }
 
-        [Required]
         [MaxLength(30)]
-        public string Status { get; set; } = string.Empty;
+        public string? Status { get; set; } = "ACTIVE";
     }
 }

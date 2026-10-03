@@ -152,9 +152,9 @@ namespace SportHub.API.Services
                 );
             }
 
-            string status = request.Status
-                .Trim()
-                .ToUpperInvariant();
+            string status = !string.IsNullOrWhiteSpace(request.Status)
+                ? request.Status.Trim().ToUpperInvariant()
+                : (sport.Status ?? "ACTIVE");
 
             if (status != "ACTIVE" && status != "INACTIVE")
             {

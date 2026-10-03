@@ -28,11 +28,21 @@ builder.Services.AddScoped<IPermissionRepository, PermissionRepository>();
 builder.Services.AddScoped<ISportRepository, SportRepository>();
 
 // Services (Async)
+builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.AddScoped<IRoleService, RoleService>();
 builder.Services.AddScoped<ISportService, SportService>();
-builder.Services.AddScoped<IImageStorageService, AzureBlobStorageService>();
+
+// Image Storage (Dùng LocalStorageService khi không có cấu hình Azure)
+if (!string.IsNullOrWhiteSpace(builder.Configuration["AzureStorage:ConnectionString"]))
+{
+    builder.Services.AddScoped<IImageStorageService, AzureBlobStorageService>();
+}
+else
+{
+    builder.Services.AddScoped<IImageStorageService, LocalStorageService>();
+}
 
 // Password Hasher
 builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
@@ -153,6 +163,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+app.UseStaticFiles();
 
 app.UseCors("AllowAll");
 

@@ -1,0 +1,90 @@
+import axiosClient from '@/config/axiosClient';
+
+/**
+ * Lấy danh sách môn thể thao có phân trang và tìm kiếm cho Admin
+ * @param {string} keyword
+ * @param {number} page (0-based)
+ * @param {number} size
+ */
+export const getSports = async (keyword = '', page = 0, size = 10) => {
+  const params = {
+    page: (page || 0) + 1, // backend dùng 1-based page
+    size: size || 10,
+  };
+
+  if (keyword?.trim()) {
+    params.keyword = keyword.trim();
+  }
+
+  const response = await axiosClient.get('/admin/sports', { params });
+  const data = response.data;
+
+  // Chuẩn hóa dữ liệu cho SportsPage
+  return {
+    ...response,
+    data: {
+      content: data.items || [],
+      totalPages: data.totalPages || 0,
+      totalElements: data.totalItems || 0,
+      page: data.page - 1,
+      size: data.size,
+    },
+  };
+};
+
+/**
+ * Lấy danh sách môn thể thao cho Public (User)
+ */
+export const getPublicSports = () => {
+  return axiosClient.get('/sports');
+};
+
+export const getSportById = (id) => {
+  return axiosClient.get(`/sports/${id}`);
+};
+
+export const createSport = (data) => {
+  return axiosClient.post('/admin/sports', {
+    name: data.name?.trim(),
+    description: data.description?.trim() || null,
+    iconUrl: data.iconUrl || null,
+    defaultMatchDurationMinutes: Number(data.defaultMatchDurationMinutes) || 60,
+    status: data.status || 'ACTIVE',
+  });
+};
+
+export const updateSport = (id, data) => {
+  return axiosClient.put(`/admin/sports/${id}`, {
+    name: data.name?.trim(),
+    description: data.description?.trim() || null,
+    iconUrl: data.iconUrl || null,
+    defaultMatchDurationMinutes: Number(data.defaultMatchDurationMinutes) || 60,
+    status: data.status || 'ACTIVE',
+  });
+};
+
+export const updateSportIcon = (id, file) => {
+  const formData = new FormData();
+  formData.append('file', file);
+  return axiosClient.put(`/admin/sports/${id}/image`, formData, {
+    headers: {
+      'Content-Type': 'multipart/form-data',
+    },
+  });
+};
+
+export const deleteSport = (id) => {
+  return axiosClient.delete(`/admin/sports/${id}`);
+};
+
+export const sportService = {
+  getSports,
+  getPublicSports,
+  getSportById,
+  createSport,
+  updateSport,
+  updateSportIcon,
+  deleteSport,
+};
+
+export default sportService;
