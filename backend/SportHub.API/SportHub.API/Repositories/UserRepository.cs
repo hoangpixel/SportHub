@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using SportHub.API.Data;
 using SportHub.API.Entities;
+using SportHub.API.Enums;
 using SportHub.API.Repositories.Interfaces;
 
 namespace SportHub.API.Repositories
@@ -14,7 +15,12 @@ namespace SportHub.API.Repositories
             _context = context;
         }
 
-        public async Task<(List<User> Users, int TotalCount)> GetPagedAsync(int page,int size, string? keyword)
+        public async Task<(List<User> Users, int TotalCount)> GetPagedAsync(
+            int page,
+            int size,
+            string? keyword,
+            string? role = null,
+            string? status = null)
         {
             var query = _context.Users
                 .AsNoTracking()
@@ -23,11 +29,23 @@ namespace SportHub.API.Repositories
             if (!string.IsNullOrWhiteSpace(keyword))
             {
                 string value = keyword.Trim().ToLower();
-
                 query = query.Where(u =>
                     u.Username.ToLower().Contains(value) ||
-                    u.Email.ToLower().Contains(value)
+                    u.Email.ToLower().Contains(value) ||
+                    (u.Profile != null && u.Profile.FullName != null && u.Profile.FullName.ToLower().Contains(value)) ||
+                    (u.Profile != null && u.Profile.Phone != null && u.Profile.Phone.Contains(value))
                 );
+            }
+
+            if (!string.IsNullOrWhiteSpace(role))
+            {
+                string roleVal = role.Trim().ToUpperInvariant();
+                query = query.Where(u => u.UserRoles.Any(ur => ur.Role.Name.ToUpper() == roleVal));
+            }
+
+            if (!string.IsNullOrWhiteSpace(status) && Enum.TryParse<UserStatus>(status, true, out var userStatus))
+            {
+                query = query.Where(u => u.Status == userStatus);
             }
 
             int totalCount = await query.CountAsync();
@@ -35,9 +53,9 @@ namespace SportHub.API.Repositories
             var users = await query
                 .Include(u => u.Profile)
                 .Include(u => u.UserRoles)
-                .ThenInclude(ur => ur.Role)
-                    .ThenInclude(r => r.RolePermissions)
-                        .ThenInclude(rp => rp.Permission)
+                    .ThenInclude(ur => ur.Role)
+                        .ThenInclude(r => r.RolePermissions)
+                            .ThenInclude(rp => rp.Permission)
                 .OrderByDescending(u => u.CreatedAt)
                 .Skip((page - 1) * size)
                 .Take(size)
@@ -46,21 +64,28 @@ namespace SportHub.API.Repositories
             return (users, totalCount);
         }
 
-        public async Task<bool> ExistsByUsernameAsync(string username)
+        public async Task<bool> ExistsByUsernameAsync(string username, int? excludeId = null)
         {
+            string normalized = username.Trim().ToLower();
             return await _context.Users
-                .AnyAsync(u => u.Username == username);
+                .AnyAsync(u => u.Username.ToLower() == normalized && (!excludeId.HasValue || u.Id != excludeId.Value));
         }
 
-        public async Task<bool> ExistsByEmailAsync(string email)
+        public async Task<bool> ExistsByEmailAsync(string email, int? excludeId = null)
         {
+            string normalized = email.Trim().ToLower();
             return await _context.Users
-                .AnyAsync(u => u.Email == email);
+                .AnyAsync(u => u.Email.ToLower() == normalized && (!excludeId.HasValue || u.Id != excludeId.Value));
         }
 
         public async Task AddAsync(User user)
         {
             await _context.Users.AddAsync(user);
+        }
+
+        public void Remove(User user)
+        {
+            _context.Users.Remove(user);
         }
 
         public async Task SaveChangesAsync()
@@ -70,7 +95,7 @@ namespace SportHub.API.Repositories
 
         public async Task<User?> GetByUsernameOrEmailAsync(string usernameOrEmail)
         {
-            string value = usernameOrEmail.Trim();
+            string value = usernameOrEmail.Trim().ToLower();
 
             return await _context.Users
                 .Include(u => u.Profile)
@@ -79,8 +104,8 @@ namespace SportHub.API.Repositories
                         .ThenInclude(r => r.RolePermissions)
                             .ThenInclude(rp => rp.Permission)
                 .FirstOrDefaultAsync(u =>
-                    u.Username == value ||
-                    u.Email == value.ToLowerInvariant()
+                    u.Username.ToLower() == value ||
+                    u.Email.ToLower() == value
                 );
         }
 
@@ -95,33 +120,23 @@ namespace SportHub.API.Repositories
                 .FirstOrDefaultAsync(u => u.Id == id);
         }
 
-    public Task ReplaceRolesAsync(User user, IEnumerable<Role> roles)
-    {
-        var oldUserRoles = user.UserRoles.ToList();
-
-        _context.UserRoles.RemoveRange(oldUserRoles);
-
-        user.UserRoles.Clear();
-
-        foreach (var role in roles)
+        public async Task ReplaceRolesAsync(User user, IEnumerable<Role> roles)
         {
-            var userRole = new UserRole
+            var oldUserRoles = await _context.UserRoles
+                .Where(ur => ur.UserId == user.Id)
+                .ToListAsync();
+
+            _context.UserRoles.RemoveRange(oldUserRoles);
+
+            foreach (var role in roles)
             {
-                UserId = user.Id,
-                RoleId = role.Id,
-
-                User = user,
-                Role = role,
-
-                CreatedAt = DateTime.Now
-            };
-
-            _context.UserRoles.Add(userRole);
-
-            // user.UserRoles.Add(userRole);
+                await _context.UserRoles.AddAsync(new UserRole
+                {
+                    UserId = user.Id,
+                    RoleId = role.Id,
+                    CreatedAt = DateTime.Now
+                });
+            }
         }
-
-        return Task.CompletedTask;
-    }
     }
 }

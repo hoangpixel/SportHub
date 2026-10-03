@@ -19,6 +19,35 @@ namespace SportHub.API.Controllers
             _imageStorageService = imageStorageService;
         }
 
+        // Lấy danh sách môn thể thao có phân trang và tìm kiếm cho Admin
+        [Authorize(Policy = Permissions.ViewSports)]
+        [HttpGet]
+        public async Task<IActionResult> GetSports(
+            [FromQuery] int page = 1,
+            [FromQuery] int size = 10,
+            [FromQuery] string? keyword = null,
+            [FromQuery] string? status = null)
+        {
+            if (page < 1)
+            {
+                return BadRequest(new { message = "Page phải >= 1." });
+            }
+
+            if (size < 1 || size > 100)
+            {
+                return BadRequest(new { message = "Size phải từ 1 đến 100." });
+            }
+
+            var result = await _sportService.GetPagedAsync(
+                page,
+                size,
+                keyword,
+                status
+            );
+
+            return Ok(result);
+        }
+
 
         // Tạo môn thể thao mới
         [Authorize(Policy = Permissions.CreateSport)]

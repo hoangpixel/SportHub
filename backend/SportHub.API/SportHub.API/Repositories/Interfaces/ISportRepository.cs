@@ -6,6 +6,13 @@ namespace SportHub.API.Repositories.Interfaces
     {
         Task<List<Sport>> GetAllAsync();
 
+        Task<(List<Sport> Sports, int TotalCount)> GetPagedAsync(
+            int page,
+            int size,
+            string? keyword = null,
+            string? status = null
+        );
+
         Task<Sport?> GetByIdAsync(int id);
 
         Task<bool> ExistsByNameAsync(
