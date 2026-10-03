@@ -55,14 +55,17 @@ namespace SportHub.API.Data.Seed
             string[] userPermissions =
             {
                 Permissions.ViewSports,
+                Permissions.ViewVenues,
+                Permissions.ViewCourts,
                 Permissions.CreateBooking,
                 Permissions.ViewOwnBookings,
-
+                Permissions.ViewTeams,
                 Permissions.CreateTeam,
+                Permissions.ViewTournaments,
                 Permissions.RegisterTournament,
-
+                Permissions.ViewMatches,
                 Permissions.CreateReview,
-                Permissions.ReplySupport
+                Permissions.ViewSupport
             };
 
 
@@ -73,20 +76,23 @@ namespace SportHub.API.Data.Seed
             string[] ownerPermissions =
             {
                 Permissions.ViewSports,
+                Permissions.ViewVenues,
+                Permissions.ViewCourts,
                 Permissions.CreateBooking,
                 Permissions.ViewOwnBookings,
-
+                Permissions.ViewTeams,
                 Permissions.CreateTeam,
+                Permissions.ViewTournaments,
                 Permissions.RegisterTournament,
-
+                Permissions.ViewMatches,
                 Permissions.CreateReview,
+                Permissions.ViewSupport,
 
+                Permissions.ViewOwnerDashboard,
                 Permissions.CreateVenue,
                 Permissions.UpdateOwnVenue,
                 Permissions.ManageOwnCourts,
-                Permissions.ViewOwnerBookings,
-                Permissions.ViewOwnerDashboard,
-                Permissions.ReplySupport
+                Permissions.ViewOwnerBookings
             };
 
 
@@ -98,10 +104,17 @@ namespace SportHub.API.Data.Seed
             {
                 Permissions.ViewUsers,
                 Permissions.ViewSports,
+                Permissions.ViewVenues,
+                Permissions.ViewCourts,
+                Permissions.ManageBookings,
+                Permissions.ModerateReviews,
+                Permissions.ViewTeams,
+                Permissions.ViewTournaments,
                 Permissions.ManageTournaments,
-                Permissions.RecordMatchResult,
-                Permissions.ManageSupport,
-                Permissions.ReplySupport
+                Permissions.ViewMatches,
+                Permissions.ManageMatches,
+                Permissions.ViewSupport,
+                Permissions.ManageSupport
             };
 
 

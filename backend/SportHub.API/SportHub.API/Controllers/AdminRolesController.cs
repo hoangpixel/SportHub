@@ -40,7 +40,7 @@ namespace SportHub.API.Controllers
         }
 
         // Tạo vai trò (Role) mới
-        [Authorize(Policy = Permissions.ManageRoles)]
+        [Authorize(Policy = Permissions.ManageRolePermissions)]
         [HttpPost("roles")]
         public async Task<IActionResult> CreateRole([FromBody] CreateRoleRequest request)
         {
@@ -56,7 +56,7 @@ namespace SportHub.API.Controllers
         }
 
         // Gán / Cập nhật danh sách Permission cho một Role
-        [Authorize(Policy = Permissions.ManagePermissions)]
+        [Authorize(Policy = Permissions.ManageRolePermissions)]
         [HttpPut("roles/{id:int}/permissions")]
         public async Task<IActionResult> UpdateRolePermissions(
             int id,

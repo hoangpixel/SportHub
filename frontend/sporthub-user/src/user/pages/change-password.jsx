@@ -1,27 +1,75 @@
-﻿import { useState } from 'react';
-import { ShieldCheck, Eye, EyeOff, CheckCircle2 } from 'lucide-react';
+import { useState } from 'react';
+import { ShieldCheck, Eye, EyeOff, CheckCircle2, Loader2 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ProfileSidebar } from './profile';
+import { userService } from '@/services/userService';
+import { showToast, showSuccessAlert, showErrorAlert } from '@/services/toast';
+import { cn } from '@/services/utils';
 
 export default function UserChangePasswordPage() {
-  const [showPassword, setShowPassword] = useState(false);
+  const [showOldPassword, setShowOldPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (newPassword !== confirmPassword) {
-      alert('Mật khẩu xác nhận chưa khớp!');
+    setErrorMessage('');
+
+    if (newPassword.length < 6) {
+      setErrorMessage('Mật khẩu mới phải có ít nhất 6 ký tự.');
       return;
     }
-    alert('Cập nhật mật khẩu thành công!');
-    setCurrentPassword('');
-    setNewPassword('');
-    setConfirmPassword('');
+
+    if (newPassword !== confirmPassword) {
+      setErrorMessage('Mật khẩu xác nhận không khớp với mật khẩu mới.');
+      return;
+    }
+
+    if (currentPassword === newPassword) {
+      setErrorMessage('Mật khẩu mới không được trùng với mật khẩu hiện tại.');
+      return;
+    }
+
+    try {
+      setIsLoading(true);
+      await userService.changePassword({
+        oldPassword: currentPassword,
+        newPassword: newPassword,
+        confirmPassword: confirmPassword,
+      });
+
+      await showSuccessAlert(
+        'Đổi mật khẩu thành công!',
+        'Mật khẩu tài khoản của bạn đã được cập nhật an toàn.'
+      );
+
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+    } catch (error) {
+      console.error('Change password error:', error);
+      let msg = error.response?.data?.message;
+      if (!msg && error.response?.data?.errors) {
+        const firstKey = Object.keys(error.response.data.errors)[0];
+        msg = error.response.data.errors[firstKey]?.[0];
+      }
+      if (!msg) {
+        msg = error.response?.data?.title || 'Không thể đổi mật khẩu. Vui lòng kiểm tra lại mật khẩu hiện tại.';
+      }
+      setErrorMessage(msg);
+      showErrorAlert('Đổi mật khẩu thất bại', msg);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -34,60 +82,92 @@ export default function UserChangePasswordPage() {
             <div className="mb-6">
               <h1 className="text-2xl font-bold tracking-tight text-foreground">Đổi mật khẩu</h1>
               <p className="text-xs text-muted-foreground mt-1">
-                Đặt mật khẩu mới để bảo vệ tài khoản của bạn tốt hơn.
+                Đặt mật khẩu mới để bảo vệ tài khoản và thông tin của bạn.
               </p>
             </div>
 
             <div className="grid gap-6 lg:grid-cols-3">
               <Card className="lg:col-span-2 rounded-2xl border-border shadow-sm">
                 <CardContent className="p-6 sm:p-8">
+                  {errorMessage && (
+                    <div className="mb-4 p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-xs font-medium">
+                      {errorMessage}
+                    </div>
+                  )}
+
                   <form onSubmit={handleSubmit} className="space-y-4">
                     <div className="space-y-1.5">
-                      <Label className="text-xs font-semibold">Mật khẩu hiện tại</Label>
+                      <Label className="text-xs font-semibold">Mật khẩu hiện tại *</Label>
                       <div className="relative">
                         <Input
-                          type={showPassword ? 'text' : 'password'}
+                          type={showOldPassword ? 'text' : 'password'}
                           placeholder="Nhập mật khẩu hiện tại"
                           className="bg-background text-sm pr-9"
                           value={currentPassword}
                           onChange={(e) => setCurrentPassword(e.target.value)}
                           required
+                          disabled={isLoading}
+                          autoComplete="current-password"
                         />
                         <button
                           type="button"
-                          onClick={() => setShowPassword(!showPassword)}
+                          onClick={() => setShowOldPassword(!showOldPassword)}
                           className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                          disabled={isLoading}
                         >
-                          {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                          {showOldPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                         </button>
                       </div>
                     </div>
 
                     <div className="space-y-1.5">
-                      <Label className="text-xs font-semibold">Mật khẩu mới</Label>
+                      <Label className="text-xs font-semibold">Mật khẩu mới *</Label>
                       <div className="relative">
                         <Input
-                          type={showPassword ? 'text' : 'password'}
-                          placeholder="Nhập mật khẩu mới"
+                          type={showNewPassword ? 'text' : 'password'}
+                          placeholder="Tạo mật khẩu mới (tối thiểu 6 ký tự)"
                           className="bg-background text-sm pr-9"
                           value={newPassword}
                           onChange={(e) => setNewPassword(e.target.value)}
                           required
+                          disabled={isLoading}
+                          autoComplete="new-password"
                         />
+                        <button
+                          type="button"
+                          onClick={() => setShowNewPassword(!showNewPassword)}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                          disabled={isLoading}
+                        >
+                          {showNewPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                        </button>
                       </div>
                     </div>
 
                     <div className="space-y-1.5">
-                      <Label className="text-xs font-semibold">Xác nhận mật khẩu mới</Label>
+                      <Label className="text-xs font-semibold">Xác nhận mật khẩu mới *</Label>
                       <div className="relative">
                         <Input
-                          type={showPassword ? 'text' : 'password'}
+                          type={showConfirmPassword ? 'text' : 'password'}
                           placeholder="Nhập lại mật khẩu mới"
-                          className="bg-background text-sm pr-9 border-destructive"
+                          className={cn(
+                            'bg-background text-sm pr-9',
+                            confirmPassword && confirmPassword !== newPassword && 'border-destructive'
+                          )}
                           value={confirmPassword}
                           onChange={(e) => setConfirmPassword(e.target.value)}
                           required
+                          disabled={isLoading}
+                          autoComplete="new-password"
                         />
+                        <button
+                          type="button"
+                          onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                          disabled={isLoading}
+                        >
+                          {showConfirmPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                        </button>
                       </div>
                       {confirmPassword && confirmPassword !== newPassword && (
                         <p className="text-[11px] text-destructive mt-1 font-semibold">
@@ -96,14 +176,19 @@ export default function UserChangePasswordPage() {
                       )}
                     </div>
 
-                    <Button type="submit" className="font-bold px-6 mt-4">
-                      Cập nhật mật khẩu
+                    <Button
+                      type="submit"
+                      disabled={isLoading}
+                      className="font-bold px-6 mt-4 flex items-center gap-2"
+                    >
+                      {isLoading && <Loader2 className="size-4 animate-spin" />}
+                      {isLoading ? 'Đang cập nhật...' : 'Cập nhật mật khẩu'}
                     </Button>
                   </form>
                 </CardContent>
               </Card>
 
-              {/* Account Security Tips Box (matching mockup Trang 04) */}
+              {/* Account Security Tips Box */}
               <div className="lg:col-span-1">
                 <Card className="rounded-2xl border-border bg-card shadow-sm">
                   <CardContent className="p-6">
@@ -117,7 +202,7 @@ export default function UserChangePasswordPage() {
                     <ul className="space-y-2.5 text-xs">
                       <li className="flex items-center gap-2 text-foreground font-medium">
                         <CheckCircle2 className="size-4 text-emerald-500 shrink-0" />
-                        Ít nhất 8 ký tự
+                        Ít nhất 6 ký tự
                       </li>
                       <li className="flex items-center gap-2 text-foreground font-medium">
                         <CheckCircle2 className="size-4 text-emerald-500 shrink-0" />
@@ -125,7 +210,7 @@ export default function UserChangePasswordPage() {
                       </li>
                       <li className="flex items-center gap-2 text-foreground font-medium">
                         <CheckCircle2 className="size-4 text-emerald-500 shrink-0" />
-                        Không sử dụng thông tin cá nhân
+                        Không sử dụng mật khẩu cũ
                       </li>
                     </ul>
                   </CardContent>

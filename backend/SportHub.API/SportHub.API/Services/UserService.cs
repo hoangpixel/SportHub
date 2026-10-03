@@ -322,7 +322,10 @@ namespace SportHub.API.Services
             user.Profile.Phone = request.Phone?.Trim();
             user.Profile.Gender = request.Gender?.Trim();
             user.Profile.DateOfBirth = request.DateOfBirth;
-            user.Profile.AvatarUrl = request.AvatarUrl?.Trim();
+            if (!string.IsNullOrWhiteSpace(request.AvatarUrl))
+            {
+                user.Profile.AvatarUrl = request.AvatarUrl.Trim();
+            }
             user.Profile.Address = request.Address?.Trim();
             user.Profile.City = request.City?.Trim();
 

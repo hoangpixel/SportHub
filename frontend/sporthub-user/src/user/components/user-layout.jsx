@@ -1,12 +1,14 @@
 import { useLocation, Link, useNavigate } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import {
-  Search, Bell, User, Menu, X, Moon, Sun, ChevronDown, Send, Paperclip,
-  LogOut, Shield, KeyRound, CalendarDays, Users, Trophy, Maximize2, CheckCheck
+  Search, Bell, User, Menu, X, Moon, Sun, ChevronDown, Send,
+  LogOut, Shield, KeyRound, CalendarDays, Users, Trophy
 } from 'lucide-react';
 import { cn } from '@/services/utils';
-import { users } from '@/services/mock-data';
-import { UserFooter } from '@/user/components/user-footer';
+import { jwtDecode } from "jwt-decode";
+import { getAuthClaims } from '@/services/authz';
+import axiosClient from '@/config/axiosClient';
+import { UserFooter } from './user-footer';
 
 const navLinks = [
   { title: 'Khám phá', href: '/' },
@@ -29,11 +31,182 @@ export function UserLayout({ children }) {
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [chatWidgetOpen, setChatWidgetOpen] = useState(false);
   const [chatInput, setChatInput] = useState('');
-  const [widgetMessages, setWidgetMessages] = useState([
-    { id: 1, sender: 'admin', text: 'Xin chào Minh Huy! SportHub có thể hỗ trợ gì cho bạn?', time: '14:20' },
-    { id: 2, sender: 'user', text: 'Chào bạn, mình cần hỗ trợ thông tin đơn đặt sân ạ.', time: '14:22' },
-    { id: 3, sender: 'admin', text: 'Dạ, bạn vui lòng cho mình xin mã đơn hoặc số điện thoại nhé!', time: '14:23' },
+
+  const [userProfile, setUserProfile] = useState(null);
+
+  // 1. Lấy thông tin xác thực từ token và auth claims
+  const token = typeof window !== 'undefined' ? localStorage.getItem('accessToken') : null;
+  const { roles, username: authUsername, email: authEmail, isAuthenticated } = getAuthClaims();
+  let username = authUsername;
+  let email = authEmail;
+
+  const canAccessAdmin = roles?.some((r) =>
+    ['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF', 'ADMIN', 'OWNER', 'STAFF'].includes(r)
+  );
+
+  // =========================================================================
+  // DỮ LIỆU MOCK HỖ TRỢ TRỰC TUYẾN (DÙNG ĐỂ TEST GIAO DIỆN & GỬI BẠN LÀM API)
+  // =========================================================================
+  const [supportConversations, setSupportConversations] = useState([
+    { id: 101, subject: 'Đặt sân', status: 'IN_PROGRESS' },
+    { id: 102, subject: 'Thanh toán', status: 'CLOSED' }
   ]);
+
+  const [mockMessagesDb, setMockMessagesDb] = useState({
+    101: [
+      {
+        id: 1,
+        content: 'Chào bạn! SportHub có thể hỗ trợ gì về lịch đặt sân cho bạn hôm nay ạ?',
+        sentAt: new Date(Date.now() - 1000 * 60 * 15).toISOString(),
+        sender: {
+          username: 'staff_thuy',
+          fullName: 'Nguyễn Thu Thủy (CSKH)',
+          phone: '0912 345 678',
+          roles: ['ROLE_STAFF']
+        }
+      },
+      {
+        id: 2,
+        content: 'Mình muốn hỏi về việc dời lịch đặt sân tennis tối nay sang ngày mai được không ạ?',
+        sentAt: new Date(Date.now() - 1000 * 60 * 10).toISOString(),
+        sender: {
+          username: username || 'current_user',
+          fullName: userProfile?.fullName || username,
+          roles: ['ROLE_USER']
+        }
+      },
+      {
+        id: 3,
+        content: 'Dạ hoàn toàn được bạn nhé! Bạn vui lòng cung cấp mã đơn hoặc số điện thoại đặt sân để mình kiểm tra khung giờ trống nha.',
+        sentAt: new Date(Date.now() - 1000 * 60 * 5).toISOString(),
+        sender: {
+          username: 'admin_sporthub',
+          fullName: 'Trần Văn Bảo (Quản lý)',
+          phone: '0988 776 655',
+          roles: ['ROLE_ADMIN']
+        }
+      }
+    ],
+    102: [
+      {
+        id: 4,
+        content: 'Đơn hàng SH20092601 của bạn đã được hệ thống xác nhận thanh toán thành công qua VNPay.',
+        sentAt: new Date(Date.now() - 1000 * 60 * 60 * 24).toISOString(),
+        sender: {
+          username: 'system_accountant',
+          fullName: 'Kế toán SportHub',
+          phone: '028 7300 8888',
+          roles: ['ROLE_STAFF']
+        }
+      }
+    ]
+  });
+
+  const [supportConversationId, setSupportConversationId] = useState(101);
+  const [widgetMessages, setWidgetMessages] = useState([]);
+  const [newSupportMode, setNewSupportMode] = useState(false);
+  const [supportSubject, setSupportSubject] = useState('Đặt sân');
+
+  const activeConversation = supportConversations.find((item) => item.id === supportConversationId) || null;
+
+  function getSupportRoleLabel(roles = []) {
+    if (roles.includes('ADMIN') || roles.includes('ROLE_ADMIN')) return 'Admin';
+    if (roles.includes('STAFF') || roles.includes('ROLE_STAFF')) return 'Nhân viên hỗ trợ';
+    if (roles.includes('OWNER') || roles.includes('ROLE_OWNER')) return 'Chủ sân';
+    return 'Thành viên';
+  }
+
+  // Load tin nhắn tương ứng với cuộc hội thoại đang chọn
+  useEffect(() => {
+    if (supportConversationId && mockMessagesDb[supportConversationId]) {
+      setWidgetMessages(mockMessagesDb[supportConversationId]);
+    } else {
+      setWidgetMessages([]);
+    }
+  }, [supportConversationId, mockMessagesDb]);
+
+  const handleSelectSupportConversation = (conversationId) => {
+    const id = Number(conversationId);
+    setSupportConversationId(id);
+    setNewSupportMode(false);
+  };
+
+  const handleNewSupportConversation = () => {
+    setSupportConversationId(null);
+    setWidgetMessages([]);
+    setNewSupportMode(true);
+    setSupportSubject('Đặt sân');
+  };
+
+  const handleOpenSupportChat = () => {
+    if (!isAuthenticated) {
+      navigate('/login');
+      return;
+    }
+    setChatWidgetOpen((v) => !v);
+  };
+
+  // Mock gửi tin nhắn và tự động phản hồi
+  const handleSendWidgetMsg = (e) => {
+    e.preventDefault();
+    const content = chatInput.trim();
+    if (!content) return;
+
+    let targetConvId = supportConversationId;
+
+    // Nếu đang tạo yêu cầu mới
+    if (!targetConvId) {
+      targetConvId = Date.now();
+      const newConv = {
+        id: targetConvId,
+        subject: supportSubject,
+        status: 'OPEN'
+      };
+      setSupportConversations((prev) => [newConv, ...prev]);
+      setSupportConversationId(targetConvId);
+      setNewSupportMode(false);
+    }
+
+    // Tạo tin nhắn của user
+    const userMsg = {
+      id: Date.now(),
+      content: content,
+      sentAt: new Date().toISOString(),
+      sender: {
+        username: username || 'current_user',
+        fullName: userProfile?.fullName || username,
+        roles: ['ROLE_USER']
+      }
+    };
+
+    setMockMessagesDb((prev) => ({
+      ...prev,
+      [targetConvId]: [...(prev[targetConvId] || []), userMsg]
+    }));
+    setChatInput('');
+
+    // Mock giả lập nhân viên trả lời sau 1 giây
+    setTimeout(() => {
+      const staffReply = {
+        id: Date.now() + 1,
+        content: `SportHub đã tiếp nhận yêu cầu về "${supportSubject}". Nhân viên phụ trách sẽ hỗ trợ bạn ngay lập tức!`,
+        sentAt: new Date().toISOString(),
+        sender: {
+          username: 'staff_hotline',
+          fullName: 'Lê Minh Trí (Trực ca)',
+          phone: '0903 999 888',
+          roles: ['ROLE_STAFF']
+        }
+      };
+
+      setMockMessagesDb((prev) => ({
+        ...prev,
+        [targetConvId]: [...(prev[targetConvId] || []), staffReply]
+      }));
+    }, 1000);
+  };
+
+  // =========================================================================
 
   const [isDark, setIsDark] = useState(() => {
     if (typeof window !== 'undefined') {
@@ -45,7 +218,30 @@ export function UserLayout({ children }) {
     return false;
   });
 
-  const currentUser = users.find((u) => u.roles.includes('customer')) || { fullName: 'Minh Huy' };
+  useEffect(() => {
+    if (!token) return;
+
+    const fetchUserHeader = async () => {
+      try {
+        const response = await axiosClient.get("/users/me");
+        setUserProfile(response.data);
+      } catch (err) {
+        console.error("Không thể tải avatar trên header:", err);
+      }
+    };
+    fetchUserHeader();
+
+    const handleProfileUpdated = (e) => {
+      if (e.detail) {
+        setUserProfile(e.detail);
+      }
+    };
+
+    window.addEventListener('userProfileUpdated', handleProfileUpdated);
+    return () => {
+      window.removeEventListener('userProfileUpdated', handleProfileUpdated);
+    };
+  }, [token]);
 
   useEffect(() => {
     if (isDark) {
@@ -62,40 +258,21 @@ export function UserLayout({ children }) {
     setUserMenuOpen(false);
   }, [pathname]);
 
-  const handleSendWidgetMsg = (e) => {
-    e.preventDefault();
-    if (!chatInput.trim()) return;
-
-    const newMsg = {
-      id: Date.now(),
-      sender: 'user',
-      text: chatInput,
-      time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
-    };
-
-    setWidgetMessages((prev) => [...prev, newMsg]);
-    setChatInput('');
-
-    setTimeout(() => {
-      setWidgetMessages((prev) => [
-        ...prev,
-        {
-          id: Date.now() + 1,
-          sender: 'admin',
-          text: 'Cảm ơn bạn! Đội ngũ Admin SportHub đang kiểm tra và sẽ hỗ trợ ngay.',
-          time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
-        },
-      ]);
-    }, 1000);
+  const handleLogout = () => {
+    localStorage.removeItem("accessToken");
+    localStorage.removeItem("user");
+    navigate("/login");
   };
+
+  const currentDisplayName = userProfile?.fullName || userProfile?.username || username || "Thành viên";
+  const avatarUrl = userProfile?.avatarUrl;
 
   return (
     <div className="min-h-screen bg-[#f8fafc] dark:bg-[#0f1115] text-foreground font-sans flex flex-col">
       {/* Top Navbar */}
       <header className="sticky top-0 z-50 border-b border-border/80 bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/85 shadow-sm">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-          
-          {/* Logo */}
+
           <Link to="/" className="flex items-center gap-2 text-xl font-extrabold tracking-tight shrink-0">
             <img src="/cr72.png" alt="SportHub" className="size-8 object-contain dark:hidden" />
             <img src="/cr7-dark.png" alt="SportHub" className="size-8 object-contain hidden dark:block" />
@@ -104,8 +281,7 @@ export function UserLayout({ children }) {
             </span>
           </Link>
 
-          {/* Desktop Navigation */}
-          <nav className="hidden lg:flex items-center gap-4 xl:gap-6" aria-label="Menu chính">
+          <nav className="hidden md:flex items-center gap-6" aria-label="Menu chính">
             {navLinks.map((item) => {
               const active = activePath(pathname, item.href);
               return (
@@ -125,9 +301,7 @@ export function UserLayout({ children }) {
             })}
           </nav>
 
-          {/* Right Actions */}
           <div className="flex items-center gap-3">
-            {/* Search Icon */}
             <button
               onClick={() => navigate('/venues')}
               className="flex size-9 items-center justify-center rounded-full hover:bg-muted transition-colors cursor-pointer text-muted-foreground hover:text-foreground"
@@ -137,7 +311,6 @@ export function UserLayout({ children }) {
               <Search className="size-5" />
             </button>
 
-            {/* Dark/Light Toggle */}
             <button
               onClick={() => setIsDark((v) => !v)}
               className="flex size-9 items-center justify-center rounded-full hover:bg-muted transition-colors cursor-pointer text-muted-foreground hover:text-foreground"
@@ -146,82 +319,101 @@ export function UserLayout({ children }) {
               {isDark ? <Sun className="size-5 text-amber-400" /> : <Moon className="size-5" />}
             </button>
 
-            {/* Support Chat shortcut */}
-            <Link
-              to="/chat-support"
-              className="relative flex size-9 items-center justify-center rounded-full hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
-              title="Hỗ trợ trực tuyến"
-            >
-              <Bell className="size-5" />
-              <span className="absolute top-1.5 right-1.5 flex size-2 rounded-full bg-primary" />
-            </Link>
-
-            {/* User Dropdown */}
-            <div className="relative">
-              <button
-                onClick={() => setUserMenuOpen((v) => !v)}
-                className="flex items-center gap-2 rounded-full p-1 hover:bg-muted transition-colors cursor-pointer border border-border/60"
-              >
-                <div className="flex size-7 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
-                  MH
-                </div>
-                <span className="text-xs font-bold hidden sm:inline-block">Minh Huy</span>
-                <ChevronDown className="size-3.5 text-muted-foreground mr-1" />
-              </button>
-
-              {userMenuOpen && (
-                <>
-                  <div className="fixed inset-0 z-40" onClick={() => setUserMenuOpen(false)} />
-                  <div className="absolute right-0 top-full mt-2 w-56 rounded-2xl bg-card p-2 shadow-xl border border-border z-50 text-foreground animate-in fade-in zoom-in-95 duration-100">
-                    <div className="px-3 py-2 border-b border-border mb-1">
-                      <p className="text-xs font-bold">{currentUser.fullName}</p>
-                      <p className="text-[11px] text-muted-foreground">minhhuy@email.com</p>
+            {isAuthenticated ? (
+              <div className="relative">
+                <button
+                  onClick={() => setUserMenuOpen((v) => !v)}
+                  className="flex items-center gap-2 rounded-full p-1 hover:bg-muted transition-colors cursor-pointer border border-border/60"
+                >
+                  {avatarUrl ? (
+                    <img
+                      src={avatarUrl}
+                      alt="Avatar"
+                      className="size-7 rounded-full object-cover border border-border"
+                    />
+                  ) : (
+                    <div className="flex size-7 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
+                      {username?.charAt(0)?.toUpperCase() || "A"}
                     </div>
-                    <Link
-                      to="/profile"
-                      className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent cursor-pointer"
-                    >
-                      <User className="size-4 text-primary" /> Hồ sơ cá nhân
-                    </Link>
-                    <Link
-                      to="/change-password"
-                      className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent cursor-pointer"
-                    >
-                      <KeyRound className="size-4 text-primary" /> Đổi mật khẩu
-                    </Link>
-                    <Link
-                      to="/my-bookings"
-                      className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent cursor-pointer"
-                    >
-                      <CalendarDays className="size-4 text-primary" /> Lịch đặt của tôi
-                    </Link>
-                    <Link
-                      to="/my-teams"
-                      className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent cursor-pointer"
-                    >
-                      <Users className="size-4 text-primary" /> Đội của tôi
-                    </Link>
-                    <div className="my-1 border-t border-border" />
-                    <Link
-                      to="/admin"
-                      className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent text-amber-600 dark:text-amber-400 cursor-pointer"
-                    >
-                      <Shield className="size-4" /> Trang Quản trị (Admin)
-                    </Link>
-                    <Link
-                      to="/login"
-                      className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-destructive/10 text-destructive cursor-pointer"
-                    >
-                      <LogOut className="size-4" /> Đăng xuất
-                    </Link>
-                  </div>
-                </>
-              )}
-            </div>
+                  )}
 
-            {/* Mobile Hamburger */}
+                  <span className="text-xs font-bold hidden sm:inline-block max-w-[120px] truncate">
+                    {currentDisplayName}
+                  </span>
+                  <ChevronDown className="size-3.5 text-muted-foreground mr-1" />
+                </button>
+
+                {userMenuOpen && (
+                  <>
+                    <div className="fixed inset-0 z-40" onClick={() => setUserMenuOpen(false)} />
+                    <div className="absolute right-0 top-full mt-2 w-56 rounded-2xl bg-card p-2 shadow-xl border border-border z-50 text-foreground animate-in fade-in zoom-in-95 duration-100">
+                      <div className="px-3 py-2 border-b border-border mb-1">
+                        <p className="text-xs font-bold truncate">{currentDisplayName}</p>
+                        <p className="text-[11px] text-muted-foreground truncate">{userProfile?.email || email}</p>
+                      </div>
+
+                      <button
+                        onClick={() => navigate('/profile')}
+                        className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent cursor-pointer w-full text-left"
+                      >
+                        <User className="size-4 text-primary" /> Hồ sơ cá nhân
+                      </button>
+
+                      <Link
+                        to="/change-password"
+                        className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent cursor-pointer"
+                      >
+                        <KeyRound className="size-4 text-primary" /> Đổi mật khẩu
+                      </Link>
+
+                      <Link
+                        to="/my-bookings"
+                        className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent cursor-pointer"
+                      >
+                        <CalendarDays className="size-4 text-primary" /> Lịch đặt của tôi
+                      </Link>
+
+                      <Link
+                        to="/my-teams"
+                        className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent cursor-pointer"
+                      >
+                        <Users className="size-4 text-primary" /> Đội của tôi
+                      </Link>
+
+                      <div className="my-1 border-t border-border" />
+
+                      {canAccessAdmin && (
+                        <Link
+                          to="/admin"
+                          className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent text-amber-600 dark:text-amber-400 cursor-pointer"
+                        >
+                          <Shield className="size-4" /> Trang Quản trị (Admin)
+                        </Link>
+                      )}
+
+                      <button
+                        onClick={handleLogout}
+                        className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-destructive/10 text-destructive cursor-pointer w-full text-left"
+                      >
+                        <LogOut className="size-4" /> Đăng xuất
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            ) : (
+              <div className="flex items-center gap-2">
+                <Link
+                  to="/login"
+                  className="inline-flex items-center justify-center rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground shadow-sm hover:brightness-110 transition-all cursor-pointer"
+                >
+                  Đăng nhập
+                </Link>
+              </div>
+            )}
+
             <button
-              className="flex size-9 items-center justify-center rounded-lg hover:bg-muted lg:hidden cursor-pointer"
+              className="flex size-9 items-center justify-center rounded-lg hover:bg-muted md:hidden cursor-pointer"
               onClick={() => setMobileOpen(true)}
               aria-label="Mở menu"
             >
@@ -233,7 +425,7 @@ export function UserLayout({ children }) {
 
       {/* Mobile Drawer */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden">
+        <div className="fixed inset-0 z-50 md:hidden">
           <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setMobileOpen(false)} />
           <aside className="absolute right-0 top-0 h-full w-72 bg-card p-6 shadow-xl flex flex-col justify-between">
             <div>
@@ -263,11 +455,16 @@ export function UserLayout({ children }) {
                 })}
               </nav>
             </div>
-            <div className="border-t pt-4">
-              <Link to="/admin" className="flex items-center gap-2 text-xs font-semibold text-amber-600 mb-2">
-                <Shield className="size-4" /> Chuyển sang Admin Portal
-              </Link>
-            </div>
+            {canAccessAdmin && (
+              <div className="border-t pt-4">
+                <Link
+                  to="/admin"
+                  className="flex items-center gap-2 text-xs font-semibold text-amber-600 mb-2"
+                >
+                  <Shield className="size-4" /> Chuyển sang Admin Portal
+                </Link>
+              </div>
+            )}
           </aside>
         </div>
       )}
@@ -277,65 +474,77 @@ export function UserLayout({ children }) {
         {children}
       </main>
 
+      {/* Footer */}
       <UserFooter />
 
       {/* FLOATING CHAT WIDGET POPUP OVERLAY */}
       {chatWidgetOpen && (
         <div className="fixed bottom-20 right-6 z-50 w-80 sm:w-96 rounded-2xl bg-card border border-border shadow-2xl overflow-hidden flex flex-col h-[480px] animate-in fade-in slide-in-from-bottom-5 duration-200">
-          {/* Header */}
           <div className="p-3.5 bg-primary text-primary-foreground flex items-center justify-between shrink-0 shadow-sm">
             <div className="flex items-center gap-2.5">
-              <div className="flex size-8 items-center justify-center rounded-full bg-white/20 font-bold text-white text-xs border border-white/30">
-                S
-              </div>
+              <div className="flex size-8 items-center justify-center rounded-full bg-white/20 font-bold text-white text-xs border border-white/30">AD</div>
               <div>
-                <h4 className="font-bold text-xs leading-tight text-white">Admin SportHub</h4>
-                <p className="text-[10px] text-white/80 flex items-center gap-1 font-medium">
-                  <span className="size-1.5 rounded-full bg-emerald-400" /> Trực tuyến hỗ trợ
-                </p>
+                <h4 className="font-bold text-xs leading-tight text-white">SportHub Support</h4>
+                <p className="text-[10px] text-white/80 flex items-center gap-1 font-medium"><span className="size-1.5 rounded-full bg-emerald-400" /> Trực tuyến hỗ trợ</p>
               </div>
             </div>
-            <div className="flex items-center gap-1">
-              <button
-                onClick={() => { setChatWidgetOpen(false); navigate('/chat-support'); }}
-                className="p-1 rounded-md hover:bg-white/10 text-white/90 hover:text-white transition cursor-pointer"
-                title="Mở toàn màn hình"
-              >
-                <Maximize2 className="size-3.5" />
-              </button>
-              <button
-                onClick={() => setChatWidgetOpen(false)}
-                className="p-1 rounded-md hover:bg-white/10 text-white/90 hover:text-white transition cursor-pointer"
-                title="Đóng"
-              >
-                <X className="size-4" />
-              </button>
-            </div>
+
+            <button onClick={() => setChatWidgetOpen(false)} className="p-1 rounded-md hover:bg-white/10 text-white/90 hover:text-white transition cursor-pointer" title="Đóng">
+              <X className="size-4" />
+            </button>
           </div>
 
-          {/* Body Messages */}
+          <div className="border-b border-border bg-card p-2.5">
+            <div className="flex gap-2">
+              <select value={supportConversationId || ''} onChange={(e) => handleSelectSupportConversation(e.target.value)} className="min-w-0 flex-1 rounded-lg border border-border bg-background px-2 py-1.5 text-[11px]">
+                <option value="" disabled>Chọn yêu cầu hỗ trợ</option>
+                {supportConversations.map((conversation) => (
+                  <option key={conversation.id} value={conversation.id}>
+                    #{conversation.id} - {conversation.subject} - {conversation.status}
+                  </option>
+                ))}
+              </select>
+
+              <button type="button" onClick={handleNewSupportConversation} className="rounded-lg bg-primary px-2.5 py-1.5 text-[11px] font-bold text-primary-foreground cursor-pointer">
+                + Mới
+              </button>
+            </div>
+
+            {newSupportMode && (
+              <select value={supportSubject} onChange={(e) => setSupportSubject(e.target.value)} className="mt-2 w-full rounded-lg border border-border bg-background px-2 py-1.5 text-[11px]">
+                <option value="Đặt sân">Đặt sân</option>
+                <option value="Thanh toán">Thanh toán</option>
+                <option value="Mã giảm giá">Mã giảm giá</option>
+                <option value="Giải đấu">Giải đấu</option>
+                <option value="Tài khoản">Tài khoản</option>
+                <option value="Khác">Khác</option>
+              </select>
+            )}
+          </div>
+
           <div className="flex-1 p-3.5 overflow-y-auto space-y-3 bg-muted/20 text-xs">
             {widgetMessages.map((m) => {
-              const isUser = m.sender === 'user';
+              const isUser = m.sender?.username === username;
+              const senderName = m.sender?.fullName || m.sender?.username || 'SportHub';
+
               return (
                 <div key={m.id} className={cn('flex flex-col', isUser ? 'items-end' : 'items-start')}>
-                  <div
-                    className={cn(
-                      'max-w-[82%] rounded-2xl px-3.5 py-2 text-xs shadow-sm leading-relaxed',
-                      isUser
-                        ? 'bg-primary text-primary-foreground rounded-br-none'
-                        : 'bg-card border border-border text-foreground rounded-bl-none'
-                    )}
-                  >
-                    {m.text}
+                  <div className={cn('max-w-[82%] rounded-2xl px-3.5 py-2 text-xs shadow-sm leading-relaxed', isUser ? 'bg-primary text-primary-foreground rounded-br-none' : 'bg-card border border-border text-foreground rounded-bl-none')}>
+                    {m.content}
                   </div>
-                  <span className="text-[9px] text-muted-foreground font-mono mt-0.5 px-1">{m.time}</span>
+                  {!isUser && (
+                    <span className="text-[10px] text-muted-foreground mt-1 px-1">
+                      {senderName} - {m.sender?.phone || 'Chưa cập nhật SĐT'} - {getSupportRoleLabel(m.sender?.roles)}
+                    </span>
+                  )}
+                  <span className="text-[9px] text-muted-foreground font-mono mt-0.5 px-1">
+                    {m.sentAt ? new Date(m.sentAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : ''}
+                  </span>
                 </div>
               );
             })}
           </div>
 
-          {/* Quick Suggestions */}
           <div className="px-3 py-1.5 bg-card border-t border-border/50 flex gap-1.5 overflow-x-auto text-[10px] shrink-0">
             <button
               onClick={() => setChatInput('Hỗ trợ đổi lịch sân bóng')}
@@ -351,28 +560,33 @@ export function UserLayout({ children }) {
             </button>
           </div>
 
-          {/* Footer Input Form */}
-          <form onSubmit={handleSendWidgetMsg} className="p-2.5 border-t border-border bg-card flex items-center gap-1.5 shrink-0">
-            <input
-              type="text"
-              placeholder="Nhập tin nhắn..."
-              value={chatInput}
-              onChange={(e) => setChatInput(e.target.value)}
-              className="flex-1 bg-muted/50 border border-border rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-1 focus:ring-primary text-foreground"
-            />
-            <button
-              type="submit"
-              className="flex size-8 items-center justify-center rounded-xl bg-primary text-primary-foreground hover:brightness-110 transition shrink-0 cursor-pointer shadow-sm"
-            >
-              <Send className="size-3.5" />
-            </button>
-          </form>
+          {activeConversation?.status === 'CLOSED' && !newSupportMode ? (
+            <div className="border-t border-border bg-card p-3 text-center">
+              <p className="text-xs text-muted-foreground">Yêu cầu này đã được đóng.</p>
+              <button type="button" onClick={handleNewSupportConversation} className="mt-2 text-xs font-bold text-primary hover:underline cursor-pointer">
+                Tạo yêu cầu hỗ trợ mới
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={handleSendWidgetMsg} className="p-2.5 border-t border-border bg-card flex items-center gap-1.5 shrink-0">
+              <input
+                type="text"
+                placeholder={newSupportMode ? `Nhập nội dung về ${supportSubject}...` : 'Nhập tin nhắn...'}
+                value={chatInput}
+                onChange={(e) => setChatInput(e.target.value)}
+                className="flex-1 bg-muted/50 border border-border rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-1 focus:ring-primary text-foreground"
+              />
+              <button type="submit" className="flex size-8 items-center justify-center rounded-xl bg-primary text-primary-foreground hover:brightness-110 transition shrink-0 cursor-pointer shadow-sm">
+                <Send className="size-3.5" />
+              </button>
+            </form>
+          )}
         </div>
       )}
 
-      {/* Floating Messenger / Chat Button Trigger */}
+      {/* Floating Messenger Button */}
       <button
-        onClick={() => setChatWidgetOpen((v) => !v)}
+        onClick={handleOpenSupportChat}
         className="fixed bottom-6 right-6 z-40 flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg hover:scale-110 transition-transform cursor-pointer"
         title="Chat hỗ trợ nhanh"
       >

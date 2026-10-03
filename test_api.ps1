@@ -11,7 +11,7 @@ try {
     $rand = (Get-Date -Format 'yyyyMMddHHmmss')
     $regBody = @{
         username = "testuser_$rand"
-        email = "testuser_$rand@gmail.com"
+        email    = "testuser_$rand@gmail.com"
         password = "Password123!"
         fullName = "Test User $rand"
     } | ConvertTo-Json
@@ -21,7 +21,7 @@ try {
     Write-Host "`n[3] TEST LOGIN USER (/api/auth/login)" -ForegroundColor Cyan
     $loginBody = @{
         usernameOrEmail = "testuser_$rand"
-        password = "Password123!"
+        password        = "Password123!"
     } | ConvertTo-Json
     $userAuth = Invoke-RestMethod -Uri "http://localhost:5170/api/auth/login" -Method Post -Body $loginBody -ContentType "application/json; charset=utf-8"
     $userToken = $userAuth.accessToken
@@ -31,16 +31,16 @@ try {
     $userHeaders = @{ Authorization = "Bearer $userToken" }
     $updateProfileBody = @{
         fullName = "Test User Updated $rand"
-        phone = "0912345678"
-        city = "Ho Chi Minh City"
+        phone    = "0912345678"
+        city     = "Ho Chi Minh City"
     } | ConvertTo-Json
     $updatedProfile = Invoke-RestMethod -Uri "http://localhost:5170/api/users/me" -Method Put -Body $updateProfileBody -ContentType "application/json; charset=utf-8" -Headers $userHeaders
     Write-Host "  -> Success: Profile updated: FullName=$($updatedProfile.fullName), Phone=$($updatedProfile.phone), City=$($updatedProfile.city)" -ForegroundColor Green
 
     Write-Host "`n[5] TEST CHANGE PASSWORD (/api/users/me/password)" -ForegroundColor Cyan
     $changePassBody = @{
-        oldPassword = "Password123!"
-        newPassword = "NewPassword123!"
+        oldPassword        = "Password123!"
+        newPassword        = "NewPassword123!"
         confirmNewPassword = "NewPassword123!"
     } | ConvertTo-Json
     $passRes = Invoke-RestMethod -Uri "http://localhost:5170/api/users/me/password" -Method Put -Body $changePassBody -ContentType "application/json; charset=utf-8" -Headers $userHeaders
@@ -49,7 +49,7 @@ try {
     Write-Host "`n[6] TEST LOGIN WITH NEW PASSWORD" -ForegroundColor Cyan
     $loginNewPassBody = @{
         usernameOrEmail = "testuser_$rand"
-        password = "NewPassword123!"
+        password        = "NewPassword123!"
     } | ConvertTo-Json
     $userAuth2 = Invoke-RestMethod -Uri "http://localhost:5170/api/auth/login" -Method Post -Body $loginNewPassBody -ContentType "application/json; charset=utf-8"
     Write-Host "  -> Success: Successfully logged in with new password!" -ForegroundColor Green
@@ -97,15 +97,18 @@ try {
     Write-Host "`n============================================================" -ForegroundColor Yellow
     Write-Host "🏆 ALL 12 TEST SUITES PASSED 100% WITH FLYING COLORS! 🏆" -ForegroundColor Yellow
     Write-Host "============================================================" -ForegroundColor Yellow
-} catch [System.Net.WebException] {
+}
+catch [System.Net.WebException] {
     $resp = $_.Exception.Response
     if ($resp) {
         $stream = $resp.GetResponseStream()
         $reader = New-Object System.IO.StreamReader($stream)
         Write-Host "HTTP Error Response: $($reader.ReadToEnd())" -ForegroundColor Red
-    } else {
+    }
+    else {
         Write-Host "Error: $_" -ForegroundColor Red
     }
-} catch {
+}
+catch {
     Write-Host "Error during test: $_" -ForegroundColor Red
 }
