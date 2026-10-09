@@ -10,11 +10,12 @@ namespace SportHub.API.DTOs.Sport
 
         public string? Description { get; set; }
 
+        public int DefaultMatchDurationMinutes { get; set; } = 60;
+
         [MaxLength(500)]
         public string? IconUrl { get; set; }
 
-        [Required]
         [MaxLength(30)]
-        public string Status { get; set; } = string.Empty;
+        public string? Status { get; set; } = "ACTIVE";
     }
 }

@@ -11,11 +11,41 @@ namespace SportHub.API.Controllers
     public class AdminSportsController : ControllerBase
     {
         private readonly ISportService _sportService;
+        private readonly IImageStorageService _imageStorageService;
 
-        public AdminSportsController(
-            ISportService sportService)
+        public AdminSportsController(ISportService sportService, IImageStorageService imageStorageService)
         {
             _sportService = sportService;
+            _imageStorageService = imageStorageService;
+        }
+
+        // Lấy danh sách môn thể thao có phân trang và tìm kiếm cho Admin
+        [Authorize(Policy = Permissions.ViewSports)]
+        [HttpGet]
+        public async Task<IActionResult> GetSports(
+            [FromQuery] int page = 1,
+            [FromQuery] int size = 10,
+            [FromQuery] string? keyword = null,
+            [FromQuery] string? status = null)
+        {
+            if (page < 1)
+            {
+                return BadRequest(new { message = "Page phải >= 1." });
+            }
+
+            if (size < 1 || size > 100)
+            {
+                return BadRequest(new { message = "Size phải từ 1 đến 100." });
+            }
+
+            var result = await _sportService.GetPagedAsync(
+                page,
+                size,
+                keyword,
+                status
+            );
+
+            return Ok(result);
         }
 
 
@@ -112,6 +142,59 @@ namespace SportHub.API.Controllers
                 message =
                     "Xóa môn thể thao thành công."
             });
+        }
+
+        // Upload và cập nhật hình ảnh môn thể thao
+        [Authorize(Policy = Permissions.UpdateSport)]
+        [HttpPut("{id:int}/image")]
+        public async Task<IActionResult> UpdateImage(
+            int id,
+            [FromForm] IFormFile file)
+        {
+            try
+            {
+                var sport =
+                    await _sportService.GetByIdAsync(id);
+
+                if (sport == null)
+                {
+                    return NotFound(new
+                    {
+                        message =
+                            "Không tìm thấy môn thể thao."
+                    });
+                }
+
+                string? oldImage = sport.IconUrl;
+
+                string imageUrl =
+                    await _imageStorageService.UploadAsync(
+                        file,
+                        "sports"
+                    );
+
+                var result =
+                    await _sportService.UpdateImageAsync(
+                        id,
+                        imageUrl
+                    );
+
+                if (!string.IsNullOrWhiteSpace(oldImage))
+                {
+                    await _imageStorageService.DeleteAsync(
+                        oldImage
+                    );
+                }
+
+                return Ok(result);
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new
+                {
+                    message = ex.Message
+                });
+            }
         }
     }
 }

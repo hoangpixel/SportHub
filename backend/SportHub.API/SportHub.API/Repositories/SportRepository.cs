@@ -14,7 +14,6 @@ namespace SportHub.API.Repositories
             _context = context;
         }
 
-
         // Lấy toàn bộ danh sách môn thể thao
         public async Task<List<Sport>> GetAllAsync()
         {
@@ -24,6 +23,42 @@ namespace SportHub.API.Repositories
                 .ToListAsync();
         }
 
+        // Phân trang danh sách môn thể thao với tìm kiếm & lọc
+        public async Task<(List<Sport> Sports, int TotalCount)> GetPagedAsync(
+            int page,
+            int size,
+            string? keyword = null,
+            string? status = null)
+        {
+            var query = _context.Sports
+                .AsNoTracking()
+                .AsQueryable();
+
+            if (!string.IsNullOrWhiteSpace(keyword))
+            {
+                string kw = keyword.Trim().ToLower();
+                query = query.Where(s =>
+                    s.Name.ToLower().Contains(kw) ||
+                    (s.Description != null && s.Description.ToLower().Contains(kw))
+                );
+            }
+
+            if (!string.IsNullOrWhiteSpace(status))
+            {
+                string st = status.Trim().ToUpperInvariant();
+                query = query.Where(s => s.Status.ToUpper() == st);
+            }
+
+            int totalCount = await query.CountAsync();
+
+            var sports = await query
+                .OrderBy(s => s.Name)
+                .Skip((page - 1) * size)
+                .Take(size)
+                .ToListAsync();
+
+            return (sports, totalCount);
+        }
 
         // Lấy môn thể thao theo ID
         public async Task<Sport?> GetByIdAsync(int id)
@@ -32,23 +67,19 @@ namespace SportHub.API.Repositories
                 .FirstOrDefaultAsync(s => s.Id == id);
         }
 
-
         // Kiểm tra tên môn thể thao đã tồn tại hay chưa
         public async Task<bool> ExistsByNameAsync(
             string name,
             int? excludeId = null)
         {
-            string normalizedName =
-                name.Trim().ToLower();
+            string normalizedName = name.Trim().ToLower();
 
             return await _context.Sports
                 .AnyAsync(s =>
                     s.Name.ToLower() == normalizedName &&
-                    (!excludeId.HasValue ||
-                     s.Id != excludeId.Value)
+                    (!excludeId.HasValue || s.Id != excludeId.Value)
                 );
         }
-
 
         // Thêm môn thể thao mới vào DbContext
         public async Task AddAsync(Sport sport)
@@ -56,13 +87,11 @@ namespace SportHub.API.Repositories
             await _context.Sports.AddAsync(sport);
         }
 
-
         // Đánh dấu môn thể thao cần xóa
         public void Remove(Sport sport)
         {
             _context.Sports.Remove(sport);
         }
-
 
         // Lưu thay đổi xuống database
         public async Task SaveChangesAsync()

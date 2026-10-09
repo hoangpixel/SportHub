@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using SportHub.API.Entities;
 
 namespace SportHub.API.Data.Seed
@@ -11,6 +11,7 @@ namespace SportHub.API.Data.Seed
             {
                 "USER",
                 "OWNER",
+                "STAFF",
                 "ADMIN"
             };
 
@@ -28,7 +29,8 @@ namespace SportHub.API.Data.Seed
                         {
                             "USER" => "Người dùng hệ thống",
                             "OWNER" => "Chủ sân thể thao",
-                            "ADMIN" => "Quản trị viên hệ thống",
+                            "STAFF" => "Nhân viên hỗ trợ và quản lý giải đấu/kết quả trận",
+                            "ADMIN" => "Quản trị viên toàn hệ thống",
                             _ => null
                         },
                         CreatedAt = DateTime.Now
