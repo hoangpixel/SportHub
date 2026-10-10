@@ -14,10 +14,31 @@ namespace SportHub.API.Repositories
             _context = context;
         }
 
-        public async Task<Role?> GetByNameAsync(string name)
+        public async Task<List<Role>> GetAllWithPermissionsAsync()
         {
             return await _context.Roles
-                .FirstOrDefaultAsync(r => r.Name == name);
+                .AsNoTracking()
+                .Include(r => r.RolePermissions)
+                    .ThenInclude(rp => rp.Permission)
+                .OrderBy(r => r.Id)
+                .ToListAsync();
+        }
+
+        public async Task<Role?> GetByIdWithPermissionsAsync(int id)
+        {
+            return await _context.Roles
+                .Include(r => r.RolePermissions)
+                    .ThenInclude(rp => rp.Permission)
+                .FirstOrDefaultAsync(r => r.Id == id);
+        }
+
+        public async Task<Role?> GetByNameAsync(string name)
+        {
+            string normalizedName = name.Trim().ToUpperInvariant();
+            return await _context.Roles
+                .Include(r => r.RolePermissions)
+                    .ThenInclude(rp => rp.Permission)
+                .FirstOrDefaultAsync(r => r.Name.ToUpper() == normalizedName);
         }
 
         public async Task<List<Role>> GetByNamesAsync(IEnumerable<string> names)
@@ -28,8 +49,48 @@ namespace SportHub.API.Repositories
                 .ToList();
 
             return await _context.Roles
-                .Where(r => normalizedNames.Contains(r.Name))
+                .Include(r => r.RolePermissions)
+                    .ThenInclude(rp => rp.Permission)
+                .Where(r => normalizedNames.Contains(r.Name.ToUpper()))
                 .ToListAsync();
+        }
+
+        public async Task<bool> ExistsByNameAsync(string name, int? excludeId = null)
+        {
+            string normalizedName = name.Trim().ToUpperInvariant();
+            return await _context.Roles
+                .AnyAsync(r => r.Name.ToUpper() == normalizedName && (!excludeId.HasValue || r.Id != excludeId.Value));
+        }
+
+        public async Task AddAsync(Role role)
+        {
+            await _context.Roles.AddAsync(role);
+        }
+
+        public async Task ReplacePermissionsAsync(Role role, IEnumerable<Permission> permissions)
+        {
+            // Remove existing role permissions for this role
+            var existingRolePermissions = await _context.RolePermissions
+                .Where(rp => rp.RoleId == role.Id)
+                .ToListAsync();
+
+            _context.RolePermissions.RemoveRange(existingRolePermissions);
+
+            // Add new permissions
+            foreach (var perm in permissions)
+            {
+                await _context.RolePermissions.AddAsync(new RolePermission
+                {
+                    RoleId = role.Id,
+                    PermissionId = perm.Id,
+                    CreatedAt = DateTime.Now
+                });
+            }
+        }
+
+        public async Task SaveChangesAsync()
+        {
+            await _context.SaveChangesAsync();
         }
     }
 }

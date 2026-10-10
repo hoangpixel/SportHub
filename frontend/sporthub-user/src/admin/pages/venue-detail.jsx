@@ -1,28 +1,135 @@
+﻿import { useState } from 'react';
 import { useParams, Link, Navigate } from 'react-router-dom';
-import { ArrowLeft, Check, Clock, MapPin, Pencil, Plus } from 'lucide-react';
+import { ArrowLeft, Check, Clock, MapPin, Pencil, Plus, Trash2, Edit } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Switch } from '@/components/ui/switch';
-import { StatusBadge, Stars, courtStatusMeta, venueStatusMeta } from '@/components/shared';
-import { courts, facilities, findSport, findUser, formatVND, initials, reviews, timeSlots, venues } from '@/services/mock-data';
+import { StatusBadge, Stars, courtStatusMeta, venueStatusMeta, FormModal } from '@/components/shared';
+import { courts as initialCourts, facilities, findSport, findUser, formatVND, initials, reviews, sports, timeSlots, venues as initialVenues } from '@/services/mock-data';
 import { cn } from '@/services/utils';
+import { showToast, confirmDeleteAlert } from '@/services/toast';
 
 export default function VenueDetailPage() {
     const { id } = useParams();
-    const venue = venues.find((v) => v.id === Number(id));
-    if (!venue) return <Navigate to="/venues" replace />;
+    const venueIdNum = Number(id);
 
-    const venueCourts = courts.filter((c) => c.venueId === venue.id);
+    const [venueList, setVenueList] = useState(initialVenues);
+    const [courtList, setCourtList] = useState(initialCourts);
+
+    const venue = venueList.find((v) => v.id === venueIdNum);
+
+    const [isVenueModalOpen, setIsVenueModalOpen] = useState(false);
+    const [isCourtModalOpen, setIsCourtModalOpen] = useState(false);
+    const [editingCourt, setEditingCourt] = useState(null);
+
+    if (!venue) return <Navigate to="/admin/venues" replace />;
+
+    const venueCourts = courtList.filter((c) => c.venueId === venue.id);
     const venueReviews = reviews.filter((r) => r.venueId === venue.id);
     const owner = findUser(venue.ownerId);
-    const meta = venueStatusMeta[venue.status];
+    const meta = venueStatusMeta[venue.status] || { tone: 'neutral', label: venue.status };
+
+    const venueFields = [
+        { name: 'name', label: 'Tên cơ sở', required: true },
+        { name: 'province', label: 'Tỉnh / Thành phố', type: 'province', required: true },
+        { name: 'district', label: 'Quận / Huyện', type: 'district', required: true },
+        { name: 'address', label: 'Số nhà, Tên đường', required: true },
+        { name: 'openTime', label: 'Giờ mở cửa', required: true },
+        { name: 'closeTime', label: 'Giờ đóng cửa', required: true },
+        {
+            name: 'status',
+            label: 'Trạng thái',
+            type: 'select',
+            required: true,
+            options: [
+                { value: 'active', label: 'Hoạt động' },
+                { value: 'inactive', label: 'Tạm ngưng' },
+                { value: 'pending', label: 'Chờ duyệt' }
+            ]
+        }
+    ];
+
+    const courtFields = [
+        { name: 'name', label: 'Tên sân', required: true, placeholder: 'VD: Sân A1, Sân Futsal 1' },
+        {
+            name: 'sportId',
+            label: 'Môn thể thao',
+            type: 'select',
+            required: true,
+            options: sports.map(s => ({ value: s.id, label: s.name }))
+        },
+        { name: 'basePrice', label: 'Giá cơ bản (VNĐ/giờ)', type: 'number', required: true, placeholder: '150000' },
+        { name: 'peakPrice', label: 'Giá cao điểm (VNĐ/giờ)', type: 'number', required: true, placeholder: '200000' },
+        {
+            name: 'status',
+            label: 'Trạng thái',
+            type: 'select',
+            required: true,
+            defaultValue: 'available',
+            options: [
+                { value: 'available', label: 'Khả dụng' },
+                { value: 'maintenance', label: 'Bảo trì' },
+                { value: 'reserved', label: 'Đã đặt' }
+            ]
+        }
+    ];
+
+    const handleUpdateVenueSubmit = (formData) => {
+        setVenueList(prev => prev.map(v => v.id === venue.id ? { ...v, ...formData } : v));
+        setIsVenueModalOpen(false);
+        showToast('Cập nhật thông tin cơ sở thành công!', 'success');
+    };
+
+    const handleAddCourt = () => {
+        setEditingCourt(null);
+        setIsCourtModalOpen(true);
+    };
+
+    const handleEditCourt = (c) => {
+        setEditingCourt(c);
+        setIsCourtModalOpen(true);
+    };
+
+    const handleDeleteCourtClick = async (c) => {
+        const isConfirmed = await confirmDeleteAlert('Sân tập', c.name);
+        if (isConfirmed) {
+            setCourtList(prev => prev.filter(item => item.id !== c.id));
+            showToast(`Đã xóa sân "${c.name}" thành công!`, 'success');
+        }
+    };
+
+    const handleCourtSubmit = (formData, isEditMode) => {
+        if (isEditMode) {
+            setCourtList(prev => prev.map(c => c.id === editingCourt.id ? {
+                ...c,
+                ...formData,
+                sportId: Number(formData.sportId),
+                basePrice: Number(formData.basePrice),
+                peakPrice: Number(formData.peakPrice)
+            } : c));
+            showToast('Cập nhật thông tin sân tập thành công!', 'success');
+        } else {
+            const newCourt = {
+                ...formData,
+                id: Date.now(),
+                venueId: venue.id,
+                sportId: Number(formData.sportId),
+                basePrice: Number(formData.basePrice),
+                peakPrice: Number(formData.peakPrice),
+                images: ['/placeholder.svg']
+            };
+            setCourtList(prev => [...prev, newCourt]);
+            showToast('Thêm sân tập mới thành công!', 'success');
+        }
+        setIsCourtModalOpen(false);
+    };
 
     return (<>
       <div className="flex flex-col gap-4">
-        <Link to="/venues" className="flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+        <Link to="/admin/venues" className="flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
           <ArrowLeft className="size-4"/> Quay lại danh sách
         </Link>
         <div className="grid gap-4 lg:grid-cols-3">
@@ -30,12 +137,12 @@ export default function VenueDetailPage() {
             <img src={venue.image} alt={venue.name} className="size-full object-cover"/>
           </div>
           <Card>
-            <CardContent className="flex h-full flex-col gap-4">
+            <CardContent className="flex h-full flex-col gap-4 pt-4">
               <div className="flex items-start justify-between gap-2">
                 <div className="flex flex-col gap-1">
                   <h2 className="text-xl font-bold leading-tight text-balance">{venue.name}</h2>
                   <span className="flex items-start gap-1 text-sm text-muted-foreground">
-                    <MapPin className="mt-0.5 size-4 shrink-0"/> {venue.address}, {venue.district}
+                    <MapPin className="mt-0.5 size-4 shrink-0"/> {venue.address}, {venue.district} {venue.province ? `, ${venue.province}` : ''}
                   </span>
                 </div>
                 <StatusBadge tone={meta.tone}>{meta.label}</StatusBadge>
@@ -57,18 +164,18 @@ export default function VenueDetailPage() {
                 </div>
                 <div>
                   <dt className="text-xs text-muted-foreground">Chủ sở hữu</dt>
-                  <dd className="font-medium">{owner?.fullName}</dd>
+                  <dd className="font-medium">{owner?.fullName || 'N/A'}</dd>
                 </div>
                 <div>
                   <dt className="text-xs text-muted-foreground">Liên hệ</dt>
-                  <dd className="font-mono font-medium">{owner?.phone}</dd>
+                  <dd className="font-mono font-medium">{owner?.phone || 'N/A'}</dd>
                 </div>
               </dl>
               <div className="mt-auto flex gap-2">
-                <Button variant="outline" className="flex-1 bg-card">
-                  <Pencil className="size-4"/> Chỉnh sửa
+                <Button variant="outline" onClick={() => setIsVenueModalOpen(true)} className="flex-1 bg-card cursor-pointer">
+                  <Pencil className="size-4 mr-1"/> Chỉnh sửa cơ sở
                 </Button>
-                <Button className="flex-1" nativeButton={false} render={<Link to="/schedule"/>}>
+                <Button className="flex-1" nativeButton={false} render={<Link to="/admin/schedule"/>}>
                   Xem lịch sân
                 </Button>
               </div>
@@ -92,42 +199,53 @@ export default function VenueDetailPage() {
                 <CardTitle>Danh sách sân</CardTitle>
                 <CardDescription>Bảng courts · court_images · court_schedules</CardDescription>
               </div>
-              <Button size="sm">
-                <Plus className="size-4"/> Thêm sân
+              <Button onClick={handleAddCourt} size="sm" className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1 cursor-pointer">
+                <Plus className="size-4" /> Thêm sân mới
               </Button>
             </CardHeader>
             <CardContent>
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Sân</TableHead>
-                    <TableHead>Môn</TableHead>
-                    <TableHead>Loại / Mặt sân</TableHead>
-                    <TableHead className="text-right">Giá thường</TableHead>
-                    <TableHead className="text-right">Giá cao điểm</TableHead>
+                    <TableHead>Tên sân</TableHead>
+                    <TableHead>Môn thể thao</TableHead>
+                    <TableHead>Giá cơ bản</TableHead>
+                    <TableHead>Giá cao điểm</TableHead>
                     <TableHead>Trạng thái</TableHead>
-                    <TableHead className="text-right">Mở đặt</TableHead>
+                    <TableHead className="text-right">Thao tác</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {venueCourts.map((c) => {
-                    const cm = courtStatusMeta[c.status];
+                    const sport = findSport(c.sportId);
+                    const cMeta = courtStatusMeta[c.status] || { tone: 'neutral', label: c.status };
                     return (<TableRow key={c.id}>
                         <TableCell className="font-semibold">{c.name}</TableCell>
-                        <TableCell>{findSport(c.sportId)?.name}</TableCell>
-                        <TableCell className="text-muted-foreground">
-                          {c.type} · {c.surface}
-                        </TableCell>
-                        <TableCell className="text-right font-mono">{formatVND(c.basePrice)}</TableCell>
-                        <TableCell className="text-right font-mono">{formatVND(c.peakPrice)}</TableCell>
+                        <TableCell>{sport?.name || 'N/A'}</TableCell>
+                        <TableCell className="font-mono text-xs">{formatVND(c.basePrice)}</TableCell>
+                        <TableCell className="font-mono text-xs">{formatVND(c.peakPrice)}</TableCell>
                         <TableCell>
-                          <StatusBadge tone={cm.tone}>{cm.label}</StatusBadge>
+                          <StatusBadge tone={cMeta.tone}>{cMeta.label}</StatusBadge>
                         </TableCell>
                         <TableCell className="text-right">
-                          <Switch defaultChecked={c.status === 'available'} aria-label={`Mở đặt ${c.name}`}/>
+                          <div className="flex items-center justify-end gap-1">
+                            <Button size="icon" variant="ghost" onClick={() => handleEditCourt(c)} title="Sửa sân" className="size-8 text-amber-600 hover:bg-amber-50">
+                              <Edit className="size-4" />
+                            </Button>
+                            <Button size="icon" variant="ghost" onClick={() => handleDeleteCourtClick(c)} title="Xóa sân" className="size-8 text-red-600 hover:bg-red-50">
+                              <Trash2 className="size-4" />
+                            </Button>
+                          </div>
                         </TableCell>
                       </TableRow>);
                   })}
+                  {venueCourts.length === 0 && (
+                    <TableRow>
+                      <TableCell colSpan={6} className="text-center py-6 text-muted-foreground">
+                        Cơ sở này chưa có sân tập nào. Nhấn "Thêm sân mới" để tạo.
+                      </TableCell>
+                    </TableRow>
+                  )}
                 </TableBody>
               </Table>
             </CardContent>
@@ -197,7 +315,7 @@ export default function VenueDetailPage() {
               {venueReviews.length === 0 && <p className="text-sm text-muted-foreground">Chưa có đánh giá.</p>}
               {venueReviews.map((r) => {
                 const u = findUser(r.userId);
-                const c = courts.find((x) => x.id === r.courtId);
+                const c = courtList.find((x) => x.id === r.courtId);
                 return (<div key={r.id} className="flex gap-3 py-3 first:pt-0 last:pb-0">
                     <Avatar className="size-9">
                       <AvatarFallback className="bg-accent text-xs font-semibold text-accent-foreground">{initials(u?.fullName ?? '')}</AvatarFallback>
@@ -219,5 +337,23 @@ export default function VenueDetailPage() {
           </Card>
         </TabsContent>
       </Tabs>
+
+      <FormModal
+        isOpen={isVenueModalOpen}
+        onClose={() => setIsVenueModalOpen(false)}
+        title="Cơ sở thể thao"
+        initialValues={venue}
+        fields={venueFields}
+        onSubmit={handleUpdateVenueSubmit}
+      />
+
+      <FormModal
+        isOpen={isCourtModalOpen}
+        onClose={() => setIsCourtModalOpen(false)}
+        title="Sân tập"
+        initialValues={editingCourt}
+        fields={courtFields}
+        onSubmit={handleCourtSubmit}
+      />
     </>);
 }

@@ -1,20 +1,68 @@
-﻿import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { Mail, Lock, Eye, EyeOff, ArrowLeft } from 'lucide-react';
-import { Card, CardContent } from '@/components/ui/card';
+import { useState } from 'react';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { Eye, EyeOff, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { authService } from '@/services/authService';
+import { showToast, showErrorAlert } from '@/services/toast';
 
 export default function UserLoginPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [showPassword, setShowPassword] = useState(false);
-  const [email, setEmail] = useState('minhhuy@email.com');
-  const [password, setPassword] = useState('12345678');
+  const [usernameOrEmail, setUsernameOrEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    navigate('/');
+    setErrorMessage('');
+
+    if (!usernameOrEmail.trim() || !password) {
+      setErrorMessage('Vui lòng điền đầy đủ tài khoản và mật khẩu.');
+      return;
+    }
+
+    try {
+      setIsLoading(true);
+      const res = await authService.login({
+        usernameOrEmail: usernameOrEmail.trim(),
+        password,
+      });
+
+      showToast('Đăng nhập thành công!', 'success');
+
+      // Check if user has redirect from protected route state
+      const fromPath = location.state?.from?.pathname;
+      if (fromPath) {
+        navigate(fromPath, { replace: true });
+        return;
+      }
+
+      // Check role redirection
+      const roles = (res.roles || []).map((r) => r.toUpperCase());
+      const isAdminOrStaff = roles.some((r) =>
+        ['ADMIN', 'ROLE_ADMIN', 'OWNER', 'ROLE_OWNER', 'STAFF', 'ROLE_STAFF'].includes(r)
+      );
+
+      if (isAdminOrStaff) {
+        navigate('/admin', { replace: true });
+      } else {
+        navigate('/', { replace: true });
+      }
+    } catch (error) {
+      console.error('Login error:', error);
+      const message =
+        error.response?.data?.message ||
+        error.response?.data?.title ||
+        'Tên đăng nhập hoặc mật khẩu không chính xác.';
+      setErrorMessage(message);
+      showErrorAlert('Đăng nhập thất bại', message);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -56,18 +104,28 @@ export default function UserLoginPage() {
             </p>
           </div>
 
+          {errorMessage && (
+            <div className="mb-4 p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-xs font-medium">
+              {errorMessage}
+            </div>
+          )}
+
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="email" className="text-xs font-semibold">Email</Label>
+              <Label htmlFor="usernameOrEmail" className="text-xs font-semibold">
+                Email hoặc Tên đăng nhập
+              </Label>
               <div className="relative">
                 <Input
-                  id="email"
-                  type="email"
-                  placeholder="nhap@email.com"
+                  id="usernameOrEmail"
+                  type="text"
+                  placeholder="admin@sporthub.vn hoặc username"
                   className="bg-background text-sm"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  value={usernameOrEmail}
+                  onChange={(e) => setUsernameOrEmail(e.target.value)}
                   required
+                  disabled={isLoading}
+                  autoComplete="username"
                 />
               </div>
             </div>
@@ -75,7 +133,14 @@ export default function UserLoginPage() {
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
                 <Label htmlFor="password" className="text-xs font-semibold">Mật khẩu</Label>
-                <a href="#" onClick={(e) => { e.preventDefault(); alert('Vui lòng kiểm tra email khôi phục mật khẩu!'); }} className="text-xs text-primary font-medium hover:underline">
+                <a
+                  href="#"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    showToast('Vui lòng liên hệ ban quản trị để khôi phục mật khẩu!', 'info');
+                  }}
+                  className="text-xs text-primary font-medium hover:underline"
+                >
                   Quên mật khẩu?
                 </a>
               </div>
@@ -88,19 +153,27 @@ export default function UserLoginPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
+                  disabled={isLoading}
+                  autoComplete="current-password"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  disabled={isLoading}
                 >
                   {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                 </button>
               </div>
             </div>
 
-            <Button type="submit" className="w-full font-bold size-10 text-sm shadow-md mt-2">
-              Đăng nhập
+            <Button
+              type="submit"
+              disabled={isLoading}
+              className="w-full font-bold size-10 text-sm shadow-md mt-2 flex items-center justify-center gap-2"
+            >
+              {isLoading && <Loader2 className="size-4 animate-spin" />}
+              {isLoading ? 'Đang đăng nhập...' : 'Đăng nhập'}
             </Button>
           </form>
 

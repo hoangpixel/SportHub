@@ -38,6 +38,16 @@ namespace SportHub.API.Data.Seed
             await SeedUserAsync(
                 context,
                 passwordHasher,
+                username: "staff01",
+                email: "staff01@example.com",
+                password: "12345678",
+                fullName: "SportHub Staff",
+                roleNames: new[] { "USER", "STAFF" }
+            );
+
+            await SeedUserAsync(
+                context,
+                passwordHasher,
                 username: "admin01",
                 email: "admin01@example.com",
                 password: "12345678",
@@ -146,33 +156,37 @@ namespace SportHub.API.Data.Seed
         private static async Task SeedSportsAsync(
             AppDbContext context)
         {
-            var sportNames = new[]
+            var sports = new (string Name, int Duration, string Description)[]
             {
-                "Football",
-                "Badminton",
-                "Tennis",
-                "Basketball",
-                "Volleyball",
-                "Pickleball"
+                ("Football", 90, "Bóng đá sân 5 / sân 7 / sân 11"),
+                ("Badminton", 60, "Cầu lông đơn và đôi"),
+                ("Tennis", 60, "Quần vợt sân cứng / sân đất nện"),
+                ("Basketball", 40, "Bóng rổ 3x3 và 5x5"),
+                ("Volleyball", 60, "Bóng chuyền trong nhà và bãi biển"),
+                ("Pickleball", 60, "Pickleball phong trào và thi đấu")
             };
 
-            foreach (var sportName in sportNames)
+            foreach (var item in sports)
             {
-                bool exists = await context.Sports
-                    .AnyAsync(s =>
-                        s.Name == sportName
-                    );
+                var existing = await context.Sports
+                    .FirstOrDefaultAsync(s => s.Name == item.Name);
 
-                if (!exists)
+                if (existing == null)
                 {
                     context.Sports.Add(
                         new Sport
                         {
-                            Name = sportName,
+                            Name = item.Name,
+                            DefaultMatchDurationMinutes = item.Duration,
+                            Description = item.Description,
                             Status = "ACTIVE",
                             CreatedAt = DateTime.Now
                         }
                     );
+                }
+                else if (existing.DefaultMatchDurationMinutes == 0)
+                {
+                    existing.DefaultMatchDurationMinutes = item.Duration;
                 }
             }
 

@@ -10,6 +10,8 @@ namespace SportHub.API.DTOs.Sport
 
         public string? Description { get; set; }
 
+        public int DefaultMatchDurationMinutes { get; set; } = 60;
+
         [MaxLength(500)]
         public string? IconUrl { get; set; }
     }
