@@ -144,3 +144,125 @@ public class SupportChatService : ISupportChatService
     }
 
 
+    // =========================
+    // STAFF
+    // =========================
+    public async Task AssignStaffAsync(
+        int conversationId,
+        int staffId)
+    {
+        var conversation = await _context.Conversations
+            .FirstOrDefaultAsync(c => c.Id == conversationId);
+
+        if (conversation == null)
+            throw new KeyNotFoundException(
+                "Conversation not found.");
+
+        var staff = await _context.Users
+            .FirstOrDefaultAsync(u => u.Id == staffId);
+
+        if (staff == null)
+            throw new KeyNotFoundException(
+                "Staff not found.");
+
+        conversation.AssignedStaffId = staffId;
+        conversation.Status = ConversationStatus.InProgress;
+        conversation.UpdatedAt = DateTime.UtcNow;
+
+        await _context.SaveChangesAsync();
+    }
+
+
+    public async Task UpdateStatusAsync(
+        int conversationId,
+        ConversationStatus status)
+    {
+        var conversation = await _context.Conversations
+            .FirstOrDefaultAsync(c => c.Id == conversationId);
+
+        if (conversation == null)
+            throw new KeyNotFoundException(
+                "Conversation not found.");
+
+        conversation.Status = status;
+        conversation.UpdatedAt = DateTime.UtcNow;
+
+        await _context.SaveChangesAsync();
+    }
+
+
+    public async Task<List<ConversationDto>> GetUnassignedConversationsAsync()
+    {
+        var conversations = await _context.Conversations
+            .Include(c => c.Customer)
+            .Where(c => 
+                c.Status == ConversationStatus.Pending &&
+                c.AssignedStaffId == null)
+            .OrderByDescending(c => c.UpdatedAt)
+            .ToListAsync();
+
+        return conversations
+            .Select(MapConversationToDto)
+            .ToList();
+    }
+
+
+    public async Task<List<ConversationDto>> GetAssignedConversationsAsync(
+        int staffId)
+    {
+        var conversations = await _context.Conversations
+            .Include(c => c.Customer)
+            .Include(c => c.AssignedStaff)
+            .Where(c => c.AssignedStaffId == staffId)
+            .OrderByDescending(c => c.UpdatedAt)
+            .ToListAsync();
+
+        return conversations
+            .Select(MapConversationToDto)
+            .ToList();
+    }
+
+
+    // =========================
+    // MAPPING
+    // =========================
+
+    private static ConversationDto MapConversationToDto(
+        Conversation conversation)
+    {
+        return new ConversationDto
+        {
+            Id = conversation.Id,
+
+            CustomerId = conversation.CustomerId,
+            CustomerName = conversation.Customer?.Username,
+
+            AssignedStaffId = conversation.AssignedStaffId,
+            AssignedStaffName =
+                conversation.AssignedStaff?.Username,
+
+            Status = conversation.Status,
+
+            CreatedAt = conversation.CreatedAt,
+            UpdatedAt = conversation.UpdatedAt
+        };
+    }
+
+
+    private static MessageDto MapMessageToDto(
+        Message message)
+    {
+        return new MessageDto
+        {
+            Id = message.Id,
+            ConversationId = message.ConversationId,
+
+            SenderId = message.SenderId,
+            SenderName = message.Sender?.Username ?? string.Empty,
+
+            Content = message.Content,
+            SentAt = message.SentAt,
+            IsDeleted = message.IsDeleted
+        };
+    }
+}

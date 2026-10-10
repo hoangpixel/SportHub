@@ -88,3 +88,116 @@ public class SupportChatController : ControllerBase
         return Ok(message);
     }
 
+    // =========================================================
+    // STAFF
+    // =========================================================
+
+    // GET /api/staff/conversations/unassigned
+    [HttpGet("api/staff/conversations/unassigned")]
+    [Authorize(Roles = "Staff, Admin")]
+    public async Task<ActionResult<List<ConversationDto>>>
+        GetUnassignedConversations()
+    {
+        var conversations = 
+            await _supportChatService
+                .GetUnassignedConversationsAsync();
+
+        return Ok(conversations);
+    }
+
+    // GET /api/staff/conversations/assigned-to-me
+    [HttpGet("api/staff/conversations/assigned-to-me")]
+    [Authorize(Roles = "Staff, Admin")]
+    public async Task<ActionResult<List<ConversationDto>>>
+        GetAssignedConversations()
+    {
+        var staffId = GetCurrentUserId();
+
+        var conversations = 
+            await _supportChatService
+                .GetAssignedConversationsAsync(staffId);
+
+        return Ok(conversations);
+    }
+
+    // GET /api/staff/conversations/{id}/messages
+    [HttpGet("api/staff/conversations/{id}/messages")]
+    [Authorize(Roles = "Staff,Admin")]
+    public async Task<ActionResult<List<MessageDto>>>
+        GetStaffMessages(int id)
+    {
+        var staffId = GetCurrentUserId();
+
+        var messages =
+            await _supportChatService
+                .GetMessagesAsync(id, staffId);
+
+        return Ok(messages);
+    }
+
+    // POST /api/staff/conversations/{id}/assign
+    [HttpPost("api/staff/conversations/{id}/assign")]
+    [Authorize(Roles = "Staff,Admin")]
+    public async Task<IActionResult>
+        AssignConversation(int id)
+    {
+        var staffId = GetCurrentUserId();
+
+        await _supportChatService
+            .AssignStaffAsync(id, staffId);
+
+        return NoContent();
+    }
+
+    // POST /api/staff/conversations/{id}/status
+    [HttpPatch("api/staff/conversations/{id}/status")]
+    [Authorize(Roles = "Staff, Admin")]
+    public async Task<IActionResult>
+        UpdateConversationStatus(
+            int id,
+            [FromBody] UpdateStatusRequest request)
+    {
+        await _supportChatService
+            .UpdateStatusAsync(id, request.Status);
+
+        return NoContent();
+    }
+
+    // POST /api/staff/conversations/{id}/messages
+    [HttpPost("api/staff/conversations/{id}/messages")]
+    [Authorize(Roles = "Staff,Admin")]
+    public async Task<ActionResult<MessageDto>>
+        SendStaffMessage(
+            int id,
+            [FromBody] SendMessageRequest request)
+    {
+        var staffId = GetCurrentUserId();
+
+        var message =
+            await _supportChatService
+                .SendMessageAsync(
+                    id,
+                    staffId,
+                    request.Content);
+
+        return Ok(message);
+    }
+
+    // =========================================================
+    // HELPER
+    // =========================================================
+
+    private int GetCurrentUserId()
+    {
+        var userId = User.FindFirstValue(
+            ClaimTypes.NameIdentifier);
+
+        if (string.IsNullOrEmpty(userId))
+        {
+            throw new UnauthorizedAccessException(
+                "User ID not found in token.");
+        }
+
+        return int.Parse(userId);
+    }
+}
