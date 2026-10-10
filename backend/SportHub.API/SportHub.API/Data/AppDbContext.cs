@@ -25,6 +25,9 @@ namespace SportHub.API.Data
 
         public DbSet<RolePermission> RolePermissions { get; set; }
 
+        public DbSet<Conversation> Conversations { get; set; }
+        
+        public DbSet<Message> Messages { get; set; }
 
         protected override void OnModelCreating(
             ModelBuilder modelBuilder)
@@ -105,6 +108,34 @@ namespace SportHub.API.Data
                 .HasOne(rp => rp.Permission)
                 .WithMany(p => p.RolePermissions)
                 .HasForeignKey(rp => rp.PermissionId);
+
+            // CONVERSATION - CUSTOMER
+            modelBuilder.Entity<Conversation>()
+                .HasOne(c => c.Customer)
+                .WithMany()
+                .HasForeignKey(c => c.CustomerId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // CONVERSATION - ASSIGNED STAFF
+            modelBuilder.Entity<Conversation>()
+                .HasOne(c => c.AssignedStaff)
+                .WithMany()
+                .HasForeignKey(c => c.AssignedStaffId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            // CONVERSATION - MESSAGES
+            modelBuilder.Entity<Message>()
+                .HasOne(m => m.Conversation)
+                .WithMany(c => c.Messages)
+                .HasForeignKey(m => m.ConversationId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            // CONVERSATION - MESSAGES
+            modelBuilder.Entity<Message>()
+                .HasOne(m => m.Conversation)
+                .WithMany(c => c.Messages)
+                .HasForeignKey(m => m.ConversationId)
+                .OnDelete(DeleteBehavior.Cascade);
         }
     }
 }
