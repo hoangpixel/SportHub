@@ -64,6 +64,10 @@ builder.Services.AddCors(options =>
     });
 });
 
+// Swagger
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen();
+
 // ==============================
 // 2. DATABASE
 // ==============================
@@ -121,6 +125,12 @@ builder.Services.AddAuthorization(options =>
 // ==================================================
 
 var app = builder.Build();
+
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI();
+}
 
 // ==============================
 // 4. SEED DATA
