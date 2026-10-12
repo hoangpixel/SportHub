@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SportHub.API.Data;
 using SportHub.API.DTOs;
+using SportHub.API.DTOs.Common;
 using SportHub.API.Entities;
 using SportHub.API.Enums;
 using SportHub.API.Services.Interfaces;
@@ -66,10 +67,23 @@ public class SupportChatService : ISupportChatService
         return conversations;
     }
 
-    public async Task<List<MessageDto>> GetMessagesAsync(
+    public async Task<PagedResponse<MessageDto>> GetMessagesAsync(
         int conversationId,
-        int userId)
+        int userId,
+        int page = 1,
+        int pageSize = 20)
     {
+        // Validate pagination parameters
+        if (page < 1)
+            throw new ArgumentOutOfRangeException(
+                nameof(page), "Page must be greater than 0.");
+
+        if (pageSize < 1) 
+            throw new ArgumentOutOfRangeException(
+                nameof(pageSize), "Page size must be greater than 0.");
+
+        pageSize = Math.Min(pageSize, 100);
+
         var conversation = await _context.Conversations
             .FirstOrDefaultAsync(c => c.Id == conversationId);
 
@@ -85,15 +99,36 @@ public class SupportChatService : ISupportChatService
                 "You are not allowed to access this conversation.");
         }
 
-        var messages = await _context.Messages
+        var query = _context.Messages
+            .AsNoTracking()
+            .Where(m => m.ConversationId == conversationId);
+
+        var totalCount = await query.CountAsync();
+
+        // Lấy tin nhắn mới nhất trước
+        var messages = await query
             .Include(m => m.Sender)
-            .Where(m => m.ConversationId == conversationId)
-            .OrderBy(m => m.SentAt)
+            .OrderByDescending(m => m.SentAt)
+            .ThenByDescending(m => m.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
             .ToListAsync();
 
-        return messages
-            .Select(MapMessageToDto)
-            .ToList();
+        // Đảo lại để giao diện hiển thị cũ -> mới
+        messages.Reverse();
+
+        return new PagedResponse<MessageDto>
+        {
+            Items = messages
+                .Select(MapMessageToDto)
+                .ToList(),
+
+            Page = page,
+            Size = pageSize,
+            TotalItems = totalCount,
+            TotalPages = (int)Math.Ceiling(
+                (double)totalCount / pageSize)
+        };
     }
 
 

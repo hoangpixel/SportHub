@@ -55,17 +55,17 @@ public class SupportChatController : ControllerBase
 
     // GET /api/customer/conversation/{id}/messages
     [HttpGet("api/customer/conversations/{id}/messages")]
-    [Authorize(Roles = "Customer")]
-    public async Task<ActionResult<List<MessageDto>>>
-        GetCustomerMessages(int id)
+    public async Task<IActionResult> GetMessages(
+        int id,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20)
     {
-        var customerId = GetCurrentUserId();
+        var userId = GetCurrentUserId();
 
-        var messages = 
-            await _supportChatService
-                .GetMessagesAsync(id, customerId);
+        var result = await _supportChatService.GetMessagesAsync(
+            id, userId, page, pageSize);
 
-        return Ok(messages);
+        return Ok(result);
     }
 
     // POST /api/customer/conversations/{id}/messages
@@ -121,19 +121,21 @@ public class SupportChatController : ControllerBase
     }
 
     // GET /api/staff/conversations/{id}/messages
-    [HttpGet("api/staff/conversations/{id}/messages")]
-    [Authorize(Roles = "Staff,Admin")]
-    public async Task<ActionResult<List<MessageDto>>>
-        GetStaffMessages(int id)
-    {
-        var staffId = GetCurrentUserId();
+    // [HttpGet("api/staff/conversations/{id}/messages")]
+    // [Authorize(Roles = "Staff,Admin")]
+    // public async Task<ActionResult<List<MessageDto>>>
+    //     GetStaffMessages(
+    //     int id,
+    //     [FromQuery] int page = 1,
+    //     [FromQuery] int pageSize = 20)
+    // {
+    //     var userId = GetCurrentUserId();
 
-        var messages =
-            await _supportChatService
-                .GetMessagesAsync(id, staffId);
+    //     var result = await _supportChatService.GetMessagesAsync(
+    //         id, userId, page, pageSize);
 
-        return Ok(messages);
-    }
+    //     return Ok(result);
+    // }
 
     // POST /api/staff/conversations/{id}/assign
     [HttpPost("api/staff/conversations/{id}/assign")]

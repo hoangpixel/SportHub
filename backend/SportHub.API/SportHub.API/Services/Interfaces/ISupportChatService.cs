@@ -1,4 +1,5 @@
 using SportHub.API.DTOs;
+using SportHub.API.DTOs.Common;
 using SportHub.API.Entities;
 using SportHub.API.Enums;
 
@@ -13,9 +14,11 @@ public interface ISupportChatService
     Task<List<ConversationDto>> GetCustomerConversationsAsync(
         int customerId
     );
-    Task<List<MessageDto>> GetMessagesAsync(
+    Task<PagedResponse<MessageDto>> GetMessagesAsync(
         int conversationId,
-        int userId
+        int userId,
+        int page,
+        int pageSize
     );
     Task<MessageDto> SendMessageAsync(
         int conversationId,
