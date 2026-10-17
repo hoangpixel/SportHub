@@ -50,6 +50,9 @@ namespace SportHub.API.Entities
         [ForeignKey("VenueId")]
         public Venue? Venue { get; set; }
 
+        [ForeignKey("SportId")]
+        public Sport? Sport { get; set; }
+
         public ICollection<CourtSchedule> CourtSchedules { get; set; } = new List<CourtSchedule>();
         public ICollection<CourtPrice> CourtPrices { get; set; } = new List<CourtPrice>();
     }

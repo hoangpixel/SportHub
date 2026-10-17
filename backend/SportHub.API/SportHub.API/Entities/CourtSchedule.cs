@@ -16,7 +16,7 @@ namespace SportHub.API.Entities
 
         [Required]
         [Column("day_of_week")]
-        public int DayOfWeek { get; set; } // 0: Sunday -> 6: Saturday
+        public int DayOfWeek { get; set; } // 1: Monday -> 7: Sunday
 
         [Required]
         [Column("open_time")]
@@ -27,7 +27,7 @@ namespace SportHub.API.Entities
         public TimeSpan CloseTime { get; set; }
 
         [Column("is_active")]
-        public bool? IsActive { get; set; } = true;
+        public bool IsActive { get; set; } = true;
 
         [Column("created_at")]
         public DateTime? CreatedAt { get; set; } = DateTime.Now;

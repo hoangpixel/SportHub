@@ -68,6 +68,9 @@ namespace SportHub.API.Entities
         [Column("updated_at")]
         public DateTime? UpdatedAt { get; set; }
 
+        [ForeignKey("OwnerId")]
+        public User? Owner { get; set; }
+
         public ICollection<Court> Courts { get; set; } = new List<Court>();
     }
 }

@@ -24,10 +24,10 @@ namespace SportHub.API.Entities
         [Column("price", TypeName = "decimal(12,2)")]
         public decimal Price { get; set; }
 
-        [Column("effective_from")]
+        [Column("effective_from", TypeName = "date")]
         public DateTime? EffectiveFrom { get; set; }
 
-        [Column("effective_to")]
+        [Column("effective_to", TypeName = "date")]
         public DateTime? EffectiveTo { get; set; }
 
         [MaxLength(30)]

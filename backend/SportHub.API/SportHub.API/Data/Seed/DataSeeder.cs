@@ -27,6 +27,13 @@ namespace SportHub.API.Data
                 await context.SaveChangesAsync();
             }
 
+            var demoOwnerExists = await context.Users.AnyAsync(user => user.Id == 1);
+            var demoSportsExist = await context.Sports.CountAsync(sport => sport.Id == 1 || sport.Id == 2) == 2;
+            if (!demoOwnerExists || !demoSportsExist)
+            {
+                return;
+            }
+
             // Seed Venue mẫu nếu chưa có
             if (!await context.Venues.AnyAsync())
             {
@@ -109,7 +116,7 @@ namespace SportHub.API.Data
                 var schedules = new List<CourtSchedule>();
                 foreach (var court in courts)
                 {
-                    for (int day = 0; day <= 6; day++)
+                    for (int day = 1; day <= 7; day++)
                     {
                         schedules.Add(new CourtSchedule
                         {

@@ -125,10 +125,10 @@ namespace SportHub.API.Controllers
                 {
                     Id = s.Id,
                     CourtId = s.CourtId,
-                    DayOfWeek = (DayOfWeek)s.DayOfWeek,
+                    DayOfWeek = (DayOfWeek)(s.DayOfWeek % 7),
                     OpenTime = s.OpenTime,
                     CloseTime = s.CloseTime,
-                    IsClosed = s.IsActive.HasValue && !s.IsActive.Value
+                    IsClosed = !s.IsActive
                 }).ToList(),
                 Prices = court.CourtPrices.Select(p => new CourtPriceDto
                 {
@@ -137,7 +137,7 @@ namespace SportHub.API.Controllers
                     TimeSlotId = p.TimeSlotId,
                     StartTime = p.TimeSlot != null ? p.TimeSlot.StartTime : TimeSpan.Zero,
                     EndTime = p.TimeSlot != null ? p.TimeSlot.EndTime : TimeSpan.Zero,
-                    DayOfWeek = p.DayOfWeek.HasValue ? (DayOfWeek)p.DayOfWeek.Value : null,
+                    DayOfWeek = p.DayOfWeek.HasValue ? (DayOfWeek?)(p.DayOfWeek.Value % 7) : null,
                     Price = p.Price
                 }).ToList()
             };
@@ -223,7 +223,7 @@ namespace SportHub.API.Controllers
                 _context.CourtSchedules.Add(new CourtSchedule
                 {
                     CourtId = id,
-                    DayOfWeek = (int)item.DayOfWeek,
+                    DayOfWeek = item.DayOfWeek == DayOfWeek.Sunday ? 7 : (int)item.DayOfWeek,
                     OpenTime = item.OpenTime,
                     CloseTime = item.CloseTime,
                     IsActive = !item.IsClosed,
@@ -257,7 +257,7 @@ namespace SportHub.API.Controllers
                 {
                     CourtId = id,
                     TimeSlotId = item.TimeSlotId,
-                    DayOfWeek = item.DayOfWeek.HasValue ? (int)item.DayOfWeek.Value : null,
+                    DayOfWeek = item.DayOfWeek.HasValue ? (item.DayOfWeek.Value == DayOfWeek.Sunday ? 7 : (int)item.DayOfWeek.Value) : null,
                     Price = item.Price,
                     Status = "ACTIVE",
                     CreatedAt = DateTime.Now
@@ -285,7 +285,7 @@ namespace SportHub.API.Controllers
                 return NotFound(new { message = $"Court với ID {id} không tồn tại hoặc đã ngừng hoạt động." });
             }
 
-            var dayOfWeek = (int)date.DayOfWeek;
+            var dayOfWeek = date.DayOfWeek == DayOfWeek.Sunday ? 7 : (int)date.DayOfWeek;
 
             // 1. Kiểm tra lịch hoạt động trong ngày này
             var schedule = court.CourtSchedules.FirstOrDefault(s => s.DayOfWeek == dayOfWeek);
@@ -344,10 +344,10 @@ namespace SportHub.API.Controllers
                 {
                     Id = s.Id,
                     CourtId = s.CourtId,
-                    DayOfWeek = (DayOfWeek)s.DayOfWeek,
+                    DayOfWeek = (DayOfWeek)(s.DayOfWeek % 7),
                     OpenTime = s.OpenTime,
                     CloseTime = s.CloseTime,
-                    IsClosed = s.IsActive != true
+                    IsClosed = !s.IsActive
                 })
                 .ToListAsync();
 
@@ -376,7 +376,7 @@ namespace SportHub.API.Controllers
                     TimeSlotId = p.TimeSlotId,
                     StartTime = p.TimeSlot!.StartTime,
                     EndTime = p.TimeSlot!.EndTime,
-                    DayOfWeek = p.DayOfWeek.HasValue ? (DayOfWeek?)p.DayOfWeek.Value : null,
+                    DayOfWeek = p.DayOfWeek.HasValue ? (DayOfWeek?)(p.DayOfWeek.Value % 7) : null,
                     Price = p.Price
                 })
                 .ToListAsync();
