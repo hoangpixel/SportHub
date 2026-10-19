@@ -1,9 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SportHub.API.DTOs;
-using SportHub.API.Enums;
 using SportHub.API.Services.Interfaces;
-using System.Security.Claims;
 
 namespace SportHub.API.Controllers;
 
@@ -11,11 +9,14 @@ namespace SportHub.API.Controllers;
 public class SupportChatController : ControllerBase
 {
     private readonly ISupportChatService _supportChatService;
-    
+    private readonly ICurrentUserService _currentUserService;
+
     public SupportChatController(
-        ISupportChatService supportChatService)
+        ISupportChatService supportChatService,
+        ICurrentUserService currentUserService)
     {
         _supportChatService = supportChatService;
+        _currentUserService = currentUserService;
     }
 
 
@@ -25,11 +26,11 @@ public class SupportChatController : ControllerBase
 
     // POST /api/customer/conversations
     [HttpPost("api/customer/conversations")]
-    [Authorize(Roles = "Customer")]
+    [Authorize(Roles = "USER")]
     public async Task<ActionResult<ConversationDto>> 
         CreateCustomerConversation()
     {
-        var customerId = GetCurrentUserId();
+        var customerId = _currentUserService.UserId;
 
         var conversation = 
             await _supportChatService
@@ -40,11 +41,11 @@ public class SupportChatController : ControllerBase
 
     // GET /api/customer/conversations
     [HttpGet("api/customer/conversations/my")]
-    [Authorize(Roles = "Customer")]
+    [Authorize(Roles = "USER")]
     public async Task<ActionResult<ConversationDto>> 
         GetCustomerConversations()
     {
-        var customerId = GetCurrentUserId();
+        var customerId = _currentUserService.UserId;
 
         var conversation = 
             await _supportChatService
@@ -60,7 +61,7 @@ public class SupportChatController : ControllerBase
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20)
     {
-        var userId = GetCurrentUserId();
+        var userId = _currentUserService.UserId;
 
         var result = await _supportChatService.GetMessagesAsync(
             id, userId, page, pageSize);
@@ -70,13 +71,13 @@ public class SupportChatController : ControllerBase
 
     // POST /api/customer/conversations/{id}/messages
     [HttpPost("api/customer/conversations/{id}/messages")]
-    [Authorize(Roles = "Customer")]
+    [Authorize(Roles = "USER")]
     public async Task<ActionResult<MessageDto>>
         SendCustomerMessage(
             int id, 
             [FromBody] SendMessageRequest request)
     {
-        var customerId = GetCurrentUserId();
+        var customerId = _currentUserService.UserId;
 
         var message = 
             await _supportChatService
@@ -111,7 +112,7 @@ public class SupportChatController : ControllerBase
     public async Task<ActionResult<List<ConversationDto>>>
         GetAssignedConversations()
     {
-        var staffId = GetCurrentUserId();
+        var staffId = _currentUserService.UserId;
 
         var conversations = 
             await _supportChatService
@@ -121,21 +122,21 @@ public class SupportChatController : ControllerBase
     }
 
     // GET /api/staff/conversations/{id}/messages
-    // [HttpGet("api/staff/conversations/{id}/messages")]
-    // [Authorize(Roles = "Staff,Admin")]
-    // public async Task<ActionResult<List<MessageDto>>>
-    //     GetStaffMessages(
-    //     int id,
-    //     [FromQuery] int page = 1,
-    //     [FromQuery] int pageSize = 20)
-    // {
-    //     var userId = GetCurrentUserId();
+    [HttpGet("api/staff/conversations/{id}/messages")]
+    [Authorize(Roles = "Staff,Admin")]
+    public async Task<ActionResult<List<MessageDto>>>
+        GetStaffMessages(
+        int id,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20)
+    {
+        var userId = _currentUserService.UserId;
 
-    //     var result = await _supportChatService.GetMessagesAsync(
-    //         id, userId, page, pageSize);
+        var result = await _supportChatService.GetMessagesAsync(
+            id, userId, page, pageSize);
 
-    //     return Ok(result);
-    // }
+        return Ok(result);
+    }
 
     // POST /api/staff/conversations/{id}/assign
     [HttpPost("api/staff/conversations/{id}/assign")]
@@ -143,7 +144,7 @@ public class SupportChatController : ControllerBase
     public async Task<IActionResult>
         AssignConversation(int id)
     {
-        var staffId = GetCurrentUserId();
+        var staffId = _currentUserService.UserId;
 
         await _supportChatService
             .AssignStaffAsync(id, staffId);
@@ -173,7 +174,7 @@ public class SupportChatController : ControllerBase
             int id,
             [FromBody] SendMessageRequest request)
     {
-        var staffId = GetCurrentUserId();
+        var staffId = _currentUserService.UserId;
 
         var message =
             await _supportChatService
@@ -183,23 +184,5 @@ public class SupportChatController : ControllerBase
                     request.Content);
 
         return Ok(message);
-    }
-
-    // =========================================================
-    // HELPER
-    // =========================================================
-
-    private int GetCurrentUserId()
-    {
-        var userId = User.FindFirstValue(
-            ClaimTypes.NameIdentifier);
-
-        if (string.IsNullOrEmpty(userId))
-        {
-            throw new UnauthorizedAccessException(
-                "User ID not found in token.");
-        }
-
-        return int.Parse(userId);
     }
 }
