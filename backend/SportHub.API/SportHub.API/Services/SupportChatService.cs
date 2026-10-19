@@ -1,70 +1,69 @@
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using SportHub.API.Data;
 using SportHub.API.DTOs;
 using SportHub.API.DTOs.Common;
 using SportHub.API.Entities;
 using SportHub.API.Enums;
+using SportHub.API.Repositories.Interfaces;
 using SportHub.API.Services.Interfaces;
 
 namespace SportHub.API.Services;
 
 public class SupportChatService : ISupportChatService
 {
-    private readonly AppDbContext _context;
+    private readonly IConversationRepository _conversationRepository;
+    private readonly IMessageRepository _messageRepository;
+    private readonly IUserRepository _userRepository;
 
-    public SupportChatService(AppDbContext context)
+    public SupportChatService(
+        IConversationRepository conversationRepository,
+        IMessageRepository messageRepository,
+        IUserRepository userRepository)
     {
-        _context = context;
+        _conversationRepository = conversationRepository;
+        _messageRepository = messageRepository;
+        _userRepository = userRepository;
     }
 
     // =========================
     // CUSTOMER
     // =========================
 
-    public async Task<ConversationDto> CreateConversationAsync(
-        int customerId)
+    public async Task<ConversationDto> CreateConversationAsync(int customerId)
     {
-       var now = DateTime.UtcNow;
+        var now = DateTime.UtcNow;
 
-       var conversation = new Conversation
-       {
-           CustomerId = customerId,
-           AssignedStaffId = null,
-           Status = ConversationStatus.Pending,
-           CreatedAt = now,
-           UpdatedAt = now
-       };
+        var conversation = new Conversation
+        {
+            CustomerId = customerId,
+            AssignedStaffId = null,
+            Status = ConversationStatus.Pending,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
 
-       _context.Conversations.Add(conversation);
+        await _conversationRepository.AddAsync(conversation);
 
-       await _context.SaveChangesAsync();
+        // Tải lại kèm Customer để lấy CustomerName.
+        var savedConversation =
+            await _conversationRepository.GetByIdWithCustomerAsync(
+                conversation.Id);
 
-       await _context.Entry(conversation)
-        .Reference(c => c.Customer)
-        .LoadAsync();
-
-        return MapConversationToDto(conversation);
+        return MapConversationToDto(savedConversation!);
     }
 
     public async Task<List<ConversationDto>> GetCustomerConversationsAsync(
         int customerId)
     {
-        var conversations = await _context.Conversations
-            .AsNoTracking()
-            .Where(c => c.CustomerId == customerId)
-            .OrderByDescending(c => c.UpdatedAt)
-            .Select(c => new ConversationDto
-            {
-                Id = c.Id,
-                Status = c.Status,
-                AssignedStaffId = c.AssignedStaffId,
-                CreatedAt = c.CreatedAt,
-                UpdatedAt = c.UpdatedAt 
-            })
-            .ToListAsync();
+        var conversations =
+            await _conversationRepository.GetByCustomerIdAsync(customerId);
 
-        return conversations;
+        return conversations.Select(c => new ConversationDto
+        {
+            Id = c.Id,
+            Status = c.Status,
+            AssignedStaffId = c.AssignedStaffId,
+            CreatedAt = c.CreatedAt,
+            UpdatedAt = c.UpdatedAt
+        }).ToList();
     }
 
     public async Task<PagedResponse<MessageDto>> GetMessagesAsync(
@@ -73,25 +72,22 @@ public class SupportChatService : ISupportChatService
         int page = 1,
         int pageSize = 20)
     {
-        // Validate pagination parameters
         if (page < 1)
             throw new ArgumentOutOfRangeException(
                 nameof(page), "Page must be greater than 0.");
 
-        if (pageSize < 1) 
+        if (pageSize < 1)
             throw new ArgumentOutOfRangeException(
                 nameof(pageSize), "Page size must be greater than 0.");
 
         pageSize = Math.Min(pageSize, 100);
 
-        var conversation = await _context.Conversations
-            .FirstOrDefaultAsync(c => c.Id == conversationId);
+        var conversation =
+            await _conversationRepository.GetByIdAsync(conversationId);
 
-        if (conversation == null)
-            throw new KeyNotFoundException(
-                "Conversation not found.");
+        if (conversation is null)
+            throw new KeyNotFoundException("Conversation not found.");
 
-        // Chỉ customer của conversation hoặc staff được xem
         if (conversation.CustomerId != userId &&
             conversation.AssignedStaffId != userId)
         {
@@ -99,30 +95,19 @@ public class SupportChatService : ISupportChatService
                 "You are not allowed to access this conversation.");
         }
 
-        var query = _context.Messages
-            .AsNoTracking()
-            .Where(m => m.ConversationId == conversationId);
+        var totalCount =
+            await _messageRepository.CountByConversationIdAsync(
+                conversationId);
 
-        var totalCount = await query.CountAsync();
+        var messages =
+            await _messageRepository.GetPageByConversationIdAsync(
+                conversationId, page, pageSize);
 
-        // Lấy tin nhắn mới nhất trước
-        var messages = await query
-            .Include(m => m.Sender)
-            .OrderByDescending(m => m.SentAt)
-            .ThenByDescending(m => m.Id)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
-            .ToListAsync();
-
-        // Đảo lại để giao diện hiển thị cũ -> mới
         messages.Reverse();
 
         return new PagedResponse<MessageDto>
         {
-            Items = messages
-                .Select(MapMessageToDto)
-                .ToList(),
-
+            Items = messages.Select(MapMessageToDto).ToList(),
             Page = page,
             Size = pageSize,
             TotalItems = totalCount,
@@ -130,7 +115,6 @@ public class SupportChatService : ISupportChatService
                 (double)totalCount / pageSize)
         };
     }
-
 
     public async Task<MessageDto> SendMessageAsync(
         int conversationId,
@@ -141,8 +125,7 @@ public class SupportChatService : ISupportChatService
             throw new ArgumentException(
                 "Message content cannot be empty.");
 
-        var conversation = await _context.Conversations
-            .FirstOrDefaultAsync(c => c.Id == conversationId);
+        var conversation = await _conversationRepository.GetByIdAsync(conversationId);
 
         if (conversation == null)
             throw new KeyNotFoundException(
@@ -164,56 +147,51 @@ public class SupportChatService : ISupportChatService
             SentAt = DateTime.UtcNow
         };
 
-        _context.Messages.Add(message);
+        await _messageRepository.AddAsync(message);
 
         conversation.UpdatedAt = DateTime.UtcNow;
 
-        await _context.SaveChangesAsync();
+        await _conversationRepository.SaveChangesAsync();
 
         // Load Sender để tạo MessageDto
-        await _context.Entry(message)
-            .Reference(m => m.Sender)
-            .LoadAsync();
+        var sender = await _userRepository.GetByIdAsync(userId);
+        message.Sender = sender;
 
         return MapMessageToDto(message);
     }
 
-
     // =========================
     // STAFF
     // =========================
-    public async Task AssignStaffAsync(
-        int conversationId,
-        int staffId)
+
+    public async Task AssignStaffAsync(int conversationId, int staffId)
     {
-        var conversation = await _context.Conversations
-            .FirstOrDefaultAsync(c => c.Id == conversationId);
+        var conversation =
+            await _conversationRepository.GetByIdAsync(conversationId);
 
-        if (conversation == null)
-            throw new KeyNotFoundException(
-                "Conversation not found.");
+        if (conversation is null)
+            throw new KeyNotFoundException("Conversation not found.");
 
-        var staff = await _context.Users
-            .FirstOrDefaultAsync(u => u.Id == staffId);
+        var staff = await _userRepository.GetByIdAsync(staffId);
 
-        if (staff == null)
-            throw new KeyNotFoundException(
-                "Staff not found.");
+        if (staff is null)
+            throw new KeyNotFoundException("Staff not found.");
+
+        // Nên kiểm tra thêm staff có role Staff/Admin
+        // bằng hệ thống phân quyền hiện tại của SportHub.
 
         conversation.AssignedStaffId = staffId;
         conversation.Status = ConversationStatus.InProgress;
         conversation.UpdatedAt = DateTime.UtcNow;
 
-        await _context.SaveChangesAsync();
+        await _conversationRepository.SaveChangesAsync();
     }
-
 
     public async Task UpdateStatusAsync(
         int conversationId,
         ConversationStatus status)
     {
-        var conversation = await _context.Conversations
-            .FirstOrDefaultAsync(c => c.Id == conversationId);
+        var conversation = await _conversationRepository.GetByIdAsync(conversationId);
 
         if (conversation == null)
             throw new KeyNotFoundException(
@@ -222,41 +200,25 @@ public class SupportChatService : ISupportChatService
         conversation.Status = status;
         conversation.UpdatedAt = DateTime.UtcNow;
 
-        await _context.SaveChangesAsync();
+        await _conversationRepository.SaveChangesAsync();
     }
-
 
     public async Task<List<ConversationDto>> GetUnassignedConversationsAsync()
     {
-        var conversations = await _context.Conversations
-            .Include(c => c.Customer)
-            .Where(c => 
-                c.Status == ConversationStatus.Pending &&
-                c.AssignedStaffId == null)
-            .OrderByDescending(c => c.UpdatedAt)
-            .ToListAsync();
+        var conversations =
+            await _conversationRepository.GetUnassignedAsync();
 
-        return conversations
-            .Select(MapConversationToDto)
-            .ToList();
+        return conversations.Select(MapConversationToDto).ToList();
     }
-
 
     public async Task<List<ConversationDto>> GetAssignedConversationsAsync(
         int staffId)
     {
-        var conversations = await _context.Conversations
-            .Include(c => c.Customer)
-            .Include(c => c.AssignedStaff)
-            .Where(c => c.AssignedStaffId == staffId)
-            .OrderByDescending(c => c.UpdatedAt)
-            .ToListAsync();
+        var conversations =
+            await _conversationRepository.GetByAssignedStaffIdAsync(staffId);
 
-        return conversations
-            .Select(MapConversationToDto)
-            .ToList();
+        return conversations.Select(MapConversationToDto).ToList();
     }
-
 
     // =========================
     // MAPPING
@@ -282,7 +244,6 @@ public class SupportChatService : ISupportChatService
             UpdatedAt = conversation.UpdatedAt
         };
     }
-
 
     private static MessageDto MapMessageToDto(
         Message message)
