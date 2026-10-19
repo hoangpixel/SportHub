@@ -26,6 +26,8 @@ builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IRoleRepository, RoleRepository>();
 builder.Services.AddScoped<IPermissionRepository, PermissionRepository>();
 builder.Services.AddScoped<ISportRepository, SportRepository>();
+builder.Services.AddScoped<IConversationRepository, ConversationRepository>();
+builder.Services.AddScoped<IMessageRepository, MessageRepository>();
 
 // Services (Async)
 builder.Services.AddHttpContextAccessor();
@@ -33,6 +35,7 @@ builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.AddScoped<IRoleService, RoleService>();
 builder.Services.AddScoped<ISportService, SportService>();
+builder.Services.AddScoped<ISupportChatService, SupportChatService>();
 
 // Image Storage (Dùng LocalStorageService khi không có cấu hình Azure)
 if (!string.IsNullOrWhiteSpace(builder.Configuration["AzureStorage:ConnectionString"]))
