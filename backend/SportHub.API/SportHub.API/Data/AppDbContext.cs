@@ -21,6 +21,8 @@ namespace SportHub.API.Data
 
         public DbSet<Sport> Sports { get; set; }
 
+        public DbSet<UserSportRank> UserSportRanks { get; set; }
+
         public DbSet<Permission> Permissions { get; set; }
 
         public DbSet<RolePermission> RolePermissions { get; set; }
@@ -43,6 +45,19 @@ namespace SportHub.API.Data
                 })
                 .IsUnique();
 
+            // USER_SPORT_RANK
+            modelBuilder.Entity<UserSportRank>()
+                .HasIndex(r => new 
+                { 
+                    r.UserId,
+                    r.SportId 
+                })
+                .IsUnique();
+
+            modelBuilder.Entity<UserSportRank>()
+                .Property(x => x.RankTier)
+                .HasConversion<string>()
+                .HasMaxLength(30);
 
             modelBuilder.Entity<UserRole>()
                 .HasOne(ur => ur.User)
@@ -109,6 +124,21 @@ namespace SportHub.API.Data
                 .WithMany(p => p.RolePermissions)
                 .HasForeignKey(rp => rp.PermissionId);
 
+            // USER - USER SPORT RANK
+            modelBuilder.Entity<UserSportRank>()
+                .HasOne(r => r.User)
+                .WithMany(u => u.SportRanks)
+                .HasForeignKey(r => r.UserId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // SPORT - USER SPORT RANK
+            modelBuilder.Entity<UserSportRank>()
+                .HasOne(r => r.Sport)
+                .WithMany(s => s.SportRanks)
+                .HasForeignKey(r => r.SportId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+
             // CONVERSATION - CUSTOMER
             modelBuilder.Entity<Conversation>()
                 .HasOne(c => c.Customer)
@@ -122,13 +152,6 @@ namespace SportHub.API.Data
                 .WithMany()
                 .HasForeignKey(c => c.AssignedStaffId)
                 .OnDelete(DeleteBehavior.SetNull);
-
-            // CONVERSATION - MESSAGES
-            modelBuilder.Entity<Message>()
-                .HasOne(m => m.Conversation)
-                .WithMany(c => c.Messages)
-                .HasForeignKey(m => m.ConversationId)
-                .OnDelete(DeleteBehavior.Cascade);
 
             // CONVERSATION - MESSAGES
             modelBuilder.Entity<Message>()
