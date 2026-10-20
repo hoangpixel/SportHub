@@ -71,6 +71,7 @@ builder.Services.AddCors(options =>
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
+
 // ==============================
 // 2. DATABASE
 // ==============================
