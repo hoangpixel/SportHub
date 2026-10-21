@@ -128,7 +128,8 @@ namespace SportHub.API.Controllers
         // Upload và cập nhật avatar người dùng
         [Authorize]
         [HttpPut("me/avatar")]
-        public async Task<IActionResult> UpdateAvatar([FromForm] IFormFile file)
+        [Consumes("multipart/form-data")]
+        public async Task<IActionResult> UpdateAvatar(IFormFile file)
         {
             string? userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
