@@ -95,7 +95,7 @@ public class SupportChatController : ControllerBase
 
     // GET /api/staff/conversations/unassigned
     [HttpGet("api/staff/conversations/unassigned")]
-    [Authorize(Roles = "Staff, Admin")]
+    [Authorize(Roles = "STAFF, ADMIN")]
     public async Task<ActionResult<List<ConversationDto>>>
         GetUnassignedConversations()
     {
@@ -108,7 +108,7 @@ public class SupportChatController : ControllerBase
 
     // GET /api/staff/conversations/assigned-to-me
     [HttpGet("api/staff/conversations/assigned-to-me")]
-    [Authorize(Roles = "Staff, Admin")]
+    [Authorize(Roles = "STAFF, ADMIN")]
     public async Task<ActionResult<List<ConversationDto>>>
         GetAssignedConversations()
     {
@@ -123,7 +123,7 @@ public class SupportChatController : ControllerBase
 
     // GET /api/staff/conversations/{id}/messages
     [HttpGet("api/staff/conversations/{id}/messages")]
-    [Authorize(Roles = "Staff,Admin")]
+    [Authorize(Roles = "STAFF,ADMIN")]
     public async Task<ActionResult<List<MessageDto>>>
         GetStaffMessages(
         int id,
@@ -140,7 +140,7 @@ public class SupportChatController : ControllerBase
 
     // POST /api/staff/conversations/{id}/assign
     [HttpPost("api/staff/conversations/{id}/assign")]
-    [Authorize(Roles = "Staff,Admin")]
+    [Authorize(Roles = "STAFF,ADMIN")]
     public async Task<IActionResult>
         AssignConversation(int id)
     {
@@ -154,7 +154,7 @@ public class SupportChatController : ControllerBase
 
     // POST /api/staff/conversations/{id}/status
     [HttpPatch("api/staff/conversations/{id}/status")]
-    [Authorize(Roles = "Staff, Admin")]
+    [Authorize(Roles = "STAFF, ADMIN")]
     public async Task<IActionResult>
         UpdateConversationStatus(
             int id,
@@ -168,7 +168,7 @@ public class SupportChatController : ControllerBase
 
     // POST /api/staff/conversations/{id}/messages
     [HttpPost("api/staff/conversations/{id}/messages")]
-    [Authorize(Roles = "Staff,Admin")]
+    [Authorize(Roles = "STAFF,ADMIN")]
     public async Task<ActionResult<MessageDto>>
         SendStaffMessage(
             int id,
