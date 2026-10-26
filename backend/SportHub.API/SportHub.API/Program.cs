@@ -28,6 +28,7 @@ builder.Services.AddScoped<IPermissionRepository, PermissionRepository>();
 builder.Services.AddScoped<ISportRepository, SportRepository>();
 builder.Services.AddScoped<IConversationRepository, ConversationRepository>();
 builder.Services.AddScoped<IMessageRepository, MessageRepository>();
+builder.Services.AddScoped<IUserSportRankRepository, UserSportRankRepository>();
 
 // Services (Async)
 builder.Services.AddHttpContextAccessor();
@@ -37,6 +38,8 @@ builder.Services.AddScoped<IRoleService, RoleService>();
 builder.Services.AddScoped<ISportService, SportService>();
 builder.Services.AddScoped<ISupportChatService, SupportChatService>();
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
+builder.Services.AddScoped<IEloRatingService, EloRatingService>();
+builder.Services.AddScoped<IUserSportRankService, UserSportRankService>();
 
 // Image Storage (Dùng LocalStorageService khi không có cấu hình Azure)
 if (!string.IsNullOrWhiteSpace(builder.Configuration["AzureStorage:ConnectionString"]))
