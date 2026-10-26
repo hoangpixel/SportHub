@@ -28,6 +28,7 @@ builder.Services.AddScoped<IPermissionRepository, PermissionRepository>();
 builder.Services.AddScoped<ISportRepository, SportRepository>();
 builder.Services.AddScoped<IConversationRepository, ConversationRepository>();
 builder.Services.AddScoped<IMessageRepository, MessageRepository>();
+builder.Services.AddScoped<IUserSportRankRepository, UserSportRankRepository>();
 
 // Services (Async)
 builder.Services.AddHttpContextAccessor();
