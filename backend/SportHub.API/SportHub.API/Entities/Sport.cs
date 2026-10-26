@@ -17,5 +17,9 @@ namespace SportHub.API.Entities
         public DateTime CreatedAt { get; set; } = DateTime.Now;
 
         public DateTime? UpdatedAt { get; set; }
+
+        // Sport N - 1 UserSportRank
+        public ICollection<UserSportRank> SportRanks { get; set; }
+            = new List<UserSportRank>();
     }
 }
