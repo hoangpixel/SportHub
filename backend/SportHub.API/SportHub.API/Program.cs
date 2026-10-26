@@ -1,39 +1,121 @@
-using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using Scalar.AspNetCore;
 using SportHub.API.Data;
+using SportHub.API.Data.Seed;
+using SportHub.API.Entities;
 using SportHub.API.Helpers;
+using SportHub.API.Repositories;
+using SportHub.API.Repositories.Interfaces;
+using SportHub.API.Services;
+using SportHub.API.Services.Interfaces;
+using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddControllers();
-builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
+// ==============================
+// 1. REGISTER SERVICES
+// ==============================
 
-// CORS cho React Frontend
+builder.Services.AddControllers();
+
+// Repositories (Async)
+builder.Services.AddScoped<IUserRepository, UserRepository>();
+builder.Services.AddScoped<IRoleRepository, RoleRepository>();
+builder.Services.AddScoped<IPermissionRepository, PermissionRepository>();
+builder.Services.AddScoped<ISportRepository, SportRepository>();
+builder.Services.AddScoped<IConversationRepository, ConversationRepository>();
+builder.Services.AddScoped<IMessageRepository, MessageRepository>();
+
+// Services (Async)
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<IUserService, UserService>();
+builder.Services.AddScoped<IRoleService, RoleService>();
+builder.Services.AddScoped<ISportService, SportService>();
+builder.Services.AddScoped<ISupportChatService, SupportChatService>();
+builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
+
+// Image Storage (Dùng LocalStorageService khi không có cấu hình Azure)
+if (!string.IsNullOrWhiteSpace(builder.Configuration["AzureStorage:ConnectionString"]))
+{
+    builder.Services.AddScoped<IImageStorageService, AzureBlobStorageService>();
+}
+else
+{
+    builder.Services.AddScoped<IImageStorageService, LocalStorageService>();
+}
+
+// Password Hasher
+builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
+
+// JWT Helper
+builder.Services.AddScoped<JwtHelper>();
+
+// OpenAPI
+builder.Services.AddOpenApi();
+
+// CORS for Frontend
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowAll", policy =>
     {
         policy.AllowAnyOrigin()
-              .AllowAnyMethod()
-              .AllowAnyHeader();
+              .AllowAnyHeader()
+              .AllowAnyMethod();
     });
 });
 
-var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+// Swagger
+builder.Services.AddEndpointsApiExplorer();
+
+builder.Services.AddSwaggerGen(options =>
+{
+    options.AddSecurityDefinition("Bearer", new Microsoft.OpenApi.OpenApiSecurityScheme
+    {
+        Name = "Authorization",
+        Type = Microsoft.OpenApi.SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT",
+        In = Microsoft.OpenApi.ParameterLocation.Header,
+        Description = "Nhập access token JWT."
+    });
+
+    options.AddSecurityRequirement(document =>
+        new Microsoft.OpenApi.OpenApiSecurityRequirement
+        {
+            [new Microsoft.OpenApi.OpenApiSecuritySchemeReference("Bearer", document)] =
+                new List<string>()
+        });
+});
+
+
+// ==============================
+// 2. DATABASE
+// ==============================
+
+var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
+    ?? "Server=localhost;Port=3306;Database=sporthub_db;User=root;Password=;";
 
 builder.Services.AddDbContext<AppDbContext>(options =>
 {
-    options.UseMySQL(connectionString!);
+    options.UseMySQL(connectionString);
 });
 
-// JWT Authentication
+// ==============================
+// 3. JWT AUTHENTICATION & POLICY AUTHORIZATION
+// ==============================
+
 var jwtKey = builder.Configuration["Jwt:Key"]
-    ?? "SportHub_Local_Development_Key_2026_Change_Me_123456";
-var issuer = builder.Configuration["Jwt:Issuer"] ?? "SportHub.API";
-var audience = builder.Configuration["Jwt:Audience"] ?? "SportHub.Client";
+    ?? "SportHub_Super_Secret_JWT_Key_2026_For_Development_Only!";
+
+var issuer = builder.Configuration["Jwt:Issuer"]
+    ?? "SportHub.API";
+
+var audience = builder.Configuration["Jwt:Audience"]
+    ?? "SportHub.Client";
 
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -51,29 +133,22 @@ builder.Services
         };
     });
 
-// Authorization Policies based on Permissions
 builder.Services.AddAuthorization(options =>
 {
     foreach (var permission in Permissions.All)
     {
         options.AddPolicy(permission, policy =>
         {
-            policy.RequireAssertion(ctx =>
-                ctx.User.HasClaim("permission", permission) ||
-                ctx.User.IsInRole("ADMIN")
-            );
+            policy.RequireClaim("permission", permission);
         });
     }
 });
 
-var app = builder.Build();
+// ==================================================
+// BUILD APP
+// ==================================================
 
-// Tự động Seed Data mẫu
-using (var scope = app.Services.CreateScope())
-{
-    var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    await DataSeeder.SeedAsync(context);
-}
+var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
 {
@@ -81,7 +156,48 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
+// ==============================
+// 4. SEED DATA
+// ==============================
+
+try
+{
+    using var scope = app.Services.CreateScope();
+    var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    var passwordHasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher<User>>();
+
+    // Dữ liệu nền bắt buộc
+    await RoleSeeder.SeedAsync(dbContext);
+    await PermissionSeeder.SeedAsync(dbContext);
+
+    // Dữ liệu dummy chỉ dùng khi Development
+    if (app.Environment.IsDevelopment())
+    {
+        await DevelopmentSeeder.SeedAsync(dbContext, passwordHasher);
+    }
+}
+catch (Exception ex)
+{
+    Console.WriteLine($"[Seed Data Warning]: {ex.Message}");
+}
+
+// ==============================
+// 5. MIDDLEWARE
+// ==============================
+
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi();
+    app.MapScalarApiReference(options =>
+    {
+        options.WithTitle("SportHub API Documentation")
+               .WithTheme(ScalarTheme.Moon)
+               .WithDefaultHttpClient(ScalarTarget.CSharp, ScalarClient.HttpClient);
+    });
+}
+
 app.UseHttpsRedirection();
+app.UseStaticFiles();
 
 app.UseCors("AllowAll");
 
@@ -91,4 +207,3 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
-

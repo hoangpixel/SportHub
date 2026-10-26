@@ -1,11 +1,4 @@
 // =======================================================
-// SPORTHUB DATABASE
-// ASP.NET Core Web API + React + EF Core + LINQ + MySQL
-// Tổng cộng: 30 bảng
-// =======================================================
-
-
-// =======================================================
 // 1. USERS
 // =======================================================
 
@@ -38,7 +31,22 @@ Table roles {
 
 
 // =======================================================
-// 3. USER_ROLES
+// 3. PERMISSIONS
+// Quyền chi tiết dùng cho Policy-Based Authorization
+// =======================================================
+
+Table permissions {
+  id int [pk, increment]
+
+  name varchar(100) [not null, unique]
+  description varchar(255)
+
+  created_at datetime [not null]
+}
+
+
+// =======================================================
+// 4. USER_ROLES
 // =======================================================
 
 Table user_roles {
@@ -56,7 +64,28 @@ Table user_roles {
 
 
 // =======================================================
-// 4. USER_PROFILES
+// 5. ROLE_PERMISSIONS
+// Quan hệ nhiều-nhiều giữa roles và permissions
+// =======================================================
+
+Table role_permissions {
+  id int [pk, increment]
+
+  role_id int [not null]
+  permission_id int [not null]
+
+  created_at datetime [not null]
+
+  indexes {
+    (role_id, permission_id) [unique]
+    role_id
+    permission_id
+  }
+}
+
+
+// =======================================================
+// 6. USER_PROFILES
 // =======================================================
 
 Table user_profiles {
@@ -80,27 +109,7 @@ Table user_profiles {
 
 
 // =======================================================
-// 5. NOTIFICATIONS
-// =======================================================
-
-Table notifications {
-  id int [pk, increment]
-
-  user_id int [not null]
-
-  title varchar(200) [not null]
-  content text
-
-  notification_type varchar(50)
-
-  is_read boolean [not null, default: false]
-
-  created_at datetime [not null]
-}
-
-
-// =======================================================
-// 6. SPORTS
+// 7. SPORTS
 // =======================================================
 
 Table sports {
@@ -112,13 +121,52 @@ Table sports {
 
   status varchar(30) [default: 'ACTIVE']
 
+  // Thời lượng gợi ý dùng khi tự động xếp lịch giải; tournament có thể override.
+  default_match_duration_minutes int
+
   created_at datetime
   updated_at datetime
 }
 
 
+
+
 // =======================================================
-// 7. VENUES
+// USER_SPORT_RANKS
+// Rank riêng theo từng môn thể thao. rating_points là điểm tích lũy dùng để suy ra rank.
+// Gợi ý tier: 0-99 IRON, 100-199 BRONZE, 200-299 SILVER, 300-399 GOLD,
+// 400-499 PLATINUM, 500-599 EMERALD, 600-699 DIAMOND, 700-799 MASTER,
+// 800-899 GRANDMASTER, >=900 CHALLENGER. rating_points có thể tiếp tục tăng không giới hạn.
+// Khi tournament.is_ranked = true, Service có thể dùng Elo (ví dụ K=32); thắng người/đội mạnh hơn được nhiều điểm hơn.
+// Với môn đồng đội/đánh đôi, expected score có thể tính từ rating trung bình của các thành viên thực sự thi đấu.
+// =======================================================
+
+Table user_sport_ranks {
+  id int [pk, increment]
+
+  user_id int [not null]
+  sport_id int [not null]
+
+  rating_points int [not null, default: 0]
+  rank_tier varchar(30) [not null, default: 'IRON']
+
+  ranked_matches int [not null, default: 0]
+  wins int [not null, default: 0]
+  losses int [not null, default: 0]
+  draws int [not null, default: 0]
+
+  created_at datetime [not null]
+  updated_at datetime
+
+  indexes {
+    (user_id, sport_id) [unique]
+    sport_id
+    rank_tier
+  }
+}
+
+// =======================================================
+// 8. VENUES
 // Cơ sở thể thao
 // =======================================================
 
@@ -129,6 +177,9 @@ Table venues {
 
   name varchar(200) [not null]
   description text
+
+  // Bản 4 người gộp venue_images vào đây
+  image_url varchar(500)
 
   address varchar(255) [not null]
   ward varchar(100)
@@ -151,59 +202,7 @@ Table venues {
 
 
 // =======================================================
-// 8. VENUE_IMAGES
-// =======================================================
-
-Table venue_images {
-  id int [pk, increment]
-
-  venue_id int [not null]
-
-  image_url varchar(500) [not null]
-
-  is_thumbnail boolean [default: false]
-
-  sort_order int [default: 0]
-
-  created_at datetime
-}
-
-
-// =======================================================
-// 9. FACILITIES
-// Tiện ích: wifi, phòng tắm, bãi xe...
-// =======================================================
-
-Table facilities {
-  id int [pk, increment]
-
-  name varchar(100) [not null, unique]
-  description varchar(255)
-
-  icon_url varchar(500)
-
-  status varchar(30) [default: 'ACTIVE']
-}
-
-
-// =======================================================
-// 10. VENUE_FACILITIES
-// =======================================================
-
-Table venue_facilities {
-  id int [pk, increment]
-
-  venue_id int [not null]
-  facility_id int [not null]
-
-  indexes {
-    (venue_id, facility_id) [unique]
-  }
-}
-
-
-// =======================================================
-// 11. COURTS
+// 9. COURTS
 // Sân cụ thể
 // =======================================================
 
@@ -214,60 +213,28 @@ Table courts {
   sport_id int [not null]
 
   name varchar(150) [not null]
-
   description text
 
-  court_type varchar(100)
+  // Bản 4 người gộp court_images vào đây
+  image_url varchar(500)
 
+  court_type varchar(100)
   capacity int
 
   status varchar(30) [default: 'AVAILABLE']
 
   created_at datetime
   updated_at datetime
-}
-
-
-// =======================================================
-// 12. COURT_IMAGES
-// =======================================================
-
-Table court_images {
-  id int [pk, increment]
-
-  court_id int [not null]
-
-  image_url varchar(500) [not null]
-
-  is_thumbnail boolean [default: false]
-
-  sort_order int [default: 0]
-
-  created_at datetime
-}
-
-
-// =======================================================
-// 13. FAVORITES
-// User yêu thích sân
-// =======================================================
-
-Table favorites {
-  id int [pk, increment]
-
-  user_id int [not null]
-  court_id int [not null]
-
-  created_at datetime [not null]
 
   indexes {
-    (user_id, court_id) [unique]
+    venue_id
+    sport_id
   }
 }
 
 
 // =======================================================
-// 14. COURT_SCHEDULES
+// 10. COURT_SCHEDULES
 // Lịch hoạt động của sân
 // day_of_week: 1 -> 7
 // =======================================================
@@ -294,7 +261,7 @@ Table court_schedules {
 
 
 // =======================================================
-// 15. TIME_SLOTS
+// 11. TIME_SLOTS
 // =======================================================
 
 Table time_slots {
@@ -312,7 +279,7 @@ Table time_slots {
 
 
 // =======================================================
-// 16. COURT_PRICES
+// 12. COURT_PRICES
 // Giá theo sân + khung giờ
 // =======================================================
 
@@ -333,11 +300,16 @@ Table court_prices {
 
   created_at datetime
   updated_at datetime
+
+  indexes {
+    court_id
+    time_slot_id
+  }
 }
 
 
 // =======================================================
-// 17. BOOKINGS
+// 13. BOOKINGS
 // Phiếu đặt sân
 // =======================================================
 
@@ -345,7 +317,6 @@ Table bookings {
   id int [pk, increment]
 
   user_id int [not null]
-
   voucher_id int
 
   booking_code varchar(50) [not null, unique]
@@ -358,15 +329,30 @@ Table bookings {
 
   status varchar(30) [not null, default: 'PENDING']
 
+  // PRIVATE: đặt riêng với người quen
+  // OPEN_PLAY: buổi chơi công khai / social play; người khác có thể tham gia đến khi đủ người
+  booking_type varchar(30) [not null, default: 'PRIVATE']
+
+  // Dùng cho OPEN_PLAY. PRIVATE có thể để NULL.
+  min_players int
+  max_players int
+  join_deadline datetime
+
   note varchar(500)
 
   created_at datetime [not null]
   updated_at datetime
+
+  indexes {
+    user_id
+    booking_date
+    status
+  }
 }
 
 
 // =======================================================
-// 18. BOOKING_DETAILS
+// 14. BOOKING_DETAILS
 // Một booking có thể chứa nhiều time slot
 // =======================================================
 
@@ -384,34 +370,156 @@ Table booking_details {
 
   created_at datetime
 
+  // Không đặt UNIQUE vì booking Cancelled có thể cần cho đặt lại.
+  // Conflict sẽ được Service/Repository kiểm tra trước khi tạo booking.
   indexes {
     (court_id, booking_date, time_slot_id)
+    booking_id
   }
 }
 
 
 // =======================================================
-// 19. BOOKING_STATUS_HISTORIES
+// BOOKING_PARTICIPANTS
+// Người tham gia một buổi đặt sân. Dùng đặc biệt cho booking OPEN_PLAY/social.
 // =======================================================
 
-Table booking_status_histories {
+Table booking_participants {
   id int [pk, increment]
 
   booking_id int [not null]
+  user_id int [not null]
 
-  old_status varchar(30)
-  new_status varchar(30) [not null]
+  status varchar(30) [not null, default: 'JOINED']
 
-  changed_by int
+  joined_at datetime [not null]
+  left_at datetime
 
-  note varchar(500)
-
-  created_at datetime [not null]
+  indexes {
+    (booking_id, user_id) [unique]
+    booking_id
+    user_id
+    status
+  }
 }
 
 
 // =======================================================
-// 20. TEAMS
+// 15. PAYMENTS
+// Payment method được gộp thành field thay vì bảng riêng
+// =======================================================
+
+Table payments {
+  id int [pk, increment]
+
+  booking_id int [not null]
+  user_id int [not null]
+
+  payment_method varchar(50) [not null]
+  transaction_code varchar(100) [unique]
+
+  amount decimal(12,2) [not null]
+
+  status varchar(30) [default: 'PENDING']
+
+  paid_at datetime
+
+  created_at datetime [not null]
+  updated_at datetime
+
+  indexes {
+    booking_id
+    user_id
+    status
+  }
+}
+
+
+// =======================================================
+// 16. VOUCHERS
+// =======================================================
+
+Table vouchers {
+  id int [pk, increment]
+
+  created_by int
+
+  code varchar(50) [not null, unique]
+
+  name varchar(150)
+  description varchar(500)
+
+  discount_type varchar(30) [not null]
+  discount_value decimal(12,2) [not null]
+
+  min_order_amount decimal(12,2) [default: 0]
+  max_discount_amount decimal(12,2)
+
+  start_at datetime [not null]
+  end_at datetime [not null]
+
+  usage_limit int
+  per_user_limit int [default: 1]
+
+  status varchar(30) [default: 'ACTIVE']
+
+  created_at datetime
+  updated_at datetime
+}
+
+
+// =======================================================
+// 17. VOUCHER_USAGES
+// =======================================================
+
+Table voucher_usages {
+  id int [pk, increment]
+
+  voucher_id int [not null]
+  user_id int [not null]
+  booking_id int [not null]
+
+  discount_amount decimal(12,2) [not null]
+
+  used_at datetime [not null]
+
+  indexes {
+    (voucher_id, user_id, booking_id) [unique]
+    user_id
+  }
+}
+
+
+// =======================================================
+// 18. REVIEWS
+// User chỉ review sau booking hoàn tất
+// =======================================================
+
+Table reviews {
+  id int [pk, increment]
+
+  user_id int [not null]
+  court_id int [not null]
+  booking_id int [not null]
+
+  rating int [not null]
+  comment text
+
+  status varchar(30) [default: 'VISIBLE']
+
+  created_at datetime [not null]
+  updated_at datetime
+
+  indexes {
+    booking_id [unique]
+    court_id
+    user_id
+  }
+}
+
+
+// =======================================================
+// 19. TEAMS
 // =======================================================
 
 Table teams {
@@ -429,11 +537,16 @@ Table teams {
 
   created_at datetime
   updated_at datetime
+
+  indexes {
+    owner_user_id
+    sport_id
+  }
 }
 
 
 // =======================================================
-// 21. TEAM_MEMBERS
+// 20. TEAM_MEMBERS
 // =======================================================
 
 Table team_members {
@@ -443,7 +556,6 @@ Table team_members {
   user_id int [not null]
 
   team_role varchar(50) [default: 'MEMBER']
-
   status varchar(30) [default: 'ACTIVE']
 
   joined_at datetime
@@ -455,20 +567,18 @@ Table team_members {
 
 
 // =======================================================
-// 22. TOURNAMENTS
+// 21. TOURNAMENTS
 // =======================================================
 
 Table tournaments {
   id int [pk, increment]
 
   sport_id int [not null]
-
   venue_id int
 
   created_by int [not null]
 
   name varchar(200) [not null]
-
   description text
 
   start_date date [not null]
@@ -481,15 +591,38 @@ Table tournaments {
 
   entry_fee decimal(12,2) [default: 0]
 
+  // Cấu hình bracket và lịch. Bản đầu tiên chỉ cần SINGLE_ELIMINATION.
+  bracket_type varchar(30) [not null, default: 'SINGLE_ELIMINATION']
+  auto_generate_bracket boolean [not null, default: true]
+
+  // Nếu NULL thì dùng sports.default_match_duration_minutes.
+  match_duration_minutes int
+  break_duration_minutes int [not null, default: 5]
+
+  // Nếu is_ranked = true thì kết quả trận đấu được tính vào rank của người chơi.
+  is_ranked boolean [not null, default: true]
+
+  // Giới hạn rank bằng rating_points. NULL nghĩa là không giới hạn.
+  // Khuyến nghị rule ALL_MEMBERS: mọi thành viên roster phải nằm trong khoảng này.
+  min_rating_points int
+  max_rating_points int
+  rank_eligibility_rule varchar(30) [not null, default: 'ALL_MEMBERS']
+
   status varchar(30) [default: 'UPCOMING']
 
   created_at datetime
   updated_at datetime
+
+  indexes {
+    sport_id
+    venue_id
+    status
+  }
 }
 
 
 // =======================================================
-// 23. TOURNAMENT_TEAMS
+// 22. TOURNAMENT_TEAMS
 // =======================================================
 
 Table tournament_teams {
@@ -511,7 +644,30 @@ Table tournament_teams {
 
 
 // =======================================================
-// 24. TOURNAMENT_ROUNDS
+// TOURNAMENT_TEAM_MEMBERS
+// Chốt roster của đội khi đăng ký giải và snapshot rank tại thời điểm đăng ký.
+// =======================================================
+
+Table tournament_team_members {
+  id int [pk, increment]
+
+  tournament_team_id int [not null]
+  user_id int [not null]
+
+  rating_points_snapshot int [not null]
+  rank_tier_snapshot varchar(30) [not null]
+
+  registered_at datetime [not null]
+
+  indexes {
+    (tournament_team_id, user_id) [unique]
+    user_id
+  }
+}
+
+
+// =======================================================
+// 23. TOURNAMENT_ROUNDS
 // =======================================================
 
 Table tournament_rounds {
@@ -537,7 +693,7 @@ Table tournament_rounds {
 
 
 // =======================================================
-// 25. MATCHES
+// 24. MATCHES
 // =======================================================
 
 Table matches {
@@ -548,148 +704,152 @@ Table matches {
 
   court_id int
 
-  team1_id int
-  team2_id int
+  // Trận đấu phải tham chiếu đội ĐÃ ĐĂNG KÝ giải, không tham chiếu trực tiếp teams.
+  // Nhờ vậy seed, roster snapshot và tư cách tham gia của đúng giải được giữ nhất quán.
+  tournament_team1_id int
+  tournament_team2_id int
 
-  scheduled_date date
+  // Vị trí của trận trong round/bracket, ví dụ tứ kết 1..4.
+  match_number int [not null]
 
-  start_time time
-  end_time time
+  // Lịch dự kiến. match_duration_minutes của tournament chỉ dùng để sinh lịch/countdown,
+  // KHÔNG dùng để tự động quyết định đội thắng khi hết thời gian.
+  scheduled_start_at datetime
+  scheduled_end_at datetime
 
+  // Thời gian thực tế khi Staff/Referee bấm bắt đầu/kết thúc trận.
+  actual_start_at datetime
+  actual_end_at datetime
+
+  // Bản đơn giản lưu tổng điểm cuối trận. Nếu sau này cần nhiều set/game có thể tách thêm bảng.
   team1_score int [default: 0]
   team2_score int [default: 0]
 
-  winner_team_id int
+  winner_tournament_team_id int
 
-  status varchar(30) [default: 'SCHEDULED']
+  // Liên kết bracket để Service tự động đẩy đội thắng sang trận tiếp theo.
+  // next_match_slot nhận TEAM1 hoặc TEAM2. NULL ở trận chung kết.
+  next_match_id int
+  next_match_slot varchar(20)
 
-  created_at datetime
-  updated_at datetime
-}
+  // SCHEDULED / IN_PROGRESS / COMPLETED / CANCELLED
+  status varchar(30) [not null, default: 'SCHEDULED']
 
+  // Ai là người xác nhận/nhập kết quả cuối cùng và thời điểm ghi nhận.
+  // Dùng để minh bạch khi Admin/Staff/Referee thao tác.
+  result_recorded_by int
+  result_recorded_at datetime
 
-// =======================================================
-// 26. PAYMENT_METHODS
-// =======================================================
-
-Table payment_methods {
-  id int [pk, increment]
-
-  name varchar(100) [not null]
-  code varchar(50) [not null, unique]
-
-  description varchar(255)
-
-  status varchar(30) [default: 'ACTIVE']
-
-  created_at datetime
-}
-
-
-// =======================================================
-// 27. PAYMENTS
-// =======================================================
-
-Table payments {
-  id int [pk, increment]
-
-  booking_id int [not null]
-  user_id int [not null]
-  payment_method_id int [not null]
-
-  transaction_code varchar(100) [unique]
-
-  amount decimal(12,2) [not null]
-
-  status varchar(30) [default: 'PENDING']
-
-  paid_at datetime
-
-  created_at datetime [not null]
-  updated_at datetime
-}
-
-
-// =======================================================
-// 28. VOUCHERS
-// =======================================================
-
-Table vouchers {
-  id int [pk, increment]
-
-  created_by int
-
-  code varchar(50) [not null, unique]
-
-  name varchar(150)
-
-  description varchar(500)
-
-  discount_type varchar(30) [not null]
-
-  discount_value decimal(12,2) [not null]
-
-  min_order_amount decimal(12,2) [default: 0]
-
-  max_discount_amount decimal(12,2)
-
-  start_at datetime [not null]
-  end_at datetime [not null]
-
-  usage_limit int
-  per_user_limit int [default: 1]
-
-  status varchar(30) [default: 'ACTIVE']
+  // Đánh dấu thời điểm đã cập nhật rank để tránh cộng/trừ điểm hai lần.
+  rating_processed_at datetime
 
   created_at datetime
   updated_at datetime
-}
 
-
-// =======================================================
-// 29. VOUCHER_USAGES
-// =======================================================
-
-Table voucher_usages {
-  id int [pk, increment]
-
-  voucher_id int [not null]
-  user_id int [not null]
-  booking_id int [not null]
-
-  discount_amount decimal(12,2) [not null]
-
-  used_at datetime [not null]
-
+  // Flow: Staff bắt đầu trận -> nhập score -> Service xác định winner
+  // -> advance bracket -> cập nhật rank nếu tournament.is_ranked = true.
   indexes {
-    (voucher_id, user_id, booking_id) [unique]
+    (court_id, scheduled_start_at, scheduled_end_at)
+    (round_id, match_number) [unique]
+    tournament_id
+    round_id
+    tournament_team1_id
+    tournament_team2_id
+    winner_tournament_team_id
+    next_match_id
+    status
   }
 }
 
 
 // =======================================================
-// 30. REVIEWS
-// User chỉ review sau booking hoàn tất
+// MATCH_PARTICIPANTS
+// Lưu người thực sự tham gia trận và lịch sử thay đổi rank.
+// Đây cũng là nguồn dữ liệu để hiển thị lịch sử đấu trong hồ sơ cá nhân.
 // =======================================================
 
-Table reviews {
+Table match_participants {
   id int [pk, increment]
 
+  match_id int [not null]
   user_id int [not null]
-  court_id int [not null]
-  booking_id int [not null]
 
-  rating int [not null]
+  // Đội đăng ký giải mà người chơi đại diện trong chính trận này.
+  tournament_team_id int [not null]
 
-  comment text
+  result varchar(20) [not null] // WIN / LOSS / DRAW
 
-  status varchar(30) [default: 'VISIBLE']
+  // Snapshot trước/sau trận để dùng làm lịch sử đấu + lịch sử rank trên hồ sơ cá nhân.
+  rating_before int
+  rating_change int [not null, default: 0]
+  rating_after int
 
+  rank_tier_before varchar(30)
+  rank_tier_after varchar(30)
+
+  created_at datetime [not null]
+
+  indexes {
+    (match_id, user_id) [unique]
+    user_id
+    tournament_team_id
+    result
+  }
+}
+
+
+// =======================================================
+// SUPPORT_CONVERSATIONS
+// Chat hỗ trợ 1-1 giữa một user và phía Admin/Staff.
+// assigned_staff_id là nhân viên đang phụ trách hội thoại hiện tại.
+// Không có group chat; từng message vẫn lưu sender_id thật để biết chính xác nhân viên nào đã trả lời.
+// =======================================================
+
+Table support_conversations {
+  id int [pk, increment]
+
+  customer_user_id int [not null]
+  assigned_staff_id int
+
+  subject varchar(200)
+  status varchar(30) [not null, default: 'OPEN']
+
+  last_message_at datetime
   created_at datetime [not null]
   updated_at datetime
 
   indexes {
-    booking_id [unique]
+    customer_user_id
+    assigned_staff_id
+    status
+  }
+}
+
+
+// =======================================================
+// SUPPORT_MESSAGES
+// sender_id luôn là tài khoản thật đang gửi. Khi Admin/Staff trả lời,
+// frontend join users/user_profiles theo sender_id để hiển thị tên/avatar nhân viên.
+// =======================================================
+
+Table support_messages {
+  id int [pk, increment]
+
+  conversation_id int [not null]
+  sender_id int [not null]
+
+  content text [not null]
+  message_type varchar(30) [not null, default: 'TEXT']
+
+  sent_at datetime [not null]
+  edited_at datetime
+
+  is_deleted boolean [not null, default: false]
+
+  indexes {
+    conversation_id
+    sender_id
+    sent_at
   }
 }
 
@@ -704,30 +864,21 @@ Table reviews {
 Ref: user_roles.user_id > users.id
 Ref: user_roles.role_id > roles.id
 
+Ref: role_permissions.role_id > roles.id
+Ref: role_permissions.permission_id > permissions.id
+
 Ref: user_profiles.user_id > users.id
 
-Ref: notifications.user_id > users.id
+Ref: user_sport_ranks.user_id > users.id
+Ref: user_sport_ranks.sport_id > sports.id
 
 
-// ---------- VENUE ----------
+// ---------- SPORT / VENUE / COURT ----------
 
 Ref: venues.owner_id > users.id
 
-Ref: venue_images.venue_id > venues.id
-
-Ref: venue_facilities.venue_id > venues.id
-Ref: venue_facilities.facility_id > facilities.id
-
-
-// ---------- COURT ----------
-
 Ref: courts.venue_id > venues.id
 Ref: courts.sport_id > sports.id
-
-Ref: court_images.court_id > courts.id
-
-Ref: favorites.user_id > users.id
-Ref: favorites.court_id > courts.id
 
 
 // ---------- SCHEDULE / PRICE ----------
@@ -747,8 +898,30 @@ Ref: booking_details.booking_id > bookings.id
 Ref: booking_details.court_id > courts.id
 Ref: booking_details.time_slot_id > time_slots.id
 
-Ref: booking_status_histories.booking_id > bookings.id
-Ref: booking_status_histories.changed_by > users.id
+Ref: booking_participants.booking_id > bookings.id
+Ref: booking_participants.user_id > users.id
+
+
+// ---------- PAYMENT ----------
+
+Ref: payments.booking_id > bookings.id
+Ref: payments.user_id > users.id
+
+
+// ---------- VOUCHER ----------
+
+Ref: vouchers.created_by > users.id
+
+Ref: voucher_usages.voucher_id > vouchers.id
+Ref: voucher_usages.user_id > users.id
+Ref: voucher_usages.booking_id > bookings.id
+
+
+// ---------- REVIEW ----------
+
+Ref: reviews.user_id > users.id
+Ref: reviews.court_id > courts.id
+Ref: reviews.booking_id > bookings.id
 
 
 // ---------- TEAM ----------
@@ -769,6 +942,9 @@ Ref: tournaments.created_by > users.id
 Ref: tournament_teams.tournament_id > tournaments.id
 Ref: tournament_teams.team_id > teams.id
 
+Ref: tournament_team_members.tournament_team_id > tournament_teams.id
+Ref: tournament_team_members.user_id > users.id
+
 Ref: tournament_rounds.tournament_id > tournaments.id
 
 
@@ -779,29 +955,23 @@ Ref: matches.round_id > tournament_rounds.id
 
 Ref: matches.court_id > courts.id
 
-Ref: matches.team1_id > teams.id
-Ref: matches.team2_id > teams.id
-Ref: matches.winner_team_id > teams.id
+Ref: matches.tournament_team1_id > tournament_teams.id
+Ref: matches.tournament_team2_id > tournament_teams.id
+Ref: matches.winner_tournament_team_id > tournament_teams.id
+Ref: matches.next_match_id > matches.id
+Ref: matches.result_recorded_by > users.id
+
+Ref: match_participants.match_id > matches.id
+Ref: match_participants.user_id > users.id
+Ref: match_participants.tournament_team_id > tournament_teams.id
+
+// ---------- SUPPORT MESSAGING ----------
+
+Ref: support_conversations.customer_user_id > users.id
+Ref: support_conversations.assigned_staff_id > users.id
+
+Ref: support_messages.conversation_id > support_conversations.id
+Ref: support_messages.sender_id > users.id
 
 
-// ---------- PAYMENT ----------
-
-Ref: payments.booking_id > bookings.id
-Ref: payments.user_id > users.id
-Ref: payments.payment_method_id > payment_methods.id
-
-
-// ---------- VOUCHER ----------
-
-Ref: vouchers.created_by > users.id
-
-Ref: voucher_usages.voucher_id > vouchers.id
-Ref: voucher_usages.user_id > users.id
-Ref: voucher_usages.booking_id > bookings.id
-
-
-// ---------- REVIEW ----------
-
-Ref: reviews.user_id > users.id
-Ref: reviews.court_id > courts.id
-Ref: reviews.booking_id > bookings.id
+Ref: "support_conversations"."id" ?<? "support_conversations"."last_message_at"

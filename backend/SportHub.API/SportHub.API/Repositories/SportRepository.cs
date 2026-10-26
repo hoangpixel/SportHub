@@ -1,0 +1,102 @@
+using Microsoft.EntityFrameworkCore;
+using SportHub.API.Data;
+using SportHub.API.Entities;
+using SportHub.API.Repositories.Interfaces;
+
+namespace SportHub.API.Repositories
+{
+    public class SportRepository : ISportRepository
+    {
+        private readonly AppDbContext _context;
+
+        public SportRepository(AppDbContext context)
+        {
+            _context = context;
+        }
+
+        // Lấy toàn bộ danh sách môn thể thao
+        public async Task<List<Sport>> GetAllAsync()
+        {
+            return await _context.Sports
+                .AsNoTracking()
+                .OrderBy(s => s.Name)
+                .ToListAsync();
+        }
+
+        // Phân trang danh sách môn thể thao với tìm kiếm & lọc
+        public async Task<(List<Sport> Sports, int TotalCount)> GetPagedAsync(
+            int page,
+            int size,
+            string? keyword = null,
+            string? status = null)
+        {
+            var query = _context.Sports
+                .AsNoTracking()
+                .AsQueryable();
+
+            if (!string.IsNullOrWhiteSpace(keyword))
+            {
+                string kw = keyword.Trim().ToLower();
+                query = query.Where(s =>
+                    s.Name.ToLower().Contains(kw) ||
+                    (s.Description != null && s.Description.ToLower().Contains(kw))
+                );
+            }
+
+            if (!string.IsNullOrWhiteSpace(status))
+            {
+                string st = status.Trim().ToUpperInvariant();
+                query = query.Where(s => s.Status.ToUpper() == st);
+            }
+
+            int totalCount = await query.CountAsync();
+
+            var sports = await query
+                .OrderBy(s => s.Name)
+                .Skip((page - 1) * size)
+                .Take(size)
+                .ToListAsync();
+
+            return (sports, totalCount);
+        }
+
+        // Lấy môn thể thao theo ID
+        public async Task<Sport?> GetByIdAsync(int id)
+        {
+            return await _context.Sports
+                .FirstOrDefaultAsync(s => s.Id == id);
+        }
+
+        // Kiểm tra tên môn thể thao đã tồn tại hay chưa
+        public async Task<bool> ExistsByNameAsync(
+            string name,
+            int? excludeId = null)
+        {
+            string normalizedName = name.Trim().ToLower();
+
+            return await _context.Sports
+                .AnyAsync(s =>
+                    s.Name.ToLower() == normalizedName &&
+                    (!excludeId.HasValue || s.Id != excludeId.Value)
+                );
+        }
+
+        // Thêm môn thể thao mới vào DbContext
+        public async Task AddAsync(Sport sport)
+        {
+            await _context.Sports.AddAsync(sport);
+        }
+
+        // Đánh dấu môn thể thao cần xóa
+        public void Remove(Sport sport)
+        {
+            _context.Sports.Remove(sport);
+        }
+
+        // Lưu thay đổi xuống database
+        public async Task SaveChangesAsync()
+        {
+            await _context.SaveChangesAsync();
+        }
+    }
+}
