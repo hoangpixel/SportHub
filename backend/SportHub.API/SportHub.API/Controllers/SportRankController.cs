@@ -50,6 +50,7 @@ public class UserSportRankController : ControllerBase
 
     // GET /api/user-sport-ranks/users/10
     [HttpGet("users/{userId:int}")]
+    [AllowAnonymous]
     public async Task<ActionResult<List<UserSportRankDto>>> GetUserRanks(
         int userId)
     {
@@ -58,6 +59,7 @@ public class UserSportRankController : ControllerBase
 
     // GET /api/user-sport-ranks/users/10/sports/3
     [HttpGet("users/{userId:int}/sports/{sportId:int}")]
+    [AllowAnonymous]
     public async Task<ActionResult<UserSportRankDto>> GetUserRank(
         int userId,
         int sportId)
@@ -76,6 +78,7 @@ public class UserSportRankController : ControllerBase
 
     // GET /api/user-sport-ranks/sports/3/leaderboard
     [HttpGet("sports/{sportId:int}/leaderboard")]
+    [AllowAnonymous]
     public async Task<ActionResult<List<UserSportRankDto>>> GetLeaderboard(
         int sportId)
     {
