@@ -14,6 +14,8 @@ using SportHub.API.Services.Interfaces;
 using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddScoped<SportHub.API.Services.CourtUsageReader>();
+builder.Services.AddScoped<CourtBookingStore>();
 
 // ==============================
 // 1. REGISTER SERVICES
@@ -152,6 +154,7 @@ builder.Services.AddAuthorization(options =>
 // ==================================================
 
 var app = builder.Build();
+app.UseMiddleware<DatabaseConflictMiddleware>();
 
 if (app.Environment.IsDevelopment())
 {
@@ -177,6 +180,8 @@ try
     if (app.Environment.IsDevelopment())
     {
         await DevelopmentSeeder.SeedAsync(dbContext, passwordHasher);
+        if (builder.Configuration.GetValue<bool>("SeedDemoVenues"))
+            await DataSeeder.SeedAsync(dbContext);
     }
 }
 catch (Exception ex)

@@ -27,9 +27,11 @@ namespace SportHub.API.Data
                 await context.SaveChangesAsync();
             }
 
-            var demoOwnerExists = await context.Users.AnyAsync(user => user.Id == 1);
-            var demoSportsExist = await context.Sports.CountAsync(sport => sport.Id == 1 || sport.Id == 2) == 2;
-            if (!demoOwnerExists || !demoSportsExist)
+            var demoOwner = await context.Users.Where(user => user.Status == SportHub.API.Enums.UserStatus.Active
+                && user.UserRoles.Any(link => link.Role.Name == "OWNER")).OrderBy(user => user.Id).FirstOrDefaultAsync();
+            var football = await context.Sports.FirstOrDefaultAsync(sport => sport.Name == "Football" && sport.Status == "ACTIVE");
+            var badminton = await context.Sports.FirstOrDefaultAsync(sport => sport.Name == "Badminton" && sport.Status == "ACTIVE");
+            if (demoOwner == null || football == null || badminton == null)
             {
                 return;
             }
@@ -39,7 +41,7 @@ namespace SportHub.API.Data
             {
                 var venue1 = new Venue
                 {
-                    OwnerId = 1, // ID của Owner mẫu
+                    OwnerId = demoOwner.Id,
                     Name = "CLB Thể Thao Rạng Đông",
                     Address = "123 Đường số 7, Phường Linh Trung",
                     District = "Thủ Đức",
@@ -53,7 +55,7 @@ namespace SportHub.API.Data
 
                 var venue2 = new Venue
                 {
-                    OwnerId = 1,
+                    OwnerId = demoOwner.Id,
                     Name = "Sân Bóng Chảo Lửa Sài Gòn",
                     Address = "30 Phan Thúc Duyện, Phường 4",
                     District = "Tân Bình",
@@ -72,7 +74,7 @@ namespace SportHub.API.Data
                 var court1 = new Court
                 {
                     VenueId = venue1.Id,
-                    SportId = 1, // Bóng đá
+                    SportId = football.Id,
                     Name = "Sân Bóng Đá Số 1 (Sân 5)",
                     CourtType = "Cỏ nhân tạo ngoài trời",
                     Description = "Mặt cỏ mềm chống trơn trượt, đèn chiếu sáng chuẩn thi đấu.",
@@ -85,7 +87,7 @@ namespace SportHub.API.Data
                 var court2 = new Court
                 {
                     VenueId = venue1.Id,
-                    SportId = 2, // Cầu lông
+                    SportId = badminton.Id,
                     Name = "Sân Cầu Lông VIP A",
                     CourtType = "Thảm PVC trong nhà",
                     Description = "Sàn thảm tiêu chuẩn BWF, trần cao thoáng mát.",
@@ -98,7 +100,7 @@ namespace SportHub.API.Data
                 var court3 = new Court
                 {
                     VenueId = venue2.Id,
-                    SportId = 1, // Bóng đá
+                    SportId = football.Id,
                     Name = "Sân Chảo Lửa 7 Người",
                     CourtType = "Cỏ nhân tạo ngoài trời",
                     Description = "Sân rộng đạt chuẩn thi đấu giải đấu mini.",
