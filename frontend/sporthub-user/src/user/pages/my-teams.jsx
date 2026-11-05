@@ -1,4 +1,4 @@
-﻿import { useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Plus, Users, Trophy, Shield, Trash2, Edit, ChevronRight, UserPlus, Check } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
@@ -393,7 +393,7 @@ export default function UserMyTeamsPage() {
                         </div>
                       )}
 
-                      <Button type="submit" className="w-full font-bold size-9 text-xs shadow-md">
+                      <Button type="submit" className="w-full font-bold h-9 text-xs shadow-md cursor-pointer">
                         Thêm vào đội
                       </Button>
                     </form>
