@@ -255,15 +255,18 @@ export function AnimatedCounter({
   );
 }
 
-// Hiệu ứng gõ chữ Typewriter: Chỉ gõ chữ khi lướt xuống (tốc độ chậm tự nhiên), lướt lên hiển thị mặc định
+// Hiệu ứng gõ chữ Typewriter: Hỗ trợ gõ khi cuộn xuống và gõ ngay lập tức khi mở (autoStart/triggerOnOpen)
 export function TypewriterText({
   text = '',
-  speed = 36, // Tốc độ gõ chữ chậm rãi, rõ ràng (ms/ký tự)
+  speed = 36, // Tốc độ gõ chữ (ms/ký tự)
   delay = 120, // Độ trễ ban đầu
   className = '',
   cursor = true,
+  cursorClassName = '',
   hideCursorOnComplete = true,
   threshold = 0.15,
+  autoStart = false, // Khi mở ra (modal/accordion/faq): tự động gõ chữ ngay khi hiển thị
+  allowSkipOnClick = true, // Nhấp vào chữ để hoàn tất gõ ngay lập tức
   as: Component = 'span',
 }) {
   const [displayedText, setDisplayedText] = useState('');
@@ -274,6 +277,36 @@ export function TypewriterText({
   const ref = useRef(null);
 
   useEffect(() => {
+    // Nếu autoStart bật (ví dụ nội dung câu trả lời FAQ vừa được bấm mở):
+    if (autoStart) {
+      const node = ref.current;
+      if (!node) {
+        setInViewDown(true);
+        return;
+      }
+
+      const rect = node.getBoundingClientRect();
+      const inViewport = rect.top < window.innerHeight && rect.bottom > 0;
+      if (inViewport) {
+        // Đang hiển thị trước mắt người dùng -> Kích hoạt gõ chữ ngay
+        setInViewDown(true);
+      } else {
+        // Nếu nằm ngoài màn hình (ví dụ mở sẵn lúc load trang) -> Đợi cuộn tới nơi
+        const observer = new IntersectionObserver(
+          ([entry]) => {
+            if (entry.isIntersecting) {
+              setInViewDown(true);
+              observer.disconnect();
+            }
+          },
+          { threshold: 0.1 }
+        );
+        observer.observe(node);
+        return () => observer.disconnect();
+      }
+      return;
+    }
+
     const node = ref.current;
     if (!node) return;
 
@@ -319,7 +352,7 @@ export function TypewriterText({
 
     observer.observe(node);
     return () => observer.disconnect();
-  }, [text, cursor, threshold, isComplete]);
+  }, [text, cursor, threshold, isComplete, autoStart]);
 
   useEffect(() => {
     if (!inViewDown) return;
@@ -362,12 +395,28 @@ export function TypewriterText({
     };
   }, [inViewDown, text, speed, delay, hideCursorOnComplete]);
 
+  const handleSkip = () => {
+    if (allowSkipOnClick && !isComplete) {
+      setDisplayedText(text);
+      setIsTyping(false);
+      setIsComplete(true);
+      setShowCursor(false);
+    }
+  };
+
   return (
-    <Component ref={ref} className={cn('inline', className)}>
+    <Component
+      ref={ref}
+      onClick={handleSkip}
+      className={cn('inline', allowSkipOnClick && !isComplete && 'cursor-pointer', className)}
+    >
       <span>{displayedText || (isTyping ? '\u00A0' : '')}</span>
       {cursor && showCursor && (
         <span
-          className="inline-block ml-0.5 w-[2px] h-[0.9em] align-middle bg-primary animate-pulse shadow-xs"
+          className={cn(
+            'inline-block ml-0.5 w-[2px] h-[0.9em] align-middle animate-pulse shadow-xs',
+            cursorClassName || 'bg-primary'
+          )}
           aria-hidden="true"
         />
       )}

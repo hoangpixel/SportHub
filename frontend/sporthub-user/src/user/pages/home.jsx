@@ -65,7 +65,7 @@ export default function UserHomePage() {
   const [selectedWard, setSelectedWard] = useState('all');
   const [selectedDate, setSelectedDate] = useState('');
   const [activeCategory, setActiveCategory] = useState('all');
-  const [openFaqIndex, setOpenFaqIndex] = useState(0);
+  const [openFaqIndex, setOpenFaqIndex] = useState(-1);
 
   const featuredVenues = venues.slice(0, 3);
   const featuredTournament = tournaments[0] || null;
@@ -957,7 +957,17 @@ export default function UserHomePage() {
                   </button>
                   {isOpen && (
                     <div className="px-5 pb-5 text-xs text-muted-foreground leading-relaxed border-t border-border/60 pt-3 animate-in fade-in slide-in-from-top-1 duration-200">
-                      {faq.a}
+                      <TypewriterText
+                        text={faq.a}
+                        speed={14}
+                        delay={60}
+                        cursor={true}
+                        cursorClassName="bg-emerald-500 dark:bg-emerald-400"
+                        hideCursorOnComplete={true}
+                        autoStart={true}
+                        allowSkipOnClick={true}
+                        className="text-xs text-muted-foreground leading-relaxed"
+                      />
                     </div>
                   )}
                 </div>
