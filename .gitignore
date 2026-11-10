@@ -67,5 +67,4 @@ dist/
 **/[Vv]scode/
 .DS_Store
 Thumbs.db
-/.local-database/
-
+.local-database/

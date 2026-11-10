@@ -1,4 +1,4 @@
-﻿import { Link } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useState } from 'react';
 import { ArrowLeft, ArrowRight, BarChart3, CalendarDays, ChevronDown, Flame, Filter, Goal, MoreHorizontal, Play, Trophy, Zap, MapPin, Clock, Users, MessageSquare } from 'lucide-react';
 import { bookings, bookingsBySport, courts, findTeam, matches, teams, venues, tournaments, sports } from '@/services/mock-data';
@@ -36,10 +36,14 @@ export default function DashboardPage() {
     return (<main className="sports-page motion-page">
       <section className="league-hero motion-reveal motion-reveal-hero">
         <div className="hero-copy motion-reveal motion-delay-1">
-          <div className="league-ball"><Trophy className="size-12" strokeWidth={1.6}/><span className="league-plus">+</span></div>
+          <div className="league-ball">
+            <Trophy className="size-10 text-emerald-300 drop-shadow-sm" strokeWidth={1.8}/>
+          </div>
           <p className="eyebrow">SPORTHUB ADMIN</p>
           <h1>Quản lý Sân &amp; Giải đấu</h1>
-          <button className={cn('follow-button', followed && 'follow-button-active')} onClick={() => setFollowed(!followed)}>{followed ? 'Đang theo dõi' : 'Theo dõi'}</button>
+          <button className={cn('follow-button', followed && 'follow-button-active')} onClick={() => setFollowed(!followed)}>
+            {followed ? 'Đang theo dõi' : 'Theo dõi'}
+          </button>
         </div>
         <div className="hero-match-grid motion-reveal motion-delay-2">
           <LiveMatchCard home={liveHome?.name ?? 'FC Sài Gòn Xanh'} away={liveAway?.name ?? 'Thủ Đức United'} homeScore={live?.homeScore ?? 2} awayScore={live?.awayScore ?? 0} live/>
@@ -129,10 +133,10 @@ export default function DashboardPage() {
                   </div>
                 </div>
                 <div className="heading-actions">
-                  <button className="date-button">
+                  <button className="date-button cursor-pointer">
                     <CalendarDays className="size-4"/>12 SEP <ChevronDown className="size-3"/>
                   </button>
-                  <button className="filter-button">
+                  <button className="filter-button cursor-pointer">
                     <Filter className="size-4"/> LỌC
                   </button>
                 </div>
@@ -295,11 +299,51 @@ export default function DashboardPage() {
 }
 
 function LiveMatchCard({ home, away, homeScore = 0, awayScore = 0, live = false, image, time = '38:13' }) {
-    return <article className="match-card">{image ? <img src={image} alt="" className="match-image"/> : <div className="match-scoreline"><span className={live ? 'score-live' : ''}>{time}</span><span className="team-badges">◉ ◉</span></div>}<div className="match-meta">{live ? <span className="live-label">LIVE</span> : <span>CƠ SỞ</span>}<MoreHorizontal className="size-4"/></div><div className="match-teams"><span>{home}</span><b>{homeScore}</b><span>{away}</span><b>{awayScore}</b></div></article>;
+    return (
+      <article className="match-card">
+        {image ? (
+          <img src={image} alt="" className="match-image"/>
+        ) : (
+          <div className="match-scoreline">
+            <span className={live ? 'score-live' : ''}>{time}</span>
+            <span className="team-badges">◉ ◉</span>
+          </div>
+        )}
+        <div className="match-meta">
+          {live ? <span className="live-label">LIVE</span> : <span>CƠ SỞ</span>}
+          <MoreHorizontal className="size-4"/>
+        </div>
+        <div className="match-teams">
+          <span>{home}</span>
+          <b>{homeScore}</b>
+          <span>{away}</span>
+          <b>{awayScore}</b>
+        </div>
+      </article>
+    );
 }
 
 function BookingRow({ row, pending }) {
-    return <div className="game-row motion-reveal-row"><div className="game-time"><strong>{row.time}</strong><small>{row.date}</small>{pending && <i>P</i>}</div><div className="game-teams"><small>{row.venue}</small><strong>{row.court}</strong><span>{row.customer}</span></div><div className="game-score"><strong className={pending ? 'live-text' : ''}>{row.sport}</strong><span>{row.players} người</span></div><span className={cn('odd-pill', row.status === 'confirmed' && 'odd-active')}>{row.status === 'confirmed' ? 'Xác nhận' : 'Chờ duyệt'}</span><BarChart3 className="size-4 text-primary"/></div>;
+    return (
+      <div className="game-row motion-reveal-row">
+        <div className="game-time">
+          <strong>{row.time}</strong>
+          <small>{row.date}</small>
+          {pending && <i>P</i>}
+        </div>
+        <div className="game-teams">
+          <small>{row.venue}</small>
+          <strong>{row.court}</strong>
+          <span>{row.customer}</span>
+        </div>
+        <div className="game-score">
+          <strong className={pending ? 'live-text' : ''}>{row.sport}</strong>
+          <span>{row.players} người</span>
+        </div>
+        <span className={cn('odd-pill', row.status === 'confirmed' && 'odd-active')}>
+          {row.status === 'confirmed' ? 'Xác nhận' : 'Chờ duyệt'}
+        </span>
+        <BarChart3 className="size-4 text-primary"/>
+      </div>
+    );
 }
-
-function MessageIcon() { return <span className="message-icon">•••</span>; }

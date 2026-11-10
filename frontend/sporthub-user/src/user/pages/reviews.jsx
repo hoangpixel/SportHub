@@ -1,4 +1,4 @@
-﻿import { useState } from 'react';
+import { useState } from 'react';
 import { Star, Send } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -93,7 +93,7 @@ export default function UserReviewPage() {
                   <p className="text-[10px] text-muted-foreground text-right font-mono">{comment.length}/500</p>
                 </div>
 
-                <Button onClick={handleSendReview} className="w-full font-bold size-10 text-sm shadow-md">
+                <Button onClick={handleSendReview} className="w-full font-bold h-10 text-sm shadow-md cursor-pointer">
                   Gửi đánh giá
                 </Button>
                 <p className="text-[10px] text-muted-foreground text-center">
