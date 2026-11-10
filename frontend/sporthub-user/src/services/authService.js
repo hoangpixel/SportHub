@@ -38,10 +38,15 @@ export const authService = {
   /**
    * Đăng xuất khỏi hệ thống
    */
-  logout() {
+  async logout({ beforeRedirect } = {}) {
     localStorage.removeItem('accessToken');
     localStorage.removeItem('user');
-    window.location.href = '/login';
+    // Clear credentials before waiting for a notification or another UI action.
+    try {
+      if (beforeRedirect) await beforeRedirect();
+    } finally {
+      window.location.href = '/login';
+    }
   },
 
   /**

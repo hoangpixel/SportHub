@@ -14,7 +14,7 @@ namespace SportHub.API.DTOs.Role
         [MaxLength(50)]
         public string Name { get; set; } = string.Empty;
 
-        [MaxLength(200)]
+        [MaxLength(255)]
         public string? Description { get; set; }
 
         public List<string> Permissions { get; set; } = new();

@@ -2,6 +2,8 @@ using Microsoft.EntityFrameworkCore;
 using SportHub.API.Data;
 using SportHub.API.Entities;
 using SportHub.API.Enums;
+using SportHub.API.Helpers;
+using SportHub.API.Exceptions;
 using SportHub.API.Repositories.Interfaces;
 
 namespace SportHub.API.Repositories
@@ -57,6 +59,7 @@ namespace SportHub.API.Repositories
                         .ThenInclude(r => r.RolePermissions)
                             .ThenInclude(rp => rp.Permission)
                 .OrderByDescending(u => u.CreatedAt)
+                .ThenByDescending(u => u.Id)
                 .Skip((page - 1) * size)
                 .Take(size)
                 .ToListAsync();
@@ -88,9 +91,28 @@ namespace SportHub.API.Repositories
             _context.Users.Remove(user);
         }
 
+        public async Task<bool> DeleteIfUnreferencedAsync(int id)
+        {
+            await using var transaction = await _context.Database.BeginTransactionAsync();
+            // Lock the parent before checking FKs; concurrent child inserts cannot slip
+            // between the reference checks and a cascading delete.
+            var locked = await _context.Users.FromSqlInterpolated(
+                $"SELECT * FROM `Users` WHERE `Id` = {id} FOR UPDATE").ToListAsync();
+            var user = locked.SingleOrDefault();
+            if (user == null) return false;
+            if (await _context.UserSportRanks.AnyAsync(r => r.UserId == id) ||
+                await _context.Conversations.AnyAsync(c => c.CustomerId == id || c.AssignedStaffId == id) ||
+                await _context.Messages.AnyAsync(m => m.SenderId == id))
+                throw new ConflictException("Người dùng đang được dữ liệu khác tham chiếu. Hãy đổi trạng thái tài khoản thay vì xóa.");
+            _context.Users.Remove(user);
+            await DatabaseErrors.SaveAsync(_context);
+            await transaction.CommitAsync();
+            return true;
+        }
+
         public async Task SaveChangesAsync()
         {
-            await _context.SaveChangesAsync();
+            await DatabaseErrors.SaveAsync(_context);
         }
 
         public async Task<User?> GetByUsernameOrEmailAsync(string usernameOrEmail)
@@ -126,9 +148,11 @@ namespace SportHub.API.Repositories
                 .Where(ur => ur.UserId == user.Id)
                 .ToListAsync();
 
-            _context.UserRoles.RemoveRange(oldUserRoles);
+            var desired = roles.DistinctBy(r => r.Id).ToList();
+            var ids = desired.Select(r => r.Id).ToHashSet();
+            _context.UserRoles.RemoveRange(oldUserRoles.Where(r => !ids.Contains(r.RoleId)));
 
-            foreach (var role in roles)
+            foreach (var role in desired.Where(r => oldUserRoles.All(old => old.RoleId != r.Id)))
             {
                 await _context.UserRoles.AddAsync(new UserRole
                 {

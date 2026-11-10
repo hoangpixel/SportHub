@@ -9,6 +9,6 @@ namespace SportHub.API.Services.Interfaces
             string folder
         );
 
-        Task DeleteAsync(string? imageUrl);
+        Task DeleteAsync(string? imageUrl, string folder);
     }
 }

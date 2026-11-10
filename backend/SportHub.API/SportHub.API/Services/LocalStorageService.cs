@@ -1,89 +1,48 @@
+﻿using SportHub.API.Helpers;
 using SportHub.API.Services.Interfaces;
 
-namespace SportHub.API.Services
+namespace SportHub.API.Services;
+
+public class LocalStorageService(IWebHostEnvironment environment, IHttpContextAccessor httpContextAccessor) : IImageStorageService
 {
-    public class LocalStorageService : IImageStorageService
+    private string WebRoot => environment.WebRootPath ?? Path.Combine(environment.ContentRootPath, "wwwroot");
+
+    public async Task<string> UploadAsync(IFormFile file, string folder)
     {
-        private readonly IWebHostEnvironment _environment;
-        private readonly IHttpContextAccessor _httpContextAccessor;
-
-        public LocalStorageService(
-            IWebHostEnvironment environment,
-            IHttpContextAccessor httpContextAccessor)
+        ImageUpload.ValidateFolder(folder);
+        var image = await ImageUpload.ReadAsync(file);
+        var directory = Path.Combine(WebRoot, "uploads", folder.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(directory);
+        var fileName = $"{Guid.NewGuid():N}{image.Extension}";
+        var path = Path.Combine(directory, fileName);
+        try { await File.WriteAllBytesAsync(path, image.Bytes); }
+        catch
         {
-            _environment = environment;
-            _httpContextAccessor = httpContextAccessor;
+            if (File.Exists(path)) File.Delete(path);
+            throw;
         }
+        var request = httpContextAccessor.HttpContext?.Request;
+        var baseUrl = request == null ? "" : $"{request.Scheme}://{request.Host}{request.PathBase}";
+        return $"{baseUrl}/uploads/{folder}/{fileName}";
+    }
 
-        public async Task<string> UploadAsync(IFormFile file, string folder)
+    public Task DeleteAsync(string? imageUrl, string folder)
+    {
+        ImageUpload.ValidateFolder(folder);
+        if (string.IsNullOrWhiteSpace(imageUrl)) return Task.CompletedTask;
+        var request = httpContextAccessor.HttpContext?.Request;
+        var path = imageUrl;
+        if (Uri.TryCreate(imageUrl, UriKind.Absolute, out var uri))
         {
-            if (file == null || file.Length == 0)
-            {
-                throw new ArgumentException("File ảnh không hợp lệ.");
-            }
-
-            if (file.Length > 5 * 1024 * 1024)
-            {
-                throw new ArgumentException("Ảnh không được vượt quá 5MB.");
-            }
-
-            var allowedExtensions = new[] { ".jpg", ".jpeg", ".png", ".webp", ".svg" };
-            string extension = Path.GetExtension(file.FileName).ToLowerInvariant();
-
-            if (!allowedExtensions.Contains(extension))
-            {
-                throw new ArgumentException("Chỉ chấp nhận file ảnh JPG, JPEG, PNG, WEBP hoặc SVG.");
-            }
-
-            string webRootPath = _environment.WebRootPath ?? Path.Combine(_environment.ContentRootPath, "wwwroot");
-            string uploadsFolder = Path.Combine(webRootPath, "uploads", folder);
-
-            if (!Directory.Exists(uploadsFolder))
-            {
-                Directory.CreateDirectory(uploadsFolder);
-            }
-
-            string fileName = $"{Guid.NewGuid():N}{extension}";
-            string filePath = Path.Combine(uploadsFolder, fileName);
-
-            await using (var fileStream = new FileStream(filePath, FileMode.Create))
-            {
-                await file.CopyToAsync(fileStream);
-            }
-
-            var request = _httpContextAccessor.HttpContext?.Request;
-            string baseUrl = request != null ? $"{request.Scheme}://{request.Host}" : "http://localhost:5170";
-
-            return $"{baseUrl}/uploads/{folder}/{fileName}";
+            if (request == null || !string.Equals(uri.GetLeftPart(UriPartial.Authority),
+                $"{request.Scheme}://{request.Host}", StringComparison.OrdinalIgnoreCase)) return Task.CompletedTask;
+            path = uri.AbsolutePath;
         }
-
-        public Task DeleteAsync(string? imageUrl)
-        {
-            if (string.IsNullOrWhiteSpace(imageUrl))
-            {
-                return Task.CompletedTask;
-            }
-
-            try
-            {
-                if (Uri.TryCreate(imageUrl, UriKind.Absolute, out var uri))
-                {
-                    string relativePath = uri.AbsolutePath.TrimStart('/');
-                    string webRootPath = _environment.WebRootPath ?? Path.Combine(_environment.ContentRootPath, "wwwroot");
-                    string filePath = Path.Combine(webRootPath, relativePath.Replace('/', Path.DirectorySeparatorChar));
-
-                    if (File.Exists(filePath))
-                    {
-                        File.Delete(filePath);
-                    }
-                }
-            }
-            catch
-            {
-                // Bỏ qua lỗi xóa file
-            }
-
-            return Task.CompletedTask;
-        }
+        if (request?.PathBase.HasValue == true && path.StartsWith(request.PathBase + "/", StringComparison.Ordinal))
+            path = path[request.PathBase.Value!.Length..];
+        path = path.TrimStart('/');
+        if (!ImageUpload.IsManagedPath(path, folder)) return Task.CompletedTask;
+        File.Delete(Path.Combine(WebRoot, path.Replace('/', Path.DirectorySeparatorChar)));
+        return Task.CompletedTask;
     }
 }

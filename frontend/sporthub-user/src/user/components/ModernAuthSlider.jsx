@@ -95,7 +95,7 @@ export function ModernAuthSlider({ initialSignUp = false }) {
         navigate('/', { replace: true });
       }
     } catch (error) {
-      console.error('Sign In error:', error);
+      console.error('Sign In error:', { status: error.response?.status, code: error.code });
       const msg =
         error.response?.data?.message ||
         error.response?.data?.title ||
@@ -119,8 +119,8 @@ export function ModernAuthSlider({ initialSignUp = false }) {
       return;
     }
 
-    if (signUpPassword.length < 8) {
-      const msg = 'Mật khẩu phải có tối thiểu 8 ký tự.';
+    if (signUpPassword.length < 8 || signUpPassword.length > 100) {
+      const msg = 'Mật khẩu phải từ 8 đến 100 ký tự.';
       setErrorMessage(msg);
       showToast(msg, 'warning');
       return;
@@ -148,7 +148,7 @@ export function ModernAuthSlider({ initialSignUp = false }) {
       setSignInPassword('');
       handleToggleSignIn();
     } catch (error) {
-      console.error('Sign Up error:', error);
+      console.error('Sign Up error:', { status: error.response?.status, code: error.code });
       const msg =
         error.response?.data?.message ||
         error.response?.data?.title ||
@@ -251,6 +251,7 @@ export function ModernAuthSlider({ initialSignUp = false }) {
               type="text"
               placeholder="Name"
               value={signUpName}
+              maxLength={150}
               onChange={(e) => setSignUpName(e.target.value)}
               required
               disabled={isLoading}
@@ -259,6 +260,7 @@ export function ModernAuthSlider({ initialSignUp = false }) {
               type="email"
               placeholder="Email"
               value={signUpEmail}
+              maxLength={150}
               onChange={(e) => setSignUpEmail(e.target.value)}
               required
               disabled={isLoading}
@@ -267,6 +269,8 @@ export function ModernAuthSlider({ initialSignUp = false }) {
               type="password"
               placeholder="Password"
               value={signUpPassword}
+              minLength={8}
+              maxLength={100}
               onChange={(e) => setSignUpPassword(e.target.value)}
               required
               disabled={isLoading}

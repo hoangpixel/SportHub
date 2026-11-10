@@ -1,168 +1,61 @@
-import { jwtDecode } from 'jwt-decode';
+﻿import { jwtDecode } from 'jwt-decode';
 
-/**
- * Extract auth claims (roles, permissions, user info) from JWT token & localStorage
- */
+const anonymous = () => ({ roles: [], permissions: [], userId: null, username: '', email: '', isAuthenticated: false });
+
+// UI hints only; the API checks current account/permissions on every request.
 export function getAuthClaims() {
   const token = localStorage.getItem('accessToken');
-  if (!token || token === 'undefined' || token === 'null') {
-    return {
-      roles: [],
-      permissions: [],
-      userId: null,
-      username: '',
-      email: '',
-      isAuthenticated: false
-    };
-  }
-
-  let roles = [];
-  let permissions = [];
-  let userId = null;
-  let username = '';
-  let email = '';
-
+  if (!token || token === 'undefined' || token === 'null') return anonymous();
   try {
     const decoded = jwtDecode(token);
-
-    // 1. User ID
-    userId =
-      decoded.sub ||
-      decoded.nameid ||
-      decoded.userId ||
-      decoded['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier'] ||
-      null;
-
-    // 2. Username
-    username =
-      decoded.unique_name ||
-      decoded.name ||
-      decoded.username ||
-      decoded['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name'] ||
-      '';
-
-    // 3. Email
-    email =
-      decoded.email ||
-      decoded['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress'] ||
-      '';
-
-    // 4. Roles (support single string, array, and .NET ClaimTypes.Role URI)
-    const rawRoles =
-      decoded.roles ||
-      decoded.role ||
-      decoded.Roles ||
-      decoded['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'] ||
-      [];
-
-    const roleList = Array.isArray(rawRoles) ? rawRoles : [rawRoles];
-    const roleSet = new Set();
-    for (const r of roleList) {
-      if (!r) continue;
-      const cleanRole = String(r).trim().toUpperCase();
-      roleSet.add(cleanRole);
-      if (cleanRole.startsWith('ROLE_')) {
-        roleSet.add(cleanRole.replace(/^ROLE_/, ''));
-      } else {
-        roleSet.add(`ROLE_${cleanRole}`);
-      }
+    const now = Date.now() / 1000;
+    if (typeof decoded.exp !== 'number' || !Number.isFinite(decoded.exp) || decoded.exp <= now ||
+        (decoded.nbf != null && (typeof decoded.nbf !== 'number' || decoded.nbf > now))) return anonymous();
+    const asList = (value) => (Array.isArray(value) ? value : [value]).filter(Boolean).map(String);
+    const rawRoles = decoded.roles || decoded.role || decoded.Roles ||
+      decoded['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'] || [];
+    const roles = new Set();
+    for (const role of asList(rawRoles)) {
+      const clean = role.trim().toUpperCase().replace(/^ROLE_/, '');
+      roles.add(clean);
+      roles.add(`ROLE_${clean}`);
     }
-    roles = Array.from(roleSet);
-
-    // 5. Permissions
-    const rawPerms =
-      decoded.permissions ||
-      decoded.permission ||
-      decoded.Permissions ||
-      [];
-    const permList = Array.isArray(rawPerms) ? rawPerms : [rawPerms];
-    permissions = permList.filter(Boolean).map((p) => String(p).trim().toUpperCase());
-  } catch (error) {
-    console.error('Lỗi giải mã token:', error);
-  }
-
-  // Fallback / merge with stored user object if needed
-  try {
-    const storedUserStr = localStorage.getItem('user');
-    if (storedUserStr) {
-      const storedUser = JSON.parse(storedUserStr);
-      if (storedUser.roles && Array.isArray(storedUser.roles)) {
-        storedUser.roles.forEach((r) => {
-          const cleanRole = String(r).trim().toUpperCase();
-          if (!roles.includes(cleanRole)) roles.push(cleanRole);
-          const roleWithPrefix = cleanRole.startsWith('ROLE_') ? cleanRole : `ROLE_${cleanRole}`;
-          const roleWithoutPrefix = cleanRole.replace(/^ROLE_/, '');
-          if (!roles.includes(roleWithPrefix)) roles.push(roleWithPrefix);
-          if (!roles.includes(roleWithoutPrefix)) roles.push(roleWithoutPrefix);
-        });
-      }
-      if (storedUser.permissions && Array.isArray(storedUser.permissions)) {
-        storedUser.permissions.forEach((p) => {
-          const cleanP = String(p).trim().toUpperCase();
-          if (!permissions.includes(cleanP)) permissions.push(cleanP);
-        });
-      }
-      if (!username && (storedUser.username || storedUser.fullName)) {
-        username = storedUser.username || storedUser.fullName;
-      }
-      if (!email && storedUser.email) {
-        email = storedUser.email;
-      }
-      if (!userId && (storedUser.userId || storedUser.id)) {
-        userId = storedUser.userId || storedUser.id;
-      }
-    }
+    return {
+      roles: [...roles],
+      permissions: asList(decoded.permissions || decoded.permission || decoded.Permissions || []).map(p => p.trim().toUpperCase()),
+      userId: decoded.sub || decoded.nameid || decoded.userId || decoded['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier'] || null,
+      username: decoded.unique_name || decoded.name || decoded.username || decoded['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name'] || '',
+      email: decoded.email || decoded['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress'] || '',
+      isAuthenticated: true,
+    };
   } catch {
-    // Ignore JSON parse errors
+    return anonymous();
   }
-
-  return {
-    roles,
-    permissions,
-    userId,
-    username,
-    email,
-    isAuthenticated: true
-  };
 }
 
-/**
- * Check if current user is logged in
- */
 export function isAuthenticated() {
-  const token = localStorage.getItem('accessToken');
-  return Boolean(token && token !== 'undefined' && token !== 'null');
+  return getAuthClaims().isAuthenticated;
 }
 
-/**
- * Check if current user has any of the specified roles
- */
 export function hasRole(allowedRoles = []) {
   if (!allowedRoles || allowedRoles.length === 0) return true;
   const { roles } = getAuthClaims();
-  return allowedRoles.some((r) => roles.includes(r.toUpperCase()));
+  return allowedRoles.some(r => roles.includes(r.toUpperCase()));
 }
 
-/**
- * Check if current user has permission(s)
- */
 export function hasPermission(requiredPermissions = [], requireAll = false) {
   if (!requiredPermissions || requiredPermissions.length === 0) return true;
   const { permissions } = getAuthClaims();
-  const perms = Array.isArray(requiredPermissions) ? requiredPermissions : [requiredPermissions];
-  if (requireAll) {
-    return perms.every((p) => permissions.includes(p.toUpperCase()));
-  }
-  return perms.some((p) => permissions.includes(p.toUpperCase()));
+  const required = Array.isArray(requiredPermissions) ? requiredPermissions : [requiredPermissions];
+  return requireAll
+    ? required.every(p => permissions.includes(p.toUpperCase()))
+    : required.some(p => permissions.includes(p.toUpperCase()));
 }
 
-/**
- * Get current user object from localStorage
- */
 export function getCurrentUser() {
   try {
-    const userStr = localStorage.getItem('user');
-    return userStr ? JSON.parse(userStr) : null;
+    const user = localStorage.getItem('user');
+    return user ? JSON.parse(user) : null;
   } catch {
     return null;
   }

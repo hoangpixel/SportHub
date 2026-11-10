@@ -6,7 +6,7 @@ import axiosClient from '@/config/axiosClient';
  * @param {number} page (0-based)
  * @param {number} size
  */
-export const getSports = async (keyword = '', page = 0, size = 10) => {
+export const getSports = async (keyword = '', page = 0, size = 10, status = null) => {
   const params = {
     page: (page || 0) + 1, // backend dùng 1-based page
     size: size || 10,
@@ -15,6 +15,7 @@ export const getSports = async (keyword = '', page = 0, size = 10) => {
   if (keyword?.trim()) {
     params.keyword = keyword.trim();
   }
+  if (status && status !== 'all') params.status = status;
 
   const response = await axiosClient.get('/admin/sports', { params });
   const data = response.data;
@@ -48,7 +49,7 @@ export const createSport = (data) => {
     name: data.name?.trim(),
     description: data.description?.trim() || null,
     iconUrl: data.iconUrl || null,
-    defaultMatchDurationMinutes: Number(data.defaultMatchDurationMinutes) || 60,
+    defaultMatchDurationMinutes: data.defaultMatchDurationMinutes == null ? 60 : Number(data.defaultMatchDurationMinutes),
     status: data.status || 'ACTIVE',
   });
 };
@@ -58,8 +59,8 @@ export const updateSport = (id, data) => {
     name: data.name?.trim(),
     description: data.description?.trim() || null,
     iconUrl: data.iconUrl || null,
-    defaultMatchDurationMinutes: Number(data.defaultMatchDurationMinutes) || 60,
-    status: data.status || 'ACTIVE',
+    defaultMatchDurationMinutes: data.defaultMatchDurationMinutes == null ? 60 : Number(data.defaultMatchDurationMinutes),
+    status: data.status ?? null,
   });
 };
 

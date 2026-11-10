@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using SportHub.API.Data;
 using SportHub.API.Entities;
+using SportHub.API.Helpers;
 using SportHub.API.Repositories.Interfaces;
 
 namespace SportHub.API.Repositories
@@ -74,10 +75,12 @@ namespace SportHub.API.Repositories
                 .Where(rp => rp.RoleId == role.Id)
                 .ToListAsync();
 
-            _context.RolePermissions.RemoveRange(existingRolePermissions);
+            var desired = permissions.DistinctBy(p => p.Id).ToList();
+            var ids = desired.Select(p => p.Id).ToHashSet();
+            _context.RolePermissions.RemoveRange(existingRolePermissions.Where(p => !ids.Contains(p.PermissionId)));
 
             // Add new permissions
-            foreach (var perm in permissions)
+            foreach (var perm in desired.Where(p => existingRolePermissions.All(old => old.PermissionId != p.Id)))
             {
                 await _context.RolePermissions.AddAsync(new RolePermission
                 {
@@ -90,7 +93,7 @@ namespace SportHub.API.Repositories
 
         public async Task SaveChangesAsync()
         {
-            await _context.SaveChangesAsync();
+            await DatabaseErrors.SaveAsync(_context);
         }
     }
 }

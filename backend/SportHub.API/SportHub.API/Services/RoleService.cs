@@ -1,5 +1,7 @@
 using SportHub.API.DTOs.Role;
 using SportHub.API.Entities;
+using SportHub.API.Helpers;
+using SportHub.API.Exceptions;
 using SportHub.API.Repositories.Interfaces;
 using SportHub.API.Services.Interfaces;
 
@@ -33,11 +35,13 @@ namespace SportHub.API.Services
 
         public async Task<RoleResponse> CreateRoleAsync(CreateRoleRequest request)
         {
+            RequestValidation.Validate(request);
+            var permissions = await ResolvePermissionsAsync(request.Permissions);
             string name = request.Name.Trim().ToUpperInvariant();
             bool exists = await _roleRepository.ExistsByNameAsync(name);
             if (exists)
             {
-                throw new InvalidOperationException($"Role '{name}' đã tồn tại.");
+                throw new ConflictException($"Role '{name}' đã tồn tại.");
             }
 
             var role = new Role
@@ -47,15 +51,14 @@ namespace SportHub.API.Services
                 CreatedAt = DateTime.Now
             };
 
+            foreach (var permission in permissions)
+                role.RolePermissions.Add(new RolePermission
+                {
+                    Role = role, Permission = permission, PermissionId = permission.Id, CreatedAt = DateTime.Now
+                });
+
             await _roleRepository.AddAsync(role);
             await _roleRepository.SaveChangesAsync();
-
-            if (request.Permissions != null && request.Permissions.Count > 0)
-            {
-                var permissions = await _permissionRepository.GetByNamesAsync(request.Permissions);
-                await _roleRepository.ReplacePermissionsAsync(role, permissions);
-                await _roleRepository.SaveChangesAsync();
-            }
 
             var createdRole = await _roleRepository.GetByIdWithPermissionsAsync(role.Id);
             return MapRole(createdRole!);
@@ -63,15 +66,25 @@ namespace SportHub.API.Services
 
         public async Task<RoleResponse?> UpdateRolePermissionsAsync(int roleId, UpdateRolePermissionsRequest request)
         {
+            RequestValidation.Validate(request);
             var role = await _roleRepository.GetByIdWithPermissionsAsync(roleId);
             if (role == null) return null;
 
-            var permissions = await _permissionRepository.GetByNamesAsync(request.Permissions);
+            var permissions = await ResolvePermissionsAsync(request.Permissions);
             await _roleRepository.ReplacePermissionsAsync(role, permissions);
             await _roleRepository.SaveChangesAsync();
 
             var updatedRole = await _roleRepository.GetByIdWithPermissionsAsync(roleId);
             return MapRole(updatedRole!);
+        }
+
+        private async Task<List<Permission>> ResolvePermissionsAsync(IEnumerable<string>? requested)
+        {
+            var names = RequestValidation.Names(requested, allowEmpty: true);
+            var permissions = await _permissionRepository.GetByNamesAsync(names);
+            if (permissions.Count != names.Count)
+                throw new ArgumentException("Có permission không tồn tại trong hệ thống.");
+            return permissions;
         }
 
         public async Task<List<PermissionResponse>> GetAllPermissionsAsync()

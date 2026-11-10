@@ -1,6 +1,8 @@
 using SportHub.API.DTOs.Common;
 using SportHub.API.DTOs.Sport;
 using SportHub.API.Entities;
+using SportHub.API.Helpers;
+using SportHub.API.Exceptions;
 using SportHub.API.Repositories.Interfaces;
 using SportHub.API.Services.Interfaces;
 
@@ -33,6 +35,8 @@ namespace SportHub.API.Services
             string? keyword = null,
             string? status = null)
         {
+            RequestValidation.Page(page, size);
+            if (!string.IsNullOrWhiteSpace(status)) RequestValidation.SportStatus(status);
             var result = await _sportRepository.GetPagedAsync(
                 page,
                 size,
@@ -97,13 +101,14 @@ namespace SportHub.API.Services
         public async Task<SportResponse> CreateAsync(
             CreateSportRequest request)
         {
+            RequestValidation.Validate(request);
             string name = request.Name.Trim();
 
             bool exists = await _sportRepository.ExistsByNameAsync(name);
 
             if (exists)
             {
-                throw new InvalidOperationException(
+                throw new ConflictException(
                     "Tên môn thể thao đã tồn tại."
                 );
             }
@@ -113,10 +118,8 @@ namespace SportHub.API.Services
                 Name = name,
                 Description = request.Description?.Trim(),
                 IconUrl = request.IconUrl?.Trim(),
-                DefaultMatchDurationMinutes = request.DefaultMatchDurationMinutes > 0
-                    ? request.DefaultMatchDurationMinutes
-                    : 60,
-                Status = "ACTIVE",
+                DefaultMatchDurationMinutes = request.DefaultMatchDurationMinutes,
+                Status = RequestValidation.SportStatus(request.Status),
                 CreatedAt = DateTime.Now
             };
 
@@ -131,6 +134,7 @@ namespace SportHub.API.Services
             int id,
             UpdateSportRequest request)
         {
+            RequestValidation.Validate(request);
             var sport = await _sportRepository.GetByIdAsync(id);
 
             if (sport == null)
@@ -147,14 +151,12 @@ namespace SportHub.API.Services
 
             if (exists)
             {
-                throw new InvalidOperationException(
+                throw new ConflictException(
                     "Tên môn thể thao đã tồn tại."
                 );
             }
 
-            string status = !string.IsNullOrWhiteSpace(request.Status)
-                ? request.Status.Trim().ToUpperInvariant()
-                : (sport.Status ?? "ACTIVE");
+            string status = request.Status == null ? sport.Status : RequestValidation.SportStatus(request.Status);
 
             if (status != "ACTIVE" && status != "INACTIVE")
             {
@@ -166,10 +168,7 @@ namespace SportHub.API.Services
             sport.Name = name;
             sport.Description = request.Description?.Trim();
             sport.IconUrl = request.IconUrl?.Trim();
-            if (request.DefaultMatchDurationMinutes > 0)
-            {
-                sport.DefaultMatchDurationMinutes = request.DefaultMatchDurationMinutes;
-            }
+            sport.DefaultMatchDurationMinutes = request.DefaultMatchDurationMinutes;
             sport.Status = status;
             sport.UpdatedAt = DateTime.Now;
 

@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using SportHub.API.Data;
 using SportHub.API.Entities;
+using SportHub.API.Helpers;
 using SportHub.API.Repositories.Interfaces;
 
 namespace SportHub.API.Repositories
@@ -53,6 +54,7 @@ namespace SportHub.API.Repositories
 
             var sports = await query
                 .OrderBy(s => s.Name)
+                .ThenBy(s => s.Id)
                 .Skip((page - 1) * size)
                 .Take(size)
                 .ToListAsync();
@@ -96,7 +98,7 @@ namespace SportHub.API.Repositories
         // Lưu thay đổi xuống database
         public async Task SaveChangesAsync()
         {
-            await _context.SaveChangesAsync();
+            await DatabaseErrors.SaveAsync(_context);
         }
     }
 }

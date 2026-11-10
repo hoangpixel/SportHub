@@ -163,7 +163,7 @@ export default function PermissionsPage() {
                     setSelected(firstRole.permissions || []);
                 }
             } catch (error) {
-                console.error('Lỗi tải dữ liệu phân quyền:', error);
+                console.error('Lỗi tải dữ liệu phân quyền:', { status: error.response?.status, code: error.code });
 
                 setError(
                     error.response?.data?.message ||
@@ -275,7 +275,7 @@ export default function PermissionsPage() {
             });
 
         } catch (error) {
-            console.error('Lỗi cập nhật phân quyền:', error);
+            console.error('Lỗi cập nhật phân quyền:', { status: error.response?.status, code: error.code });
 
             const message =
                 error.response?.data?.message ||

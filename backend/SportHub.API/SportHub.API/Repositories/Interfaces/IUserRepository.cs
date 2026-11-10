@@ -11,6 +11,7 @@ namespace SportHub.API.Repositories.Interfaces
         Task<(List<User> Users, int TotalCount)> GetPagedAsync(int page, int size, string? keyword, string? role = null, string? status = null);
         Task AddAsync(User user);
         void Remove(User user);
+        Task<bool> DeleteIfUnreferencedAsync(int id);
         Task ReplaceRolesAsync(User user, IEnumerable<Role> roles);
         Task SaveChangesAsync();
     }
