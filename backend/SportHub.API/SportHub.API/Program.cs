@@ -23,6 +23,11 @@ JwtConfiguration.Configure(builder.Configuration, builder.Environment);
 builder.Services.AddControllers();
 builder.Services.AddScoped<ApiExceptionFilter>();
 builder.Services.AddScoped<CurrentAccountJwtEvents>();
+builder.Services.AddScoped<TeamExceptionFilter>();
+builder.Services.AddScoped<ITeamRepository, TeamRepository>();
+builder.Services.AddScoped<ITeamService, TeamService>();
+builder.Services.AddScoped<ITeamInvitationRepository, TeamInvitationRepository>();
+builder.Services.AddScoped<ITeamInvitationService, TeamInvitationService>();
 
 // Repositories (Async)
 builder.Services.AddScoped<IUserRepository, UserRepository>();

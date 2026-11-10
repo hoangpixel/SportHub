@@ -932,6 +932,28 @@ Ref: teams.sport_id > sports.id
 Ref: team_members.team_id > teams.id
 Ref: team_members.user_id > users.id
 
+// Team Management extension: one reusable invitation per team/invitee.
+// Re-inviting resets this row; it does not preserve every past invitation cycle.
+Table team_invitations {
+  id int [pk, increment]
+  team_id int [not null]
+  inviter_user_id int [not null]
+  invitee_user_id int [not null]
+  status varchar(30) [not null, default: 'PENDING'] // PENDING / ACCEPTED / DECLINED / CANCELLED
+  created_at datetime [not null]
+  responded_at datetime
+
+  indexes {
+    (team_id, invitee_user_id) [unique]
+    (invitee_user_id, status)
+    inviter_user_id
+  }
+}
+
+Ref: team_invitations.team_id > teams.id [delete: restrict]
+Ref: team_invitations.inviter_user_id > users.id [delete: restrict]
+Ref: team_invitations.invitee_user_id > users.id [delete: restrict]
+
 
 // ---------- TOURNAMENT ----------
 

@@ -87,16 +87,18 @@ try
     if (!ready) throw new InvalidOperationException("API failed to start; inspect api.log.");
 
     var suite = new ModuleSuite(http, options, key, runPath);
-    foreach (var (name, test) in suite.Cases())
+    foreach (var (name, test) in suite.Cases().Concat(new TeamSuite(http, options).Cases()).Concat(new TeamEnhancementSuite(http, options, runPath).Cases()))
     {
         try { await test(); Console.WriteLine($"PASS {name}"); passed++; }
         catch (Exception ex) { Console.WriteLine($"FAIL {name}: {ex.GetType().Name}: {ex.Message}"); failed++; }
     }
     if (Environment.GetEnvironmentVariable("SPORTHUB_RUN_FRONTEND_E2E") == "1")
     {
+        foreach (var script in new[] { "auth-api.e2e.mjs", "team-api.e2e.mjs" })
+        {
         var frontend = new ProcessStartInfo("node") { UseShellExecute=false, CreateNoWindow=true,
             RedirectStandardOutput=true, RedirectStandardError=true, WorkingDirectory=root.FullName };
-        frontend.ArgumentList.Add(Path.Combine(root.FullName,"frontend/sporthub-user/tests/auth-api.e2e.mjs"));
+        frontend.ArgumentList.Add(Path.Combine(root.FullName,"frontend/sporthub-user/tests",script));
         frontend.Environment["SPORTHUB_E2E_API"]=$"http://127.0.0.1:{port}/api";
         using var process=Process.Start(frontend)!;
         var frontendOutput=process.StandardOutput.ReadToEndAsync();
@@ -104,8 +106,9 @@ try
         await process.WaitForExitAsync();
         Console.Write(await frontendOutput);
         Console.Write(await frontendErrors);
-        if (process.ExitCode==0) { Console.WriteLine("PASS live frontend-service/API authentication lifecycle"); passed++; }
-        else { Console.WriteLine("FAIL live frontend-service/API authentication lifecycle"); failed++; }
+        if (process.ExitCode==0) { Console.WriteLine($"PASS live frontend-service/API {script}"); passed++; }
+        else { Console.WriteLine($"FAIL live frontend-service/API {script}"); failed++; }
+        }
     }
 }
 catch (Exception ex)

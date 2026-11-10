@@ -31,10 +31,17 @@ namespace SportHub.API.Data
         
         public DbSet<Message> Messages { get; set; }
 
+        public DbSet<Team> Teams { get; set; }
+        public DbSet<TeamMember> TeamMembers { get; set; }
+        public DbSet<TeamInvitation> TeamInvitations { get; set; }
+
         protected override void OnModelCreating(
             ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
+            modelBuilder.ApplyConfiguration(new Configurations.TeamConfiguration());
+            modelBuilder.ApplyConfiguration(new Configurations.TeamMemberConfiguration());
+            modelBuilder.ApplyConfiguration(new Configurations.TeamInvitationConfiguration());
 
             // DBML already specifies a unique role name; enforce races at the database boundary.
             modelBuilder.Entity<Role>().Property(r => r.Name).HasMaxLength(50);
