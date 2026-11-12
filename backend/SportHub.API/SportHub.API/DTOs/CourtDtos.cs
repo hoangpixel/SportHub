@@ -9,11 +9,17 @@ namespace SportHub.API.DTOs
         public int VenueId { get; set; }
         public string? VenueName { get; set; }
         public int SportId { get; set; }
+        public string? SportName { get; set; }
+        public int? DefaultMatchDurationMinutes { get; set; }
         public string? ImageUrl { get; set; }
         public bool IsActive { get; set; }
         public string Status { get; set; } = "AVAILABLE";
         public string? CourtType { get; set; }
         public int? Capacity { get; set; }
+        [Range(0, 9999999999d)]
+        public decimal? BasePrice { get; set; }
+        [Range(0, 9999999999d)]
+        public decimal? PeakPrice { get; set; }
         public string? VenueAddress { get; set; }
         public string? City { get; set; }
         public string? District { get; set; }
@@ -45,6 +51,10 @@ namespace SportHub.API.DTOs
         public string? CourtType { get; set; }
         [Range(1, 10000)]
         public int? Capacity { get; set; }
+        [Range(0, 9999999999d)]
+        public decimal? BasePrice { get; set; }
+        [Range(0, 9999999999d)]
+        public decimal? PeakPrice { get; set; }
     }
 
     public class UpdateCourtDto
@@ -61,6 +71,10 @@ namespace SportHub.API.DTOs
         public string? CourtType { get; set; }
         [Range(1, 10000)]
         public int? Capacity { get; set; }
+        [Range(0, 9999999999d)]
+        public decimal? BasePrice { get; set; }
+        [Range(0, 9999999999d)]
+        public decimal? PeakPrice { get; set; }
         [RegularExpression("^(AVAILABLE|MAINTENANCE|UNAVAILABLE|INACTIVE)$")]
         public string? Status { get; set; }
     }
@@ -98,5 +112,17 @@ namespace SportHub.API.DTOs
         public TimeSpan EndTime { get; set; }
         public decimal Price { get; set; }
         public bool IsAvailable { get; set; } = true;
+    }
+
+    public class AutoGenerateCourtPricesDto
+    {
+        public int? DurationMinutes { get; set; }
+        [Range(0, 9999999999d)]
+        public decimal BasePrice { get; set; }
+        [Range(0, 9999999999d)]
+        public decimal? PeakPrice { get; set; }
+        public TimeSpan? PeakStartTime { get; set; }
+        public TimeSpan? PeakEndTime { get; set; }
+        public int? DayOfWeek { get; set; }
     }
 }

@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Authentication.JwtBearer;
+﻿using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -16,6 +16,7 @@ using System.Text;
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddScoped<SportHub.API.Services.CourtUsageReader>();
 builder.Services.AddScoped<CourtBookingStore>();
+builder.Services.AddScoped<TournamentBracketStore>();
 
 // ==============================
 // 1. REGISTER SERVICES
@@ -144,7 +145,7 @@ builder.Services.AddAuthorization(options =>
     {
         options.AddPolicy(permission, policy =>
         {
-            policy.RequireClaim("permission", permission);
+            policy.RequireAssertion(ctx => ctx.User.HasClaim("permission", permission) || SportHub.API.Helpers.VenueAccess.IsAdmin(ctx.User) || SportHub.API.Helpers.VenueAccess.HasRole(ctx.User, "OWNER"));
         });
     }
 });
@@ -215,3 +216,4 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
+

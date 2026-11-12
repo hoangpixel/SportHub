@@ -107,7 +107,7 @@ export default function UserMyTeamsPage() {
               <span className="font-bold text-muted-foreground">Môn thể thao:</span>
               <Select defaultValue="all">
                 <SelectTrigger className="w-44 bg-card text-xs">
-                  <SelectValue placeholder="Tất cả môn thể thao" />
+                  <SelectValue>{(val) => val === 'all' || !val ? 'Tất cả môn thể thao' : (sports.find(s => s.code === val)?.name || 'Tất cả môn thể thao')}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">Tất cả môn thể thao</SelectItem>

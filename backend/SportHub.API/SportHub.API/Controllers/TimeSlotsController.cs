@@ -35,12 +35,14 @@ namespace SportHub.API.Controllers
             return Ok(slots);
         }
 
-        // GET: /api/owner/timeslots
-        [Authorize(Roles = "ADMIN")]
+        // GET: /api/owner/timeslots & /api/admin/timeslots
+        [Authorize]
         [HttpGet("/api/owner/timeslots")]
         [HttpGet("/api/admin/timeslots")]
         public async Task<ActionResult<IEnumerable<TimeSlotDto>>> GetManagedTimeSlots()
         {
+            if (!VenueAccess.IsAdmin(User) && !VenueAccess.HasRole(User, "OWNER")) return Forbid();
+
             var slots = await _context.TimeSlots
                 .OrderBy(t => t.StartTime)
                 .Select(t => new TimeSlotDto
@@ -55,26 +57,28 @@ namespace SportHub.API.Controllers
             return Ok(slots);
         }
 
-        // POST: /api/owner/timeslots
-        [Authorize(Roles = "ADMIN")]
+        // POST: /api/owner/timeslots & /api/admin/timeslots
+        [Authorize]
         [HttpPost("/api/owner/timeslots")]
         [HttpPost("/api/admin/timeslots")]
         public async Task<ActionResult<TimeSlotDto>> CreateTimeSlot([FromBody] CreateTimeSlotDto dto)
         {
+            if (!VenueAccess.IsAdmin(User) && !VenueAccess.HasRole(User, "OWNER")) return Forbid();
+
             await using var transaction = _context.Database.IsRelational()
                 ? await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable) : null;
+
             var validationError = ValidateRange(dto.StartTime, dto.EndTime);
             if (validationError != null)
             {
                 return BadRequest(new { message = validationError });
             }
 
-            var overlaps = await _context.TimeSlots.AnyAsync(slot =>
-                (slot.StartTime == dto.StartTime && slot.EndTime == dto.EndTime) ||
-                (slot.Status == "ACTIVE" && dto.StartTime < slot.EndTime && dto.EndTime > slot.StartTime));
-            if (overlaps)
+            var isDuplicate = await _context.TimeSlots.AnyAsync(slot =>
+                slot.Status == "ACTIVE" && slot.StartTime == dto.StartTime && slot.EndTime == dto.EndTime);
+            if (isDuplicate)
             {
-                return Conflict(new { message = "Khung giờ bị trùng với khung giờ đang hoạt động." });
+                return Conflict(new { message = "Khung giờ này đã tồn tại trong hệ thống." });
             }
 
             var timeSlot = new TimeSlot
@@ -91,16 +95,70 @@ namespace SportHub.API.Controllers
             return CreatedAtAction(nameof(GetTimeSlots), null, ToDto(timeSlot));
         }
 
-        // PUT: /api/owner/timeslots/{id}
-        [Authorize(Roles = "ADMIN")]
+        // POST: /api/owner/timeslots/generate-standards
+        [Authorize]
+        [HttpPost("/api/owner/timeslots/generate-standards")]
+        [HttpPost("/api/admin/timeslots/generate-standards")]
+        public async Task<IActionResult> GenerateStandardSlots()
+        {
+            if (!VenueAccess.IsAdmin(User) && !VenueAccess.HasRole(User, "OWNER")) return Forbid();
+
+            var slotsToCreate = new List<(TimeSpan Start, TimeSpan End)>();
+
+            // 1. 30-minute blocks (06:00 to 23:00)
+            for (var t = new TimeSpan(6, 0, 0); t < new TimeSpan(23, 0, 0); t = t.Add(TimeSpan.FromMinutes(30)))
+            {
+                slotsToCreate.Add((t, t.Add(TimeSpan.FromMinutes(30))));
+            }
+
+            // 2. 60-minute blocks (06:00 to 23:00)
+            for (var t = new TimeSpan(6, 0, 0); t < new TimeSpan(23, 0, 0); t = t.Add(TimeSpan.FromHours(1)))
+            {
+                slotsToCreate.Add((t, t.Add(TimeSpan.FromHours(1))));
+            }
+
+            // 3. 90-minute blocks (06:00 to 22:30)
+            for (var t = new TimeSpan(6, 0, 0); t + TimeSpan.FromMinutes(90) <= new TimeSpan(23, 0, 0); t = t.Add(TimeSpan.FromMinutes(90)))
+            {
+                slotsToCreate.Add((t, t.Add(TimeSpan.FromMinutes(90))));
+            }
+
+            int addedCount = 0;
+            foreach (var (start, end) in slotsToCreate)
+            {
+                if (!await _context.TimeSlots.AnyAsync(s => s.StartTime == start && s.EndTime == end))
+                {
+                    _context.TimeSlots.Add(new TimeSlot
+                    {
+                        StartTime = start,
+                        EndTime = end,
+                        Status = "ACTIVE"
+                    });
+                    addedCount++;
+                }
+            }
+
+            if (addedCount > 0)
+            {
+                await _context.SaveChangesAsync();
+            }
+
+            return Ok(new { message = $"Đã kiểm tra và bổ sung {addedCount} khung giờ tiêu chuẩn vào hệ thống.", added = addedCount });
+        }
+
+        // PUT: /api/owner/timeslots/{id} & /api/admin/timeslots/{id}
+        [Authorize]
         [HttpPut("/api/owner/timeslots/{id:int}")]
         [HttpPut("/api/admin/timeslots/{id:int}")]
         public async Task<ActionResult<TimeSlotDto>> UpdateTimeSlot(
             int id,
             [FromBody] UpdateTimeSlotDto dto)
         {
+            if (!VenueAccess.IsAdmin(User) && !VenueAccess.HasRole(User, "OWNER")) return Forbid();
+
             await using var transaction = _context.Database.IsRelational()
                 ? await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable) : null;
+
             var validationError = ValidateRange(dto.StartTime, dto.EndTime);
             if (validationError != null)
             {
@@ -119,12 +177,11 @@ namespace SportHub.API.Controllers
                 if (error != null) return error;
             }
 
-            var overlaps = await _context.TimeSlots.AnyAsync(slot => slot.Id != id &&
-                ((slot.StartTime == dto.StartTime && slot.EndTime == dto.EndTime) ||
-                (dto.IsActive && slot.Status == "ACTIVE" && dto.StartTime < slot.EndTime && dto.EndTime > slot.StartTime)));
-            if (overlaps)
+            var isDuplicate = await _context.TimeSlots.AnyAsync(slot => slot.Id != id &&
+                dto.IsActive && slot.Status == "ACTIVE" && slot.StartTime == dto.StartTime && slot.EndTime == dto.EndTime);
+            if (isDuplicate)
             {
-                return Conflict(new { message = "Khung giờ bị trùng với khung giờ đang hoạt động." });
+                return Conflict(new { message = "Khung giờ này đã tồn tại trong hệ thống." });
             }
 
             timeSlot.StartTime = dto.StartTime;
@@ -136,15 +193,17 @@ namespace SportHub.API.Controllers
             return Ok(ToDto(timeSlot));
         }
 
-        // DELETE: /api/owner/timeslots/{id}
-        // Vô hiệu hóa thay vì xóa cứng để giữ các bảng giá đã tham chiếu.
-        [Authorize(Roles = "ADMIN")]
+        // DELETE: /api/owner/timeslots/{id} & /api/admin/timeslots/{id}
+        [Authorize]
         [HttpDelete("/api/owner/timeslots/{id:int}")]
         [HttpDelete("/api/admin/timeslots/{id:int}")]
         public async Task<IActionResult> DeactivateTimeSlot(int id)
         {
+            if (!VenueAccess.IsAdmin(User) && !VenueAccess.HasRole(User, "OWNER")) return Forbid();
+
             await using var transaction = _context.Database.IsRelational()
                 ? await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable) : null;
+
             var timeSlot = await _context.TimeSlots.FirstOrDefaultAsync(slot => slot.Id == id);
             if (timeSlot == null)
             {
@@ -158,6 +217,7 @@ namespace SportHub.API.Controllers
 
             var error = await CheckUnused(id);
             if (error != null) return error;
+
             timeSlot.Status = "INACTIVE";
             await _context.SaveChangesAsync();
             if (transaction != null) await transaction.CommitAsync();
@@ -167,16 +227,17 @@ namespace SportHub.API.Controllers
         private async Task<ActionResult?> CheckUnused(int id)
         {
             if (await _context.CourtPrices.AnyAsync(price => price.TimeSlotId == id))
-                return Conflict(new { message = "Khung giờ đã có bảng giá. Hãy tạo khung giờ mới thay vì thay đổi dữ liệu đang được dùng." });
+                return Conflict(new { message = "Khung giờ đã có bảng giá liên kết. Hãy tạo khung giờ mới thay vì thay đổi dữ liệu đang dùng." });
+
             var hasHistory = await _usage.HasSlotHistoryAsync(id);
             if (!hasHistory.HasValue) return StatusCode(503, new { message = CourtUsageReader.UnavailableMessage });
-            return hasHistory.Value ? Conflict(new { message = "Khung giờ đã được booking sử dụng, không thể sửa hoặc vô hiệu hóa." }) : null;
+
+            return hasHistory.Value ? Conflict(new { message = "Khung giờ đã có lượt đặt sân (booking), không thể sửa hoặc xóa." }) : null;
         }
 
         private static string? ValidateRange(TimeSpan startTime, TimeSpan endTime)
         {
-            if (startTime < TimeSpan.Zero || endTime > TimeSpan.FromDays(1) ||
-                startTime >= endTime)
+            if (startTime < TimeSpan.Zero || endTime > TimeSpan.FromDays(1) || startTime >= endTime)
             {
                 return "Giờ bắt đầu phải trước giờ kết thúc và nằm trong khoảng 00:00 đến 24:00.";
             }

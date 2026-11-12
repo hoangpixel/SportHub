@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { CheckCircle2, ArrowLeft } from 'lucide-react';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
+import { CheckCircle2, AlertCircle } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -8,13 +8,38 @@ import { Label } from '@/components/ui/label';
 
 export default function UserBookingConfirmPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+
+  const bookingState = location.state;
+
   const [voucher, setVoucher] = useState('SPORT20');
   const [appliedVoucher, setAppliedVoucher] = useState(true);
   const [note, setNote] = useState('');
 
-  const subtotal = 160000;
-  const discount = appliedVoucher ? 32000 : 0;
-  const total = subtotal - discount;
+  // Nếu người dùng vào thẳng trang mà không chọn sân
+  if (!bookingState || !bookingState.court) {
+    return (
+      <div className="py-24 max-w-md mx-auto text-center space-y-4 px-4">
+        <AlertCircle className="size-10 mx-auto text-muted-foreground/60" />
+        <h2 className="text-xl font-bold text-foreground">Chưa có thông tin đặt sân</h2>
+        <p className="text-xs text-muted-foreground">
+          Vui lòng chọn cơ sở, sân và khung giờ phù hợp trước khi tiến hành xác nhận đặt sân.
+        </p>
+        <Button asChild className="rounded-full font-bold px-6 bg-foreground text-background hover:bg-foreground/90">
+          <Link to="/venues">Khám phá cơ sở & sân</Link>
+        </Button>
+      </div>
+    );
+  }
+
+  const court = bookingState.court;
+  const venue = bookingState.venue || { name: 'Cơ sở' };
+  const dateText = bookingState.dateText || 'Hôm nay';
+  const selectedSlots = bookingState.selectedSlots || [];
+
+  const subtotal = bookingState.totalPrice || selectedSlots.reduce((sum, s) => sum + (s.price || 80000), 0);
+  const discount = appliedVoucher ? Math.round(subtotal * 0.2) : 0;
+  const total = Math.max(0, subtotal - discount);
 
   const handleApplyVoucher = () => {
     if (voucher.toUpperCase() === 'SPORT20') {
@@ -25,7 +50,15 @@ export default function UserBookingConfirmPage() {
   };
 
   const handlePayment = () => {
-    navigate('/payment');
+    navigate('/payment', {
+      state: {
+        court,
+        venue,
+        dateText,
+        selectedSlots,
+        total,
+      },
+    });
   };
 
   return (
@@ -36,9 +69,7 @@ export default function UserBookingConfirmPage() {
             XÁC NHẬN ĐẶT SÂN
           </div>
           <h1 className="text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">Thông tin liên hệ</h1>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Chúng tôi sẽ gửi xác nhận đặt sân qua thông tin này.
-          </p>
+          <p className="text-xs text-muted-foreground mt-0.5">Chúng tôi sẽ gửi xác nhận đặt sân qua thông tin này.</p>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
@@ -48,12 +79,20 @@ export default function UserBookingConfirmPage() {
               <CardContent className="p-6 space-y-4">
                 <div className="space-y-1.5">
                   <Label className="text-xs font-semibold text-foreground">Họ và tên</Label>
-                  <Input value="Minh Huy" readOnly className="bg-muted text-sm font-semibold rounded-xl border-border" />
+                  <Input
+                    value="Minh Huy"
+                    readOnly
+                    className="bg-muted text-sm font-semibold rounded-xl border-border"
+                  />
                 </div>
 
                 <div className="space-y-1.5">
                   <Label className="text-xs font-semibold text-foreground">Số điện thoại</Label>
-                  <Input value="0901234567" readOnly className="bg-muted text-sm font-semibold font-mono rounded-xl border-border" />
+                  <Input
+                    value="0901234567"
+                    readOnly
+                    className="bg-muted text-sm font-semibold font-mono rounded-xl border-border"
+                  />
                 </div>
 
                 <div className="space-y-1.5">
@@ -74,7 +113,7 @@ export default function UserBookingConfirmPage() {
             <Card className="rounded-2xl border-border bg-card shadow-xs overflow-hidden">
               <CardContent className="p-6 space-y-4">
                 <h3 className="font-bold text-sm text-foreground">Chi tiết đặt sân</h3>
-                
+
                 <div className="overflow-x-auto">
                   <table className="w-full text-xs text-left">
                     <thead className="bg-muted text-muted-foreground uppercase font-bold text-[10px] border-b border-border">
@@ -87,26 +126,24 @@ export default function UserBookingConfirmPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border">
-                      <tr>
-                        <td className="py-3 px-3 font-semibold">1</td>
-                        <td className="py-3 px-3">
-                          <p className="font-bold text-foreground">Sân cầu lông 02</p>
-                          <p className="text-[10px] text-muted-foreground">Phú Thọ Sports Center</p>
-                        </td>
-                        <td className="py-3 px-3 font-mono">18:00 - 19:00</td>
-                        <td className="py-3 px-3 text-right font-mono">80.000đ</td>
-                        <td className="py-3 px-3 text-right font-mono font-bold text-foreground">80.000đ</td>
-                      </tr>
-                      <tr>
-                        <td className="py-3 px-3 font-semibold">2</td>
-                        <td className="py-3 px-3">
-                          <p className="font-bold text-foreground">Sân cầu lông 02</p>
-                          <p className="text-[10px] text-muted-foreground">Phú Thọ Sports Center</p>
-                        </td>
-                        <td className="py-3 px-3 font-mono">19:00 - 20:00</td>
-                        <td className="py-3 px-3 text-right font-mono">80.000đ</td>
-                        <td className="py-3 px-3 text-right font-mono font-bold text-foreground">80.000đ</td>
-                      </tr>
+                      {selectedSlots.map((slot, idx) => (
+                        <tr key={slot.id || idx}>
+                          <td className="py-3 px-3 font-semibold">{idx + 1}</td>
+                          <td className="py-3 px-3">
+                            <p className="font-bold text-foreground">{court.name}</p>
+                            <p className="text-[10px] text-muted-foreground">{venue.name}</p>
+                          </td>
+                          <td className="py-3 px-3 font-mono">
+                            {slot.start} - {slot.end}
+                          </td>
+                          <td className="py-3 px-3 text-right font-mono">
+                            {(slot.price || 80000).toLocaleString('vi-VN')}đ
+                          </td>
+                          <td className="py-3 px-3 text-right font-mono font-bold text-foreground">
+                            {(slot.price || 80000).toLocaleString('vi-VN')}đ
+                          </td>
+                        </tr>
+                      ))}
                     </tbody>
                   </table>
                 </div>
@@ -120,7 +157,12 @@ export default function UserBookingConfirmPage() {
                       onChange={(e) => setVoucher(e.target.value)}
                       className="bg-card text-xs font-mono font-bold uppercase rounded-full border-border"
                     />
-                    <Button variant="outline" size="sm" onClick={handleApplyVoucher} className="font-bold text-xs rounded-full border-border hover:bg-muted">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={handleApplyVoucher}
+                      className="font-bold text-xs rounded-full border-border hover:bg-muted"
+                    >
                       Áp dụng
                     </Button>
                   </div>
@@ -143,37 +185,46 @@ export default function UserBookingConfirmPage() {
                 <h3 className="font-bold text-base text-foreground">Tóm tắt đơn hàng</h3>
 
                 <div className="flex items-center gap-3 pb-4 border-b border-border">
-                  <img src="/images/venue-badminton.png" alt="Sân cầu lông 02" className="size-16 rounded-xl object-cover shrink-0 border border-border" />
+                  <img
+                    src={court.image}
+                    alt={court.name}
+                    className="size-16 rounded-xl object-cover shrink-0 border border-border"
+                    onError={(e) => {
+                      e.currentTarget.src = '/images/venue-football.png';
+                    }}
+                  />
                   <div>
-                    <h4 className="font-bold text-sm text-foreground">Sân cầu lông 02</h4>
-                    <p className="text-xs text-muted-foreground">Phú Thọ Sports Center</p>
+                    <h4 className="font-bold text-sm text-foreground">{court.name}</h4>
+                    <p className="text-xs text-muted-foreground">{venue.name}</p>
                   </div>
                 </div>
 
                 <div className="space-y-2 text-xs">
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">📅 Ngày</span>
-                    <span className="font-bold text-foreground font-mono">20/09/2026</span>
+                    <span className="font-bold text-foreground font-mono">{dateText}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">🕒 Khung giờ</span>
-                    <span className="font-bold text-foreground font-mono">18:00 - 20:00 (2 khung giờ)</span>
+                    <span className="font-bold text-foreground font-mono">
+                      {selectedSlots.map((s) => `${s.start}-${s.end}`).join(', ')} ({selectedSlots.length} khung giờ)
+                    </span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">👥 Số lượng</span>
-                    <span className="font-bold text-foreground">2 khung giờ</span>
+                    <span className="font-bold text-foreground">{selectedSlots.length} khung giờ</span>
                   </div>
                 </div>
 
                 <div className="border-t border-border pt-3 space-y-2 text-xs">
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Tạm tính</span>
-                    <span className="font-bold text-foreground font-mono">160.000đ</span>
+                    <span className="font-bold text-foreground font-mono">{subtotal.toLocaleString('vi-VN')}đ</span>
                   </div>
                   {appliedVoucher && (
                     <div className="flex justify-between text-emerald-600 font-bold">
                       <span>Giảm giá (SPORT20)</span>
-                      <span className="font-mono">-32.000đ</span>
+                      <span className="font-mono">-{discount.toLocaleString('vi-VN')}đ</span>
                     </div>
                   )}
                 </div>
@@ -183,11 +234,18 @@ export default function UserBookingConfirmPage() {
                   <span className="text-foreground text-xl font-mono">{total.toLocaleString('vi-VN')}đ</span>
                 </div>
 
-                <Button onClick={handlePayment} className="w-full font-bold h-11 text-sm shadow-xs mt-2 rounded-full bg-foreground text-background hover:bg-foreground/90 cursor-pointer transition-all hover:scale-[1.01] active:scale-[0.99]">
+                <Button
+                  onClick={handlePayment}
+                  className="w-full font-bold h-11 text-sm shadow-xs mt-2 rounded-full bg-foreground text-background hover:bg-foreground/90 cursor-pointer transition-all hover:scale-[1.01] active:scale-[0.99]"
+                >
                   Tiếp tục thanh toán
                 </Button>
 
-                <Button variant="outline" className="w-full text-xs font-bold rounded-full border-border hover:bg-muted" onClick={() => navigate(-1)}>
+                <Button
+                  variant="outline"
+                  className="w-full text-xs font-bold rounded-full border-border hover:bg-muted"
+                  onClick={() => navigate(-1)}
+                >
                   Quay lại
                 </Button>
               </CardContent>

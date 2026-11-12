@@ -52,7 +52,7 @@ public class VenuesController(AppDbContext context, CourtUsageReader usage) : Co
         if (!currentUserId.HasValue) return Forbid();
         if (!VenueAccess.IsAdmin(User))
         {
-            if (!User.IsInRole("OWNER") || ownerId.HasValue && ownerId != currentUserId) return Forbid();
+            if (!VenueAccess.HasRole(User, "OWNER") || ownerId.HasValue && ownerId != currentUserId) return Forbid();
             ownerId = currentUserId;
         }
         var query = context.Venues.AsQueryable();
@@ -78,16 +78,16 @@ public class VenuesController(AppDbContext context, CourtUsageReader usage) : Co
     public async Task<IActionResult> CreateVenue(CreateVenueDto dto)
     {
         var userId = VenueAccess.UserId(User);
-        if (!userId.HasValue || !VenueAccess.IsAdmin(User) && !User.IsInRole("OWNER")) return Forbid();
+        if (!userId.HasValue || (!VenueAccess.IsAdmin(User) && !VenueAccess.HasRole(User, "OWNER"))) return Forbid();
         if (!VenueAccess.IsAdmin(User) && dto.OwnerId > 0 && dto.OwnerId != userId) return Forbid();
         var ownerId = VenueAccess.IsAdmin(User) && dto.OwnerId > 0 ? dto.OwnerId : userId.Value;
-        if (!await context.Users.AnyAsync(user => user.Id == ownerId && user.UserRoles.Any(role => role.Role.Name == "OWNER")))
+        if (!await context.Users.AnyAsync(user => user.Id == ownerId && user.UserRoles.Any(role => role.Role.Name.ToUpper() == "OWNER" || role.Role.Name.ToUpper() == "ROLE_OWNER" || role.Role.Name.ToUpper() == "ADMIN" || role.Role.Name.ToUpper() == "ROLE_ADMIN")))
             return BadRequest(new { message = "Chủ cơ sở phải là tài khoản có vai trò OWNER." });
         if (!ValidHours(dto.OpenTime, dto.CloseTime)) return BadRequest(new { message = "Giờ mở/đóng cửa không hợp lệ." });
         var venue = new Venue
         {
             OwnerId = ownerId, Name = dto.Name.Trim(), Address = dto.Address.Trim(), City = dto.City,
-            District = dto.District, Ward = dto.Ward, Description = dto.Description, ImageUrl = dto.ImageUrl,
+            District = dto.District, Ward = dto.Ward, Description = dto.Description, ImageUrl = string.IsNullOrWhiteSpace(dto.ImageUrl) ? DefaultVenueImage(dto.Name) : dto.ImageUrl.Trim(),
             PhoneNumber = dto.PhoneNumber, OpenTime = dto.OpenTime, CloseTime = dto.CloseTime, Status = "ACTIVE"
         };
         context.Venues.Add(venue);
@@ -112,7 +112,7 @@ public class VenuesController(AppDbContext context, CourtUsageReader usage) : Co
         }
         venue.Name = dto.Name.Trim(); venue.Address = dto.Address.Trim(); venue.City = dto.City;
         venue.District = dto.District; venue.Ward = dto.Ward; venue.Description = dto.Description;
-        venue.ImageUrl = dto.ImageUrl; venue.PhoneNumber = dto.PhoneNumber;
+        venue.ImageUrl = string.IsNullOrWhiteSpace(dto.ImageUrl) ? DefaultVenueImage(dto.Name) : dto.ImageUrl.Trim(); venue.PhoneNumber = dto.PhoneNumber;
         venue.OpenTime = dto.OpenTime; venue.CloseTime = dto.CloseTime;
         venue.Status = dto.IsActive ? "ACTIVE" : "INACTIVE"; venue.UpdatedAt = DateTime.UtcNow;
         await context.SaveChangesAsync();
@@ -150,6 +150,16 @@ public class VenuesController(AppDbContext context, CourtUsageReader usage) : Co
             if (reservations.Reservations.Count > 0) return Conflict(new { message = "Cơ sở còn booking hoặc trận đấu chưa kết thúc." });
         }
         return null;
+    }
+
+    private static string DefaultVenueImage(string? name)
+    {
+        var s = (name ?? string.Empty).ToLowerInvariant();
+        if (s.Contains("cầu lông") || s.Contains("cau long") || s.Contains("badminton")) return "/images/venue-badminton.png";
+        if (s.Contains("tennis") || s.Contains("quần vợt") || s.Contains("quan vot")) return "/images/venue-tennis.png";
+        if (s.Contains("bóng rổ") || s.Contains("bong ro") || s.Contains("basketball")) return "/images/venue-basketball.png";
+        if (s.Contains("pickleball")) return "/images/venue-pickleball.png";
+        return "/images/venue-football.png";
     }
 
     private static bool ValidHours(TimeSpan? open, TimeSpan? close) =>

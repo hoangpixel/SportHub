@@ -12,17 +12,25 @@ namespace SportHub.API.Controllers;
 [Authorize]
 public class VenueStaffController(AppDbContext context) : ControllerBase
 {
-    [Authorize(Policy = Permissions.UpdateOwnVenue)]
     [HttpGet("/api/venue-people")]
     public async Task<IActionResult> FindPeople([FromQuery] string role = "STAFF", [FromQuery] string? keyword = null)
     {
-        if (!VenueAccess.IsAdmin(User) && !User.IsInRole("OWNER")) return Forbid();
-        if (role != "STAFF" && role != "OWNER") return BadRequest();
-        if (role == "OWNER" && !VenueAccess.IsAdmin(User)) return Forbid();
-        var query = context.Users.Where(user => user.Status == UserStatus.Active && user.UserRoles.Any(link => link.Role.Name == role));
+        var isAdmin = VenueAccess.IsAdmin(User);
+        var isOwner = VenueAccess.HasRole(User, "OWNER");
+        if (!isAdmin && !isOwner) return Forbid();
+        if (role != "STAFF" && role != "OWNER") return BadRequest(new { message = "Vai trò tìm kiếm không hợp lệ." });
+
+        var roleUpper = role.ToUpperInvariant();
+        var query = context.Users.AsNoTracking().Where(user => user.Status == UserStatus.Active &&
+            user.UserRoles.Any(link => link.Role.Name.ToUpper() == roleUpper || link.Role.Name.ToUpper() == "ROLE_" + roleUpper));
+
         if (!string.IsNullOrWhiteSpace(keyword))
-            query = query.Where(user => user.Username.Contains(keyword) || user.Profile != null && user.Profile.FullName != null && user.Profile.FullName.Contains(keyword));
-        return Ok(await query.OrderBy(user => user.Username).Take(30)
+        {
+            var kw = keyword.Trim();
+            query = query.Where(user => user.Username.Contains(kw) || (user.Profile != null && user.Profile.FullName != null && user.Profile.FullName.Contains(kw)));
+        }
+
+        return Ok(await query.OrderBy(user => user.Username).Take(50)
             .Select(user => new { user.Id, user.Username, FullName = user.Profile == null ? null : user.Profile.FullName }).ToListAsync());
     }
 
@@ -51,9 +59,9 @@ public class VenueStaffController(AppDbContext context) : ControllerBase
         var venue = await context.Venues.FindAsync(venueId);
         if (venue == null) return NotFound();
         if (!VenueAccess.CanManage(User, venue.OwnerId)) return Forbid();
-        if (venue.Status != "ACTIVE") return Conflict(new { message = "Co so da ngung hoat dong." });
+        if (venue.Status != "ACTIVE") return Conflict(new { message = "Cơ sở đã ngừng hoạt động." });
         if (!await context.Users.AnyAsync(user => user.Id == userId && user.Status == UserStatus.Active && user.UserRoles.Any(link => link.Role.Name == "STAFF")))
-            return BadRequest(new { message = "Tai khoan phai la STAFF dang hoat dong." });
+            return BadRequest(new { message = "Tài khoản phải là STAFF đang hoạt động." });
         var assignment = await context.VenueStaffAssignments.FindAsync(venueId, userId);
         if (assignment == null)
         {
@@ -87,7 +95,7 @@ public class VenueStaffController(AppDbContext context) : ControllerBase
     [HttpGet("/api/staff/venues")]
     public async Task<IActionResult> AssignedVenues()
     {
-        if (!User.IsInRole("STAFF")) return Forbid();
+        if (!VenueAccess.HasRole(User, "STAFF")) return Forbid();
         var userId = VenueAccess.UserId(User);
         return Ok(await context.VenueStaffAssignments.Where(assignment => assignment.UserId == userId && assignment.IsActive
                 && assignment.User.Status == UserStatus.Active && assignment.User.UserRoles.Any(link => link.Role.Name == "STAFF"))

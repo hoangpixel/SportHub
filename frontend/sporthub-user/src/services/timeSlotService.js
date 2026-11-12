@@ -18,3 +18,8 @@ export async function updateTimeSlot(id, data) {
 export function deactivateTimeSlot(id) {
   return axiosClient.delete(`/admin/timeslots/${id}`);
 }
+
+export async function generateStandardTimeSlots() {
+  const response = await axiosClient.post('/admin/timeslots/generate-standards');
+  return response.data;
+}

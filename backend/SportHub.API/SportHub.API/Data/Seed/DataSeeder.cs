@@ -7,25 +7,83 @@ namespace SportHub.API.Data
     {
         public static async Task SeedAsync(AppDbContext context)
         {
-            if (!await context.TimeSlots.AnyAsync())
+            var defaultSlots = new List<TimeSlot>
             {
-                var slots = new List<TimeSlot>
-                {
-                    new() { StartTime = new TimeSpan(6, 0, 0),  EndTime = new TimeSpan(7, 30, 0),  Status = "ACTIVE" },
-                    new() { StartTime = new TimeSpan(7, 30, 0),  EndTime = new TimeSpan(9, 0, 0),   Status = "ACTIVE" },
-                    new() { StartTime = new TimeSpan(9, 0, 0),   EndTime = new TimeSpan(10, 30, 0), Status = "ACTIVE" },
-                    new() { StartTime = new TimeSpan(10, 30, 0), EndTime = new TimeSpan(12, 0, 0),  Status = "ACTIVE" },
-                    new() { StartTime = new TimeSpan(13, 30, 0), EndTime = new TimeSpan(15, 0, 0),  Status = "ACTIVE" },
-                    new() { StartTime = new TimeSpan(15, 0, 0),  EndTime = new TimeSpan(16, 30, 0), Status = "ACTIVE" },
-                    new() { StartTime = new TimeSpan(16, 30, 0), EndTime = new TimeSpan(18, 0, 0),  Status = "ACTIVE" },
-                    new() { StartTime = new TimeSpan(18, 0, 0),  EndTime = new TimeSpan(19, 30, 0), Status = "ACTIVE" },
-                    new() { StartTime = new TimeSpan(19, 30, 0), EndTime = new TimeSpan(21, 0, 0),  Status = "ACTIVE" },
-                    new() { StartTime = new TimeSpan(21, 0, 0),  EndTime = new TimeSpan(22, 30, 0), Status = "ACTIVE" }
-                };
+                // Khung giờ 1h30 (Phổ biến cho bóng đá 7 người, tennis...)
+                new() { StartTime = new TimeSpan(6, 0, 0),   EndTime = new TimeSpan(7, 30, 0),  Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(7, 30, 0),  EndTime = new TimeSpan(9, 0, 0),   Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(9, 0, 0),   EndTime = new TimeSpan(10, 30, 0), Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(10, 30, 0), EndTime = new TimeSpan(12, 0, 0),  Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(13, 30, 0), EndTime = new TimeSpan(15, 0, 0),  Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(15, 0, 0),  EndTime = new TimeSpan(16, 30, 0), Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(16, 30, 0), EndTime = new TimeSpan(18, 0, 0),  Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(18, 0, 0),  EndTime = new TimeSpan(19, 30, 0), Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(19, 30, 0), EndTime = new TimeSpan(21, 0, 0),  Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(21, 0, 0),  EndTime = new TimeSpan(22, 30, 0), Status = "ACTIVE" },
 
-                await context.TimeSlots.AddRangeAsync(slots);
-                await context.SaveChangesAsync();
+                // Khung giờ 1h00 (Phổ biến cho cầu lông, pickleball, bóng rổ...)
+                new() { StartTime = new TimeSpan(6, 0, 0),   EndTime = new TimeSpan(7, 0, 0),   Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(7, 0, 0),   EndTime = new TimeSpan(8, 0, 0),   Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(8, 0, 0),   EndTime = new TimeSpan(9, 0, 0),   Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(9, 0, 0),   EndTime = new TimeSpan(10, 0, 0),  Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(10, 0, 0),  EndTime = new TimeSpan(11, 0, 0),  Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(11, 0, 0),  EndTime = new TimeSpan(12, 0, 0),  Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(13, 0, 0),  EndTime = new TimeSpan(14, 0, 0),  Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(14, 0, 0),  EndTime = new TimeSpan(15, 0, 0),  Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(15, 0, 0),  EndTime = new TimeSpan(16, 0, 0),  Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(16, 0, 0),  EndTime = new TimeSpan(17, 0, 0),  Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(17, 0, 0),  EndTime = new TimeSpan(18, 0, 0),  Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(18, 0, 0),  EndTime = new TimeSpan(19, 0, 0),  Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(19, 0, 0),  EndTime = new TimeSpan(20, 0, 0),  Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(20, 0, 0),  EndTime = new TimeSpan(21, 0, 0),  Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(21, 0, 0),  EndTime = new TimeSpan(22, 0, 0),  Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(22, 0, 0),  EndTime = new TimeSpan(23, 0, 0),  Status = "ACTIVE" },
+
+                // Khung giờ 30 phút (Chuẩn linh hoạt cho bóng đá kéo ghép ca 60p, 90p, 120p)
+                new() { StartTime = new TimeSpan(6, 0, 0),   EndTime = new TimeSpan(6, 30, 0),  Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(6, 30, 0),  EndTime = new TimeSpan(7, 0, 0),   Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(7, 0, 0),   EndTime = new TimeSpan(7, 30, 0),  Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(7, 30, 0),  EndTime = new TimeSpan(8, 0, 0),   Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(8, 0, 0),   EndTime = new TimeSpan(8, 30, 0),  Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(8, 30, 0),  EndTime = new TimeSpan(9, 0, 0),   Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(9, 0, 0),   EndTime = new TimeSpan(9, 30, 0),  Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(9, 30, 0),  EndTime = new TimeSpan(10, 0, 0),  Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(10, 0, 0),  EndTime = new TimeSpan(10, 30, 0), Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(10, 30, 0), EndTime = new TimeSpan(11, 0, 0),  Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(11, 0, 0),  EndTime = new TimeSpan(11, 30, 0), Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(11, 30, 0), EndTime = new TimeSpan(12, 0, 0),  Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(12, 0, 0),  EndTime = new TimeSpan(12, 30, 0), Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(12, 30, 0), EndTime = new TimeSpan(13, 0, 0),  Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(13, 0, 0),  EndTime = new TimeSpan(13, 30, 0), Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(13, 30, 0), EndTime = new TimeSpan(14, 0, 0),  Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(14, 0, 0),  EndTime = new TimeSpan(14, 30, 0), Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(14, 30, 0), EndTime = new TimeSpan(15, 0, 0),  Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(15, 0, 0),  EndTime = new TimeSpan(15, 30, 0), Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(15, 30, 0), EndTime = new TimeSpan(16, 0, 0),  Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(16, 0, 0),  EndTime = new TimeSpan(16, 30, 0), Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(16, 30, 0), EndTime = new TimeSpan(17, 0, 0),  Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(17, 0, 0),  EndTime = new TimeSpan(17, 30, 0), Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(17, 30, 0), EndTime = new TimeSpan(18, 0, 0),  Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(18, 0, 0),  EndTime = new TimeSpan(18, 30, 0), Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(18, 30, 0), EndTime = new TimeSpan(19, 0, 0),  Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(19, 0, 0),  EndTime = new TimeSpan(19, 30, 0), Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(19, 30, 0), EndTime = new TimeSpan(20, 0, 0),  Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(20, 0, 0),  EndTime = new TimeSpan(20, 30, 0), Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(20, 30, 0), EndTime = new TimeSpan(21, 0, 0),  Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(21, 0, 0),  EndTime = new TimeSpan(21, 30, 0), Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(21, 30, 0), EndTime = new TimeSpan(22, 0, 0),  Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(22, 0, 0),  EndTime = new TimeSpan(22, 30, 0), Status = "ACTIVE" },
+                new() { StartTime = new TimeSpan(22, 30, 0), EndTime = new TimeSpan(23, 0, 0),  Status = "ACTIVE" }
+            };
+
+            foreach (var slot in defaultSlots)
+            {
+                if (!await context.TimeSlots.AnyAsync(s => s.StartTime == slot.StartTime && s.EndTime == slot.EndTime))
+                {
+                    context.TimeSlots.Add(slot);
+                }
             }
+            await context.SaveChangesAsync();
 
             var demoOwner = await context.Users.Where(user => user.Status == SportHub.API.Enums.UserStatus.Active
                 && user.UserRoles.Any(link => link.Role.Name == "OWNER")).OrderBy(user => user.Id).FirstOrDefaultAsync();
@@ -125,7 +183,7 @@ namespace SportHub.API.Data
                             CourtId = court.Id,
                             DayOfWeek = day,
                             OpenTime = new TimeSpan(6, 0, 0),
-                            CloseTime = new TimeSpan(22, 30, 0),
+                            CloseTime = new TimeSpan(23, 0, 0),
                             IsActive = true,
                             CreatedAt = DateTime.Now
                         });
@@ -140,7 +198,9 @@ namespace SportHub.API.Data
                 foreach (var court in courts)
                 {
                     decimal basePrice = court.SportId == 1 ? 250000m : 120000m; // Sân bóng 250k, Cầu lông 120k
-                    foreach (var slot in timeSlots)
+                    int targetDuration = court.SportId == 1 ? 90 : 60; // Bóng đá 90 phút, Cầu lông 60 phút
+                    var courtSlots = timeSlots.Where(s => Math.Abs((s.EndTime - s.StartTime).TotalMinutes - targetDuration) < 1);
+                    foreach (var slot in courtSlots)
                     {
                         // Giờ vàng chiều tối (sau 16:30) phụ thu thêm
                         decimal slotPrice = (slot.StartTime >= new TimeSpan(16, 30, 0)) ? basePrice + 50000m : basePrice;

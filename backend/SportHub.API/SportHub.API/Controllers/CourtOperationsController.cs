@@ -38,8 +38,8 @@ public class CourtOperationsController(AppDbContext context, CourtUsageReader us
         var userId = VenueAccess.UserId(User);
         var query = context.Courts.Include(court => court.Venue).AsQueryable();
         if (VenueAccess.IsAdmin(User)) return query;
-        if (User.IsInRole("OWNER")) return query.Where(court => court.Venue!.OwnerId == userId);
-        if (!User.IsInRole("STAFF")) return query.Where(court => false);
+        if (VenueAccess.HasRole(User, "OWNER")) return query.Where(court => court.Venue!.OwnerId == userId);
+        if (!VenueAccess.HasRole(User, "STAFF")) return query.Where(court => false);
         return query.Where(court => context.VenueStaffAssignments.Any(assignment => assignment.VenueId == court.VenueId
             && assignment.UserId == userId && assignment.IsActive && assignment.User.Status == UserStatus.Active
             && assignment.User.UserRoles.Any(link => link.Role.Name == "STAFF")));
@@ -49,7 +49,7 @@ public class CourtOperationsController(AppDbContext context, CourtUsageReader us
     public async Task<IActionResult> List([FromQuery] int? venueId = null, [FromQuery] int? sportId = null,
         [FromQuery] string? keyword = null, [FromQuery] string? status = null)
     {
-        if (!VenueAccess.IsAdmin(User) && !User.IsInRole("OWNER") && !User.IsInRole("STAFF")) return Forbid();
+        if (!VenueAccess.IsAdmin(User) && !VenueAccess.HasRole(User, "OWNER") && !VenueAccess.HasRole(User, "STAFF")) return Forbid();
         var query = ScopedCourts();
         if (venueId.HasValue) query = query.Where(court => court.VenueId == venueId);
         if (sportId.HasValue) query = query.Where(court => court.SportId == sportId);
