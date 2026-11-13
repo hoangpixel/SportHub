@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Authentication.JwtBearer;
+﻿using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -15,6 +15,9 @@ using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
 JwtConfiguration.Configure(builder.Configuration, builder.Environment);
+builder.Services.AddScoped<SportHub.API.Services.CourtUsageReader>();
+builder.Services.AddScoped<CourtBookingStore>();
+builder.Services.AddScoped<TournamentBracketStore>();
 
 // ==============================
 // 1. REGISTER SERVICES
@@ -166,6 +169,7 @@ builder.Services.AddAuthorization(options =>
 // ==================================================
 
 var app = builder.Build();
+app.UseMiddleware<DatabaseConflictMiddleware>();
 
 if (app.Environment.IsDevelopment())
 {
@@ -194,6 +198,8 @@ try
     if (app.Environment.IsDevelopment())
     {
         await DevelopmentSeeder.SeedAsync(dbContext, passwordHasher);
+        if (builder.Configuration.GetValue<bool>("SeedDemoVenues"))
+            await DataSeeder.SeedAsync(dbContext);
     }
 }
 catch (Exception ex)

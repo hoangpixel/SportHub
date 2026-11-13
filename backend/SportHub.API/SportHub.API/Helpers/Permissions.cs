@@ -45,6 +45,7 @@ namespace SportHub.API.Helpers
         // ==============================
         public const string ViewCourts = "VIEW_COURTS";
         public const string ManageOwnCourts = "MANAGE_OWN_COURTS";
+        public const string OperateCourts = "OPERATE_COURTS";
 
         // ==============================
         // BOOKING
@@ -134,6 +135,7 @@ namespace SportHub.API.Helpers
             // Court
             ViewCourts,
             ManageOwnCourts,
+            OperateCourts,
 
             // Booking
             CreateBooking,

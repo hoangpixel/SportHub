@@ -1,0 +1,208 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using SportHub.API.Controllers;
+using SportHub.API.Data;
+using SportHub.API.Entities;
+using SportHub.API.Enums;
+using SportHub.API.Services;
+using Xunit;
+
+namespace SportHub.API.Tests;
+
+public sealed class Module2OperationsTests : IDisposable
+{
+    private readonly AppDbContext context;
+    private readonly Usage usage;
+    private readonly VenueStaffController assignments;
+    private readonly CourtOperationsController operations;
+
+    public Module2OperationsTests()
+    {
+        context = new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var staffRole = new Role { Id = 1, Name = "STAFF" };
+        context.Users.AddRange(new User { Id = 1, Username = "owner" }, new User { Id = 2, Username = "other" },
+            new User { Id = 3, Username = "staff", UserRoles = [new UserRole { UserId = 3, RoleId = 1, Role = staffRole }] });
+        context.Venues.AddRange(new Venue { Id = 1, OwnerId = 1, Name = "Own", Address = "A" }, new Venue { Id = 2, OwnerId = 2, Name = "Other", Address = "B" });
+        context.Courts.AddRange(new Court { Id = 1, VenueId = 1, SportId = 1, Name = "First" }, new Court { Id = 2, VenueId = 2, SportId = 1, Name = "Other" });
+        context.Sports.AddRange(new Sport { Id = 1, Name = "Tennis" }, new Sport { Id = 2, Name = "Badminton" });
+        context.SaveChanges();
+        usage = new(context);
+        assignments = new(context);
+        operations = new(context, usage);
+        Login(assignments, 1, "OWNER");
+        Login(operations, 3, "STAFF");
+    }
+
+    [Fact]
+    public async Task OwnerCannotAssignOutsideOwnVenue()
+    {
+        Assert.IsType<ForbidResult>(await assignments.Assign(2, 3));
+        Assert.Empty(context.VenueStaffAssignments);
+    }
+
+    [Fact]
+    public async Task AssignmentRequiresActiveStaffRole()
+    {
+        Assert.IsType<BadRequestObjectResult>(await assignments.Assign(1, 2));
+        (await context.Users.FindAsync(3))!.Status = UserStatus.Inactive;
+        await context.SaveChangesAsync();
+        Assert.IsType<BadRequestObjectResult>(await assignments.Assign(1, 3));
+    }
+
+    [Fact]
+    public async Task AssignmentIsIdempotentAndCanBeRevokedAndRestored()
+    {
+        Assert.IsType<NoContentResult>(await assignments.Assign(1, 3));
+        Assert.IsType<NoContentResult>(await assignments.Assign(1, 3));
+        Assert.Single(context.VenueStaffAssignments);
+        Assert.IsType<NoContentResult>(await assignments.Revoke(1, 3));
+        Assert.False((await context.VenueStaffAssignments.SingleAsync()).IsActive);
+        Assert.IsType<NoContentResult>(await assignments.Assign(1, 3));
+        Assert.True((await context.VenueStaffAssignments.SingleAsync()).IsActive);
+    }
+
+    [Fact]
+    public async Task RevocationImmediatelyRemovesReadAndWriteScope()
+    {
+        await assignments.Assign(1, 3);
+        var before = Assert.IsType<OkObjectResult>(await operations.List());
+        Assert.Single(Assert.IsType<List<object>>(before.Value));
+        Assert.IsType<NotFoundResult>(await operations.ChangeStatus(2, new() { Status = "MAINTENANCE" }));
+        await assignments.Revoke(1, 3);
+        Assert.Empty(Assert.IsType<List<object>>(Assert.IsType<OkObjectResult>(await operations.List()).Value));
+        Assert.IsType<NotFoundResult>(await operations.ChangeStatus(1, new() { Status = "MAINTENANCE" }));
+        Assert.IsType<NotFoundResult>(await operations.CheckIn(1, new() { BookingCode = "BOOK1" }));
+    }
+
+    [Fact]
+    public async Task DisabledStaffLosesScopeEvenWithOldClaims()
+    {
+        await assignments.Assign(1, 3);
+        (await context.Users.FindAsync(3))!.Status = UserStatus.Banned;
+        await context.SaveChangesAsync();
+        Assert.IsType<NotFoundResult>(await operations.ChangeStatus(1, new() { Status = "MAINTENANCE" }));
+    }
+
+    [Fact]
+    public async Task RemovedStaffRoleLosesScopeEvenWithOldClaims()
+    {
+        await assignments.Assign(1, 3);
+        context.UserRoles.RemoveRange(context.UserRoles);
+        await context.SaveChangesAsync();
+        Assert.Empty(Assert.IsType<List<object>>(Assert.IsType<OkObjectResult>(await operations.List()).Value));
+    }
+
+    [Fact]
+    public async Task StaffCannotSearchDirectoryOrAssignOthers()
+    {
+        Login(assignments, 3, "STAFF");
+        Assert.IsType<ForbidResult>(await assignments.FindPeople());
+        Assert.IsType<ForbidResult>(await assignments.Assign(1, 3));
+        Assert.IsType<ForbidResult>(await assignments.Revoke(1, 3));
+    }
+
+    [Fact]
+    public async Task OwnerDirectoryIsAdminOnly()
+    {
+        Assert.IsType<ForbidResult>(await assignments.FindPeople("OWNER"));
+        Login(assignments, 1, "ADMIN");
+        Assert.IsType<OkObjectResult>(await assignments.FindPeople("OWNER"));
+    }
+
+    [Fact]
+    public async Task ReservedCourtCannotBeClosed()
+    {
+        await assignments.Assign(1, 3);
+        usage.Reservations = [new(CourtUsageReader.LocalNow, CourtUsageReader.LocalNow.AddHours(1))];
+        Assert.IsType<ConflictObjectResult>(await operations.ChangeStatus(1, new() { Status = "MAINTENANCE" }));
+        Assert.Equal("AVAILABLE", (await context.Courts.FindAsync(1))!.Status);
+    }
+
+    [Fact]
+    public async Task UnknownOccupancyFailsClosed()
+    {
+        await assignments.Assign(1, 3);
+        usage.Known = false;
+        Assert.Equal(503, Assert.IsType<ObjectResult>(await operations.ChangeStatus(1, new() { Status = "MAINTENANCE" })).StatusCode);
+        Assert.Equal(503, Assert.IsType<ObjectResult>(await operations.CheckIn(1, new() { BookingCode = "BOOK1" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task CheckInRequiresValidCurrentBooking()
+    {
+        await assignments.Assign(1, 3);
+        usage.Booking = null;
+        Assert.IsType<ConflictObjectResult>(await operations.CheckIn(1, new() { BookingCode = "INVALID" }));
+        Assert.Empty(context.CourtUseSessions);
+    }
+
+    [Fact]
+    public async Task CheckInAndFinishAreScopedAndCannotBeRepeated()
+    {
+        await assignments.Assign(1, 3);
+        Assert.IsType<OkObjectResult>(await operations.CheckIn(1, new() { BookingCode = "BOOK1" }));
+        var session = await context.CourtUseSessions.SingleAsync();
+        Assert.Equal(1, session.ActiveCourtId);
+        Assert.IsType<ConflictObjectResult>(await operations.CheckIn(1, new() { BookingCode = "BOOK1" }));
+        Assert.IsType<ConflictObjectResult>(await operations.ChangeStatus(1, new() { Status = "UNAVAILABLE" }));
+        Assert.IsType<NotFoundResult>(await operations.Finish(2, session.Id));
+        Assert.IsType<NoContentResult>(await operations.Finish(1, session.Id));
+        Assert.NotNull(session.EndedAt);
+        Assert.Null(session.ActiveCourtId);
+        Assert.IsType<ConflictObjectResult>(await operations.Finish(1, session.Id));
+        Assert.IsType<ConflictObjectResult>(await operations.CheckIn(1, new() { BookingCode = "BOOK1" }));
+    }
+
+    [Fact]
+    public async Task RevokedStaffCannotFinishSession()
+    {
+        await assignments.Assign(1, 3);
+        await operations.CheckIn(1, new() { BookingCode = "BOOK1" });
+        await assignments.Revoke(1, 3);
+        Assert.IsType<NotFoundResult>(await operations.Finish(1, (await context.CourtUseSessions.SingleAsync()).Id));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SportCanOnlyChangeBeforeAnyBookingOrMatch(bool history)
+    {
+        var controller = new CourtsController(context, usage);
+        Login(controller, 1, "OWNER");
+        usage.History = history;
+        var result = await controller.UpdateCourt(1, new() { Name = "First", SportId = 2 });
+        if (history) Assert.IsType<ConflictObjectResult>(result); else Assert.IsType<NoContentResult>(result);
+        Assert.Equal(history ? 1 : 2, (await context.Courts.FindAsync(1))!.SportId);
+    }
+
+    [Fact]
+    public async Task CreationHonorsRequestedStatus()
+    {
+        var controller = new CourtsController(context, usage);
+        Login(controller, 1, "OWNER");
+        Assert.IsType<CreatedAtActionResult>(await controller.CreateCourt(new() { VenueId = 1, SportId = 1, Name = "New", Status = "MAINTENANCE" }));
+        Assert.Equal("MAINTENANCE", (await context.Courts.SingleAsync(court => court.Name == "New")).Status);
+    }
+
+    private static void Login(ControllerBase controller, int id, string role) => controller.ControllerContext = new()
+    {
+        HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity(
+            [new Claim(ClaimTypes.NameIdentifier, id.ToString()), new Claim(ClaimTypes.Role, role)], "test")) }
+    };
+
+    public void Dispose() => context.Dispose();
+
+    private sealed class Usage(AppDbContext context) : CourtUsageReader(context, NullLogger<CourtUsageReader>.Instance)
+    {
+        public bool Known { get; set; } = true;
+        public bool? History { get; set; } = false;
+        public IReadOnlyList<CourtReservation> Reservations { get; set; } = [];
+        public CurrentBooking? Booking { get; set; } = new(101, CourtUsageReader.LocalNow.AddHours(1));
+        public override Task<CourtUsageResult> ReadAsync(int courtId, DateTime from, DateTime? until = null) => Task.FromResult(new CourtUsageResult(Known, Reservations));
+        public override Task<bool?> HasCourtHistoryAsync(int courtId) => Task.FromResult(History);
+        public override Task<CurrentBookingResult> FindCurrentBookingAsync(int courtId, string bookingCode) => Task.FromResult(new CurrentBookingResult(Known, Booking));
+    }
+}

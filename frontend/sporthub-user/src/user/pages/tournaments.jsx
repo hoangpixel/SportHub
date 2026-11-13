@@ -1,11 +1,13 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { Trophy, Calendar, MapPin, Users, Clock, Zap, CheckCircle2, ChevronRight, ArrowLeft } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { tournaments, tournamentBrackets, sports, teams } from '@/services/mock-data';
+import { Bracket } from '@/admin/components/tournaments/bracket';
+import { tournaments as mockTournaments, tournamentBrackets, sports as mockSports, teams } from '@/services/mock-data';
+import { getTournaments, getTournament, getTournamentBracket, getSports, formatVND } from '@/services/venueService';
 import { cn } from '@/services/utils';
 
 export default function UserTournamentsPage() {
@@ -13,21 +15,78 @@ export default function UserTournamentsPage() {
   const navigate = useNavigate();
   const [view, setView] = useState(id ? 'detail' : 'list'); // 'list' | 'detail' | 'register' | 'bracket'
 
+  const [tournamentsList, setTournamentsList] = useState(mockTournaments);
+  const [sportsList, setSportsList] = useState(mockSports);
   const [selectedSport, setSelectedSport] = useState('all');
   const [selectedStatus, setSelectedStatus] = useState('all');
   const [search, setSearch] = useState('');
 
-  const [selectedTeamId, setSelectedTeamId] = useState('1'); // Saigon Smash
+  const [currentTournament, setCurrentTournament] = useState(null);
+  const [bracketRounds, setBracketRounds] = useState([]);
+  const [selectedTeamId, setSelectedTeamId] = useState('1');
   const [agreed, setAgreed] = useState(true);
 
-  const tournament = tournaments.find((t) => t.id === Number(id || 1)) || tournaments[0];
+  // Load danh sách giải đấu từ API thật
+  useEffect(() => {
+    let active = true;
+    Promise.allSettled([getTournaments(), getSports()]).then(([tRes, sRes]) => {
+      if (!active) return;
+      if (tRes.status === 'fulfilled' && Array.isArray(tRes.value) && tRes.value.length > 0) {
+        const mapped = tRes.value.map(t => ({
+          ...t,
+          id: t.id,
+          name: t.name,
+          banner: t.bannerUrl || t.banner || '/images/venue-badminton.png',
+          sportName: t.sportName || 'Thể thao',
+          sportId: t.sportId,
+          status: (t.status || 'registration').toLowerCase(),
+          statusLabel: t.status === 'REGISTRATION_OPEN' ? 'Đang nhận đăng ký' : (t.status === 'COMPLETED' ? 'Đã kết thúc' : 'Đang diễn ra'),
+          dateRangeText: t.startDate ? `${new Date(t.startDate).toLocaleDateString('vi-VN')} - ${new Date(t.endDate).toLocaleDateString('vi-VN')}` : '20/09/2026 - 30/09/2026',
+          venueName: t.venueName || 'SportHub Arena',
+          registeredTeams: t.registeredTeamsCount || t.registeredTeams || 8,
+          maxTeams: t.maxTeams || 8,
+          entryFeeText: formatVND(t.entryFee || 500000),
+          format: t.bracketType || 'Loại trực tiếp (Single Elimination 8 đội)',
+          description: t.description || 'Giải đấu phong trào thể thao chuyên nghiệp dành cho các câu lạc bộ và người chơi đam mê.',
+          locationText: t.venueAddress || t.venueName || 'SportHub Arena'
+        }));
+        setTournamentsList(mapped);
+      }
+      if (sRes.status === 'fulfilled' && Array.isArray(sRes.value) && sRes.value.length > 0) {
+        setSportsList(sRes.value);
+      }
+    });
+    return () => { active = false; };
+  }, []);
 
-  const filteredTournaments = tournaments.filter((t) => {
+  // Khi chọn giải đấu, nạp thông tin chi tiết & nhánh đấu
+  const targetId = Number(id || (tournamentsList[0]?.id ?? 1));
+  useEffect(() => {
+    let active = true;
+    const found = tournamentsList.find(t => t.id === targetId) || tournamentsList[0] || mockTournaments[0];
+    setCurrentTournament(found);
+
+    getTournamentBracket(targetId)
+      .then(b => {
+        if (!active) return;
+        if (Array.isArray(b) && b.length > 0) {
+          setBracketRounds(b);
+        } else {
+          setBracketRounds([]);
+        }
+      })
+      .catch(() => {
+        if (active) setBracketRounds([]);
+      });
+
+    return () => { active = false; };
+  }, [targetId, tournamentsList]);
+
+  const tournament = currentTournament || tournamentsList[0] || mockTournaments[0];
+
+  const filteredTournaments = tournamentsList.filter((t) => {
     if (search && !t.name.toLowerCase().includes(search.toLowerCase())) return false;
-    if (selectedSport !== 'all') {
-      const s = sports.find((sp) => sp.id === t.sportId);
-      if (s?.code !== selectedSport) return false;
-    }
+    if (selectedSport !== 'all' && String(t.sportId) !== selectedSport) return false;
     if (selectedStatus !== 'all' && t.status !== selectedStatus) return false;
     return true;
   });
@@ -50,7 +109,7 @@ export default function UserTournamentsPage() {
             </div>
             <h1 className="text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">Sẵn sàng cho thử thách mới?</h1>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Tham gia các giải đấu phong trào, gặp gỡ cộng đồng và khẳng định bản thân.
+              Tham gia các giải đấu phong trào, theo dõi nhánh đấu loại trực tiếp và lịch thi đấu trên sân.
             </p>
           </div>
 
@@ -77,25 +136,25 @@ export default function UserTournamentsPage() {
 
               <Select value={selectedSport} onValueChange={setSelectedSport}>
                 <SelectTrigger className="bg-card text-xs rounded-full border-border">
-                  <SelectValue placeholder="Môn thể thao" />
+                  <SelectValue>{selectedSport === 'all' ? 'Tất cả môn' : (sportsList.find(s => String(s.id) === String(selectedSport))?.name || 'Tất cả môn')}</SelectValue>
                 </SelectTrigger>
                 <SelectContent className="rounded-xl border-border">
                   <SelectItem value="all">Tất cả môn</SelectItem>
-                  {sports.map((s) => (
-                    <SelectItem key={s.id} value={s.code}>{s.name}</SelectItem>
+                  {sportsList.map((s) => (
+                    <SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
 
               <Select value={selectedStatus} onValueChange={setSelectedStatus}>
                 <SelectTrigger className="bg-card text-xs rounded-full border-border">
-                  <SelectValue placeholder="Trạng thái" />
+                  <SelectValue>{selectedStatus === 'all' ? 'Tất cả trạng thái' : selectedStatus === 'registration' ? 'Đang nhận đăng ký' : selectedStatus === 'ongoing' ? 'Đang diễn ra' : selectedStatus === 'completed' ? 'Đã kết thúc' : 'Tất cả trạng thái'}</SelectValue>
                 </SelectTrigger>
                 <SelectContent className="rounded-xl border-border">
                   <SelectItem value="all">Tất cả trạng thái</SelectItem>
                   <SelectItem value="registration">Đang nhận đăng ký</SelectItem>
-                  <SelectItem value="ongoing">Sắp diễn ra</SelectItem>
-                  <SelectItem value="finished">Đã kết thúc</SelectItem>
+                  <SelectItem value="ongoing">Đang diễn ra</SelectItem>
+                  <SelectItem value="completed">Đã kết thúc</SelectItem>
                 </SelectContent>
               </Select>
 
@@ -109,21 +168,26 @@ export default function UserTournamentsPage() {
               {filteredTournaments.map((t) => (
                 <Card key={t.id} className="rounded-2xl border-border bg-card shadow-xs hover:shadow-md hover:border-foreground/30 transition-all duration-200 overflow-hidden group">
                   <div className="aspect-[16/10] overflow-hidden relative bg-muted">
-                    <img src={t.banner} alt={t.name} className="size-full object-cover transition-transform duration-300 group-hover:scale-105" />
+                    <img 
+                      src={t.banner} 
+                      alt={t.name} 
+                      className="size-full object-cover transition-transform duration-300 group-hover:scale-105"
+                      onError={(e) => { e.currentTarget.src = '/images/venue-badminton.png'; }}
+                    />
                     <span className={cn(
                       "absolute top-3 right-3 rounded-full px-3 py-1 text-xs font-bold shadow-md backdrop-blur-md border flex items-center gap-1.5",
-                      t.status === 'registration'
+                      t.status === 'registration' || t.status === 'registration_open'
                         ? "bg-emerald-500/90 text-white border-emerald-300/40 shadow-emerald-500/25"
                         : "bg-black/75 text-white border-white/20"
                     )}>
-                      {t.status === 'registration' && <span className="size-2 rounded-full bg-white animate-pulse" />}
+                      {(t.status === 'registration' || t.status === 'registration_open') && <span className="size-2 rounded-full bg-white animate-pulse" />}
                       {t.statusLabel}
                     </span>
                   </div>
 
                   <CardContent className="p-5 space-y-3">
                     <h3 className="font-bold text-base text-foreground line-clamp-1">{t.name}</h3>
-                    <p className="text-xs text-muted-foreground">🏸 {t.sportName}</p>
+                    <p className="text-xs text-muted-foreground">🏆 {t.sportName}</p>
 
                     <div className="space-y-1 text-xs text-muted-foreground pt-1">
                       <p className="flex items-center gap-1.5 font-mono">
@@ -141,10 +205,13 @@ export default function UserTournamentsPage() {
                     </div>
 
                     <Button
-                      className="w-full font-bold text-xs mt-2 rounded-full bg-foreground text-background hover:bg-foreground/90"
-                      onClick={() => setView('detail')}
+                      className="w-full font-bold text-xs mt-2 rounded-full bg-foreground text-background hover:bg-foreground/90 cursor-pointer"
+                      onClick={() => {
+                        setCurrentTournament(t);
+                        setView('detail');
+                      }}
                     >
-                      Xem chi tiết →
+                      Xem chi tiết & Nhánh đấu →
                     </Button>
                   </CardContent>
                 </Card>
@@ -154,10 +221,10 @@ export default function UserTournamentsPage() {
         )}
 
         {/* TRANG: CHI TIẾT GIẢI ĐẤU */}
-        {view === 'detail' && (
+        {view === 'detail' && tournament && (
           <div className="space-y-8">
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <Link to="/tournaments" className="hover:text-foreground">Giải đấu</Link>
+              <button onClick={() => setView('list')} className="hover:text-foreground">Giải đấu</button>
               <ChevronRight className="size-3" />
               <span className="font-semibold text-foreground">{tournament.name}</span>
             </div>
@@ -166,27 +233,37 @@ export default function UserTournamentsPage() {
               <div>
                 <h2 className="text-3xl font-extrabold tracking-tight text-foreground">{tournament.name}</h2>
                 <div className="flex items-center gap-2 mt-2">
-                  <span className="text-xs font-semibold text-foreground bg-muted border border-border px-3 py-1 rounded-full">🏸 {tournament.sportName}</span>
+                  <span className="text-xs font-semibold text-foreground bg-muted border border-border px-3 py-1 rounded-full">🏆 {tournament.sportName}</span>
                   <span className="text-xs font-semibold text-foreground bg-muted border border-border px-3 py-1 rounded-full">
                     {tournament.statusLabel}
                   </span>
                 </div>
               </div>
 
-              <Button onClick={() => setView('register')} className="font-bold text-sm px-6 h-11 shadow-xs rounded-full bg-foreground text-background hover:bg-foreground/90">
-                🏆 Đăng ký đội
-              </Button>
+              <div className="flex gap-2">
+                <Button onClick={() => setView('bracket')} variant="outline" className="font-bold text-sm px-5 h-11 rounded-full border-border">
+                  Sơ đồ nhánh đấu
+                </Button>
+                <Button onClick={() => setView('register')} className="font-bold text-sm px-6 h-11 shadow-xs rounded-full bg-foreground text-background hover:bg-foreground/90">
+                  🏆 Đăng ký đội
+                </Button>
+              </div>
             </div>
 
             {/* Banner & Tournament Stats */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
               <div className="lg:col-span-8 space-y-6">
                 <div className="aspect-[16/9] rounded-3xl overflow-hidden shadow-xs border border-border relative bg-muted">
-                  <img src={tournament.banner} alt={tournament.name} className="size-full object-cover" />
+                  <img 
+                    src={tournament.banner} 
+                    alt={tournament.name} 
+                    className="size-full object-cover" 
+                    onError={(e) => { e.currentTarget.src = '/images/venue-badminton.png'; }}
+                  />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent" />
                   <div className="absolute bottom-6 left-6 text-white space-y-1">
-                    <p className="font-serif italic text-2xl">Play Together</p>
-                    <p className="font-black text-lg text-white">Go Further</p>
+                    <p className="font-serif italic text-2xl">Play Move Belong</p>
+                    <p className="font-black text-lg text-white">Chinh phục đỉnh cao phong trào</p>
                   </div>
                 </div>
 
@@ -242,7 +319,7 @@ export default function UserTournamentsPage() {
                     </div>
                     <div className="flex items-center gap-2">
                       <Clock className="size-4 text-muted-foreground" />
-                      <span>Hạn đăng ký: <strong className="font-mono text-foreground">{tournament.registrationDeadline}</strong></span>
+                      <span>Hạn đăng ký: <strong className="font-mono text-foreground">{tournament.registrationDeadline || 'Trước ngày khởi tranh'}</strong></span>
                     </div>
                     <div className="flex items-center gap-2">
                       <MapPin className="size-4 text-muted-foreground" />
@@ -256,7 +333,7 @@ export default function UserTournamentsPage() {
         )}
 
         {/* TRANG: ĐĂNG KÝ THAM GIA GIẢI */}
-        {view === 'register' && (
+        {view === 'register' && tournament && (
           <div className="space-y-6">
             <div>
               <div className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-0.5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-2">
@@ -358,7 +435,7 @@ export default function UserTournamentsPage() {
                   <div className="space-y-2 text-xs border-t border-border pt-3 font-mono">
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">📅 Ngày bắt đầu</span>
-                      <span className="font-bold text-foreground">{tournament.startDate}</span>
+                      <span className="font-bold text-foreground">{tournament.startDate ? String(tournament.startDate).slice(0, 10) : '20/09/2026'}</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">💰 Phí đăng ký</span>
@@ -382,106 +459,37 @@ export default function UserTournamentsPage() {
           </div>
         )}
 
-        {/* TRANG: SƠ ĐỒ VÒNG ĐẤU & LỊCH THI ĐẤU */}
-        {view === 'bracket' && (
+        {/* TRANG: SƠ ĐỒ VÒNG ĐẤU & LỊCH THI ĐẤU (UC10) */}
+        {view === 'bracket' && tournament && (
           <div className="space-y-8">
-            <div>
-              <div className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-0.5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-2">
-                VÒNG ĐẤU, LỊCH & KẾT QUẢ
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-0.5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-2">
+                  VÒNG ĐẤU, LỊCH & KẾT QUẢ
+                </div>
+                <h2 className="text-3xl font-extrabold tracking-tight text-foreground">{tournament.name}</h2>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Nhánh đấu Single Elimination và lịch thi đấu chi tiết trên sân theo thời gian thực.
+                </p>
               </div>
-              <h2 className="text-3xl font-extrabold tracking-tight text-foreground">{tournament.name}</h2>
-              <p className="text-xs text-muted-foreground mt-1">
-                Mỗi trận đấu là một câu chuyện và bạn là một phần trong đó.
-              </p>
+              <Button variant="outline" size="sm" onClick={() => setView('detail')} className="rounded-full">
+                ← Chi tiết giải
+              </Button>
             </div>
 
-            {/* Bracket Sơ đồ vòng đấu */}
-            <Card className="rounded-2xl border-border bg-card shadow-xs p-6 space-y-6">
-              <h3 className="font-bold text-base text-foreground">Sơ đồ vòng đấu</h3>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-center">
-                {/* Bán kết */}
-                <div className="space-y-4">
-                  <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider block">Bán kết</span>
-                  
-                  {/* Match 1 */}
-                  <div className="p-3.5 rounded-xl border border-border bg-muted/40 space-y-2">
-                    <div className="flex justify-between text-xs font-bold">
-                      <span className="flex items-center gap-1.5 text-foreground">
-                        <span className="size-2 rounded-full bg-foreground" /> Saigon Smash
-                      </span>
-                      <span className="font-mono text-foreground font-black">2</span>
-                    </div>
-                    <div className="flex justify-between text-xs text-muted-foreground">
-                      <span>Blue Wings</span>
-                      <span className="font-mono">1</span>
-                    </div>
-                  </div>
-
-                  {/* Match 2 */}
-                  <div className="p-3.5 rounded-xl border border-border bg-card space-y-2">
-                    <div className="flex justify-between text-xs text-muted-foreground">
-                      <span>City Rackets</span>
-                      <span className="font-mono">0</span>
-                    </div>
-                    <div className="flex justify-between text-xs font-bold text-foreground">
-                      <span>Phú Thọ Club</span>
-                      <span className="font-mono text-foreground font-black">2</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Chung kết */}
-                <div className="space-y-4">
-                  <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider block">Chung kết</span>
-
-                  <div className="p-4 rounded-2xl border border-border bg-card space-y-3 shadow-xs">
-                    <div className="flex justify-between text-xs font-bold text-foreground">
-                      <span>Saigon Smash</span>
-                      <span className="text-[10px] text-muted-foreground font-normal">Chưa diễn ra</span>
-                    </div>
-                    <div className="flex justify-between text-xs font-bold text-foreground">
-                      <span>Phú Thọ Club</span>
-                    </div>
-                  </div>
-                </div>
+            {/* Sơ đồ nhánh đấu trực quan */}
+            <Card className="rounded-2xl border-border bg-card shadow-xs overflow-hidden">
+              <div className="p-4 border-b border-border flex items-center justify-between bg-muted/30">
+                <h3 className="font-bold text-sm text-foreground flex items-center gap-2">
+                  <Trophy className="size-4 text-amber-500" /> Sơ đồ nhánh đấu loại trực tiếp
+                </h3>
+                <span className="text-xs font-mono text-muted-foreground">
+                  {bracketRounds.length > 0 ? 'Dữ liệu thời gian thực từ BTC' : 'Sơ đồ mẫu'}
+                </span>
               </div>
-            </Card>
-
-            {/* Lịch thi đấu sắp tới Table */}
-            <Card className="rounded-2xl border-border bg-card shadow-xs p-6 space-y-4">
-              <h3 className="font-bold text-base text-foreground">Lịch thi đấu sắp tới</h3>
-
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs text-left">
-                  <thead className="bg-muted text-muted-foreground uppercase font-bold text-[10px] border-b border-border">
-                    <tr>
-                      <th className="py-2.5 px-3">Trận</th>
-                      <th className="py-2.5 px-3">Sân</th>
-                      <th className="py-2.5 px-3">Ngày</th>
-                      <th className="py-2.5 px-3">Giờ</th>
-                      <th className="py-2.5 px-3 text-right">Trạng thái</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr>
-                      <td className="py-3 px-3 font-bold text-foreground">Chung kết</td>
-                      <td className="py-3 px-3">Sân cầu lông 02</td>
-                      <td className="py-3 px-3 font-mono">28/09/2026</td>
-                      <td className="py-3 px-3 font-mono">18:00 - 19:00</td>
-                      <td className="py-3 px-3 text-right">
-                        <span className="rounded-full bg-muted border border-border px-2.5 py-0.5 text-[10px] font-bold text-foreground">
-                          Đã lên lịch
-                        </span>
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
+              <div className="p-2 sm:p-6 overflow-x-auto">
+                <Bracket tournamentId={tournament.id} bracketRounds={bracketRounds} />
               </div>
-
-              <p className="text-[11px] text-muted-foreground">
-                ℹ️ Lịch có thể được ban tổ chức cập nhật.
-              </p>
             </Card>
           </div>
         )}

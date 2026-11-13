@@ -1,3 +1,4 @@
+import * as React from "react";
 import { Button as ButtonPrimitive } from "@base-ui/react/button";
 import { cva } from "class-variance-authority";
 import { cn } from "cn";
@@ -27,7 +28,18 @@ const buttonVariants = cva("group/button inline-flex shrink-0 items-center justi
         size: "default",
     },
 });
-function Button({ className, variant = "default", size = "default", asChild, ...props }) {
-    return (<ButtonPrimitive data-slot="button" className={cn(buttonVariants({ variant, size, className }))} {...props}/>);
+function Button({ className, variant = "default", size = "default", asChild, children, render, nativeButton, ...props }) {
+    const finalRender = render || (asChild && React.isValidElement(children) ? children : undefined);
+    return (
+        <ButtonPrimitive
+            data-slot="button"
+            className={cn(buttonVariants({ variant, size, className }))}
+            render={finalRender}
+            nativeButton={nativeButton ?? !finalRender}
+            {...props}
+        >
+            {finalRender ? undefined : children}
+        </ButtonPrimitive>
+    );
 }
 export { Button, buttonVariants };
