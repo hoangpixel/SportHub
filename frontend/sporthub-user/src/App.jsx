@@ -46,7 +46,7 @@ export default function App() {
 
       {/* ===== Auth standalone routes ===== */}
       <Route path="/login" element={<UserLoginPage />} />
-      <Route path="/register" element={<UserRegisterPage />} />
+      <Route path="/register" element={<UserLoginPage />} />
 
       {/* ===== User Facing Routes ===== */}
       <Route path="/" element={<UserLayout><UserHomePage /></UserLayout>} />

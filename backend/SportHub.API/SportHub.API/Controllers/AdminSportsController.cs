@@ -147,9 +147,10 @@ namespace SportHub.API.Controllers
         // Upload và cập nhật hình ảnh môn thể thao
         [Authorize(Policy = Permissions.UpdateSport)]
         [HttpPut("{id:int}/image")]
+        [Consumes("multipart/form-data")]
         public async Task<IActionResult> UpdateImage(
             int id,
-            [FromForm] IFormFile file)
+            IFormFile file)
         {
             try
             {

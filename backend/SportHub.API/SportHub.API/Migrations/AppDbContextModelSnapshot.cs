@@ -78,6 +78,73 @@ namespace SportHub.API.Migrations
                     b.ToTable("BookingDetails");
                 });
 
+            modelBuilder.Entity("SportHub.API.Entities.Conversation", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    b.Property<int?>("AssignedStaffId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("CustomerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Subject")
+                        .HasColumnType("longtext");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssignedStaffId");
+
+                    b.HasIndex("CustomerId");
+
+                    b.ToTable("Conversations");
+                });
+
+            modelBuilder.Entity("SportHub.API.Entities.Message", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<int>("ConversationId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("EditedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<int>("SenderId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("SentAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ConversationId");
+
+                    b.HasIndex("SenderId");
+
+                    b.ToTable("Messages");
+                });
+
             modelBuilder.Entity("SportHub.API.Entities.Payment", b =>
                 {
                     b.Property<int>("Id")
@@ -354,6 +421,54 @@ namespace SportHub.API.Migrations
                     b.ToTable("UserRoles");
                 });
 
+            modelBuilder.Entity("SportHub.API.Entities.UserSportRank", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("Draws")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Losses")
+                        .HasColumnType("int");
+
+                    b.Property<string>("RankTier")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<int>("RankedMatches")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RatingPoints")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SportId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Wins")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SportId");
+
+                    b.HasIndex("UserId", "SportId")
+                        .IsUnique();
+
+                    b.ToTable("UserSportRanks");
+                });
+
             modelBuilder.Entity("SportHub.API.Entities.Voucher", b =>
                 {
                     b.Property<int>("Id")
@@ -435,6 +550,43 @@ namespace SportHub.API.Migrations
                     b.Navigation("Booking");
                 });
 
+            modelBuilder.Entity("SportHub.API.Entities.Conversation", b =>
+                {
+                    b.HasOne("SportHub.API.Entities.User", "AssignedStaff")
+                        .WithMany()
+                        .HasForeignKey("AssignedStaffId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("SportHub.API.Entities.User", "Customer")
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("AssignedStaff");
+
+                    b.Navigation("Customer");
+                });
+
+            modelBuilder.Entity("SportHub.API.Entities.Message", b =>
+                {
+                    b.HasOne("SportHub.API.Entities.Conversation", "Conversation")
+                        .WithMany("Messages")
+                        .HasForeignKey("ConversationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SportHub.API.Entities.User", "Sender")
+                        .WithMany()
+                        .HasForeignKey("SenderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Conversation");
+
+                    b.Navigation("Sender");
+                });
+
             modelBuilder.Entity("SportHub.API.Entities.Payment", b =>
                 {
                     b.HasOne("SportHub.API.Entities.Booking", "Booking")
@@ -514,6 +666,25 @@ namespace SportHub.API.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("SportHub.API.Entities.UserSportRank", b =>
+                {
+                    b.HasOne("SportHub.API.Entities.Sport", "Sport")
+                        .WithMany("SportRanks")
+                        .HasForeignKey("SportId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SportHub.API.Entities.User", "User")
+                        .WithMany("SportRanks")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Sport");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("SportHub.API.Entities.VoucherUsage", b =>
                 {
                     b.HasOne("SportHub.API.Entities.Booking", "Booking")
@@ -552,6 +723,11 @@ namespace SportHub.API.Migrations
                     b.Navigation("VoucherUsages");
                 });
 
+            modelBuilder.Entity("SportHub.API.Entities.Conversation", b =>
+                {
+                    b.Navigation("Messages");
+                });
+
             modelBuilder.Entity("SportHub.API.Entities.Permission", b =>
                 {
                     b.Navigation("RolePermissions");
@@ -564,9 +740,16 @@ namespace SportHub.API.Migrations
                     b.Navigation("UserRoles");
                 });
 
+            modelBuilder.Entity("SportHub.API.Entities.Sport", b =>
+                {
+                    b.Navigation("SportRanks");
+                });
+
             modelBuilder.Entity("SportHub.API.Entities.User", b =>
                 {
                     b.Navigation("Profile");
+
+                    b.Navigation("SportRanks");
 
                     b.Navigation("UserRoles");
                 });

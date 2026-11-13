@@ -1,4 +1,4 @@
-﻿import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 import { ChevronRight, MapPin, Clock, Users, Home, Check } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
@@ -30,10 +30,10 @@ export default function UserCourtBookingPage() {
   };
 
   return (
-    <div className="py-8">
+    <div className="py-8 bg-background">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-6">
         
-        {/* Breadcrumb (Trang 09) */}
+        {/* Breadcrumb */}
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <Link to="/" className="hover:text-foreground">Sân thể thao</Link>
           <ChevronRight className="size-3" />
@@ -45,42 +45,42 @@ export default function UserCourtBookingPage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
           {/* Left Column: Court Info + Intro */}
           <div className="lg:col-span-7 space-y-6">
-            <div className="aspect-[16/10] rounded-2xl overflow-hidden border border-border shadow-md relative">
+            <div className="aspect-[16/10] rounded-2xl overflow-hidden border border-border shadow-xs relative bg-muted">
               <img src={court.image} alt={court.name} className="size-full object-cover" />
             </div>
 
             <div className="space-y-3">
-              <h1 className="text-2xl font-black text-foreground">{court.name}</h1>
+              <h1 className="text-2xl font-extrabold tracking-tight text-foreground">{court.name}</h1>
               <p className="text-xs font-semibold text-muted-foreground">{venue.name}</p>
               <p className="text-xs text-muted-foreground flex items-center gap-1">
-                <MapPin className="size-3.5 text-primary shrink-0" /> {court.address || venue.address}
-                <a href="#" onClick={(e) => { e.preventDefault(); alert('Mở bản đồ chỉ đường'); }} className="text-primary hover:underline ml-2">Xem trên bản đồ</a>
+                <MapPin className="size-3.5 text-muted-foreground shrink-0" /> {court.address || venue.address}
+                <a href="#" onClick={(e) => { e.preventDefault(); alert('Mở bản đồ chỉ đường'); }} className="text-foreground font-semibold hover:underline ml-2">Xem trên bản đồ</a>
               </p>
 
-              <div className="flex flex-wrap gap-4 pt-2 text-xs">
-                <span className="flex items-center gap-1.5 font-semibold bg-muted px-3 py-1.5 rounded-xl">
-                  <Home className="size-4 text-primary" /> Trong nhà (Thoải mái, không lo thời tiết)
+              <div className="flex flex-wrap gap-2 pt-2 text-xs">
+                <span className="flex items-center gap-1.5 font-semibold bg-muted/80 border border-border px-3 py-1.5 rounded-full text-foreground">
+                  <Home className="size-3.5 text-muted-foreground" /> Trong nhà
                 </span>
-                <span className="flex items-center gap-1.5 font-semibold bg-muted px-3 py-1.5 rounded-xl">
-                  <Users className="size-4 text-primary" /> 4 người (Sức chứa khuyến nghị)
+                <span className="flex items-center gap-1.5 font-semibold bg-muted/80 border border-border px-3 py-1.5 rounded-full text-foreground">
+                  <Users className="size-3.5 text-muted-foreground" /> 4 người (Tiêu chuẩn)
                 </span>
-                <span className="flex items-center gap-1.5 font-semibold bg-muted px-3 py-1.5 rounded-xl">
-                  <Clock className="size-4 text-primary" /> 06:00 - 22:00 (Giờ hoạt động)
+                <span className="flex items-center gap-1.5 font-semibold bg-muted/80 border border-border px-3 py-1.5 rounded-full text-foreground">
+                  <Clock className="size-3.5 text-muted-foreground" /> 06:00 - 22:00
                 </span>
               </div>
             </div>
 
             <div className="border-t border-border pt-4 space-y-2">
-              <h3 className="font-bold text-sm">Giới thiệu sân</h3>
+              <h3 className="font-bold text-sm text-foreground">Giới thiệu sân</h3>
               <p className="text-xs text-muted-foreground leading-relaxed">
                 {court.description || 'Sân cầu lông đạt tiêu chuẩn, mặt sân chất lượng cao, không gian trong nhà thoáng mát, đèn chiếu sáng hiện đại. Phù hợp cho chơi phong trào và thi đấu.'}
               </p>
             </div>
           </div>
 
-          {/* Right Column: Calendar & Time Slots & Summary (Trang 09) */}
+          {/* Right Column: Calendar & Time Slots & Summary */}
           <div className="lg:col-span-5 space-y-6">
-            <Card className="rounded-2xl border-border shadow-sm">
+            <Card className="rounded-2xl border-border bg-card shadow-xs">
               <CardContent className="p-6 space-y-6">
                 <div>
                   <h3 className="font-bold text-sm text-foreground">Chọn ngày và khung giờ</h3>
@@ -89,7 +89,7 @@ export default function UserCourtBookingPage() {
 
                 {/* Day selector strip */}
                 <div className="grid grid-cols-7 gap-1.5 text-center text-xs">
-                  {['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map((day, i) => (
+                  {['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map((day) => (
                     <span key={day} className="text-[10px] text-muted-foreground font-semibold">{day}</span>
                   ))}
                   {[14, 15, 16, 17, 18, 19, 20].map((num) => (
@@ -99,7 +99,7 @@ export default function UserCourtBookingPage() {
                       className={cn(
                         'size-9 rounded-full flex items-center justify-center font-bold transition-all cursor-pointer mx-auto text-xs',
                         selectedDate === num.toString()
-                          ? 'bg-primary text-primary-foreground shadow-md'
+                          ? 'bg-foreground text-background shadow-xs'
                           : 'hover:bg-muted text-foreground'
                       )}
                     >
@@ -108,9 +108,9 @@ export default function UserCourtBookingPage() {
                   ))}
                 </div>
 
-                {/* Time Slots Grid (Matching Mockup 09) */}
-                <div className="space-y-2 border-t border-border/60 pt-4">
-                  <label className="text-xs font-bold text-muted-foreground uppercase block">Khung giờ trong ngày</label>
+                {/* Time Slots Grid */}
+                <div className="space-y-2 border-t border-border pt-4">
+                  <label className="text-xs font-bold text-foreground uppercase tracking-wider block">Khung giờ trong ngày</label>
                   <div className="grid grid-cols-3 gap-2">
                     {timeSlots.map((slot) => {
                       const isSelected = selectedSlots.includes(slot.id);
@@ -121,10 +121,10 @@ export default function UserCourtBookingPage() {
                           className={cn(
                             'p-2.5 rounded-xl border text-center transition-all cursor-pointer flex flex-col items-center justify-center gap-0.5',
                             isSelected
-                              ? 'bg-primary text-primary-foreground border-primary font-bold shadow-md'
+                              ? 'bg-foreground text-background border-foreground font-bold shadow-xs'
                               : slot.status === 'booked'
-                              ? 'bg-muted text-muted-foreground/60 border-border cursor-not-allowed'
-                              : 'bg-card hover:border-primary text-foreground'
+                              ? 'bg-muted/50 text-muted-foreground/60 border-border cursor-not-allowed'
+                              : 'bg-card hover:border-foreground/40 text-foreground border-border'
                           )}
                         >
                           <span className="text-xs font-bold font-mono">{slot.start} - {slot.end}</span>
@@ -138,34 +138,34 @@ export default function UserCourtBookingPage() {
                   </div>
                 </div>
 
-                {/* Tóm tắt lựa chọn (Bottom Card in Mockup 09) */}
+                {/* Tóm tắt lựa chọn */}
                 <div className="border-t border-border pt-4 space-y-3">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-bold text-foreground">Tóm tắt lựa chọn</span>
-                    <span className="text-xs font-bold text-primary font-mono">{selectedSlots.length} khung giờ</span>
+                    <span className="text-xs font-bold text-foreground font-mono">{selectedSlots.length} khung giờ</span>
                   </div>
 
-                  <div className="bg-muted p-3 rounded-xl space-y-1.5 text-xs">
+                  <div className="bg-muted/60 border border-border p-3.5 rounded-xl space-y-1.5 text-xs">
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">📅 Ngày</span>
-                      <span className="font-bold">20/09/2026</span>
+                      <span className="font-bold text-foreground">20/09/2026</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">🕒 Khung giờ</span>
-                      <span className="font-bold font-mono">18:00 - 20:00 ({selectedSlots.length} khung giờ)</span>
+                      <span className="font-bold text-foreground font-mono">18:00 - 20:00 ({selectedSlots.length} khung giờ)</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">🏷️ Đơn giá</span>
-                      <span className="font-bold font-mono">80.000đ / khung giờ</span>
+                      <span className="font-bold text-foreground font-mono">80.000đ / khung giờ</span>
                     </div>
                   </div>
 
                   <div className="flex justify-between items-center text-sm font-bold pt-1">
-                    <span>Tổng cộng:</span>
-                    <span className="text-primary text-lg font-mono">{totalPrice.toLocaleString('vi-VN')}đ</span>
+                    <span className="text-foreground">Tổng cộng:</span>
+                    <span className="text-foreground text-lg font-mono font-extrabold">{totalPrice.toLocaleString('vi-VN')}đ</span>
                   </div>
 
-                  <Button onClick={handleContinue} className="w-full font-bold size-11 text-sm shadow-md">
+                  <Button onClick={handleContinue} className="w-full font-bold h-11 text-sm shadow-xs rounded-full bg-foreground text-background hover:bg-foreground/90 cursor-pointer transition-all hover:scale-[1.01] active:scale-[0.99]">
                     Tiếp tục →
                   </Button>
                 </div>
