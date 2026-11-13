@@ -1,11 +1,13 @@
 using Microsoft.AspNetCore.Mvc;
 using SportHub.API.DTOs.Auth;
 using SportHub.API.Exceptions;
+using SportHub.API.Helpers;
 using SportHub.API.Services.Interfaces;
 
 namespace SportHub.API.Controllers
 {
     [ApiController]
+    [ServiceFilter(typeof(ApiExceptionFilter))]
     [Route("api/auth")]
     public class AuthController : ControllerBase
     {

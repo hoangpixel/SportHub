@@ -43,10 +43,42 @@ namespace SportHub.API.Data
         
         public DbSet<Message> Messages { get; set; }
 
+        public DbSet<Team> Teams { get; set; }
+        public DbSet<TeamMember> TeamMembers { get; set; }
+        public DbSet<TeamInvitation> TeamInvitations { get; set; }
+
         protected override void OnModelCreating(
             ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
+            modelBuilder.ApplyConfiguration(new Configurations.TeamConfiguration());
+            modelBuilder.ApplyConfiguration(new Configurations.TeamMemberConfiguration());
+            modelBuilder.ApplyConfiguration(new Configurations.TeamInvitationConfiguration());
+
+            // DBML already specifies a unique role name; enforce races at the database boundary.
+            modelBuilder.Entity<Role>().Property(r => r.Name).HasMaxLength(50);
+            modelBuilder.Entity<Role>().HasIndex(r => r.Name).IsUnique();
+
+            // Keep the established physical table/status representation for integrated
+            // modules; enforce DBML string limits without renaming shared tables.
+            modelBuilder.Entity<User>().Property(u => u.Username).HasMaxLength(100).IsRequired();
+            modelBuilder.Entity<User>().Property(u => u.Email).HasMaxLength(150).IsRequired();
+            modelBuilder.Entity<User>().Property(u => u.PasswordHash).HasMaxLength(255).IsRequired();
+            modelBuilder.Entity<User>().Property(u => u.Status).HasColumnType("int");
+
+            modelBuilder.Entity<UserProfile>().Property(p => p.FullName).HasMaxLength(150);
+            modelBuilder.Entity<UserProfile>().Property(p => p.Phone).HasMaxLength(20);
+            modelBuilder.Entity<UserProfile>().Property(p => p.Gender).HasMaxLength(20);
+            modelBuilder.Entity<UserProfile>().Property(p => p.AvatarUrl).HasMaxLength(500);
+            modelBuilder.Entity<UserProfile>().Property(p => p.Address).HasMaxLength(255);
+            modelBuilder.Entity<UserProfile>().Property(p => p.City).HasMaxLength(100);
+
+            modelBuilder.Entity<Role>().Property(r => r.Description).HasMaxLength(255);
+            modelBuilder.Entity<Permission>().Property(p => p.Name).HasMaxLength(100).IsRequired();
+            modelBuilder.Entity<Permission>().Property(p => p.Description).HasMaxLength(255);
+            modelBuilder.Entity<Sport>().Property(s => s.Name).HasMaxLength(100).IsRequired();
+            modelBuilder.Entity<Sport>().Property(s => s.IconUrl).HasMaxLength(500);
+            modelBuilder.Entity<Sport>().Property(s => s.Status).HasMaxLength(30).IsRequired();
 
             // USER_ROLE
             modelBuilder.Entity<UserRole>()
@@ -74,13 +106,15 @@ namespace SportHub.API.Data
             modelBuilder.Entity<UserRole>()
                 .HasOne(ur => ur.User)
                 .WithMany(u => u.UserRoles)
-                .HasForeignKey(ur => ur.UserId);
+                .HasForeignKey(ur => ur.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
 
 
             modelBuilder.Entity<UserRole>()
                 .HasOne(ur => ur.Role)
                 .WithMany(r => r.UserRoles)
-                .HasForeignKey(ur => ur.RoleId);
+                .HasForeignKey(ur => ur.RoleId)
+                .OnDelete(DeleteBehavior.Cascade);
 
 
             // USER_PROFILE 1 - 1 USER
@@ -94,7 +128,8 @@ namespace SportHub.API.Data
                 .WithOne(u => u.Profile)
                 .HasForeignKey<UserProfile>(
                     p => p.UserId
-                );
+                )
+                .OnDelete(DeleteBehavior.Cascade);
 
 
             // UNIQUE USERNAME
@@ -129,12 +164,14 @@ namespace SportHub.API.Data
             modelBuilder.Entity<RolePermission>()
                 .HasOne(rp => rp.Role)
                 .WithMany(r => r.RolePermissions)
-                .HasForeignKey(rp => rp.RoleId);
+                .HasForeignKey(rp => rp.RoleId)
+                .OnDelete(DeleteBehavior.Cascade);
 
             modelBuilder.Entity<RolePermission>()
                 .HasOne(rp => rp.Permission)
                 .WithMany(p => p.RolePermissions)
-                .HasForeignKey(rp => rp.PermissionId);
+                .HasForeignKey(rp => rp.PermissionId)
+                .OnDelete(DeleteBehavior.Cascade);
 
             modelBuilder.Entity<Review>()
                 .HasOne(r => r.Booking)

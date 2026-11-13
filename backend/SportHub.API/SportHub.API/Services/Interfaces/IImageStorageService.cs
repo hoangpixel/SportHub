@@ -9,6 +9,9 @@ namespace SportHub.API.Services.Interfaces
             string folder
         );
 
-        Task DeleteAsync(string? imageUrl);
+        Task DeleteAsync(string? imageUrl, string folder);
+
+        // Optional display capability; existing adapters/callers remain compatible.
+        string? GetReadUrl(string? imageUrl, string folder) => imageUrl;
     }
 }

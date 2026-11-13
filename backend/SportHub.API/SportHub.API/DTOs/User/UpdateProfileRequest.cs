@@ -15,6 +15,7 @@ namespace SportHub.API.DTOs.User
 
         public DateTime? DateOfBirth { get; set; }
 
+        [SportHub.API.Helpers.ImageUrl]
         [MaxLength(500)]
         public string? AvatarUrl { get; set; }
 

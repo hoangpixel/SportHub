@@ -1,23 +1,27 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SportHub.API.DTOs.User;
+using SportHub.API.Helpers;
 using SportHub.API.Services.Interfaces;
 using System.Security.Claims;
 
 namespace SportHub.API.Controllers
 {
     [ApiController]
+    [ServiceFilter(typeof(ApiExceptionFilter))]
     [Route("api/users")]
     public class UsersController : ControllerBase
     {
         private readonly IUserService _userService;
         private readonly IImageStorageService _imageStorageService;
+        private readonly ILogger<UsersController> _logger;
 
         // Inject UserService để xử lý nghiệp vụ liên quan đến người dùng
-        public UsersController(IUserService userService, IImageStorageService imageStorageService)
+        public UsersController(IUserService userService, IImageStorageService imageStorageService, ILogger<UsersController> logger)
         {
             _userService = userService;
             _imageStorageService = imageStorageService;
+            _logger = logger;
         }
 
         // Lấy thông tin người dùng hiện tại từ JWT
@@ -129,6 +133,7 @@ namespace SportHub.API.Controllers
         [Authorize]
         [HttpPut("me/avatar")]
         [Consumes("multipart/form-data")]
+        [RequestSizeLimit(6 * 1024 * 1024)]
         public async Task<IActionResult> UpdateAvatar(IFormFile file)
         {
             string? userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -158,25 +163,10 @@ namespace SportHub.API.Controllers
                 string oldAvatar =
                     currentUser.AvatarUrl ?? "";
 
-                string imageUrl =
-                    await _imageStorageService
-                        .UploadAsync(
-                            file,
-                            "avatars"
-                        );
-
-                var result =
-                    await _userService.UpdateAvatarAsync(
-                        userId,
-                        imageUrl
-                    );
-
-                // Xóa ảnh cũ sau khi DB update thành công
-                if (!string.IsNullOrWhiteSpace(oldAvatar))
-                {
-                    await _imageStorageService
-                        .DeleteAsync(oldAvatar);
-                }
+                var result = await ImageReplacement.ReplaceAsync(_imageStorageService, file,
+                    $"avatars/{userId}", oldAvatar,
+                    url => _userService.UpdateAvatarAsync(userId, url), _logger);
+                if (result == null) return NotFound(new { message = "Không tìm thấy người dùng." });
 
                 return Ok(result);
             }

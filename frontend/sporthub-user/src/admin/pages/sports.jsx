@@ -117,7 +117,7 @@ export default function SportsPage() {
         } catch (error) {
             console.error(
                 'Lỗi tải môn thể thao:',
-                error
+                { status: error.response?.status, code: error.code }
             );
 
             showErrorAlert(
@@ -184,10 +184,10 @@ export default function SportsPage() {
             return;
         }
 
-        if (!file.type.startsWith('image/')) {
+        if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
             showErrorAlert(
                 'File không hợp lệ',
-                'Vui lòng chọn một file hình ảnh.'
+                'Chọn ảnh JPG, PNG hoặc WEBP không quá 5MB.'
             );
 
             event.target.value = '';
@@ -218,7 +218,7 @@ export default function SportsPage() {
             sportForm.defaultMatchDurationMinutes
         );
 
-        if (!duration || duration <= 0) {
+        if (!Number.isInteger(duration) || duration <= 0 || duration > 2147483647) {
             showErrorAlert(
                 'Thời lượng không hợp lệ',
                 'Thời lượng trận phải lớn hơn 0 phút.'
@@ -282,7 +282,7 @@ export default function SportsPage() {
         } catch (error) {
             console.error(
                 'Lỗi lưu môn thể thao:',
-                error
+                { status: error.response?.status, code: error.code }
             );
 
             showErrorAlert(
@@ -330,7 +330,7 @@ export default function SportsPage() {
         } catch (error) {
             console.error(
                 'Lỗi xóa môn thể thao:',
-                error
+                { status: error.response?.status, code: error.code }
             );
 
             showErrorAlert(
@@ -723,7 +723,7 @@ export default function SportsPage() {
                                         </div>
 
                                         <div className="space-y-2">
-                                            <Input id="sport-icon" type="file" accept="image/*" onChange={handleSelectIcon} />
+                                            <Input id="sport-icon" type="file" accept="image/jpeg,image/png,image/webp" onChange={handleSelectIcon} />
 
                                             <p className="text-xs text-muted-foreground">Chọn hình ảnh để xem trước trước khi lưu.</p>
 

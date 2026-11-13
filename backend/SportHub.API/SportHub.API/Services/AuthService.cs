@@ -30,7 +30,8 @@ namespace SportHub.API.Services
 
         public async Task<RegisterResponse> RegisterAsync(RegisterRequest request)
         {
-            string username = request.Username.Trim();
+            RequestValidation.Validate(request);
+            string username = RequestValidation.Username(request.Username);
             string email = request.Email.Trim().ToLowerInvariant();
 
             // 1. Kiểm tra username
@@ -116,6 +117,7 @@ namespace SportHub.API.Services
 
         public async Task<LoginResponse> LoginAsync(LoginRequest request)
         {
+            RequestValidation.Validate(request);
             User? user =
                 await _userRepository.GetByUsernameOrEmailAsync(
                     request.UsernameOrEmail
