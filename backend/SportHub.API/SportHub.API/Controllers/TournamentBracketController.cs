@@ -14,7 +14,7 @@ public class TournamentBracketController(TournamentBracketStore store) : Control
     private int GetCurrentUserId()
     {
         var claim = User.FindFirst(ClaimTypes.NameIdentifier) ?? User.FindFirst("id");
-        return claim != null && int.TryParse(claim.Value, out var id) ? id : 1;
+        return claim != null && int.TryParse(claim.Value, out var id) ? id : 0;
     }
 
     [HttpGet("tournaments")]
@@ -39,7 +39,7 @@ public class TournamentBracketController(TournamentBracketStore store) : Control
         return Ok(rounds);
     }
 
-    [Authorize]
+    [Authorize(Policy = Permissions.ManageTournaments)]
     [HttpPost("tournaments/{id:int}/bracket/generate")]
     public async Task<IActionResult> GenerateBracket(int id)
     {
@@ -57,27 +57,38 @@ public class TournamentBracketController(TournamentBracketStore store) : Control
         });
     }
 
-    [Authorize]
+    [Authorize(Policy = Permissions.ManageMatches)]
     [HttpPut("matches/{id:int}/schedule")]
     public async Task<IActionResult> ScheduleMatch(int id, [FromBody] ScheduleMatchRequest request)
     {
-        var (success, error) = await store.ScheduleMatchAsync(id, request.CourtId, request.ScheduledStartAt, request.ScheduledEndAt);
+        var (success, error) = await store.ScheduleMatchAsync(id, request.CourtId, request.ScheduledStartAt, request.ScheduledEndAt, GetCurrentUserId());
         if (!success)
         {
+            if (error == "Forbidden") return Forbid();
             return Conflict(new { message = error });
         }
         return Ok(new { message = "Xếp lịch sân cho trận đấu thành công." });
     }
 
-    [Authorize]
+    [Authorize(Policy = Permissions.ManageMatches)]
     [HttpPost("matches/{id:int}/result")]
     public async Task<IActionResult> RecordResult(int id, [FromBody] RecordMatchResultRequest request)
     {
         var (success, error) = await store.RecordResultAsync(id, request.Team1Score, request.Team2Score, request.WinnerTeamId, GetCurrentUserId());
         if (!success)
         {
-            return BadRequest(new { message = error });
+            if (error == "Forbidden") return Forbid();
+            return Conflict(new { message = error });
         }
         return Ok(new { message = "Cập nhật kết quả trận đấu và đẩy nhánh đấu thành công." });
+    }
+
+    [Authorize(Policy = Permissions.ManageMatches)]
+    [HttpPost("matches/{id:int}/start")]
+    public async Task<IActionResult> StartMatch(int id, [FromBody] StartMatchRequest request)
+    {
+        var result = await store.StartMatchAsync(id, request.UserIds, GetCurrentUserId(), HttpContext.RequestAborted);
+        if (result.Code == "Forbidden") return Forbid();
+        return result.Success ? Ok(result) : Conflict(result);
     }
 }

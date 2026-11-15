@@ -32,14 +32,34 @@ internal sealed class FixtureRegistry
     internal static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
     public void Save(string path)
     {
-        File.WriteAllText(path + ".next", JsonSerializer.Serialize(this, Json));
-        File.Move(path + ".next", path, overwrite: true);
+        WriteJournal(path, this);
+    }
+
+    internal static void WriteJournal(string path, object value)
+    {
+        var json = JsonSerializer.Serialize(value, Json);
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                File.WriteAllText(path + ".next", json);
+                File.Move(path + ".next", path, overwrite: true);
+                return;
+            }
+            catch (Exception exception) when (attempt < 4 && exception is IOException or UnauthorizedAccessException)
+            {
+                // Windows/OneDrive can briefly hold the existing journal during replacement.
+                // Keep retries bounded; a persistent failure still aborts the fixture transaction.
+                Thread.Sleep(50 * (attempt + 1));
+            }
+        }
     }
 
     public static FixtureRegistry Read(string path)
     {
-        var root = Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), ".local-database", "rank-seasons-phase2")) + Path.DirectorySeparatorChar;
-        if (!Path.GetFullPath(path).StartsWith(root, StringComparison.OrdinalIgnoreCase))
+        var roots = new[] { "rank-seasons-phase2", "rank-seasons-phase3" }.Select(folder=>
+            Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), ".local-database", folder))+Path.DirectorySeparatorChar);
+        if (!roots.Any(root=>Path.GetFullPath(path).StartsWith(root,StringComparison.OrdinalIgnoreCase)))
             throw new InvalidOperationException("Recovery registry must be inside .local-database/rank-seasons-phase2.");
         var registry = JsonSerializer.Deserialize<FixtureRegistry>(File.ReadAllText(path), Json)
             ?? throw new InvalidOperationException("Invalid fixture registry.");
@@ -49,14 +69,15 @@ internal sealed class FixtureRegistry
 
     private void Validate()
     {
-        if (Database != "sporthub" || !Regex.IsMatch(Prefix, "^rs_p2_[0-9a-f]{32}$") ||
+        if (Database != "sporthub" || !Regex.IsMatch(Prefix, "^rs_p[23]_[0-9a-f]{32}$") ||
             Users.Values.Concat(Sports.Values).Concat(Seasons.Values).Any(name => !name.StartsWith(Prefix + "_", StringComparison.Ordinal)) ||
             Users.Keys.Concat(Sports.Keys).Concat(Seasons.Keys).Any(id => id <= 0) ||
             Ranks.Any(r => !Users.ContainsKey(r.UserId) || !Sports.ContainsKey(r.SportId)))
             throw new InvalidOperationException("Registry ownership is invalid; cleanup refused.");
     }
 
-    public async Task<FixtureGroup> CreateAsync(string name, int[] ratings, string connectionString, string path, int extraUsers = 0)
+    public async Task<FixtureGroup> CreateAsync(string name, int[] ratings, string connectionString, string path, int extraUsers = 0,
+        RankSeasonStatus initialStatus = RankSeasonStatus.CLOSING)
     {
         await using var context = Context(connectionString);
         await using var transaction = await context.Database.BeginTransactionAsync();
@@ -92,9 +113,10 @@ internal sealed class FixtureRegistry
             });
         }
         context.UserSportRanks.AddRange(ranks);
-        var season = new RankSeason(sport.Id, 1, Prefix + "_" + name + "_S1", now.AddDays(-30), now, now);
+        var season = new RankSeason(sport.Id, 1, Prefix + "_" + name + "_S1", now.AddDays(-30),
+            initialStatus==RankSeasonStatus.ACTIVE?now.AddDays(30):now, now);
         season.TransitionTo(RankSeasonStatus.ACTIVE, now);
-        season.TransitionTo(RankSeasonStatus.CLOSING, now);
+        if(initialStatus==RankSeasonStatus.CLOSING) season.TransitionTo(RankSeasonStatus.CLOSING, now);
         var otherSeason = new RankSeason(otherSport.Id, 1, Prefix + "_" + name + "_OtherS1", now.AddDays(-30), now.AddDays(30), now);
         otherSeason.TransitionTo(RankSeasonStatus.ACTIVE, now);
         context.RankSeasons.AddRange(season, otherSeason);

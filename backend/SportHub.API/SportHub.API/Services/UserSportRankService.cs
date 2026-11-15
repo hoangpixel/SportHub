@@ -8,11 +8,12 @@ namespace SportHub.API.Services
 {
     public class UserSportRankService : IUserSportRankService
     {
-        private readonly IUserSportRankRepository  _repository;
+        private readonly IUserSportRankRepository _repository;
 
-        public UserSportRankService (
+        public UserSportRankService(
             IUserSportRankRepository repository
-        ) {
+        )
+        {
             _repository = repository;
         }
 
@@ -28,11 +29,14 @@ namespace SportHub.API.Services
             int userId,
             int sportId)
         {
-            UserSportRank rank = 
-                new UserSportRank(userId, sportId);
+            await _repository.WithSeasonBarrierAsync(sportId, false, async () =>
+            {
+                UserSportRank rank =
+                    new UserSportRank(userId, sportId);
 
-            await _repository.AddAsync(rank);
-            await _repository.SaveChangesAsync();
+                await _repository.AddAsync(rank);
+                await _repository.SaveChangesAsync();
+            });
         }
 
         public async Task ApplyEloChangeAsync(
@@ -40,16 +44,19 @@ namespace SportHub.API.Services
             int sportId,
             int delta)
         {
-            var rank = await _repository.GetByUserAndSportAsync(
-                userId, 
-                sportId
-            ) ?? throw new KeyNotFoundException(
-                "User sport rank was not found.");
+            await _repository.WithSeasonBarrierAsync(sportId, true, async () =>
+            {
+                var rank = await _repository.GetByUserAndSportAsync(
+                    userId,
+                    sportId
+                ) ?? throw new KeyNotFoundException(
+                    "User sport rank was not found.");
 
-            rank.ApplyEloChange(delta);
-            UpdateRankTier(rank);
+                rank.ApplyEloChange(delta);
+                UpdateRankTier(rank);
 
-            await _repository.SaveChangesAsync();
+                await _repository.SaveChangesAsync();
+            });
         }
 
         public async Task<List<UserSportRankDto>> GetByUserIdAsync(

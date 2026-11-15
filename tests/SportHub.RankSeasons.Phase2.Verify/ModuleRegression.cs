@@ -63,9 +63,10 @@ internal static class ModuleRegression
                 (await new SportService(new SportRepository(context)).GetByIdAsync(group.SportId))?.Id == group.SportId,
                 "User/Sport service regression.");
             var rankService = new UserSportRankService(new UserSportRankRepository(context));
-            await rankService.ApplyEloChangeAsync(ownerId, group.SportId, 32);
-            FinalizeSuite.Check((await rankService.GetByUserAndSportAsync(ownerId, group.SportId))?.RatingPoints == 382,
-                "UserSportRankService regression.");
+            try { await rankService.ApplyEloChangeAsync(ownerId, group.SportId, 32); throw new Exception("Rank writer accepted an ambient transaction."); }
+            catch (InvalidOperationException exception) when (exception.Message.Contains("clean unit of work")) { }
+            FinalizeSuite.Check((await rankService.GetByUserAndSportAsync(ownerId, group.SportId))?.RatingPoints == 350,
+                "UserSportRankService unit-of-work guard regression.");
             var support = new SupportChatService(new ConversationRepository(context), new MessageRepository(context), users);
             var conversation = await support.CreateConversationAsync(ownerId);
             Record("conversations", conversation.Id);

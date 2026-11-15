@@ -32,6 +32,8 @@ public class TournamentRoundDto
 
 public class TournamentMatchDto
 {
+    public int? RankSeasonId { get; set; }
+    public DateTime? RatingProcessedAt { get; set; }
     public int Id { get; set; }
     public int TournamentId { get; set; }
     public int RoundId { get; set; }
@@ -68,4 +70,11 @@ public class RecordMatchResultRequest
     public int Team1Score { get; set; }
     public int Team2Score { get; set; }
     public int? WinnerTeamId { get; set; }
+}
+
+public sealed class StartMatchRequest
+{
+    [System.ComponentModel.DataAnnotations.Required]
+    [System.ComponentModel.DataAnnotations.MinLength(2)]
+    public List<int> UserIds { get; set; } = [];
 }

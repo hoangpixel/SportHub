@@ -48,8 +48,19 @@ public sealed class RankSeasonFinalizeService(
             if (!await completionGate.IsCompleteAsync(new(season.Id, season.SportId, season.StartAt, season.EndAt, season.Version), cancellationToken))
                 return new(seasonId, sportId, SeasonFinalizeOutcome.MatchCompletionBlocked);
 
-            var ranks = await context.UserSportRanks.AsTracking().Where(r => r.SportId == sportId)
-                .OrderByDescending(r => r.RatingPoints).ThenBy(r => r.UserId).ToListAsync(cancellationToken);
+            // Match result writers use this same per-user lock order. The plan applies
+            // the leaderboard order only after all current rows have been locked/read.
+            var userIds = await context.UserSportRanks.AsNoTracking().Where(r => r.SportId == sportId)
+                .OrderBy(r => r.UserId).Select(r => r.UserId).ToListAsync(cancellationToken);
+            var ranks = new List<Entities.UserSportRank>();
+            foreach (var userId in userIds)
+            {
+                var locked = await context.UserSportRanks.FromSqlInterpolated(
+                    $"SELECT * FROM `UserSportRanks` WHERE `SportId`={sportId} AND `UserId`={userId} FOR UPDATE")
+                    .AsTracking().ToListAsync(cancellationToken);
+                if (locked.Count != 1) return new(seasonId, sportId, SeasonFinalizeOutcome.IntegrityConflict);
+                ranks.Add(locked[0]);
+            }
             SeasonFinalizationPlan plan;
             var now = clock.GetUtcNow().UtcDateTime;
             // datetime(6) stores microseconds, while DateTime also contains 100 ns ticks.
