@@ -41,6 +41,7 @@ builder.Services.AddScoped<IConversationRepository, ConversationRepository>();
 builder.Services.AddScoped<IMessageRepository, MessageRepository>();
 builder.Services.AddScoped<IUserSportRankRepository, UserSportRankRepository>();
 builder.Services.AddScoped<IRankSeasonRepository, RankSeasonRepository>();
+builder.Services.AddRankSeasonFinalization();
 
 // Services (Async)
 builder.Services.AddHttpContextAccessor();

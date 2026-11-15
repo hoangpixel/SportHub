@@ -17,6 +17,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SportHub.ModuleTests", "tes
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SportHub.RankSeasons.Verify", "tests\SportHub.RankSeasons.Verify\SportHub.RankSeasons.Verify.csproj", "{F2DE6429-D059-4FA5-A3D9-B1700B54ACC2}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SportHub.RankSeasons.Phase2.Verify", "tests\SportHub.RankSeasons.Phase2.Verify\SportHub.RankSeasons.Phase2.Verify.csproj", "{9C386178-A7FF-4595-ACE5-43C4850B02FD}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -75,6 +77,18 @@ Global
 		{F2DE6429-D059-4FA5-A3D9-B1700B54ACC2}.Release|x64.Build.0 = Release|Any CPU
 		{F2DE6429-D059-4FA5-A3D9-B1700B54ACC2}.Release|x86.ActiveCfg = Release|Any CPU
 		{F2DE6429-D059-4FA5-A3D9-B1700B54ACC2}.Release|x86.Build.0 = Release|Any CPU
+		{9C386178-A7FF-4595-ACE5-43C4850B02FD}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{9C386178-A7FF-4595-ACE5-43C4850B02FD}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{9C386178-A7FF-4595-ACE5-43C4850B02FD}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{9C386178-A7FF-4595-ACE5-43C4850B02FD}.Debug|x64.Build.0 = Debug|Any CPU
+		{9C386178-A7FF-4595-ACE5-43C4850B02FD}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{9C386178-A7FF-4595-ACE5-43C4850B02FD}.Debug|x86.Build.0 = Debug|Any CPU
+		{9C386178-A7FF-4595-ACE5-43C4850B02FD}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{9C386178-A7FF-4595-ACE5-43C4850B02FD}.Release|Any CPU.Build.0 = Release|Any CPU
+		{9C386178-A7FF-4595-ACE5-43C4850B02FD}.Release|x64.ActiveCfg = Release|Any CPU
+		{9C386178-A7FF-4595-ACE5-43C4850B02FD}.Release|x64.Build.0 = Release|Any CPU
+		{9C386178-A7FF-4595-ACE5-43C4850B02FD}.Release|x86.ActiveCfg = Release|Any CPU
+		{9C386178-A7FF-4595-ACE5-43C4850B02FD}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -85,5 +99,6 @@ Global
 		{72EE2854-75D9-4336-960A-2F7FBB46DEAE} = {1AE8ACA6-933B-BF2A-3671-3E2EAC007D16}
 		{E48A7558-CBA6-4186-A046-5BD0913360EC} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{F2DE6429-D059-4FA5-A3D9-B1700B54ACC2} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+		{9C386178-A7FF-4595-ACE5-43C4850B02FD} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 	EndGlobalSection
 EndGlobal
