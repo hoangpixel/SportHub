@@ -1,3 +1,4 @@
 <Solution>
+  <Project Path="../../tests/SportHub.ModuleTests/SportHub.ModuleTests.csproj" />
   <Project Path="SportHub.API/SportHub.API.csproj" />
 </Solution>

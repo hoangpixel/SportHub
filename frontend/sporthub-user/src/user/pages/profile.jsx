@@ -137,7 +137,7 @@ export default function UserProfilePage() {
       setSelectedAvatarFile(null);
       setAvatarPreviewUrl('');
     } catch (error) {
-      console.error('Fetch profile error:', error);
+      console.error('Fetch profile error:', { status: error.response?.status, code: error.code });
       showErrorAlert('Không thể tải thông tin', 'Vui lòng kiểm tra kết nối và thử lại.');
     } finally {
       setIsLoading(false);
@@ -148,8 +148,8 @@ export default function UserProfilePage() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (file.size > 5 * 1024 * 1024) {
-      showErrorAlert('Ảnh quá lớn', 'Vui lòng chọn ảnh có kích thước dưới 5MB.');
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
+      showErrorAlert('Ảnh không hợp lệ', 'Chọn ảnh JPG, PNG hoặc WEBP không quá 5MB.');
       return;
     }
 
@@ -226,7 +226,7 @@ export default function UserProfilePage() {
 
       showToast('Cập nhật thông tin cá nhân thành công!', 'success');
     } catch (error) {
-      console.error('Update profile error:', error);
+      console.error('Update profile error:', { status: error.response?.status, code: error.code });
       const msg = error.response?.data?.message || 'Cập nhật thông tin thất bại. Vui lòng thử lại.';
       showErrorAlert('Lỗi cập nhật', msg);
     } finally {
@@ -282,7 +282,7 @@ export default function UserProfilePage() {
                           type="file"
                           ref={fileInputRef}
                           onChange={handleAvatarSelect}
-                          accept="image/*"
+                          accept="image/jpeg,image/png,image/webp"
                           className="hidden"
                         />
                         <button

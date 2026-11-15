@@ -215,7 +215,7 @@ export default function UsersPage() {
     } catch (error) {
       console.error(
         'Lỗi tải role:',
-        error
+        { status: error.response?.status, code: error.code }
       );
     }
   };
@@ -246,7 +246,7 @@ export default function UsersPage() {
     } catch (error) {
       console.error(
         'Lỗi tải danh sách user:',
-        error
+        { status: error.response?.status, code: error.code }
       );
 
       showErrorAlert(
@@ -387,13 +387,11 @@ export default function UsersPage() {
     }
 
     if (
-      !file.type.startsWith(
-        'image/'
-      )
+      !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024
     ) {
       showErrorAlert(
         'File không hợp lệ',
-        'Vui lòng chọn một file hình ảnh.'
+        'Chọn ảnh JPG, PNG hoặc WEBP không quá 5MB.'
       );
 
       event.target.value = '';
@@ -588,7 +586,7 @@ export default function UsersPage() {
     } catch (error) {
       console.error(
         'Lỗi lưu người dùng:',
-        error
+        { status: error.response?.status, code: error.code }
       );
 
       showErrorAlert(
@@ -665,7 +663,7 @@ export default function UsersPage() {
       } catch (error) {
         console.error(
           'Lỗi cập nhật role:',
-          error
+          { status: error.response?.status, code: error.code }
         );
 
         showErrorAlert(
@@ -1185,7 +1183,7 @@ export default function UsersPage() {
                     <input
                       id="user-avatar-input"
                       type="file"
-                      accept="image/*"
+                      accept="image/jpeg,image/png,image/webp"
                       className="hidden"
                       onChange={
                         handleSelectAvatar
@@ -1240,6 +1238,9 @@ export default function UsersPage() {
 
               <Input
                 id="username"
+                disabled={Boolean(editingUser)}
+                minLength={3}
+                maxLength={100}
                 value={
                   userForm.username
                 }
@@ -1266,6 +1267,8 @@ export default function UsersPage() {
 
               <Input
                 id="email"
+                disabled={Boolean(editingUser)}
+                maxLength={150}
                 type="email"
                 value={
                   userForm.email
@@ -1294,6 +1297,8 @@ export default function UsersPage() {
 
                 <Input
                   id="password"
+                  minLength={8}
+                  maxLength={100}
                   type="password"
                   value={
                     userForm.password
@@ -1477,6 +1482,7 @@ export default function UsersPage() {
                     value={
                       userForm.status
                     }
+                    disabled={!canUpdateUserStatus}
                     onValueChange={(
                       value
                     ) =>
@@ -1512,6 +1518,7 @@ export default function UsersPage() {
                     value={
                       userForm.role
                     }
+                    disabled={!canUpdateUserRoles}
                     onValueChange={(
                       value
                     ) =>

@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ProfileSidebar } from './profile';
 import { userService } from '@/services/userService';
+import { authService } from '@/services/authService';
 import { showToast, showSuccessAlert, showErrorAlert } from '@/services/toast';
 import { cn } from '@/services/utils';
 
@@ -24,8 +25,8 @@ export default function UserChangePasswordPage() {
     e.preventDefault();
     setErrorMessage('');
 
-    if (newPassword.length < 6) {
-      setErrorMessage('Mật khẩu mới phải có ít nhất 6 ký tự.');
+    if (newPassword.length < 8 || newPassword.length > 100) {
+      setErrorMessage('Mật khẩu mới phải từ 8 đến 100 ký tự.');
       return;
     }
 
@@ -47,16 +48,14 @@ export default function UserChangePasswordPage() {
         confirmPassword: confirmPassword,
       });
 
-      await showSuccessAlert(
-        'Đổi mật khẩu thành công!',
-        'Mật khẩu tài khoản của bạn đã được cập nhật an toàn.'
-      );
-
-      setCurrentPassword('');
-      setNewPassword('');
-      setConfirmPassword('');
+      await authService.logout({
+        beforeRedirect: () => showSuccessAlert(
+          'Đổi mật khẩu thành công!',
+          'Vui lòng đăng nhập lại bằng mật khẩu mới.'
+        ),
+      });
     } catch (error) {
-      console.error('Change password error:', error);
+      console.error('Change password error:', { status: error.response?.status, code: error.code });
       let msg = error.response?.data?.message;
       if (!msg && error.response?.data?.errors) {
         const firstKey = Object.keys(error.response.data.errors)[0];
@@ -125,7 +124,7 @@ export default function UserChangePasswordPage() {
                       <div className="relative">
                         <Input
                           type={showNewPassword ? 'text' : 'password'}
-                          placeholder="Tạo mật khẩu mới (tối thiểu 6 ký tự)"
+                          placeholder="Tạo mật khẩu mới (8–100 ký tự)"
                           className="bg-background text-sm pr-9"
                           value={newPassword}
                           onChange={(e) => setNewPassword(e.target.value)}
@@ -202,7 +201,7 @@ export default function UserChangePasswordPage() {
                     <ul className="space-y-2.5 text-xs">
                       <li className="flex items-center gap-2 text-foreground font-medium">
                         <CheckCircle2 className="size-4 text-emerald-500 shrink-0" />
-                        Ít nhất 6 ký tự
+                        Từ 8 đến 100 ký tự
                       </li>
                       <li className="flex items-center gap-2 text-foreground font-medium">
                         <CheckCircle2 className="size-4 text-emerald-500 shrink-0" />

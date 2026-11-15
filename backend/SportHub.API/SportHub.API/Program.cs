@@ -17,12 +17,20 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddScoped<SportHub.API.Services.CourtUsageReader>();
 builder.Services.AddScoped<CourtBookingStore>();
 builder.Services.AddScoped<TournamentBracketStore>();
+JwtConfiguration.Configure(builder.Configuration, builder.Environment);
 
 // ==============================
 // 1. REGISTER SERVICES
 // ==============================
 
 builder.Services.AddControllers();
+builder.Services.AddScoped<ApiExceptionFilter>();
+builder.Services.AddScoped<CurrentAccountJwtEvents>();
+builder.Services.AddScoped<TeamExceptionFilter>();
+builder.Services.AddScoped<ITeamRepository, TeamRepository>();
+builder.Services.AddScoped<ITeamService, TeamService>();
+builder.Services.AddScoped<ITeamInvitationRepository, TeamInvitationRepository>();
+builder.Services.AddScoped<ITeamInvitationService, TeamInvitationService>();
 
 // Repositories (Async)
 builder.Services.AddScoped<IUserRepository, UserRepository>();
@@ -66,11 +74,11 @@ builder.Services.AddOpenApi();
 // CORS for Frontend
 builder.Services.AddCors(options =>
 {
-    options.AddPolicy("AllowAll", policy =>
+    options.AddPolicy("Frontend", policy =>
     {
-        policy.AllowAnyOrigin()
-              .AllowAnyHeader()
-              .AllowAnyMethod();
+        var origins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ??
+            (builder.Environment.IsDevelopment() ? new[] { "http://localhost:5173" } : Array.Empty<string>());
+        if (origins.Length > 0) policy.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod();
     });
 });
 
@@ -103,7 +111,9 @@ builder.Services.AddSwaggerGen(options =>
 // ==============================
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
-    ?? "Server=localhost;Port=3306;Database=sporthub_db;User=root;Password=;";
+    ?? (builder.Environment.IsDevelopment()
+        ? "Server=localhost;Port=3306;Database=sporthub_db;User=root;Password=;"
+        : throw new InvalidOperationException("ConnectionStrings:DefaultConnection chưa được cấu hình."));
 
 builder.Services.AddDbContext<AppDbContext>(options =>
 {
@@ -114,8 +124,7 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 // 3. JWT AUTHENTICATION & POLICY AUTHORIZATION
 // ==============================
 
-var jwtKey = builder.Configuration["Jwt:Key"]
-    ?? "SportHub_Super_Secret_JWT_Key_2026_For_Development_Only!";
+var jwtKey = builder.Configuration["Jwt:Key"]!;
 
 var issuer = builder.Configuration["Jwt:Issuer"]
     ?? "SportHub.API";
@@ -127,6 +136,7 @@ builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
+        options.EventsType = typeof(CurrentAccountJwtEvents);
         options.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuer = true,
@@ -135,7 +145,9 @@ builder.Services
             ValidateIssuerSigningKey = true,
             ValidIssuer = issuer,
             ValidAudience = audience,
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey))
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
+            ValidAlgorithms = new[] { SecurityAlgorithms.HmacSha256 },
+            ClockSkew = TimeSpan.Zero
         };
     });
 
@@ -145,7 +157,10 @@ builder.Services.AddAuthorization(options =>
     {
         options.AddPolicy(permission, policy =>
         {
-            policy.RequireAssertion(ctx => ctx.User.HasClaim("permission", permission) || SportHub.API.Helpers.VenueAccess.IsAdmin(ctx.User) || SportHub.API.Helpers.VenueAccess.HasRole(ctx.User, "OWNER"));
+            policy.RequireAuthenticatedUser().RequireAssertion(ctx =>
+                ctx.User.HasClaim("permission", permission)
+                || SportHub.API.Helpers.VenueAccess.IsAdmin(ctx.User)
+                || SportHub.API.Helpers.VenueAccess.HasRole(ctx.User, "OWNER"));
         });
     }
 });
@@ -174,8 +189,11 @@ try
     var passwordHasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher<User>>();
 
     // Dữ liệu nền bắt buộc
-    await RoleSeeder.SeedAsync(dbContext);
-    await PermissionSeeder.SeedAsync(dbContext);
+    // One transaction: a failed permission seed must not leave new roles without defaults.
+    await using var seedTransaction = await dbContext.Database.BeginTransactionAsync();
+    var newRoleIds = await RoleSeeder.SeedAsync(dbContext);
+    await PermissionSeeder.SeedAsync(dbContext, newRoleIds);
+    await seedTransaction.CommitAsync();
 
     // Dữ liệu dummy chỉ dùng khi Development
     if (app.Environment.IsDevelopment())
@@ -187,7 +205,8 @@ try
 }
 catch (Exception ex)
 {
-    Console.WriteLine($"[Seed Data Warning]: {ex.Message}");
+    app.Logger.LogError(ex, "Không thể khởi tạo dữ liệu nền Auth/Role/Permission.");
+    if (!app.Environment.IsDevelopment()) throw;
 }
 
 // ==============================
@@ -208,7 +227,7 @@ if (app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 app.UseStaticFiles();
 
-app.UseCors("AllowAll");
+app.UseCors("Frontend");
 
 app.UseAuthentication();
 app.UseAuthorization();
@@ -216,4 +235,3 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
-

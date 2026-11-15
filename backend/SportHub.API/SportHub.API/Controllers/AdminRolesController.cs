@@ -7,6 +7,7 @@ using SportHub.API.Services.Interfaces;
 namespace SportHub.API.Controllers
 {
     [ApiController]
+    [ServiceFilter(typeof(ApiExceptionFilter))]
     [Route("api/admin")]
     public class AdminRolesController : ControllerBase
     {

@@ -4,6 +4,7 @@ using SportHub.API.DTOs.User;
 using SportHub.API.Entities;
 using SportHub.API.Enums;
 using SportHub.API.Exceptions;
+using SportHub.API.Helpers;
 using SportHub.API.Repositories.Interfaces;
 using SportHub.API.Services.Interfaces;
 
@@ -33,6 +34,8 @@ namespace SportHub.API.Services
             string? role = null,
             string? status = null)
         {
+            RequestValidation.Page(page, size);
+            if (!string.IsNullOrWhiteSpace(status)) RequestValidation.UserStatusValue(status);
             var result = await _userRepository.GetPagedAsync(
                 page,
                 size,
@@ -62,7 +65,8 @@ namespace SportHub.API.Services
         // Admin tạo người dùng mới
         public async Task<AdminUserResponse> CreateUserAsync(AdminCreateUserRequest request)
         {
-            string username = request.Username.Trim();
+            RequestValidation.Validate(request);
+            string username = RequestValidation.Username(request.Username);
             string email = request.Email.Trim().ToLowerInvariant();
 
             if (await _userRepository.ExistsByUsernameAsync(username))
@@ -75,10 +79,7 @@ namespace SportHub.API.Services
                 throw new ConflictException("Email đã tồn tại.");
             }
 
-            if (!Enum.TryParse<UserStatus>(request.Status, true, out var userStatus))
-            {
-                userStatus = UserStatus.Active;
-            }
+            var userStatus = RequestValidation.UserStatusValue(request.Status);
 
             var user = new User
             {
@@ -102,19 +103,11 @@ namespace SportHub.API.Services
             user.PasswordHash = _passwordHasher.HashPassword(user, request.Password);
 
             // Gán role
-            var roleNames = request.Roles != null && request.Roles.Count > 0
-                ? request.Roles.Select(r => r.Trim().ToUpperInvariant()).Distinct().ToList()
-                : new List<string> { "USER" };
+            var roleNames = RequestValidation.Names(request.Roles);
 
             var existingRoles = await _roleRepository.GetByNamesAsync(roleNames);
-            if (existingRoles.Count == 0)
-            {
-                var defaultRole = await _roleRepository.GetByNameAsync("USER");
-                if (defaultRole != null)
-                {
-                    existingRoles.Add(defaultRole);
-                }
-            }
+            if (existingRoles.Count != roleNames.Count)
+                throw new ArgumentException("Có role không tồn tại trong hệ thống.");
 
             foreach (var r in existingRoles)
             {
@@ -137,6 +130,16 @@ namespace SportHub.API.Services
         // Admin cập nhật thông tin người dùng
         public async Task<AdminUserResponse?> UpdateUserAsync(int id, AdminUpdateUserRequest request)
         {
+            RequestValidation.Validate(request);
+            UserStatus? validatedStatus = request.Status == null ? null : RequestValidation.UserStatusValue(request.Status);
+            List<Role>? validatedRoles = null;
+            if (request.Roles != null)
+            {
+                var names = RequestValidation.Names(request.Roles);
+                validatedRoles = await _roleRepository.GetByNamesAsync(names);
+                if (validatedRoles.Count != names.Count)
+                    throw new ArgumentException("Có role không tồn tại trong hệ thống.");
+            }
             var user = await _userRepository.GetByIdAsync(id);
             if (user == null) return null;
 
@@ -158,28 +161,8 @@ namespace SportHub.API.Services
             if (request.City != null) user.Profile.City = request.City.Trim();
             user.Profile.UpdatedAt = DateTime.Now;
 
-            if (!string.IsNullOrWhiteSpace(request.Status))
-            {
-                if (Enum.TryParse<UserStatus>(request.Status, true, out var newStatus))
-                {
-                    user.Status = newStatus;
-                }
-                else
-                {
-                    throw new ArgumentException("Status không hợp lệ. Chỉ chấp nhận Active, Inactive hoặc Banned.");
-                }
-            }
-
-            if (request.Roles != null && request.Roles.Count > 0)
-            {
-                var roleNames = request.Roles.Select(r => r.Trim().ToUpperInvariant()).Distinct().ToList();
-                var existingRoles = await _roleRepository.GetByNamesAsync(roleNames);
-                if (existingRoles.Count != roleNames.Count)
-                {
-                    throw new ArgumentException("Có role không tồn tại trong hệ thống.");
-                }
-                await _userRepository.ReplaceRolesAsync(user, existingRoles);
-            }
+            if (validatedStatus.HasValue) user.Status = validatedStatus.Value;
+            if (validatedRoles != null) await _userRepository.ReplaceRolesAsync(user, validatedRoles);
 
             user.UpdatedAt = DateTime.Now;
             await _userRepository.SaveChangesAsync();
@@ -194,16 +177,7 @@ namespace SportHub.API.Services
             var user = await _userRepository.GetByIdAsync(id);
             if (user == null) return null;
 
-            bool validStatus = Enum.TryParse<UserStatus>(
-                status,
-                true,
-                out UserStatus newStatus
-            );
-
-            if (!validStatus)
-            {
-                throw new ArgumentException("Status không hợp lệ. Chỉ chấp nhận Active, Inactive hoặc Banned.");
-            }
+            var newStatus = RequestValidation.UserStatusValue(status);
 
             user.Status = newStatus;
             user.UpdatedAt = DateTime.Now;
@@ -218,11 +192,7 @@ namespace SportHub.API.Services
             var user = await _userRepository.GetByIdAsync(id);
             if (user == null) return null;
 
-            var normalizedRoles = roles
-                .Where(r => !string.IsNullOrWhiteSpace(r))
-                .Select(r => r.Trim().ToUpperInvariant())
-                .Distinct()
-                .ToList();
+            var normalizedRoles = RequestValidation.Names(roles);
 
             if (normalizedRoles.Count == 0)
             {
@@ -246,12 +216,7 @@ namespace SportHub.API.Services
         // Admin xóa người dùng
         public async Task<bool> DeleteUserAsync(int id)
         {
-            var user = await _userRepository.GetByIdAsync(id);
-            if (user == null) return false;
-
-            _userRepository.Remove(user);
-            await _userRepository.SaveChangesAsync();
-            return true;
+            return await _userRepository.DeleteIfUnreferencedAsync(id);
         }
 
         // Lấy thông tin tài khoản và hồ sơ của người dùng hiện tại
@@ -306,6 +271,7 @@ namespace SportHub.API.Services
         // Cập nhật thông tin hồ sơ cá nhân của người dùng
         public async Task<UserMeResponse?> UpdateProfileAsync(int userId, UpdateProfileRequest request)
         {
+            RequestValidation.Validate(request);
             var user = await _userRepository.GetByIdAsync(userId);
             if (user == null) return null;
 
@@ -340,6 +306,7 @@ namespace SportHub.API.Services
         // Xác thực mật khẩu cũ và cập nhật mật khẩu mới dưới dạng hash
         public async Task<bool> ChangePasswordAsync(int userId, ChangePasswordRequest request)
         {
+            RequestValidation.Validate(request);
             var user = await _userRepository.GetByIdAsync(userId);
             if (user == null) return false;
 
