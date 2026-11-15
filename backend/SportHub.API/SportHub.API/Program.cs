@@ -40,6 +40,7 @@ builder.Services.AddScoped<ISportRepository, SportRepository>();
 builder.Services.AddScoped<IConversationRepository, ConversationRepository>();
 builder.Services.AddScoped<IMessageRepository, MessageRepository>();
 builder.Services.AddScoped<IUserSportRankRepository, UserSportRankRepository>();
+builder.Services.AddScoped<IRankSeasonRepository, RankSeasonRepository>();
 
 // Services (Async)
 builder.Services.AddHttpContextAccessor();

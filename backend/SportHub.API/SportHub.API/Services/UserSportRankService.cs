@@ -72,19 +72,7 @@ namespace SportHub.API.Services
 
         private static void UpdateRankTier(UserSportRank rank)
         {
-            rank.RankTier = rank.RatingPoints switch
-            {
-                < 100 => RankTier.IRON,
-                < 200 => RankTier.BRONZE,
-                < 300 => RankTier.SILVER,
-                < 400 => RankTier.GOLD,
-                < 500 => RankTier.PLATINUM,
-                < 600 => RankTier.EMERALD,
-                < 700 => RankTier.DIAMOND,
-                < 800 => RankTier.MASTER,
-                < 900 => RankTier.GRANDMASTER,
-                _ => RankTier.CHALLENGER
-            };
+            rank.RankTier = Domain.Ranking.RankTierCalculator.Calculate(rank.RatingPoints);
         }
 
         private static UserSportRankDto MapRankToDto(UserSportRank rank)

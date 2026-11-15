@@ -1,4 +1,7 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using SportHub.API.Data;
 using Xunit;
 
@@ -23,8 +26,12 @@ public sealed class DatabaseMigrationTests
             "20261003013323_AddDefaultMatchDurationMinutesToSport",
             "20261019060429_ConfigureUserSportRankAndSupportChat",
             "20261103092135_IntegrateVenueCourtSchedule",
-            "20261103100447_AddVenueStaffAndCourtOperations"
-        }, context.Database.GetMigrations());
+            "20261103100447_AddVenueStaffAndCourtOperations",
+            "20261109150352_EnforceUniqueRoleName",
+            "20261110033455_AlignAuthStringLengths",
+            "20261110043709_AddTeamsAndMembers",
+            "20261110053053_AddTeamInvitations"
+        }, context.Database.GetMigrations().Where(name => !name.EndsWith("_AddRankSeasonsAndSeasonResults")));
     }
 
     [Fact]
@@ -32,5 +39,25 @@ public sealed class DatabaseMigrationTests
     {
         using var context = CreateContext();
         Assert.False(context.Database.HasPendingModelChanges());
+    }
+
+    [Fact]
+    public void RankSeasonMigrationOnlyTouchesItsTwoTablesAndImmutabilityTrigger()
+    {
+        using var context = CreateContext();
+        var assembly = context.GetService<IMigrationsAssembly>();
+        var entry = Assert.Single(assembly.Migrations, m => m.Key.EndsWith("_AddRankSeasonsAndSeasonResults"));
+        var migration = assembly.CreateMigration(entry.Value, context.Database.ProviderName!);
+        var tables = new[] { "RankSeasons", "UserSeasonRankResults" };
+        Assert.Equal(tables, migration.UpOperations.OfType<CreateTableOperation>().Select(t => t.Name));
+        Assert.All(migration.UpOperations, operation => Assert.True(operation switch
+        {
+            CreateTableOperation table => tables.Contains(table.Name),
+            CreateIndexOperation index => tables.Contains(index.Table),
+            SqlOperation sql => sql.Sql.Contains("TR_UserSeasonRankResults_Immutable"),
+            _ => false
+        }, $"Unexpected schema operation: {operation.GetType().Name}"));
+        Assert.Equal(tables.Reverse(), migration.DownOperations.OfType<DropTableOperation>().Select(t => t.Name));
+        Assert.All(migration.DownOperations, operation => Assert.True(operation is DropTableOperation or SqlOperation));
     }
 }

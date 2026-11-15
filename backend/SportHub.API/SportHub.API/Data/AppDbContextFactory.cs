@@ -7,11 +7,17 @@ public sealed class AppDbContextFactory : IDesignTimeDbContextFactory<AppDbConte
 {
     public AppDbContext CreateDbContext(string[] args)
     {
-        var environment = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT")
-            ?? Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT")
+        var environment = Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT")
+            ?? Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT")
             ?? "Development";
+        var contentRoot = Directory.GetCurrentDirectory();
+        if (!File.Exists(Path.Combine(contentRoot, "appsettings.json")))
+        {
+            var projectRoot = Path.Combine(contentRoot, "backend", "SportHub.API", "SportHub.API");
+            contentRoot = File.Exists(Path.Combine(projectRoot, "appsettings.json")) ? projectRoot : AppContext.BaseDirectory;
+        }
         var configuration = new ConfigurationBuilder()
-            .SetBasePath(Directory.GetCurrentDirectory())
+            .SetBasePath(contentRoot)
             .AddJsonFile("appsettings.json", optional: true)
             .AddJsonFile($"appsettings.{environment}.json", optional: true);
 
