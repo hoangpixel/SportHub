@@ -1,17 +1,24 @@
 import { Link, useSearchParams } from 'react-router-dom';
-import { useState } from 'react';
-import { Search, MapPin, Star, Filter, ChevronRight, RotateCcw } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { Search, MapPin, Filter, RotateCcw } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { venues, courts, sports } from '@/services/mock-data';
+import { getVenues, getCourts, getSports, formatVND, getDefaultVenueImage, getDefaultCourtImage, getVenueActiveFacilityNames, cleanVenueDescription } from '@/services/venueService';
 import { cn } from '@/services/utils';
 import AddressFilters from '@/components/shared/AddressFilters';
 import { getDistrict, getWard, sameLocation } from '@/services/venue-location';
 import { ScrollReveal } from '@/components/shared/ScrollReveal';
 
-const normalizeSearch = (value = '') => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().trim();
+const normalizeSearch = (value = '') =>
+  value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+    .trim();
 
 export default function UserVenuesPage() {
   const [searchParams] = useSearchParams();
@@ -25,37 +32,130 @@ export default function UserVenuesPage() {
   const [sortBy, setSortBy] = useState('name');
   const [viewMode, setViewMode] = useState('venue'); // 'venue' | 'court'
 
-  const matchesLocation = (venue) => venue &&
+  // Sử dụng dữ liệu thực từ Backend API
+  const [venuesList, setVenuesList] = useState([]);
+  const [courtsList, setCourtsList] = useState([]);
+  const [sportsList, setSportsList] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    setIsLoading(true);
+
+    Promise.allSettled([getVenues(), getCourts(), getSports()])
+      .then(([vRes, cRes, sRes]) => {
+        if (!active) return;
+
+        // Dữ liệu thực: Cơ sở thể thao
+        if (vRes.status === 'fulfilled' && Array.isArray(vRes.value)) {
+          const apiVenues = vRes.value.map((v) => ({
+            ...v,
+            id: v.id,
+            name: v.name,
+            image: v.imageUrl || v.image || getDefaultVenueImage(v.name),
+            district: v.district || '',
+            city: v.city || '',
+            ward: v.ward || '',
+            address: [v.address, v.ward, v.district, v.city].filter(Boolean).join(', ') || 'Chưa cập nhật địa chỉ',
+            phone: v.phoneNumber || '0901234567',
+            openTime: v.openTime ? String(v.openTime).slice(0, 5) : '06:00',
+            closeTime: v.closeTime ? String(v.closeTime).slice(0, 5) : '23:00',
+            courtCount: v.totalCourts ?? 0,
+            description: cleanVenueDescription(v.description),
+            facilityList: getVenueActiveFacilityNames(v.id, v.description),
+            rating: 5.0,
+            reviewCount: 0,
+          }));
+          setVenuesList(apiVenues);
+        } else {
+          setVenuesList([]);
+        }
+
+        // Dữ liệu thực: Danh sách sân
+        if (cRes.status === 'fulfilled') {
+          const raw = Array.isArray(cRes.value) ? cRes.value : (cRes.value?.items || []);
+          const apiCourts = raw.map((c) => ({
+            ...c,
+            id: c.id,
+            venueId: c.venueId,
+            sportId: c.sportId,
+            name: c.name,
+            image: c.imageUrl || getDefaultCourtImage(c.sportId, sRes.status === 'fulfilled' ? sRes.value : [], c.name),
+            courtType: c.courtType || 'Sân tiêu chuẩn',
+            capacity: `${c.capacity || 10} người`,
+            minPrice: c.minPrice || 150000,
+            rating: 5.0,
+            reviewCount: 0,
+          }));
+          setCourtsList(apiCourts);
+        } else {
+          setCourtsList([]);
+        }
+
+        // Dữ liệu thực: Danh sách môn thể thao
+        if (sRes.status === 'fulfilled' && Array.isArray(sRes.value)) {
+          const apiSports = sRes.value.map((s) => ({
+            ...s,
+            id: s.id,
+            name: s.name,
+            code: s.name.toLowerCase(),
+          }));
+          setSportsList(apiSports);
+        } else {
+          setSportsList([]);
+        }
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const matchesLocation = (venue) =>
+    venue &&
     (selectedCity === 'all' || sameLocation(venue.city || venue.province, selectedCity)) &&
     (selectedDistrict === 'all' || sameLocation(getDistrict(venue), selectedDistrict)) &&
     (selectedWard === 'all' || sameLocation(getWard(venue), selectedWard));
-  const matchesSearch = (venue, courtName = '') => normalizeSearch([
-    courtName, venue.name, venue.address, venue.district, venue.city, getWard(venue),
-  ].filter(Boolean).join(' ')).includes(normalizeSearch(search));
 
-  // Filter venues
-  const filteredVenues = venues.filter((v) => {
+  const matchesSearch = (venue, courtName = '') =>
+    normalizeSearch([
+      courtName,
+      venue?.name,
+      venue?.address,
+      venue?.district,
+      venue?.city,
+      getWard(venue),
+    ]
+      .filter(Boolean)
+      .join(' ')
+    ).includes(normalizeSearch(search));
+
+  // Lọc cơ sở
+  const filteredVenues = venuesList.filter((v) => {
     if (!matchesLocation(v) || !matchesSearch(v)) return false;
     if (selectedSport !== 'all') {
-      const venueCourts = courts.filter((c) => c.venueId === v.id);
+      const venueCourts = courtsList.filter((c) => c.venueId === v.id);
       const hasSport = venueCourts.some((c) => {
-        const s = sports.find((sp) => sp.id === c.sportId);
-        return s?.code === selectedSport;
+        const s = sportsList.find((sp) => sp.id === c.sportId);
+        return s?.code === selectedSport || s?.id === Number(selectedSport) || s?.name?.toLowerCase() === selectedSport.toLowerCase();
       });
       if (!hasSport) return false;
     }
     return true;
   });
 
-  // Filter courts
-  const filteredCourts = courts.filter((c) => {
-    const venue = venues.find((v) => v.id === c.venueId);
+  // Lọc sân
+  const filteredCourts = courtsList.filter((c) => {
+    const venue = venuesList.find((v) => v.id === c.venueId);
     if (!matchesLocation(venue) || !matchesSearch(venue, c.name)) {
       return false;
     }
     if (selectedSport !== 'all') {
-      const s = sports.find((sp) => sp.id === c.sportId);
-      if (s?.code !== selectedSport) return false;
+      const s = sportsList.find((sp) => sp.id === c.sportId);
+      if (s?.code !== selectedSport && s?.id !== Number(selectedSport) && s?.name?.toLowerCase() !== selectedSport.toLowerCase()) return false;
     }
     return true;
   });
@@ -90,7 +190,9 @@ export default function UserVenuesPage() {
                   onClick={() => setViewMode('venue')}
                   className={cn(
                     'px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer',
-                    viewMode === 'venue' ? 'bg-foreground text-background shadow-xs' : 'text-muted-foreground hover:text-foreground'
+                    viewMode === 'venue'
+                      ? 'bg-foreground text-background shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground'
                   )}
                 >
                   Cơ sở
@@ -99,7 +201,9 @@ export default function UserVenuesPage() {
                   onClick={() => setViewMode('court')}
                   className={cn(
                     'px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer',
-                    viewMode === 'court' ? 'bg-foreground text-background shadow-xs' : 'text-muted-foreground hover:text-foreground'
+                    viewMode === 'court'
+                      ? 'bg-foreground text-background shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground'
                   )}
                 >
                   Danh sách sân
@@ -126,7 +230,7 @@ export default function UserVenuesPage() {
 
         {/* Main Grid: Filter Sidebar + Content */}
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
-          {/* Left Sidebar Filter with ScrollReveal */}
+          {/* Left Sidebar Filter */}
           <div className="lg:col-span-1 space-y-6">
             <ScrollReveal animation="fade-right" duration={650}>
               <Card className="rounded-2xl border-border bg-card shadow-xs">
@@ -135,13 +239,22 @@ export default function UserVenuesPage() {
                     <h3 className="font-bold text-sm text-foreground flex items-center gap-2">
                       <Filter className="size-4 text-foreground" /> Bộ lọc
                     </h3>
-                    <button onClick={resetFilters} className="text-[11px] text-muted-foreground hover:text-foreground flex items-center gap-1 cursor-pointer">
+                    <button
+                      onClick={resetFilters}
+                      className="text-[11px] text-muted-foreground hover:text-foreground flex items-center gap-1 cursor-pointer"
+                    >
                       <RotateCcw className="size-3" /> Xóa lọc
                     </button>
                   </div>
 
-                  <AddressFilters city={selectedCity} district={selectedDistrict} ward={selectedWard}
-                    onCityChange={setSelectedCity} onDistrictChange={setSelectedDistrict} onWardChange={setSelectedWard} />
+                  <AddressFilters
+                    city={selectedCity}
+                    district={selectedDistrict}
+                    ward={selectedWard}
+                    onCityChange={setSelectedCity}
+                    onDistrictChange={setSelectedDistrict}
+                    onWardChange={setSelectedWard}
+                  />
                   <p className="text-[11px] text-muted-foreground">
                     Địa chỉ toàn quốc · Dữ liệu 3 cấp hành chính.
                   </p>
@@ -160,13 +273,13 @@ export default function UserVenuesPage() {
                         />
                         Tất cả môn
                       </label>
-                      {sports.map((s) => (
+                      {sportsList.map((s) => (
                         <label key={s.id} className="flex items-center gap-2 text-xs font-medium cursor-pointer">
                           <input
                             type="radio"
                             name="sportFilter"
-                            checked={selectedSport === s.code}
-                            onChange={() => setSelectedSport(s.code)}
+                            checked={selectedSport === s.code || selectedSport === String(s.id)}
+                            onChange={() => setSelectedSport(s.code || String(s.id))}
                             className="accent-foreground"
                           />
                           {s.name}
@@ -202,19 +315,39 @@ export default function UserVenuesPage() {
               </div>
             </ScrollReveal>
 
-            {/* VIEW MODE: DANH SÁCH CƠ SỞ (Scroll-down reveal) */}
-            {viewMode === 'venue' && (
+            {/* Loading state */}
+            {isLoading && (
+              <div className="text-center py-16 text-muted-foreground text-sm">
+                Đang nạp dữ liệu cơ sở thể thao...
+              </div>
+            )}
+
+            {/* Empty state */}
+            {!isLoading && viewMode === 'venue' && filteredVenues.length === 0 && (
+              <div className="text-center py-16 text-muted-foreground text-sm">
+                Không tìm thấy cơ sở nào phù hợp với bộ lọc hiện tại.
+              </div>
+            )}
+
+            {!isLoading && viewMode === 'court' && filteredCourts.length === 0 && (
+              <div className="text-center py-16 text-muted-foreground text-sm">
+                Không tìm thấy sân nào phù hợp với bộ lọc hiện tại.
+              </div>
+            )}
+
+            {/* VIEW MODE: DANH SÁCH CƠ SỞ */}
+            {!isLoading && viewMode === 'venue' && (
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 {filteredVenues.map((venue, idx) => (
-                  <ScrollReveal
-                    key={venue.id}
-                    animation="fade-up"
-                    delay={idx * 60}
-                    duration={550}
-                  >
+                  <ScrollReveal key={venue.id} animation="fade-up" delay={idx * 60} duration={550}>
                     <Card className="group overflow-hidden rounded-2xl border-border bg-card shadow-xs hover:shadow-md hover:border-foreground/30 transition-all duration-300 hover:-translate-y-1">
                       <Link to={`/venues/${venue.id}`} className="relative block aspect-[16/10] overflow-hidden bg-muted">
-                        <img src={venue.image} alt={venue.name} className="size-full object-cover transition-transform duration-500 group-hover:scale-108" />
+                        <img
+                          src={venue.image}
+                          alt={venue.name}
+                          className="size-full object-cover transition-transform duration-500 group-hover:scale-105"
+                          onError={(e) => { e.currentTarget.src = '/images/venue-football.png'; }}
+                        />
                         <div className="absolute top-3 left-3 bg-black/70 backdrop-blur-md rounded-full px-2.5 py-0.5 text-[10px] font-bold text-white border border-white/20">
                           PLAY MOVE BELONG
                         </div>
@@ -224,7 +357,8 @@ export default function UserVenuesPage() {
                           {venue.name}
                         </Link>
                         <p className="text-xs text-muted-foreground flex items-center gap-1">
-                          <MapPin className="size-3.5 shrink-0 text-muted-foreground" /> {venue.district}
+                          <MapPin className="size-3.5 shrink-0 text-muted-foreground" />
+                          {venue.district || venue.city || 'Việt Nam'}
                         </p>
                         <Link to={`/venues/${venue.id}`} className="inline-flex items-center gap-1 text-xs font-bold text-foreground hover:underline pt-2">
                           Xem cơ sở →
@@ -236,37 +370,46 @@ export default function UserVenuesPage() {
               </div>
             )}
 
-            {/* VIEW MODE: DANH SÁCH SÂN (Scroll-down reveal) */}
-            {viewMode === 'court' && (
+            {/* VIEW MODE: DANH SÁCH SÂN */}
+            {!isLoading && viewMode === 'court' && (
               <div className="space-y-4">
                 {filteredCourts.map((court, idx) => {
-                  const venue = venues.find((v) => v.id === court.venueId);
+                  const venue = venuesList.find((v) => v.id === court.venueId);
+                  const sport = sportsList.find((s) => s.id === court.sportId);
                   return (
-                    <ScrollReveal
-                      key={court.id}
-                      animation="fade-up"
-                      delay={idx * 60}
-                      duration={550}
-                    >
+                    <ScrollReveal key={court.id} animation="fade-up" delay={idx * 60} duration={550}>
                       <Card className="rounded-2xl border-border bg-card shadow-xs hover:shadow-md transition-all overflow-hidden hover:-translate-y-0.5">
                         <CardContent className="p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
                           <div className="flex items-center gap-4 w-full sm:w-auto">
-                            <img src={court.image} alt={court.name} className="size-20 rounded-xl object-cover shrink-0 border border-border" />
+                            <div className="size-20 rounded-xl overflow-hidden shrink-0 bg-muted border">
+                              <img
+                                src={court.image}
+                                alt={court.name}
+                                className="size-full object-cover"
+                                onError={(e) => { e.currentTarget.src = '/images/venue-football.png'; }}
+                              />
+                            </div>
                             <div className="space-y-1">
-                              <h3 className="font-bold text-base text-foreground">{court.name}</h3>
-                              <p className="text-xs text-muted-foreground flex items-center gap-1">
-                                <MapPin className="size-3.5 text-muted-foreground shrink-0" /> {venue?.name} · {venue?.district}
+                              <h4 className="font-bold text-base text-foreground">{court.name}</h4>
+                              <p className="text-xs text-muted-foreground flex items-center gap-2">
+                                <span>🏸 {sport?.name || 'Thể thao'}</span>
+                                <span>• {court.courtType}</span>
+                                <span>• {court.capacity}</span>
                               </p>
-                              <div className="flex items-center gap-2 text-xs text-foreground font-semibold">
-                                ★ 4.8 <span className="text-muted-foreground font-normal">(120 đánh giá)</span>
-                              </div>
+                              {venue && (
+                                <p className="text-xs text-muted-foreground flex items-center gap-1">
+                                  <MapPin className="size-3 text-muted-foreground" /> {venue.name} — {venue.district}
+                                </p>
+                              )}
                             </div>
                           </div>
-
-                          <div className="flex sm:flex-col items-center sm:items-end justify-between w-full sm:w-auto gap-2 border-t sm:border-t-0 pt-3 sm:pt-0 border-border">
-                            <span className="text-xs text-muted-foreground">Từ <strong className="text-foreground font-mono text-base block sm:inline">80.000đ/giờ</strong></span>
-                            <Button asChild size="sm" className="font-bold px-5 rounded-full bg-foreground text-background hover:bg-foreground/90">
-                              <Link to={`/court-booking/${court.id}`}>Xem sân</Link>
+                          <div className="flex items-center justify-between sm:justify-end gap-4 w-full sm:w-auto border-t sm:border-t-0 pt-3 sm:pt-0">
+                            <div className="text-left sm:text-right">
+                              <span className="text-[10px] text-muted-foreground block uppercase font-bold">Giá thuê</span>
+                              <span className="font-mono text-sm font-extrabold text-foreground">{formatVND(court.minPrice)}/h</span>
+                            </div>
+                            <Button asChild size="sm" className="font-bold rounded-full bg-foreground text-background hover:bg-foreground/90">
+                              <Link to={`/court-booking/${court.id}`}>Đặt sân ngay →</Link>
                             </Button>
                           </div>
                         </CardContent>
@@ -276,17 +419,6 @@ export default function UserVenuesPage() {
                 })}
               </div>
             )}
-
-            {/* Pagination Controls */}
-            <ScrollReveal animation="fade-up" delay={120} duration={500}>
-              <div className="flex items-center justify-center gap-2 pt-6">
-                <Button size="sm" variant="outline" className="size-8 p-0 rounded-full" disabled>&lt;</Button>
-                <Button size="sm" className="size-8 p-0 font-bold rounded-full bg-foreground text-background hover:bg-foreground/90">1</Button>
-                <Button size="sm" variant="outline" className="size-8 p-0 rounded-full">2</Button>
-                <Button size="sm" variant="outline" className="size-8 p-0 rounded-full">3</Button>
-                <Button size="sm" variant="outline" className="size-8 p-0 rounded-full">&gt;</Button>
-              </div>
-            </ScrollReveal>
           </div>
         </div>
       </div>

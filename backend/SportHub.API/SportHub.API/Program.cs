@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Authentication.JwtBearer;
+﻿using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -14,6 +14,9 @@ using SportHub.API.Services.Interfaces;
 using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddScoped<SportHub.API.Services.CourtUsageReader>();
+builder.Services.AddScoped<CourtBookingStore>();
+builder.Services.AddScoped<TournamentBracketStore>();
 JwtConfiguration.Configure(builder.Configuration, builder.Environment);
 
 // ==============================
@@ -154,7 +157,10 @@ builder.Services.AddAuthorization(options =>
     {
         options.AddPolicy(permission, policy =>
         {
-            policy.RequireAuthenticatedUser().RequireClaim("permission", permission);
+            policy.RequireAuthenticatedUser().RequireAssertion(ctx =>
+                ctx.User.HasClaim("permission", permission)
+                || SportHub.API.Helpers.VenueAccess.IsAdmin(ctx.User)
+                || SportHub.API.Helpers.VenueAccess.HasRole(ctx.User, "OWNER"));
         });
     }
 });
@@ -164,6 +170,7 @@ builder.Services.AddAuthorization(options =>
 // ==================================================
 
 var app = builder.Build();
+app.UseMiddleware<DatabaseConflictMiddleware>();
 
 if (app.Environment.IsDevelopment())
 {
@@ -192,6 +199,8 @@ try
     if (app.Environment.IsDevelopment())
     {
         await DevelopmentSeeder.SeedAsync(dbContext, passwordHasher);
+        if (builder.Configuration.GetValue<bool>("SeedDemoVenues"))
+            await DataSeeder.SeedAsync(dbContext);
     }
 }
 catch (Exception ex)

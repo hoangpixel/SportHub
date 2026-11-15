@@ -31,6 +31,13 @@ namespace SportHub.API.Data
         
         public DbSet<Message> Messages { get; set; }
 
+        public DbSet<Venue> Venues { get; set; }
+        public DbSet<VenueStaffAssignment> VenueStaffAssignments { get; set; }
+        public DbSet<CourtUseSession> CourtUseSessions { get; set; }
+        public DbSet<Court> Courts { get; set; }
+        public DbSet<CourtSchedule> CourtSchedules { get; set; }
+        public DbSet<TimeSlot> TimeSlots { get; set; }
+        public DbSet<CourtPrice> CourtPrices { get; set; }
         public DbSet<Team> Teams { get; set; }
         public DbSet<TeamMember> TeamMembers { get; set; }
         public DbSet<TeamInvitation> TeamInvitations { get; set; }
@@ -39,6 +46,64 @@ namespace SportHub.API.Data
             ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
+            modelBuilder.Entity<CourtUseSession>().HasIndex(session => session.ActiveCourtId).IsUnique();
+            modelBuilder.Entity<CourtUseSession>().HasIndex(session => session.BookingDetailId).IsUnique();
+            modelBuilder.Entity<CourtUseSession>().HasOne(session => session.Court).WithMany()
+                .HasForeignKey(session => session.CourtId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<VenueStaffAssignment>().HasKey(assignment => new { assignment.VenueId, assignment.UserId });
+            modelBuilder.Entity<VenueStaffAssignment>().HasOne(assignment => assignment.Venue).WithMany()
+                .HasForeignKey(assignment => assignment.VenueId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<VenueStaffAssignment>().HasOne(assignment => assignment.User).WithMany()
+                .HasForeignKey(assignment => assignment.UserId).OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<Sport>()
+                .Property(sport => sport.Status)
+                .HasDefaultValueSql("('ACTIVE')");
+
+            modelBuilder.Entity<User>()
+                .Property(user => user.Status)
+                .HasDefaultValue(SportHub.API.Enums.UserStatus.Active);
+
+            modelBuilder.Entity<Venue>()
+                .HasOne(venue => venue.Owner)
+                .WithMany()
+                .HasForeignKey(venue => venue.OwnerId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<Court>()
+                .HasOne(court => court.Sport)
+                .WithMany()
+                .HasForeignKey(court => court.SportId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<CourtSchedule>()
+                .HasIndex(schedule => new { schedule.CourtId, schedule.DayOfWeek })
+                .IsUnique();
+
+            modelBuilder.Entity<TimeSlot>()
+                .HasIndex(slot => new { slot.StartTime, slot.EndTime })
+                .IsUnique();
+
+            modelBuilder.Entity<CourtSchedule>()
+                .Property(schedule => schedule.IsActive)
+                .HasDefaultValue(true);
+
+            modelBuilder.Entity<Venue>()
+                .Property(venue => venue.Status)
+                .HasDefaultValue("ACTIVE");
+
+            modelBuilder.Entity<Court>()
+                .Property(court => court.Status)
+                .HasDefaultValue("AVAILABLE");
+
+            modelBuilder.Entity<TimeSlot>()
+                .Property(slot => slot.Status)
+                .HasDefaultValue("ACTIVE");
+
+            modelBuilder.Entity<CourtPrice>()
+                .Property(price => price.Status)
+                .HasDefaultValue("ACTIVE");
+
             modelBuilder.ApplyConfiguration(new Configurations.TeamConfiguration());
             modelBuilder.ApplyConfiguration(new Configurations.TeamMemberConfiguration());
             modelBuilder.ApplyConfiguration(new Configurations.TeamInvitationConfiguration());

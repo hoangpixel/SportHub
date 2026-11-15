@@ -1,4 +1,4 @@
-import { Link, useNavigate } from 'react-router-dom';
+﻿import { Link, useNavigate } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import {
   Search,
@@ -28,7 +28,8 @@ import {
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { sports, venues, tournaments } from '@/services/mock-data';
+import { sports, tournaments } from '@/services/mock-data';
+import { getVenues, getDefaultVenueImage, getVenueActiveFacilityNames } from '@/services/venueService';
 import { cn } from '@/services/utils';
 import AddressFilters from '@/components/shared/AddressFilters';
 import {
@@ -67,7 +68,34 @@ export default function UserHomePage() {
   const [activeCategory, setActiveCategory] = useState('all');
   const [openFaqIndex, setOpenFaqIndex] = useState(-1);
 
-  const featuredVenues = venues.slice(0, 3);
+  const [realVenues, setRealVenues] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    getVenues()
+      .then((data) => {
+        if (!active || !Array.isArray(data)) return;
+        setRealVenues(
+          data.map((v) => ({
+            ...v,
+            id: v.id,
+            name: v.name,
+            image: v.imageUrl || v.image || getDefaultVenueImage(v.name),
+            address: [v.address, v.ward, v.district, v.city].filter(Boolean).join(', ') || 'Chưa cập nhật địa chỉ',
+            facilityList: getVenueActiveFacilityNames(v.id, v.description),
+            rating: 5.0,
+            reviewCount: 0,
+          }))
+        );
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const featuredVenues = realVenues.slice(0, 3);
   const featuredTournament = tournaments[0] || null;
 
   const handleSearch = (overrideSport = null, overrideDistrict = null) => {
@@ -591,15 +619,17 @@ export default function UserHomePage() {
                     </p>
 
                     <div className="flex flex-wrap gap-1.5 pt-1">
-                      <span className="text-[10px] font-semibold bg-muted px-2.5 py-0.5 rounded-full text-foreground/80 border border-border">
-                        Bãi xe rộng
-                      </span>
-                      <span className="text-[10px] font-semibold bg-muted px-2.5 py-0.5 rounded-full text-foreground/80 border border-border">
-                        Đèn thi đấu
-                      </span>
-                      <span className="text-[10px] font-semibold bg-muted px-2.5 py-0.5 rounded-full text-foreground/80 border border-border">
-                        Phòng thay đồ
-                      </span>
+                      {Array.isArray(venue.facilityList) && venue.facilityList.length > 0 ? (
+                        venue.facilityList.slice(0, 4).map((fname, fIdx) => (
+                          <span key={fIdx} className="text-[10px] font-semibold bg-muted px-2.5 py-0.5 rounded-full text-foreground/80 border border-border">
+                            ✓ {fname}
+                          </span>
+                        ))
+                      ) : (
+                        <span className="text-[10px] text-muted-foreground italic">
+                          Chưa bật tiện ích
+                        </span>
+                      )}
                     </div>
                   </CardContent>
                 </div>

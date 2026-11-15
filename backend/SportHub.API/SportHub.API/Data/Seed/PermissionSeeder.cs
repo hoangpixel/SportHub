@@ -92,6 +92,7 @@ namespace SportHub.API.Data.Seed
                 Permissions.CreateVenue,
                 Permissions.UpdateOwnVenue,
                 Permissions.ManageOwnCourts,
+                Permissions.OperateCourts,
                 Permissions.ViewOwnerBookings
             };
 
@@ -102,6 +103,7 @@ namespace SportHub.API.Data.Seed
 
             string[] staffPermissions =
             {
+                Permissions.OperateCourts,
                 Permissions.ViewUsers,
                 Permissions.ViewSports,
                 Permissions.ViewVenues,
