@@ -19,6 +19,7 @@ public class VenueStaffController(AppDbContext context) : ControllerBase
         var isOwner = VenueAccess.HasRole(User, "OWNER");
         if (!isAdmin && !isOwner) return Forbid();
         if (role != "STAFF" && role != "OWNER") return BadRequest(new { message = "Vai trò tìm kiếm không hợp lệ." });
+        if (role == "OWNER" && !isAdmin) return Forbid();
 
         var roleUpper = role.ToUpperInvariant();
         var query = context.Users.AsNoTracking().Where(user => user.Status == UserStatus.Active &&

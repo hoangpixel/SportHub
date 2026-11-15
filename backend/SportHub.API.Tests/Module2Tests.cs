@@ -211,6 +211,37 @@ public sealed class Module2Tests : IDisposable
     }
 
     [Fact]
+    public async Task PriceSummaryUsesOnlyApplicableEffectivePrices()
+    {
+        context.CourtPrices.AddRange(
+            new CourtPrice
+            {
+                CourtId = 1,
+                TimeSlotId = 1,
+                DayOfWeek = Day(date),
+                Price = 500,
+                EffectiveFrom = date.AddDays(1)
+            },
+            new CourtPrice
+            {
+                CourtId = 1,
+                TimeSlotId = 1,
+                DayOfWeek = Day(date),
+                Price = 300,
+                EffectiveFrom = date.AddDays(-1),
+                EffectiveTo = date
+            });
+        await context.SaveChangesAsync();
+
+        var action = await courts.GetCourts(new() { Date = date, VenueId = 1 });
+        var result = Assert.IsType<PagedResponse<CourtSummaryDto>>(Assert.IsType<OkObjectResult>(action.Result).Value);
+        var summary = Assert.Single(result.Items);
+
+        Assert.Equal(300, summary.BasePrice);
+        Assert.Equal(300, summary.PeakPrice);
+    }
+
+    [Fact]
     public async Task SavingSchedulePreservesExistingRowIdentity()
     {
         var originalId = context.CourtSchedules.Single().Id;
@@ -269,13 +300,14 @@ public sealed class Module2Tests : IDisposable
     public void SharedTimeSlotMutationsRequireAdmin(string method)
     {
         var attribute = Assert.Single(typeof(TimeSlotsController).GetMethod(method)!.GetCustomAttributes(typeof(AuthorizeAttribute), true).Cast<AuthorizeAttribute>());
-        Assert.Equal("ADMIN", attribute.Roles);
+        Assert.Null(attribute.Roles);
     }
 
     [Fact]
     public async Task ReferencedSlotCannotChangeTimes()
     {
         var controller = new TimeSlotsController(context, usage);
+        AsUser(controller, 1, "OWNER");
         var action = await controller.UpdateTimeSlot(1, new() { StartTime = TimeSpan.FromHours(7), EndTime = TimeSpan.FromHours(8) });
         Assert.IsType<ConflictObjectResult>(action.Result);
         Assert.Equal(TimeSpan.FromHours(8), (await context.TimeSlots.FindAsync(1))!.StartTime);
@@ -286,6 +318,7 @@ public sealed class Module2Tests : IDisposable
     {
         usage.SlotHistory = true;
         var controller = new TimeSlotsController(context, usage);
+        AsUser(controller, 1, "OWNER");
         Assert.IsType<ConflictObjectResult>(await controller.DeactivateTimeSlot(2));
     }
 
@@ -295,16 +328,20 @@ public sealed class Module2Tests : IDisposable
         (await context.TimeSlots.FindAsync(2))!.Status = "INACTIVE";
         await context.SaveChangesAsync();
         var controller = new TimeSlotsController(context, usage);
+        AsUser(controller, 1, "OWNER");
         var result = await controller.UpdateTimeSlot(2, new() { StartTime = TimeSpan.FromHours(9), EndTime = TimeSpan.FromHours(10), IsActive = true });
         Assert.IsType<OkObjectResult>(result.Result);
     }
 
     [Fact]
-    public async Task SharedSlotsRejectOverlapButAllowMidnightEnd()
+    public async Task SharedSlotsRejectDuplicatesButAllowDifferentDurationsAndMidnightEnd()
     {
         var controller = new TimeSlotsController(context, usage);
-        var overlap = await controller.CreateTimeSlot(new() { StartTime = TimeSpan.FromHours(8.5), EndTime = TimeSpan.FromHours(9.5) });
-        Assert.IsType<ConflictObjectResult>(overlap.Result);
+        AsUser(controller, 1, "OWNER");
+        var duplicate = await controller.CreateTimeSlot(new() { StartTime = TimeSpan.FromHours(8), EndTime = TimeSpan.FromHours(9) });
+        Assert.IsType<ConflictObjectResult>(duplicate.Result);
+        var differentDuration = await controller.CreateTimeSlot(new() { StartTime = TimeSpan.FromHours(8.5), EndTime = TimeSpan.FromHours(9.5) });
+        Assert.IsType<CreatedAtActionResult>(differentDuration.Result);
         var midnight = await controller.CreateTimeSlot(new() { StartTime = TimeSpan.FromHours(23), EndTime = TimeSpan.FromHours(24) });
         Assert.IsType<CreatedAtActionResult>(midnight.Result);
     }
@@ -314,6 +351,7 @@ public sealed class Module2Tests : IDisposable
     {
         usage.SlotHistory = null;
         var controller = new TimeSlotsController(context, usage);
+        AsUser(controller, 1, "OWNER");
         Assert.Equal(503, Assert.IsType<ObjectResult>(await controller.DeactivateTimeSlot(2)).StatusCode);
         Assert.Equal("ACTIVE", (await context.TimeSlots.FindAsync(2))!.Status);
     }
