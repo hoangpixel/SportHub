@@ -40,14 +40,15 @@ internal static class SupplementalSchema
         if(await Count("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='matches' AND COLUMN_NAME IN ('rank_season_id','rank_season_version','start_roster_count','started_by','rating_policy')")!=5 ||
             await Count("SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() AND TRIGGER_NAME IN ('TR_matches_provenance_immutable','TR_match_participants_immutable') AND ACTION_TIMING='BEFORE' AND EVENT_MANIPULATION='UPDATE'")!=2)
             throw new InvalidOperationException("Existing supplemental schema is incompatible; no automatic ALTER/backfill is allowed.");
-        if(await Count("SELECT COUNT(*) FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME IN ('tournaments','tournament_rounds','tournament_teams','tournament_team_members','matches','match_participants')")!=21)
+        var v4=await Count("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='matches' AND COLUMN_NAME='result_kind'")==1;
+        if(await Count("SELECT COUNT(*) FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME IN ('tournaments','tournament_rounds','tournament_teams','tournament_team_members','matches','match_participants')")!=(v4?27:21))
             throw new InvalidOperationException("Supplemental foreign keys do not match V003.");
         if(await Count("SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='match_participants' AND INDEX_NAME='uq_match_participants_1' AND NON_UNIQUE=0")!=2)
             throw new InvalidOperationException("Participant unique match/user receipt is missing.");
-        Console.WriteLine("PASS V003 provenance columns, 21 foreign keys, participant unique index and two triggers");
+        Console.WriteLine($"PASS V003 provenance columns, {(v4?27:21)} foreign keys (V004 aware), participant unique index and two triggers");
     }
 
-    private static IEnumerable<string> Statements(string sql)
+    internal static IEnumerable<string> Statements(string sql)
     {
         var delimiter=";";
         var buffer=new StringBuilder();
@@ -67,7 +68,7 @@ internal static class SupplementalSchema
         if(buffer.ToString().Trim().Length!=0) throw new InvalidOperationException("Incomplete versioned SQL statement.");
     }
 
-    private static async Task Backup(string connectionString,string artifacts)
+    internal static async Task Backup(string connectionString,string artifacts)
     {
         var target=new MySqlConnectionStringBuilder(connectionString);
         var start=new ProcessStartInfo("mysqldump"){UseShellExecute=false,CreateNoWindow=true,RedirectStandardError=true};

@@ -4,6 +4,7 @@ using MySql.Data.MySqlClient;
 using SportHub.API.Data;
 using SportHub.API.Enums;
 using SportHub.API.Repositories;
+using SportHub.API.Domain.Ranking;
 using SportHub.RankSeasons.Phase2.Verify;
 
 namespace SportHub.RankSeasons.Phase3.Verify;
@@ -17,13 +18,19 @@ internal sealed class MatchFixtures
     public bool Cleaned { get; set; }
     public void Save(string folder)
     {
-        Parents.Save(Path.Combine(folder,"parents.json"));
-        FixtureRegistry.WriteJournal(Path.Combine(folder,"fixtures.json"),this);
+        lock(Rows)
+        {
+            Parents.Save(Path.Combine(folder,"parents.json"));
+            FixtureRegistry.WriteJournal(Path.Combine(folder,"fixtures.json"),this);
+        }
     }
     public void Add(string table,int id)
     {
-        if(!Rows.TryGetValue(table,out var ids)) Rows[table]=ids=[];
-        if(!ids.Contains(id)) ids.Add(id);
+        lock(Rows)
+        {
+            if(!Rows.TryGetValue(table,out var ids)) Rows[table]=ids=[];
+            if(!ids.Contains(id)) ids.Add(id);
+        }
     }
 
     public async Task<MatchFixture> CreateAsync(string connection,string folder,string name,bool ranked=true)
@@ -69,11 +76,13 @@ internal sealed class MatchFixtures
         var registered=new List<int>();
         for(var side=0;side<2;side++)
         {
-            var team=await Insert("tournament_teams","INSERT INTO tournament_teams(tournament_id,team_id,registration_status,seed_number) VALUES(@t,@team,'APPROVED',@seed)",
+            var team=await Insert("tournament_teams","INSERT INTO tournament_teams(tournament_id,team_id,registration_status,seed_number) VALUES(@t,@team,'PENDING',@seed)",
                 ("@t",tournament),("@team",teamIds[side]),("@seed",side+1));
             registered.Add(team);
-            await Insert("tournament_team_members","INSERT INTO tournament_team_members(tournament_team_id,user_id,rating_points_snapshot,rank_tier_snapshot,registered_at) VALUES(@team,@user,350,'GOLD',UTC_TIMESTAMP(6))",
-                ("@team",team),("@user",group.UserIds[side]));
+            await Insert("tournament_team_members","INSERT INTO tournament_team_members(tournament_team_id,tournament_id,user_id,rating_points_snapshot,rank_tier_snapshot,registered_at) VALUES(@team,@t,@user,350,'GOLD',UTC_TIMESTAMP(6))",
+                ("@team",team),("@t",tournament),("@user",group.UserIds[side]));
+            await sql.ExecuteAsync("UPDATE tournament_teams SET registration_status='APPROVED',reviewed_by=@actor,reviewed_at=UTC_TIMESTAMP(6),roster_frozen_at=UTC_TIMESTAMP(6),roster_count=1,roster_hash=@hash WHERE id=@id",
+                ("@actor",actor),("@hash",TournamentRosterIntegrity.Hash(new[]{(group.UserIds[side],350,"GOLD")})),("@id",team));
         }
         var match=await Insert("matches","INSERT INTO matches(tournament_id,round_id,match_number,tournament_team1_id,tournament_team2_id) VALUES(@t,@r,1,@a,@b)",
             ("@t",tournament),("@r",round),("@a",registered[0]),("@b",registered[1]));
@@ -85,8 +94,8 @@ internal sealed class MatchFixtures
 
     public async Task CleanupAsync(string connection,string folder)
     {
-        var expectedTables=new[]{"permissions","roles","rolepermissions","userroles","teams","teammembers"}.Concat(SupplementalSchema.Tables).ToHashSet();
-        if(Rows.Keys.Any(t=>!expectedTables.Contains(t)) || Rows.Values.SelectMany(ids=>ids).Any(id=>id<=0) || !Parents.Prefix.StartsWith("rs_p3_"))
+        var expectedTables=new[]{"permissions","roles","rolepermissions","userroles","teams","teammembers","tournament_roster_nominations"}.Concat(SupplementalSchema.Tables).ToHashSet();
+        if(Rows.Keys.Any(t=>!expectedTables.Contains(t)) || Rows.Values.SelectMany(ids=>ids).Any(id=>id<=0) || !(Parents.Prefix.StartsWith("rs_p3_") || Parents.Prefix.StartsWith("rs_p4_")))
             throw new InvalidOperationException("Invalid Phase 3 fixture registry.");
         await using var context=FixtureRegistry.Context(connection);
         await context.Database.OpenConnectionAsync();
@@ -98,6 +107,20 @@ internal sealed class MatchFixtures
         {
             await using var exists=sql.Command("SELECT COUNT(*) FROM Sports WHERE Id=@id",("@id",id));
             if(Convert.ToInt32(await exists.ExecuteScalarAsync())>0) await RankSeasonWriteLock.AcquireAsync(context,id);
+        }
+        if (Parents.Prefix.StartsWith("rs_p4_"))
+        {
+            // Recover a service commit whose response/ID journal write was interrupted.
+            // Require owned Sport + actor + exact fixture name prefix before adopting a tournament.
+            await using (var q=sql.Command($"SELECT id FROM tournaments WHERE sport_id IN ({Set(Parents.Sports.Keys)}) AND created_by IN ({Set(Parents.Users.Keys)}) AND LEFT(name,CHAR_LENGTH(@p))=@p",("@p",Parents.Prefix+"_")))
+            await using (var r=await q.ExecuteReaderAsync()) while(await r.ReadAsync()) Add("tournaments",r.GetInt32(0));
+            foreach(var (table,where) in new[]{("tournament_teams","tournament_id"),("tournament_rounds","tournament_id"),("matches","tournament_id"),("tournament_team_members","tournament_id")})
+            {
+                await using var q=sql.Command($"SELECT id FROM {table} WHERE {where} IN ({Set(Ids("tournaments"))})");
+                await using var r=await q.ExecuteReaderAsync();while(await r.ReadAsync())Add(table,r.GetInt32(0));
+            }
+            await using(var q=sql.Command($"SELECT id FROM tournament_roster_nominations WHERE tournament_team_id IN ({Set(Ids("tournament_teams"))})"))
+            await using(var r=await q.ExecuteReaderAsync()) while(await r.ReadAsync()) Add("tournament_roster_nominations",r.GetInt32(0));
         }
         await using(var history=sql.Command($"SELECT id FROM match_participants WHERE match_id IN ({Set(Ids("matches"))})"))
         await using(var reader=await history.ExecuteReaderAsync())
@@ -127,10 +150,11 @@ internal sealed class MatchFixtures
             ["tournament_rounds"]=$"tournament_id IN ({Set(Ids("tournaments"))})",
             ["tournament_teams"]=$"tournament_id IN ({Set(Ids("tournaments"))}) AND team_id IN ({Set(Ids("teams"))})",
             ["tournament_team_members"]=$"tournament_team_id IN ({Set(Ids("tournament_teams"))}) AND user_id IN ({userSet})",
+            ["tournament_roster_nominations"]=$"tournament_team_id IN ({Set(Ids("tournament_teams"))}) AND user_id IN ({userSet}) AND nominated_by IN ({userSet})",
             ["matches"]=$"tournament_id IN ({Set(Ids("tournaments"))}) AND round_id IN ({Set(Ids("tournament_rounds"))})",
             ["match_participants"]=$"match_id IN ({Set(Ids("matches"))}) AND user_id IN ({userSet}) AND tournament_team_id IN ({Set(Ids("tournament_teams"))})",
             ["roles"]="Name LIKE @prefix",
-            ["permissions"]="Name='MANAGE_MATCHES' AND Description=@description",
+            ["permissions"]="Name IN ('MANAGE_MATCHES','MANAGE_TOURNAMENTS','REGISTER_TOURNAMENT') AND Description=@description",
             ["rolepermissions"]=$"RoleId IN ({Set(Ids("roles"))}) AND PermissionId IN ({Set(PermissionIds)})",
             ["userroles"]=$"UserId IN ({userSet}) AND RoleId IN ({Set(Ids("roles"))})"
         };
@@ -139,15 +163,15 @@ internal sealed class MatchFixtures
             await using var check=sql.Command($"SELECT COUNT(*) FROM `{table}` WHERE id IN ({Set(ids)}) AND NOT ({predicates[table]})",("@prefix",Parents.Prefix+"%"),("@description",Parents.Prefix));
             if(Convert.ToInt32(await check.ExecuteScalarAsync())!=0) throw new InvalidOperationException("Ownership mismatch: "+table);
         }
-        var references=new List<(string Table,string Column,string Parent)>();
-        await using(var query=sql.Command("SELECT TABLE_NAME,COLUMN_NAME,REFERENCED_TABLE_NAME FROM information_schema.KEY_COLUMN_USAGE WHERE CONSTRAINT_SCHEMA=DATABASE() AND REFERENCED_TABLE_SCHEMA=DATABASE()"))
+        var references=new List<(string Table,string Column,string Parent,string ParentColumn)>();
+        await using(var query=sql.Command("SELECT TABLE_NAME,COLUMN_NAME,REFERENCED_TABLE_NAME,REFERENCED_COLUMN_NAME FROM information_schema.KEY_COLUMN_USAGE WHERE CONSTRAINT_SCHEMA=DATABASE() AND REFERENCED_TABLE_SCHEMA=DATABASE()"))
         await using(var reader=await query.ExecuteReaderAsync())
-            while(await reader.ReadAsync()) references.Add((reader.GetString(0),reader.GetString(1),reader.GetString(2)));
-        foreach(var (table,column,parent) in references)
+            while(await reader.ReadAsync()) references.Add((reader.GetString(0),reader.GetString(1),reader.GetString(2),reader.GetString(3)));
+        foreach(var (table,column,parent,parentColumn) in references)
         {
             if(!owned.TryGetValue(parent,out var parentIds) || parentIds.Count==0) continue;
             var allowed=owned.TryGetValue(table,out var childIds)?$" AND id NOT IN ({Set(childIds)})":"";
-            await using var query=sql.Command($"SELECT COUNT(*) FROM `{table.Replace("`","``")}` WHERE `{column.Replace("`","``")}` IN ({Set(parentIds)}){allowed}");
+            await using var query=sql.Command($"SELECT COUNT(*) FROM `{table.Replace("`","``")}` WHERE `{column.Replace("`","``")}` IN (SELECT `{parentColumn.Replace("`","``")}` FROM `{parent.Replace("`","``")}` WHERE id IN ({Set(parentIds)})){allowed}");
             if(Convert.ToInt32(await query.ExecuteScalarAsync())!=0) throw new InvalidOperationException("Unowned dependency in "+table+"; cleanup aborted before deletion.");
         }
         await using(var command=sql.Command($"DELETE FROM match_participants WHERE id IN ({Set(Ids("match_participants"))})")) await command.ExecuteNonQueryAsync();
@@ -164,7 +188,7 @@ internal sealed class MatchFixtures
             await using var command=sql.Command("DELETE FROM matches WHERE id=@id",("@id",leaf));
             await command.ExecuteNonQueryAsync(); remaining.Remove(leaf.Value);
         }
-        foreach(var table in new[]{"tournament_team_members","tournament_teams","tournament_rounds","tournaments","teammembers","teams","userroles","rolepermissions","roles","permissions"})
+        foreach(var table in new[]{"tournament_roster_nominations","tournament_team_members","tournament_teams","tournament_rounds","tournaments","teammembers","teams","userroles","rolepermissions","roles","permissions"})
         { await using var command=sql.Command($"DELETE FROM `{table}` WHERE id IN ({Set(Ids(table))})"); await command.ExecuteNonQueryAsync(); }
         await transaction.CommitAsync();
         await Parents.CleanupAsync(connection,Path.Combine(folder,"parents.json"));

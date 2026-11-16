@@ -24,7 +24,7 @@ public sealed class RankedMatchDomainTests
         Assert.Equal(permission,typeof(TournamentBracketController).GetMethod(action)!.GetCustomAttribute<AuthorizeAttribute>()!.Policy);
 
     [Fact]
-    public async Task RuntimeCannotAllocateTeamEloWithoutApprovedBusinessPolicy()
+    public async Task ExplicitUnapprovedPolicyRemainsFailClosed()
     {
         var policy=new UnapprovedRankedMatchRatingPolicy();
         Assert.Null(policy.PolicyId);

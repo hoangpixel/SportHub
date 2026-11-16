@@ -10,7 +10,7 @@ public static class RankingServiceCollectionExtensions
         services.TryAddSingleton<TimeProvider>(TimeProvider.System);
         services.AddScoped<ISeasonMatchCompletionGate, UnavailableSeasonMatchCompletionGate>();
         services.AddScoped<IRankSeasonFinalizeService, RankSeasonFinalizeService>();
-        services.AddScoped<IRankedMatchRatingPolicy, UnapprovedRankedMatchRatingPolicy>();
+        services.AddScoped<IRankedMatchRatingPolicy, TeamEloPolicyV1>();
         services.AddScoped<Repositories.MatchIntegrationRepository>();
         services.AddScoped<RankedMatchService>();
         return services;

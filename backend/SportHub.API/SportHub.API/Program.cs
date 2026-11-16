@@ -17,6 +17,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddScoped<SportHub.API.Services.CourtUsageReader>();
 builder.Services.AddScoped<CourtBookingStore>();
 builder.Services.AddScoped<TournamentBracketStore>();
+builder.Services.AddScoped<TournamentRegistrationService>();
 JwtConfiguration.Configure(builder.Configuration, builder.Environment);
 
 // ==============================
@@ -155,6 +156,9 @@ builder.Services
 
 builder.Services.AddAuthorization(options =>
 {
+    options.AddPolicy(TournamentRegistrationService.RegistrationPolicy, policy => policy.RequireAuthenticatedUser()
+        .RequireAssertion(context => context.User.HasClaim("permission", Permissions.RegisterTournament)
+            || context.User.HasClaim("permission", Permissions.ManageTournaments)));
     foreach (var permission in Permissions.All)
     {
         options.AddPolicy(permission, policy =>

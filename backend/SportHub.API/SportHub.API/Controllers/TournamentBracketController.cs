@@ -74,7 +74,7 @@ public class TournamentBracketController(TournamentBracketStore store) : Control
     [HttpPost("matches/{id:int}/result")]
     public async Task<IActionResult> RecordResult(int id, [FromBody] RecordMatchResultRequest request)
     {
-        var (success, error) = await store.RecordResultAsync(id, request.Team1Score, request.Team2Score, request.WinnerTeamId, GetCurrentUserId());
+        var (success, error) = await store.RecordResultAsync(id, request.ToCommand(), GetCurrentUserId(), HttpContext.RequestAborted);
         if (!success)
         {
             if (error == "Forbidden") return Forbid();

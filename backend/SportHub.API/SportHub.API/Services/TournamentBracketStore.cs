@@ -139,11 +139,12 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
                 SELECT m.id, m.tournament_id, m.round_id, m.match_number, m.court_id, c.name AS court_name,
                        m.tournament_team1_id, t1.name AS team1_name,
                        m.tournament_team2_id, t2.name AS team2_name,
-                       COALESCE(m.team1_score, 0), COALESCE(m.team2_score, 0),
+                       m.team1_score, m.team2_score,
                        m.winner_tournament_team_id, tw.name AS winner_name,
                        m.next_match_id, m.next_match_slot, m.status,
                        m.scheduled_start_at, m.scheduled_end_at, m.actual_start_at, m.actual_end_at,
-                       m.rank_season_id, m.rating_processed_at
+                       m.rank_season_id, m.rating_processed_at,m.result_kind,m.rating_outcome,m.result_audited_at,
+                       m.rating_policy,m.forfeiting_team_id,m.result_reason,m.tiebreak_type,m.tiebreak_winner_id,m.tiebreak_recorded_by,m.tiebreak_recorded_at
                 FROM matches m
                 LEFT JOIN courts c ON m.court_id = c.id
                 LEFT JOIN tournament_teams tt1 ON m.tournament_team1_id = tt1.id
@@ -174,8 +175,18 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
                     Team1Name = mReader.IsDBNull(7) ? null : mReader.GetString(7),
                     Team2Id = mReader.IsDBNull(8) ? null : mReader.GetInt32(8),
                     Team2Name = mReader.IsDBNull(9) ? null : mReader.GetString(9),
-                    Team1Score = mReader.GetInt32(10),
-                    Team2Score = mReader.GetInt32(11),
+                    Team1Score = mReader.IsDBNull(10) ? null : mReader.GetInt32(10),
+                    Team2Score = mReader.IsDBNull(11) ? null : mReader.GetInt32(11),
+                    ResultKind = mReader.IsDBNull(23) ? null : mReader.GetString(23),
+                    RatingOutcome = mReader.IsDBNull(24) ? null : mReader.GetString(24),
+                    ResultAuditedAt = mReader.IsDBNull(25) ? null : mReader.GetDateTime(25),
+                    RatingPolicy = mReader.IsDBNull(26) ? null : mReader.GetString(26),
+                    ForfeitingTeamId = mReader.IsDBNull(27) ? null : mReader.GetInt32(27),
+                    Reason = mReader.IsDBNull(28) ? null : mReader.GetString(28),
+                    TieBreakType = mReader.IsDBNull(29) ? null : mReader.GetString(29),
+                    TieBreakWinnerTeamId = mReader.IsDBNull(30) ? null : mReader.GetInt32(30),
+                    TieBreakRecordedBy = mReader.IsDBNull(31) ? null : mReader.GetInt32(31),
+                    TieBreakRecordedAt = mReader.IsDBNull(32) ? null : mReader.GetDateTime(32),
                     WinnerTeamId = mReader.IsDBNull(12) ? null : mReader.GetInt32(12),
                     WinnerTeamName = mReader.IsDBNull(13) ? null : mReader.GetString(13),
                     NextMatchId = mReader.IsDBNull(14) ? null : mReader.GetInt32(14),
@@ -200,6 +211,8 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
         if (value is null || value == DBNull.Value) return false;
         await using var transaction = await context.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted);
         await RankSeasonWriteLock.AcquireAsync(context, Convert.ToInt32(value));
+        await using var lifecycle = CreateCommand("SELECT status FROM tournaments WHERE id=@id AND bracket_type='SINGLE_ELIMINATION' AND max_teams=8 FOR UPDATE", ("@id", tournamentId));
+        if (Convert.ToString(await lifecycle.ExecuteScalarAsync()) != "REGISTRATION_CLOSED") return false;
         if (!await context.Users.AnyAsync(u => u.Id == userId && u.Status == Enums.UserStatus.Active &&
             u.UserRoles.Any(ur => ur.Role.RolePermissions.Any(p => p.Permission.Name == Helpers.Permissions.ManageTournaments)))) return false;
         await using var existing = CreateCommand("SELECT COUNT(*) FROM matches WHERE tournament_id=@id", ("@id", tournamentId));
@@ -402,7 +415,7 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
     }
 
     private RankedMatchService MatchService => matchService ?? new RankedMatchService(context,
-        new SportHub.API.Repositories.MatchIntegrationRepository(context), new UnapprovedRankedMatchRatingPolicy(), TimeProvider.System);
+        new SportHub.API.Repositories.MatchIntegrationRepository(context), new TeamEloPolicyV1(new EloRatingService()), TimeProvider.System);
 
     public Task<SportHub.API.DTOs.Rank.MatchIntegrationResult> StartMatchAsync(int matchId, IReadOnlyCollection<int> users, int actor,
         CancellationToken token = default) => MatchService.StartAsync(matchId, users, actor, token);
@@ -410,6 +423,12 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
     public async Task<(bool Success, string? ErrorMessage)> RecordResultAsync(int matchId, int team1Score, int team2Score, int? explicitWinnerId, int userId)
     {
         var result = await MatchService.RecordResultAsync(matchId, team1Score, team2Score, explicitWinnerId, userId);
+        return (result.Success, result.Success ? null : result.Code);
+    }
+
+    public async Task<(bool Success, string? ErrorMessage)> RecordResultAsync(int id, SportHub.API.DTOs.Rank.MatchResultCommand command, int actor, CancellationToken token = default)
+    {
+        var result = await MatchService.RecordResultAsync(id, command, actor, token);
         return (result.Success, result.Success ? null : result.Code);
     }
 }

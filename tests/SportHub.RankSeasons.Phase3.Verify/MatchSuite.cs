@@ -268,10 +268,10 @@ internal sealed class MatchSuite(string connection,string folder,MatchFixtures f
         await using(var context=Context())
         {
             Check((await Service(context).StartAsync(fixture.MatchId,fixture.Players,fixture.Actor)).Success,"Start failed.");
-            var result=await new TournamentBracketStore(context).RecordResultAsync(fixture.MatchId,1,0,null,fixture.Actor);
+            var result=await new TournamentBracketStore(context,Service(context,new UnapprovedRankedMatchRatingPolicy())).RecordResultAsync(fixture.MatchId,1,0,null,fixture.Actor);
             Check(!result.Success && result.ErrorMessage=="RankedRatingPolicyUnapproved","Runtime reported ranked success without Elo policy.");
             Check((await new TournamentBracketStore(context).GetBracketAsync(fixture.TournamentId)).Count==1,"Bracket read regression.");
-            Check((await Service(context).RecordResultAsync(fixture.MatchId,1,1,fixture.Team1,fixture.Actor)).Code=="RankedDrawPolicyUnapproved","Draw policy was invented.");
+            Check((await Service(context).RecordResultAsync(fixture.MatchId,1,1,fixture.Team1,fixture.Actor)).Code=="TieBreakRequired","Draw advanced without separate tie-break audit.");
         }
         Check((await Read(fixture.MatchId)).Status=="IN_PROGRESS" && (await Ratings(fixture)).SequenceEqual(new[]{350,350,900}),"Blocked runtime wrote a partial result.");
         await Close(fixture);

@@ -635,10 +635,19 @@ Table tournament_teams {
 
   seed_number int
 
+  // V004 supplemental: approval freezes identity, seed, roster and audit metadata.
+  nominated_by int
+  reviewed_by int
+  reviewed_at datetime
+  roster_frozen_at datetime
+  roster_hash varchar(64)
+  roster_count int
+
   registered_at datetime
 
   indexes {
     (tournament_id, team_id) [unique]
+    (id, tournament_id) [unique]
   }
 }
 
@@ -652,6 +661,7 @@ Table tournament_team_members {
   id int [pk, increment]
 
   tournament_team_id int [not null]
+  tournament_id int [not null] // V004 composite FK must match its registration.
   user_id int [not null]
 
   rating_points_snapshot int [not null]
@@ -661,7 +671,20 @@ Table tournament_team_members {
 
   indexes {
     (tournament_team_id, user_id) [unique]
+    (tournament_id, user_id) [unique]
     user_id
+  }
+}
+
+// V004 nominations remain separate from the approved immutable frozen roster.
+Table tournament_roster_nominations {
+  id int [pk, increment]
+  tournament_team_id int [not null]
+  user_id int [not null]
+  nominated_by int [not null]
+  nominated_at datetime [not null]
+  indexes {
+    (tournament_team_id, user_id) [unique]
   }
 }
 
@@ -743,6 +766,24 @@ Table matches {
   // Đánh dấu thời điểm đã cập nhật rank để tránh cộng/trừ điểm hai lần.
   rating_processed_at datetime
 
+  // V003 provenance, retained by V004. No automatic legacy binding.
+  rank_season_id int
+  rank_season_version int
+  start_roster_count int
+  started_by int
+  rating_policy varchar(100)
+
+  // V004: advancement winner and Elo outcome are independent.
+  result_kind varchar(30) // NORMAL_WIN_LOSS / DRAW_WITH_TIEBREAK / WALKOVER / FORFEIT
+  rating_outcome varchar(20) // TeamAWin / TeamBWin / Draw; NULL for administrative result.
+  result_audited_at datetime
+  forfeiting_team_id int
+  result_reason varchar(500)
+  tiebreak_type varchar(50)
+  tiebreak_winner_id int
+  tiebreak_recorded_by int
+  tiebreak_recorded_at datetime
+
   created_at datetime
   updated_at datetime
 
@@ -777,7 +818,7 @@ Table match_participants {
   // Đội đăng ký giải mà người chơi đại diện trong chính trận này.
   tournament_team_id int [not null]
 
-  result varchar(20) [not null] // WIN / LOSS / DRAW
+  result varchar(20) [not null] // PENDING / WIN / LOSS / DRAW / FORFEIT
 
   // Snapshot trước/sau trận để dùng làm lịch sử đấu + lịch sử rank trên hồ sơ cá nhân.
   rating_before int
@@ -966,6 +1007,12 @@ Ref: tournament_teams.team_id > teams.id
 
 Ref: tournament_team_members.tournament_team_id > tournament_teams.id
 Ref: tournament_team_members.user_id > users.id
+Ref: tournament_team_members.(tournament_team_id, tournament_id) > tournament_teams.(id, tournament_id)
+Ref: tournament_teams.nominated_by > users.id
+Ref: tournament_teams.reviewed_by > users.id
+Ref: tournament_roster_nominations.tournament_team_id > tournament_teams.id
+Ref: tournament_roster_nominations.user_id > users.id
+Ref: tournament_roster_nominations.nominated_by > users.id
 
 Ref: tournament_rounds.tournament_id > tournaments.id
 
@@ -980,6 +1027,11 @@ Ref: matches.court_id > courts.id
 Ref: matches.tournament_team1_id > tournament_teams.id
 Ref: matches.tournament_team2_id > tournament_teams.id
 Ref: matches.winner_tournament_team_id > tournament_teams.id
+Ref: matches.forfeiting_team_id > tournament_teams.id
+Ref: matches.tiebreak_winner_id > tournament_teams.id
+Ref: matches.tiebreak_recorded_by > users.id
+// rank_season_id references EF RankSeasons.Id; see Phase 1 SQL/model for its full definition.
+Ref: matches.started_by > users.id
 Ref: matches.next_match_id > matches.id
 Ref: matches.result_recorded_by > users.id
 
