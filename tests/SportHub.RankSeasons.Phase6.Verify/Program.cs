@@ -70,10 +70,10 @@ finally
     await File.WriteAllTextAsync(Path.Combine(folder,"results.json"),JsonSerializer.Serialize(new{
         Cases=cases,Passed=passed,Failures=failures,Before=before,After=after,SchemaFingerprint=schemaBefore,
         FixturePrefix=fixtures?.Parents.Prefix,FixturesCleaned=fixtures?.Cleaned==true,MysqlTested=success,
-        LegacyDiagnosticsVerified=success,EmptySeasonPolicyApproved=false,BackupRestoreRehearsalVerified=false,ProductionFinalizeEnabled=false},FixtureRegistry.Json));
+        LegacyDiagnosticsVerified=success,EmptySeasonPolicyApproved=true,BackupRestoreRehearsalVerified=false,ProductionFinalizeEnabled=false},FixtureRegistry.Json));
     if(failures.Count>0 && !File.Exists(Path.Combine(folder,"readiness.md")))
         await File.WriteAllTextAsync(Path.Combine(folder,"readiness.md"),"# Readiness unavailable\n\nPreflight/inspection failed. Do not classify this installation as CLEAN. Production finalize remains disabled.\n");
-    Console.WriteLine($"RESULT Passed={passed} Failed={failures.Count}; MYSQL_TESTED={(success?"YES":"NO")}; FIXTURES_CLEANED={fixtures?.Cleaned}; EMPTY_SEASON_POLICY_APPROVED=NO; BACKUP_RESTORE_REHEARSAL_VERIFIED=NO; PRODUCTION_FINALIZE_ENABLED=NO");
+    Console.WriteLine($"RESULT Passed={passed} Failed={failures.Count}; MYSQL_TESTED={(success?"YES":"NO")}; FIXTURES_CLEANED={fixtures?.Cleaned}; EMPTY_SEASON_POLICY_APPROVED=YES; BACKUP_RESTORE_REHEARSAL_VERIFIED=NO; PRODUCTION_FINALIZE_ENABLED=NO");
     Console.WriteLine("Evidence: "+folder);
 }
 return failures.Count==0?0:1;

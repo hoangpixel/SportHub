@@ -1,3 +1,3 @@
 namespace SportHub.API.Enums;
 
-public enum RankSeasonStatus { UPCOMING, ACTIVE, CLOSING, CLOSED }
+public enum RankSeasonStatus { UPCOMING, ACTIVE, CLOSING, CLOSED, VOIDED }

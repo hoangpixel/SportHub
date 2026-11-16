@@ -15,6 +15,7 @@ public sealed record ReconciliationDryRun(string Mode,string EvidenceFingerprint
             foreach(var code in findings.Where(f=>f.BlocksEvidence).Select(f=>f.Code).Distinct())
             {
                 var action=code switch {
+                    DiagnosticCode.EMPTY_SEASON when report.EmptySeasonPolicyApproved=>"REVIEW EMPTY_SEASON_VOID_V1; AUTHORIZED ADMIN API ONLY AFTER ENDAT AND FRESH LOCKED VALIDATION; NO AUTOMATIC APPLY",
                     DiagnosticCode.EMPTY_SEASON=>"COMPARE_VOID_WITHOUT_RESET_AND_PUBLISHED_50_PERCENT_RESET; NO DEFAULT DECISION",
                     DiagnosticCode.PENDING_MATCH=>"HOLD; RESOLVE THROUGH EXISTING AUTHORIZED MATCH WORKFLOW",
                     DiagnosticCode.NOT_YET_ACTIVATED=>"REVIEW ACTIVATION PREREQUISITES; DO NOT INFER A BASELINE",

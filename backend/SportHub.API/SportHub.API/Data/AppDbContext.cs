@@ -25,6 +25,7 @@ namespace SportHub.API.Data
         public DbSet<RankSeason> RankSeasons { get; set; }
         public DbSet<UserSeasonRankResult> UserSeasonRankResults { get; set; }
         public DbSet<UserSeasonEnrollment> UserSeasonEnrollments { get; set; }
+        public DbSet<RankSeasonVoidAudit> RankSeasonVoidAudits { get; set; }
 
         public DbSet<Permission> Permissions { get; set; }
 
@@ -47,6 +48,8 @@ namespace SportHub.API.Data
 
         private void ProtectSeasonSnapshots()
         {
+            if (ChangeTracker.Entries<RankSeasonVoidAudit>().Any(entry => entry.State is EntityState.Modified or EntityState.Deleted))
+                throw new InvalidOperationException("VOID decisions are immutable; no update or delete/reinsert.");
             if (ChangeTracker.Entries<UserSeasonRankResult>().Any(entry => entry.State == EntityState.Modified))
                 throw new InvalidOperationException("Season snapshots are immutable; insert once and never overwrite.");
             if (ChangeTracker.Entries<UserSeasonEnrollment>().Any(entry => entry.State == EntityState.Modified))
@@ -133,6 +136,7 @@ namespace SportHub.API.Data
             modelBuilder.ApplyConfiguration(new Configurations.RankSeasonConfiguration());
             modelBuilder.ApplyConfiguration(new Configurations.UserSeasonRankResultConfiguration());
             modelBuilder.ApplyConfiguration(new Configurations.UserSeasonEnrollmentConfiguration());
+            modelBuilder.ApplyConfiguration(new Configurations.RankSeasonVoidAuditConfiguration());
 
             // DBML already specifies a unique role name; enforce races at the database boundary.
             modelBuilder.Entity<Role>().Property(r => r.Name).HasMaxLength(50);

@@ -33,7 +33,7 @@ public static class RankSeasonRules
     {
         if (!((current == RankSeasonStatus.UPCOMING && next == RankSeasonStatus.ACTIVE)
             || (current == RankSeasonStatus.ACTIVE && next == RankSeasonStatus.CLOSING)
-            || (current == RankSeasonStatus.CLOSING && next == RankSeasonStatus.CLOSED)))
+            || (current == RankSeasonStatus.CLOSING && next is RankSeasonStatus.CLOSED or RankSeasonStatus.VOIDED)))
             throw new InvalidOperationException($"Invalid season transition: {current} -> {next}.");
     }
 }

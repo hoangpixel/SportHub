@@ -14,6 +14,9 @@ public static class RankingServiceCollectionExtensions
         services.AddScoped<Repositories.MatchIntegrationRepository>();
         services.AddScoped<RankedMatchService>();
         services.AddScoped<SeasonEnrollmentService>();
+        services.AddScoped<RankSeasonVoidService>();
+        services.AddAuthorization(o => o.AddPolicy(Helpers.Permissions.ManageRankSeasons,
+            p => p.RequireAuthenticatedUser().RequireClaim("permission", Helpers.Permissions.ManageRankSeasons)));
         return services;
     }
 }

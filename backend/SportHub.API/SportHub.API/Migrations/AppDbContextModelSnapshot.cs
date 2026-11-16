@@ -384,6 +384,9 @@ namespace SportHub.API.Migrations
                         .HasColumnType("int")
                         .HasDefaultValue(1);
 
+                    b.Property<DateTime?>("VoidedAt")
+                        .HasColumnType("datetime(6)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("OccupiedSportId")
@@ -408,7 +411,79 @@ namespace SportHub.API.Migrations
 
                             t.HasCheckConstraint("CK_RankSeasons_ResultSequence", "`ResultSequence` >= 0");
 
-                            t.HasCheckConstraint("CK_RankSeasons_Status", "BINARY `Status` IN ('UPCOMING','ACTIVE','CLOSING','CLOSED')");
+                            t.HasCheckConstraint("CK_RankSeasons_Status", "BINARY `Status` IN ('UPCOMING','ACTIVE','CLOSING','CLOSED','VOIDED')");
+
+                            t.HasCheckConstraint("CK_RankSeasons_VoidedAt", "(`Status` = 'VOIDED' AND `VoidedAt` IS NOT NULL AND `VoidedAt` >= `EndAt` AND `EnrollmentActivatedAt` IS NOT NULL) OR (`Status` <> 'VOIDED' AND `VoidedAt` IS NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("SportHub.API.Entities.RankSeasonVoidAudit", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    b.Property<int>("ActorUserId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("EmptyClassification")
+                        .IsRequired()
+                        .HasMaxLength(1)
+                        .HasColumnType("varchar(1)");
+
+                    b.Property<string>("EvidenceFingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("PolicyId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<string>("PreviousStatus")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<int>("PreviousVersion")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<int>("SeasonId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SportId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("VoidedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorUserId");
+
+                    b.HasIndex("SeasonId")
+                        .IsUnique();
+
+                    b.HasIndex("SeasonId", "SportId");
+
+                    b.ToTable("RankSeasonVoidAudits", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_VoidAudit_Decision", "BINARY `PreviousStatus`='CLOSING' AND `PreviousVersion`>0 AND BINARY `PolicyId`='EMPTY_SEASON_VOID_V1' AND BINARY `EmptyClassification` IN ('A','B','C')");
+
+                            t.HasCheckConstraint("CK_VoidAudit_Fingerprint", "CHAR_LENGTH(`EvidenceFingerprint`)=64 AND `EvidenceFingerprint` REGEXP '^[0-9A-Fa-f]{64}$'");
+
+                            t.HasCheckConstraint("CK_VoidAudit_Reason", "CHAR_LENGTH(TRIM(`Reason`)) BETWEEN 1 AND 500");
+
+                            t.HasCheckConstraint("CK_VoidAudit_Time", "`CreatedAt`=`VoidedAt`");
                         });
                 });
 
@@ -1188,6 +1263,22 @@ namespace SportHub.API.Migrations
                         .IsRequired();
 
                     b.Navigation("Sport");
+                });
+
+            modelBuilder.Entity("SportHub.API.Entities.RankSeasonVoidAudit", b =>
+                {
+                    b.HasOne("SportHub.API.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SportHub.API.Entities.RankSeason", null)
+                        .WithMany()
+                        .HasForeignKey("SeasonId", "SportId")
+                        .HasPrincipalKey("Id", "SportId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("SportHub.API.Entities.RolePermission", b =>

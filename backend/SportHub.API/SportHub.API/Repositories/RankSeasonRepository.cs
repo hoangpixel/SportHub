@@ -30,8 +30,8 @@ public sealed class RankSeasonRepository(AppDbContext context) : IRankSeasonRepo
         CancellationToken cancellationToken = default)
     {
         RequireClean();
-        if (next == RankSeasonStatus.CLOSED)
-            throw new InvalidOperationException("Persist CLOSED only in the Phase 2 snapshot/reset transaction.");
+        if (next is RankSeasonStatus.CLOSED or RankSeasonStatus.VOIDED)
+            throw new InvalidOperationException("Persist CLOSED/VOIDED only through their dedicated audited services.");
         RankSeasonRules.RequireUtc(changedAt, nameof(changedAt));
         if (next == RankSeasonStatus.ACTIVE)
             return await new Services.SeasonEnrollmentService(context, TimeProvider.System).ActivateAsync(seasonId, token: cancellationToken);

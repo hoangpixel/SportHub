@@ -62,18 +62,23 @@ public sealed class RankSeasonDomainTests
     public static IEnumerable<object[]> Transitions() =>
         from current in Enum.GetValues<RankSeasonStatus>()
         from next in Enum.GetValues<RankSeasonStatus>()
-        select new object[] { current, next, (int)next == (int)current + 1 };
+        select new object[] { current, next, current == RankSeasonStatus.UPCOMING && next == RankSeasonStatus.ACTIVE ||
+            current == RankSeasonStatus.ACTIVE && next == RankSeasonStatus.CLOSING ||
+            current == RankSeasonStatus.CLOSING && next is RankSeasonStatus.CLOSED or RankSeasonStatus.VOIDED };
 
     [Theory]
     [MemberData(nameof(Transitions))]
     public void OnlyForwardAdjacentTransitionsAreAllowed(RankSeasonStatus current, RankSeasonStatus next, bool valid)
     {
         var season = Season();
-        for (var step = 1; step <= (int)current; step++) season.TransitionTo((RankSeasonStatus)step, Start);
+        if(current!=RankSeasonStatus.UPCOMING)season.ActivateWithEnrollments(Start);
+        if(current is RankSeasonStatus.CLOSING or RankSeasonStatus.CLOSED or RankSeasonStatus.VOIDED)season.TransitionTo(RankSeasonStatus.CLOSING,Start);
+        if(current is RankSeasonStatus.CLOSED or RankSeasonStatus.VOIDED)season.TransitionTo(current,Start.AddDays(31));
         var version = season.Version;
         if (valid)
         {
-            season.TransitionTo(next, Start.AddDays(1));
+            var changed=next==RankSeasonStatus.VOIDED?Start.AddDays(31):Start.AddDays(1);
+            season.TransitionTo(next, changed);
             Assert.Equal(version + 1, season.Version);
             Assert.Equal(next == RankSeasonStatus.CLOSED ? Start.AddDays(1) : (DateTime?)null, season.ClosedAt);
         }

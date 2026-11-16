@@ -159,7 +159,7 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy(TournamentRegistrationService.RegistrationPolicy, policy => policy.RequireAuthenticatedUser()
         .RequireAssertion(context => context.User.HasClaim("permission", Permissions.RegisterTournament)
             || context.User.HasClaim("permission", Permissions.ManageTournaments)));
-    foreach (var permission in Permissions.All)
+    foreach (var permission in Permissions.All.Where(p => p != Permissions.ManageRankSeasons))
     {
         options.AddPolicy(permission, policy =>
         {

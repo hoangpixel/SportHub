@@ -10,7 +10,7 @@ public static class RankSeasonDiagnosticMarkdown
         b.AppendLine("# Rank Seasons — read-only diagnostics and readiness").AppendLine();
         b.AppendLine($"Captured UTC: {report.CapturedAtUtc:O}. Target: {report.TargetDatabase}. Consistency: {report.ReadConsistency}.").AppendLine();
         b.AppendLine($"Scope: {(report.EntireDatabaseScope?"entire database":"selected Sports only")}. Data assessment: **{report.DataReadiness}**.").AppendLine();
-        b.AppendLine("Production finalize: **NO**. Empty-season policy: **NOT APPROVED**. Clone restore rehearsal: **NOT EXECUTED**.").AppendLine();
+        b.AppendLine($"Production finalize: **NO**. Empty-season policy: **{(report.EmptySeasonPolicyApproved?"APPROVED EMPTY_SEASON_VOID_V1":"NOT APPROVED")}**. Clone restore rehearsal: **NOT EXECUTED by this inspection**.").AppendLine();
         b.AppendLine($"Evidence fingerprint: `{report.EvidenceFingerprint}`. Dry-run fingerprint: `{plan.PlanFingerprint}`.").AppendLine();
         b.AppendLine("An empty local database does not establish the readiness of another installation. Carry-forward captured correctly at activation is accepted evidence.").AppendLine();
         b.AppendLine("| Sport ID | Installation profile | Data readiness | Seasons | Matches |").AppendLine("| --- | --- | --- | ---: | ---: |");
@@ -39,7 +39,7 @@ public static class RankSeasonDiagnosticMarkdown
         b.AppendLine("| Proposal | Elo effect | Required contract |").AppendLine("| --- | --- | --- |");
         b.AppendLine("| Void/cancel without reset | Retain all rating and counters | New audited lifecycle/void contract, publication and explicit policy approval; no silent ACTIVE/CLOSING -> CLOSED |");
         b.AppendLine("| Close with published 50% reset | Snapshot then floor(50%) and tier recomputation | Explicit approved empty-season exception, participant scope and communication; no invented Match evidence |").AppendLine();
-        b.AppendLine("Neither option is selected. Pending ranked activity is not empty. Valid FORFEIT-only evidence is started ranked activity.").AppendLine();
+        b.AppendLine(report.EmptySeasonPolicyApproved?"Approved choice: Void/cancel without reset (EMPTY_SEASON_VOID_V1), via authorized Admin API after locked validation. The published 50% reset is not an empty-season action. Pending and FORFEIT-only activity cannot be VOIDED.":"Neither option is selected. Pending ranked activity is not empty. Valid FORFEIT-only evidence is started ranked activity.").AppendLine();
         b.AppendLine("## Dry-run and operational blockers").AppendLine();
         b.AppendLine($"Mode: {plan.Mode}; approval: {plan.ApprovalStatus}; database mutation authorized: {plan.DatabaseMutationAuthorized}. No apply capability is provided.").AppendLine();
         foreach(var blocker in report.OperationalBlockers)b.AppendLine("- "+blocker);

@@ -26,6 +26,7 @@ public sealed class RankSeasonDiagnosticsService(AppDbContext context, TimeProvi
         var ranks=await context.UserSportRanks.AsNoTracking().OrderBy(r=>r.Id).ToListAsync(token);
         var enrollments=await context.UserSeasonEnrollments.AsNoTracking().OrderBy(e=>e.Id).ToListAsync(token);
         var archives=await context.UserSeasonRankResults.AsNoTracking().OrderBy(s=>s.Id).ToListAsync(token);
+        var voidAudits=await context.RankSeasonVoidAudits.AsNoTracking().OrderBy(a=>a.Id).ToListAsync(token);
         var ids=new List<int>();
         await using(var q=store.Command("SELECT id FROM matches ORDER BY id"))
         await using(var r=await q.ExecuteReaderAsync(token))while(await r.ReadAsync(token))ids.Add(r.GetInt32(0));
@@ -36,12 +37,7 @@ public sealed class RankSeasonDiagnosticsService(AppDbContext context, TimeProvi
             var history=await store.HistoryAsync(id,token);
             var f=new List<DiagnosticFinding>();
             void Add(DiagnosticCode code,string detail)=>f.Add(new(code,detail));
-            var activeEvidence=m.Status is "IN_PROGRESS" or "COMPLETED" || history.Count>0 ||
-                m.SeasonId is not null || m.StartVersion is not null || m.RosterCount is not null || m.StartedAt is not null || m.StartedBy is not null ||
-                m.ProcessedAt is not null || m.RecordedAt is not null || m.RecordedBy is not null || m.EndedAt is not null || m.AuditedAt is not null ||
-                m.PolicyId is not null || m.ResultSequence is not null || m.Kind is not null || m.Outcome is not null ||
-                m.Score1 is not null and not 0 || m.Score2 is not null and not 0 || m.Winner is not null || m.ForfeitingTeam is not null ||
-                m.TieBreakType is not null || m.TieBreakWinner is not null || m.TieBreakActor is not null || m.TieBreakAt is not null;
+            var activeEvidence=EmptySeasonVoidEvidence.HasActivity(m,history.Count);
             if(m.Ranked && m.Kind!="WALKOVER" && activeEvidence)
             {
                 if(m.SeasonId is null)Add(DiagnosticCode.MISSING_SEASON_PROVENANCE,"Ranked activity has no Season binding; time alone cannot assign it.");
@@ -86,7 +82,7 @@ public sealed class RankSeasonDiagnosticsService(AppDbContext context, TimeProvi
                 else if(season.EnrollmentActivatedAt is null)Add(DiagnosticCode.MISSING_ACTIVATION_PROOF,"Season lacks the activation completion marker.");
                 if(startedUnbound.Length>0)Add(DiagnosticCode.MISSING_SEASON_PROVENANCE,"Unbound/unverifiable ranked evidence in this Sport prevents Season readiness.");
                 if(pending>0)Add(DiagnosticCode.PENDING_MATCH,"Pending or unbound ranked activity prevents finalization.");
-                if(EmptySeasonSafety.RequiresAdministrativePolicy(activity))Add(DiagnosticCode.EMPTY_SEASON,"No started bound ranked activity: administrative policy is required; no reset is proposed automatically.");
+                if(season.Status!=RankSeasonStatus.VOIDED && EmptySeasonSafety.RequiresAdministrativePolicy(activity))Add(DiagnosticCode.EMPTY_SEASON,"Approved EMPTY_SEASON_VOID_V1 requires an authorized Admin decision after EndAt; no reset or automatic transition.");
                 foreach(var row in bound)
                     foreach(var finding in row.Diagnostic.Findings.Where(x=>x.BlocksEvidence))f.Add(finding);
                 foreach(var row in unbound.Where(m=>m.Match.Kind=="WALKOVER"))
@@ -96,7 +92,20 @@ public sealed class RankSeasonDiagnosticsService(AppDbContext context, TimeProvi
                     Add(DiagnosticCode.MISSING_RESULT_SEQUENCE,"Committed sequence set is missing, duplicated, discontinuous or differs from the Season allocator.");
                 var receipts=bound.Where(m=>m.Match.Status=="COMPLETED").SelectMany(m=>m.History.Select(h=>new SequencedReceipt(m.Match.ResultSequence??0,m.Match,h))).ToArray();
                 var players=new List<RankDiagnostic>();
-                if(season.Status==RankSeasonStatus.CLOSED)
+                if(season.Status==RankSeasonStatus.VOIDED)
+                {
+                    var audit=voidAudits.SingleOrDefault(a=>a.SeasonId==season.Id);
+                    if(audit is null || !audit.Matches(season) || bound.Length!=0 || archives.Any(a=>a.SeasonId==season.Id))
+                        Add(DiagnosticCode.VOID_AUDIT_MISMATCH,"VOIDED must have one matching immutable decision, zero bound activity and no achievement snapshots.");
+                    foreach(var e in ee)
+                    {
+                        var retained=new UserSportRank(e.UserId,e.SportId){Id=e.UserSportRankId,RatingPoints=e.InitialRating,RankTier=e.InitialRankTier,
+                            RankedMatches=e.BaselineRankedMatches,Wins=e.BaselineWins,Losses=e.BaselineLosses,Draws=e.BaselineDraws};
+                        players.Add(AssessRank(season,retained,e,[]) with{ObservationBasis="VOIDED_RETAINED_ENROLLMENT_BASELINE"});
+                    }
+                    if(!f.Any(x=>x.BlocksEvidence))f.Add(new(DiagnosticCode.VOIDED_WITHOUT_RESET,"Approved audited VOID retains Elo/counters/enrollment and has no reset snapshot.",false));
+                }
+                else if(season.Status==RankSeasonStatus.CLOSED)
                 {
                     var saved=archives.Where(a=>a.SeasonId==season.Id).OrderBy(a=>a.FinalPosition).ToArray();
                     if(saved.Length!=ee.Length || saved.Where((a,i)=>a.FinalPosition!=i+1).Any() ||
@@ -138,11 +147,13 @@ public sealed class RankSeasonDiagnosticsService(AppDbContext context, TimeProvi
             if(!ss.Any(s=>s.Status is RankSeasonStatus.ACTIVE or RankSeasonStatus.CLOSING))
                 foreach(var r in rr)
                 {
-                    var last=ss.Where(s=>s.Status==RankSeasonStatus.CLOSED && enrollments.Any(e=>e.SeasonId==s.Id && e.UserSportRankId==r.Id)).OrderByDescending(s=>s.SeasonNumber).FirstOrDefault();
+                    var last=ss.Where(s=>s.Status is RankSeasonStatus.CLOSED or RankSeasonStatus.VOIDED && enrollments.Any(e=>e.SeasonId==s.Id && e.UserSportRankId==r.Id)).OrderByDescending(s=>s.SeasonNumber).FirstOrDefault();
                     var e=last is null?null:enrollments.SingleOrDefault(e=>e.SeasonId==last.Id && e.UserId==r.UserId);
                     var saved=last is null?null:archives.SingleOrDefault(a=>a.SeasonId==last.Id && a.UserId==r.UserId);
                     var facts=new List<DiagnosticFinding>();
-                    if(e is null || saved is null)facts.Add(new(DiagnosticCode.UNKNOWN_OR_UNVERIFIABLE,"Current rank has no activated baseline or latest closed snapshot; inventory cannot assign its history."));
+                    if(last?.Status==RankSeasonStatus.VOIDED && e is not null)
+                        facts.AddRange(RankReceiptEvidence.Assess(last,r,e,[]));
+                    else if(e is null || saved is null)facts.Add(new(DiagnosticCode.UNKNOWN_OR_UNVERIFIABLE,"Current rank has no activated baseline or latest terminal evidence; inventory cannot assign its history."));
                     else
                     {
                         if(r.RatingPoints!=saved.NextSeasonInitialRating || r.RankTier!=RankTierCalculator.Calculate(r.RatingPoints))facts.Add(new(DiagnosticCode.RECEIPT_CHAIN_MISMATCH,"Live rating after closure differs from the latest reset snapshot."));
@@ -172,12 +183,12 @@ public sealed class RankSeasonDiagnosticsService(AppDbContext context, TimeProvi
         var fingerprint=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(results))));
         var state=results.Count==0?"NOT_ESTABLISHED_NO_DATA":results.All(s=>s.DataReadiness=="EVIDENCE_CONSISTENT")?"EVIDENCE_CONSISTENT":
             results.All(s=>s.DataReadiness=="NOT_ESTABLISHED_NO_DATA")?"NOT_ESTABLISHED_NO_DATA":"BLOCKED_OR_UNPROVEN";
-        return new(SeasonEnrollmentService.UtcNow(clock),name,"MYSQL_REPEATABLE_READ_READ_ONLY",sportIds is null,state,fingerprint,false,false,false,
-            ["Empty Season policy has no recorded approval.","No authorized clone restore rehearsal has been executed.","Legacy classifications require deployment-specific review; local emptiness proves nothing about another installation.","Runtime finalize remains UnavailableSeasonMatchCompletionGate."],results);
+        return new(SeasonEnrollmentService.UtcNow(clock),name,"MYSQL_REPEATABLE_READ_READ_ONLY",sportIds is null,state,fingerprint,true,false,false,
+            ["EMPTY_SEASON_VOID_V1 is approved; each VOID requires current Admin permission and locked evidence after EndAt.","Clone rehearsal evidence is retained separately; this read-only report cannot certify its execution.","Legacy classifications require deployment-specific review; local emptiness proves nothing about another installation.","Runtime finalize remains UnavailableSeasonMatchCompletionGate."],results);
     }
     private static bool IsLegacyProblem(DiagnosticCode code)=>code is DiagnosticCode.MISSING_ACTIVATION_PROOF or DiagnosticCode.MISSING_ENROLLMENT or
         DiagnosticCode.MISSING_SEASON_PROVENANCE or DiagnosticCode.MISSING_RESULT_SEQUENCE or DiagnosticCode.RECEIPT_CHAIN_MISMATCH or DiagnosticCode.COUNTER_BASELINE_MISMATCH or
-        DiagnosticCode.WRONG_SPORT_OR_ROSTER or DiagnosticCode.UNKNOWN_OR_UNVERIFIABLE or DiagnosticCode.SNAPSHOT_MISMATCH;
+        DiagnosticCode.WRONG_SPORT_OR_ROSTER or DiagnosticCode.UNKNOWN_OR_UNVERIFIABLE or DiagnosticCode.SNAPSHOT_MISMATCH or DiagnosticCode.VOID_AUDIT_MISMATCH;
     private static RankDiagnostic AssessRank(RankSeason season,UserSportRank rank,UserSeasonEnrollment? enrollment,IReadOnlyList<SequencedReceipt> receipts)
     {
         var player=receipts.Where(r=>r.History.UserId==rank.UserId).ToArray();

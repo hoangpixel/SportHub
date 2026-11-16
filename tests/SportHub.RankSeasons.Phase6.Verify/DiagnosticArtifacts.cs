@@ -16,7 +16,7 @@ internal static class DiagnosticArtifacts
         await File.WriteAllTextAsync(Path.Combine(folder,"readiness.md"),RankSeasonDiagnosticMarkdown.Render(report,plan));
         await File.WriteAllTextAsync(Path.Combine(folder,"approval-required.json"),JsonSerializer.Serialize(new{
             Status="NOT_APPROVED",report.EvidenceFingerprint,plan.PlanFingerprint,Target=report.TargetDatabase,
-            ApprovedCloneDatabase=(string?)null,ApprovedCloneAccessScope=(string?)null,EmptySeasonPolicy=(string?)null,
+            ApprovedCloneDatabase=(string?)null,ApprovedCloneAccessScope=(string?)null,EmptySeasonPolicy=report.EmptySeasonPolicyApproved?SportHub.API.Entities.RankSeasonVoidAudit.ApprovedPolicy:null,
             Reviewer=(string?)null,ApprovalEvidence=(string?)null,ApplyEnabled=false},FixtureRegistry.Json));
         var hashes=new Dictionary<string,string>();
         foreach(var name in new[]{"diagnostics.json","dry-run.json","readiness.md","approval-required.json"})

@@ -92,6 +92,7 @@ namespace SportHub.API.Helpers
         // ==============================
         public const string ViewMatches = "VIEW_MATCHES";
         public const string ManageMatches = "MANAGE_MATCHES";
+        public const string ManageRankSeasons = "MANAGE_RANK_SEASONS";
 
         // ==============================
         // SUPPORT
@@ -168,6 +169,7 @@ namespace SportHub.API.Helpers
             // Match
             ViewMatches,
             ManageMatches,
+            ManageRankSeasons,
 
             // Support
             ViewSupport,

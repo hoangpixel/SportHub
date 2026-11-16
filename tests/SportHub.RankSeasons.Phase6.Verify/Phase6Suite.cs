@@ -164,7 +164,7 @@ internal sealed class Phase6Suite(string cs,string folder,MatchFixtures journal)
         var walk=await Create("emptyC");await Result(walk,new(Kind:"WALKOVER",ForfeitingTeamId:walk.Registrations[7],Reason:"fixture withdrawal"));await Close(walk);
         var cr=await Inspect(walk.Group.SportId);var sc=Season(cr,walk.Group.SeasonId);
         Check(sc.Activity==SeasonActivity.C_WALKOVERS_ONLY_OBSERVED && sc.BoundMatchCount==0 && sc.ObservedUnboundWalkovers==1 && !sc.CandidateGateEligible,"Walkover was assigned fake Season provenance.");
-        Check(!cr.EmptySeasonPolicyApproved && !cr.ProductionFinalizeEnabled,"An empty policy was implicitly approved.");
+        Check(cr.EmptySeasonPolicyApproved && !cr.ProductionFinalizeEnabled,"Approved VOID policy must remain separate from production finalize.");
         await DiagnosticArtifacts.SaveAsync(Path.Combine(folder,"empty-examples"),cr);
     }
     private async Task Forfeit()
@@ -242,7 +242,7 @@ internal sealed class Phase6Suite(string cs,string folder,MatchFixtures journal)
         var report=await Inspect(id);
         Check(report.DataReadiness=="NOT_ESTABLISHED_NO_DATA" && report.Sports.Single().InstallationProfile=="NO_DATA_OBSERVED" && !report.EntireDatabaseScope,
             "Local absence was presented as deployment readiness.");
-        Check(!report.EmptySeasonPolicyApproved && !report.BackupRestoreRehearsalVerified && !report.ProductionFinalizeEnabled,"Operational policy/clone approval was inferred.");
+        Check(report.EmptySeasonPolicyApproved && !report.BackupRestoreRehearsalVerified && !report.ProductionFinalizeEnabled,"Approved VOID policy must not imply clone certification or production finalize.");
         var markdown=RankSeasonDiagnosticMarkdown.Render(report,ReconciliationDryRun.Create(report));
         Check(markdown.Contains("Void/cancel without reset") && markdown.Contains("published 50% reset") && markdown.Contains("NOT EXECUTED"),"Administrative alternatives/rehearsal limitations missing.");
         Check(!await new UnavailableSeasonMatchCompletionGate().IsCompleteAsync(new(1,id,DateTime.UtcNow,DateTime.UtcNow,1)),"Runtime production gate was enabled.");

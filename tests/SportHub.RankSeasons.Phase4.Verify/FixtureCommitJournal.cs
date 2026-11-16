@@ -25,6 +25,17 @@ internal sealed class FixtureCommitJournal(MatchFixtures journal,string folder):
             await Read(table,$"tournament_id IN ({Set(tournaments)})");
         await Read("tournament_roster_nominations",$"tournament_team_id IN ({Set(journal.Rows.GetValueOrDefault("tournament_teams")??[])})");
         await Read("match_participants",$"match_id IN ({Set(journal.Rows.GetValueOrDefault("matches")??[])})");
+        if(journal.Parents.Prefix.StartsWith("rs_p7_"))
+        {
+            await using(var cmd=transaction.Connection!.CreateCommand())
+            {
+                cmd.Transaction=transaction;cmd.CommandText=$"SELECT Id,Name FROM RankSeasons WHERE SportId IN ({Set(journal.Parents.Sports.Keys)}) AND LEFT(Name,CHAR_LENGTH(@p))=@p";
+                var p=cmd.CreateParameter();p.ParameterName="@p";p.Value=journal.Parents.Prefix+"_";cmd.Parameters.Add(p);
+                await using var r=await cmd.ExecuteReaderAsync(cancellationToken);
+                while(await r.ReadAsync(cancellationToken))lock(journal.Rows)journal.Parents.Seasons[r.GetInt32(0)]=r.GetString(1);
+            }
+            await Read("rankseasonvoidaudits",$"SeasonId IN ({Set(journal.Parents.Seasons.Keys)}) AND SportId IN ({Set(journal.Parents.Sports.Keys)}) AND ActorUserId IN ({Set(journal.Parents.Users.Keys)})");
+        }
         foreach(var table in new[]{"UserSportRanks","UserSeasonEnrollments","UserSeasonRankResults"})
         {
             await using var cmd=transaction.Connection!.CreateCommand();cmd.Transaction=transaction;

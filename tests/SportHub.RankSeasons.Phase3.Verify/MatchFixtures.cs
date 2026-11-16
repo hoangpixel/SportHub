@@ -94,8 +94,10 @@ internal sealed class MatchFixtures
 
     public async Task CleanupAsync(string connection,string folder)
     {
-        var expectedTables=new[]{"permissions","roles","rolepermissions","userroles","teams","teammembers","tournament_roster_nominations"}.Concat(SupplementalSchema.Tables).ToHashSet();
-        if(Rows.Keys.Any(t=>!expectedTables.Contains(t)) || Rows.Values.SelectMany(ids=>ids).Any(id=>id<=0) || !(Parents.Prefix.StartsWith("rs_p3_") || Parents.Prefix.StartsWith("rs_p4_") || Parents.Prefix.StartsWith("rs_p5_") || Parents.Prefix.StartsWith("rs_p6_")))
+        var target=new MySql.Data.MySqlClient.MySqlConnectionStringBuilder(connection);
+        if(target.Database!=Parents.Database || target.Port!=3306 || !new[]{"localhost","127.0.0.1","::1"}.Contains(target.Server,StringComparer.OrdinalIgnoreCase))throw new InvalidOperationException("Cleanup target differs from registry.");
+        var expectedTables=new[]{"permissions","roles","rolepermissions","userroles","teams","teammembers","tournament_roster_nominations","rankseasonvoidaudits"}.Concat(SupplementalSchema.Tables).ToHashSet();
+        if(Rows.Keys.Any(t=>!expectedTables.Contains(t)) || Rows.Values.SelectMany(ids=>ids).Any(id=>id<=0) || !(Parents.Prefix.StartsWith("rs_p3_") || Parents.Prefix.StartsWith("rs_p4_") || Parents.Prefix.StartsWith("rs_p5_") || Parents.Prefix.StartsWith("rs_p6_") || Parents.Prefix.StartsWith("rs_p7_")))
             throw new InvalidOperationException("Invalid Phase 3 fixture registry.");
         await using var context=FixtureRegistry.Context(connection);
         await context.Database.OpenConnectionAsync();
@@ -108,7 +110,7 @@ internal sealed class MatchFixtures
             await using var exists=sql.Command("SELECT COUNT(*) FROM Sports WHERE Id=@id",("@id",id));
             if(Convert.ToInt32(await exists.ExecuteScalarAsync())>0) await RankSeasonWriteLock.AcquireAsync(context,id);
         }
-        if (Parents.Prefix.StartsWith("rs_p4_") || Parents.Prefix.StartsWith("rs_p5_") || Parents.Prefix.StartsWith("rs_p6_"))
+        if (Parents.Prefix.StartsWith("rs_p4_") || Parents.Prefix.StartsWith("rs_p5_") || Parents.Prefix.StartsWith("rs_p6_") || Parents.Prefix.StartsWith("rs_p7_"))
         {
             // Recover a service commit whose response/ID journal write was interrupted.
             // Require owned Sport + actor + exact fixture name prefix before adopting a tournament.
@@ -129,6 +131,12 @@ internal sealed class MatchFixtures
         var owned=Rows.ToDictionary(p=>p.Key,p=>p.Value.ToHashSet(),StringComparer.OrdinalIgnoreCase);
         owned["users"]=Parents.Users.Keys.ToHashSet(); owned["sports"]=Parents.Sports.Keys.ToHashSet(); owned["rankseasons"]=Parents.Seasons.Keys.ToHashSet();
         owned["usersportranks"]=Parents.Ranks.Select(r=>r.Id).ToHashSet();
+        if(Parents.Prefix.StartsWith("rs_p7_"))
+        {
+            await using var q=sql.Command($"SELECT Id FROM RankSeasonVoidAudits WHERE SeasonId IN ({Set(Parents.Seasons.Keys)}) AND SportId IN ({Set(Parents.Sports.Keys)}) AND ActorUserId IN ({Set(Parents.Users.Keys)})");
+            await using var r=await q.ExecuteReaderAsync();while(await r.ReadAsync())Add("rankseasonvoidaudits",r.GetInt32(0));
+            owned["rankseasonvoidaudits"]=Ids("rankseasonvoidaudits").ToHashSet();Save(folder);
+        }
         var parentUserIds=Parents.Users.Keys.ToArray();
         foreach(var user in await context.Users.Where(u=>parentUserIds.Contains(u.Id)).AsNoTracking().ToListAsync())
             if(user.Username!=Parents.Users[user.Id] || user.Email!=user.Username+"@example.test") throw new InvalidOperationException("Parent user identity mismatch.");
@@ -157,7 +165,8 @@ internal sealed class MatchFixtures
             ["matches"]=$"tournament_id IN ({Set(Ids("tournaments"))}) AND round_id IN ({Set(Ids("tournament_rounds"))})",
             ["match_participants"]=$"match_id IN ({Set(Ids("matches"))}) AND user_id IN ({userSet}) AND tournament_team_id IN ({Set(Ids("tournament_teams"))})",
             ["roles"]="Name LIKE @prefix",
-            ["permissions"]="Name IN ('MANAGE_MATCHES','MANAGE_TOURNAMENTS','REGISTER_TOURNAMENT') AND Description=@description",
+            ["permissions"]="Name IN ('MANAGE_MATCHES','MANAGE_TOURNAMENTS','REGISTER_TOURNAMENT','MANAGE_RANK_SEASONS') AND Description=@description",
+            ["rankseasonvoidaudits"]=$"SeasonId IN ({Set(Parents.Seasons.Keys)}) AND SportId IN ({sportSet}) AND ActorUserId IN ({userSet})",
             ["rolepermissions"]=$"RoleId IN ({Set(Ids("roles"))}) AND PermissionId IN ({Set(PermissionIds)})",
             ["userroles"]=$"UserId IN ({userSet}) AND RoleId IN ({Set(Ids("roles"))})"
         };
@@ -193,6 +202,8 @@ internal sealed class MatchFixtures
         }
         foreach(var table in new[]{"tournament_roster_nominations","tournament_team_members","tournament_teams","tournament_rounds","tournaments","teammembers","teams","userroles","rolepermissions","roles","permissions"})
         { await using var command=sql.Command($"DELETE FROM `{table}` WHERE id IN ({Set(Ids(table))})"); await command.ExecuteNonQueryAsync(); }
+        if(Parents.Prefix.StartsWith("rs_p7_"))
+        {await using var command=sql.Command($"DELETE FROM RankSeasonVoidAudits WHERE Id IN ({Set(Ids("rankseasonvoidaudits"))})");await command.ExecuteNonQueryAsync();}
         await transaction.CommitAsync();
         await Parents.CleanupAsync(connection,Path.Combine(folder,"parents.json"));
         Cleaned=true; Save(folder);

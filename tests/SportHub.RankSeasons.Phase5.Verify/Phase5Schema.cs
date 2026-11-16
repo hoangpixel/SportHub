@@ -65,7 +65,8 @@ internal static class Phase5Schema
             await Count("SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='userseasonenrollments' AND REFERENCED_TABLE_NAME IS NOT NULL")!=6)
             throw new InvalidOperationException("Enrollment unique/composite FK or result sequence key missing.");
         var after=await DatabaseInspection.ReadAsync(cs);
-        if(after.Migrations.Count!=14 || after.RowCounts.Count!=31 || await Count("SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() AND TRIGGER_NAME IN ('TR_RankSeasons_EnrollmentActivation','TR_UserSeasonEnrollments_ActivationProof') AND ACTION_STATEMENT LIKE '%SIGNAL%45000%'")!=2)
+        var phase7=after.Migrations.Count==15 && after.RowCounts.ContainsKey("rankseasonvoidaudits");
+        if((!phase7 && after.Migrations.Count!=14) || after.RowCounts.Count!=(phase7?32:31) || await Count("SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() AND TRIGGER_NAME IN ('TR_RankSeasons_EnrollmentActivation','TR_UserSeasonEnrollments_ActivationProof') AND ACTION_STATEMENT LIKE '%SIGNAL%45000%'")!=2)
             throw new InvalidOperationException("Phase 5 inventory differs from 14 EF migrations/30 business tables or activation proof triggers missing.");
         if(await Count("""
             SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND (
@@ -106,6 +107,6 @@ internal static class Phase5Schema
         foreach(var table in new[]{"RankSeasons","UserSportRanks","UserSeasonEnrollments","matches"})
         {await using var cmd=new MySqlCommand("SHOW CREATE TABLE "+table,c);await using var r=await cmd.ExecuteReaderAsync();await r.ReadAsync();definitions.AppendLine(r.GetString(1)+";");}
         await File.WriteAllTextAsync(Path.Combine(folder,"verified-phase5-schema.sql"),definitions.ToString());
-        Console.WriteLine("PASS Phase 5: 14 EF migrations, 30 business tables, immutable activation/enrollment/composite FKs, V005 ordered receipts; no legacy backfill.");
+        Console.WriteLine($"PASS Phase 5: {after.Migrations.Count} EF migrations, {after.RowCounts.Count-1} business tables, immutable activation/enrollment/composite FKs, V005 ordered receipts; no legacy backfill.");
     }
 }

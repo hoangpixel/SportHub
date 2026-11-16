@@ -35,7 +35,7 @@ try {
     }
     dotnet ef migrations has-pending-model-changes --project backend/SportHub.API/SportHub.API --startup-project backend/SportHub.API/SportHub.API --context AppDbContext --configuration Release --no-build
     if ($LASTEXITCODE -ne 0) { throw 'EF model consistency failed.' }
-    Write-Output 'Runtime finalize remains disabled. Empty policy unapproved; clone restore NOT EXECUTED.'
+    Write-Output 'Runtime finalize remains disabled. EMPTY_SEASON_VOID_V1 is approved; this Phase 6 command does not perform/certify a clone restore.'
     Write-Output ('Validation log: '+$log)
 }
 finally {if ($transcriptStarted) {Stop-Transcript | Out-Null}; Pop-Location}

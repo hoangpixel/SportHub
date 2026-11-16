@@ -58,7 +58,7 @@ internal sealed class FixtureRegistry
 
     public static FixtureRegistry Read(string path)
     {
-        var roots = new[] { "rank-seasons-phase2", "rank-seasons-phase3", "rank-seasons-phase4", "rank-seasons-phase5", "rank-seasons-phase6" }.Select(folder=>
+        var roots = new[] { "rank-seasons-phase2", "rank-seasons-phase3", "rank-seasons-phase4", "rank-seasons-phase5", "rank-seasons-phase6", "rank-seasons-phase7" }.Select(folder=>
             Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), ".local-database", folder))+Path.DirectorySeparatorChar);
         if (!roots.Any(root=>Path.GetFullPath(path).StartsWith(root,StringComparison.OrdinalIgnoreCase)))
             throw new InvalidOperationException("Recovery registry must be inside .local-database/rank-seasons-phase2.");
@@ -70,16 +70,24 @@ internal sealed class FixtureRegistry
 
     private void Validate()
     {
-        if (Database != "sporthub" || !Regex.IsMatch(Prefix, "^rs_p[23456]_[0-9a-f]{32}$") ||
+        if (!(Database == "sporthub" || Database == "sporthub_rs_phase7_clone" && Prefix.StartsWith("rs_p7_",StringComparison.Ordinal)) || !Regex.IsMatch(Prefix, "^rs_p[234567]_[0-9a-f]{32}$") ||
             Users.Values.Concat(Sports.Values).Concat(Seasons.Values).Any(name => !name.StartsWith(Prefix + "_", StringComparison.Ordinal)) ||
             Users.Keys.Concat(Sports.Keys).Concat(Seasons.Keys).Any(id => id <= 0) ||
             Ranks.Any(r => !Users.ContainsKey(r.UserId) || !Sports.ContainsKey(r.SportId)))
             throw new InvalidOperationException("Registry ownership is invalid; cleanup refused.");
     }
 
+    private void ValidateConnection(string connectionString)
+    {
+        Validate();var target=new MySqlConnectionStringBuilder(connectionString);
+        if(target.Database!=Database || target.Port!=3306 || !new[]{"localhost","127.0.0.1","::1"}.Contains(target.Server,StringComparer.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Fixture registry cannot cross its exact loopback database boundary.");
+    }
+
     public async Task<FixtureGroup> CreateAsync(string name, int[] ratings, string connectionString, string path, int extraUsers = 0,
         RankSeasonStatus initialStatus = RankSeasonStatus.CLOSING, bool zeroCounters = false)
     {
+        ValidateConnection(connectionString);
         await using var context = Context(connectionString);
         await using var transaction = await context.Database.BeginTransactionAsync();
         var now = SportHub.API.Services.SeasonEnrollmentService.UtcNow(TimeProvider.System);
@@ -166,7 +174,7 @@ internal sealed class FixtureRegistry
 
     public async Task CleanupAsync(string connectionString, string path)
     {
-        Validate();
+        ValidateConnection(connectionString);
         await using var context = Context(connectionString);
         await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted);
         var userIds = Users.Keys.ToArray();

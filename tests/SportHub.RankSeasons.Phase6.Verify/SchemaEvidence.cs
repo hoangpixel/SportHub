@@ -6,7 +6,7 @@ namespace SportHub.RankSeasons.Phase6.Verify;
 
 internal static class SchemaEvidence
 {
-    public static async Task<string> FingerprintAsync(string cs)
+    public static async Task<string> FingerprintAsync(string cs,bool normalizeLineEndings=false)
     {
         await using var c=new MySqlConnection(cs);await c.OpenAsync();var b=new StringBuilder();
         foreach(var query in new[]{
@@ -21,7 +21,7 @@ internal static class SchemaEvidence
             await using var q=new MySqlCommand(query,c);await using var r=await q.ExecuteReaderAsync();
             while(await r.ReadAsync())
             {
-                for(var i=0;i<r.FieldCount;i++){var value=r.IsDBNull(i)?"<NULL>":Convert.ToString(r.GetValue(i),System.Globalization.CultureInfo.InvariantCulture)??"";b.Append(value.Length).Append(':').Append(value);}
+                for(var i=0;i<r.FieldCount;i++){var value=r.IsDBNull(i)?"<NULL>":Convert.ToString(r.GetValue(i),System.Globalization.CultureInfo.InvariantCulture)??"";if(normalizeLineEndings)value=value.Replace("\r\n","\n").Replace("\r","\n");b.Append(value.Length).Append(':').Append(value);}
                 b.AppendLine();
             }
         }

@@ -34,6 +34,7 @@ public sealed class RankSeason
     public RankSeasonStatus Status { get; private set; } = RankSeasonStatus.UPCOMING;
     public decimal ResetRatio { get; private set; } = SeasonRatingCalculator.ResetRatio;
     public DateTime? ClosedAt { get; private set; }
+    public DateTime? VoidedAt { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime? UpdatedAt { get; private set; }
     // Application-managed token: MySQL TIMESTAMP is not SQL Server rowversion.
@@ -55,10 +56,13 @@ public sealed class RankSeason
     {
         RankSeasonRules.RequireUtc(changedAt, nameof(changedAt));
         RankSeasonRules.ValidateTransition(Status, next);
+        if (next == RankSeasonStatus.VOIDED && (changedAt < EndAt || EnrollmentActivatedAt is null))
+            throw new InvalidOperationException("VOID requires an ended Season with activation proof.");
         var nextVersion = checked(Version + 1);
         Status = next;
         UpdatedAt = changedAt;
         ClosedAt = next == RankSeasonStatus.CLOSED ? changedAt : null;
+        VoidedAt = next == RankSeasonStatus.VOIDED ? changedAt : null;
         Version = nextVersion;
     }
 }

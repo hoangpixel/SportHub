@@ -1,5 +1,7 @@
 # Rank Seasons — Reconciliation & rollout runbook
 
+**Cập nhật Phase 7:** người dùng đã phê duyệt `EMPTY_SEASON_VOID_V1 = VOID_WITHOUT_ELO_RESET` và đúng clone `sporthub_rs_phase7_clone`. Quy trình VOID/API/audit và rehearsal hiện hành nằm trong [Phase 7 runbook](rank-seasons-void-and-clone-runbook.md). Các trạng thái “chưa duyệt/chưa cho phép clone” và so sánh phương án ở tài liệu Phase 6 bên dưới là bối cảnh tại thời điểm Phase 6; không thay thế quyết định Phase 7. Reconciliation legacy vẫn chỉ đọc/dry-run và production finalize tiếp tục khóa.
+
 Áp dụng cho Phase 6, ngày 2026-11-16. Runtime tiếp tục dùng `UnavailableSeasonMatchCompletionGate`. Runbook và approval artifact không cấp quyền mở gate, sửa lịch sử hoặc reset điểm.
 
 ## 1. Chạy inventory và giữ evidence
