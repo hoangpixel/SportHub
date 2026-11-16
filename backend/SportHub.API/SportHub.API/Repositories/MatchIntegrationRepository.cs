@@ -59,10 +59,10 @@ public class MatchIntegrationRepository(AppDbContext context)
             Date(25), Int(26), String(27), String(28), Int(29), Int(30), Date(31), String(32) ?? "", reader.IsDBNull(33) ? null : reader.GetInt64(33));
     }
 
-    public async Task<List<MatchRosterPlayer>> RosterAsync(MatchRecord match, CancellationToken token)
+    public async Task<List<MatchRosterPlayer>> RosterAsync(MatchRecord match, CancellationToken token, bool lockEligibility = true)
     {
         if (context.Database.GetDbConnection().State != ConnectionState.Open) await context.Database.OpenConnectionAsync(token);
-        if (match.StartedAt is null && context.Database.CurrentTransaction is not null)
+        if (lockEligibility && match.StartedAt is null && context.Database.CurrentTransaction is not null)
         {
             // Team mutations use this same Team row lock. Shared User locks serialize account status changes.
             foreach (var query in new[] {
@@ -94,9 +94,10 @@ public class MatchIntegrationRepository(AppDbContext context)
         await using var reader = await command.ExecuteReaderAsync(token);
         while (await reader.ReadAsync(token))
         {
+            var provenanceTime = match.StartedAt ?? (match.Status == "COMPLETED" ? match.RecordedAt : null);
             if (reader.IsDBNull(4) || reader.IsDBNull(5) || reader.IsDBNull(6) || reader.IsDBNull(7) || reader.IsDBNull(8) ||
                 reader.GetDateTime(6) != reader.GetDateTime(8) ||
-                (match.StartedAt is not null && reader.GetDateTime(6) > match.StartedAt)) return [];
+                (provenanceTime is not null && reader.GetDateTime(6) > provenanceTime)) return [];
             var team = reader.GetInt32(1);
             freezes[team] = (reader.GetInt32(4), reader.GetString(5));
             result.Add(new(reader.GetInt32(0), team, reader.GetInt32(2), reader.GetString(3), reader.GetBoolean(9)));

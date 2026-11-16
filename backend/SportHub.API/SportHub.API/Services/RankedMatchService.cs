@@ -198,8 +198,8 @@ public sealed class RankedMatchService(AppDbContext context, MatchIntegrationRep
         finally { context.ChangeTracker.Clear(); }
     }
 
-    internal static bool ValidSeason(MatchRecord m, RankSeason? s) => s is not null && s.Id == m.SeasonId && s.SportId == m.SportId &&
-        s.Status is RankSeasonStatus.ACTIVE or RankSeasonStatus.CLOSING && m.StartVersion is > 0 &&
+    internal static bool ValidSeason(MatchRecord m, RankSeason? s, bool includeClosed = false) => s is not null && s.Id == m.SeasonId && s.SportId == m.SportId &&
+        (s.Status is RankSeasonStatus.ACTIVE or RankSeasonStatus.CLOSING || includeClosed && s.Status == RankSeasonStatus.CLOSED) && m.StartVersion is > 0 &&
         (s.Status == RankSeasonStatus.ACTIVE ? m.StartVersion == s.Version : m.StartVersion < s.Version) && m.StartedAt >= s.StartAt && m.StartedAt < s.EndAt;
 
     private static bool ValidRoster(MatchRecord m, List<MatchHistory> h, List<MatchRosterPlayer> roster) =>

@@ -95,7 +95,7 @@ internal sealed class MatchFixtures
     public async Task CleanupAsync(string connection,string folder)
     {
         var expectedTables=new[]{"permissions","roles","rolepermissions","userroles","teams","teammembers","tournament_roster_nominations"}.Concat(SupplementalSchema.Tables).ToHashSet();
-        if(Rows.Keys.Any(t=>!expectedTables.Contains(t)) || Rows.Values.SelectMany(ids=>ids).Any(id=>id<=0) || !(Parents.Prefix.StartsWith("rs_p3_") || Parents.Prefix.StartsWith("rs_p4_") || Parents.Prefix.StartsWith("rs_p5_")))
+        if(Rows.Keys.Any(t=>!expectedTables.Contains(t)) || Rows.Values.SelectMany(ids=>ids).Any(id=>id<=0) || !(Parents.Prefix.StartsWith("rs_p3_") || Parents.Prefix.StartsWith("rs_p4_") || Parents.Prefix.StartsWith("rs_p5_") || Parents.Prefix.StartsWith("rs_p6_")))
             throw new InvalidOperationException("Invalid Phase 3 fixture registry.");
         await using var context=FixtureRegistry.Context(connection);
         await context.Database.OpenConnectionAsync();
@@ -108,7 +108,7 @@ internal sealed class MatchFixtures
             await using var exists=sql.Command("SELECT COUNT(*) FROM Sports WHERE Id=@id",("@id",id));
             if(Convert.ToInt32(await exists.ExecuteScalarAsync())>0) await RankSeasonWriteLock.AcquireAsync(context,id);
         }
-        if (Parents.Prefix.StartsWith("rs_p4_") || Parents.Prefix.StartsWith("rs_p5_"))
+        if (Parents.Prefix.StartsWith("rs_p4_") || Parents.Prefix.StartsWith("rs_p5_") || Parents.Prefix.StartsWith("rs_p6_"))
         {
             // Recover a service commit whose response/ID journal write was interrupted.
             // Require owned Sport + actor + exact fixture name prefix before adopting a tournament.
