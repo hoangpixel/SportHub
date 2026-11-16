@@ -7,7 +7,7 @@ namespace SportHub.RankSeasons.Phase2.Verify;
 internal sealed record DatabaseInspection(string Host, uint Port, string Database, string Version,
     Dictionary<string, long> RowCounts, List<string> Migrations)
 {
-    public static async Task<DatabaseInspection> ReadAsync(string connectionString)
+    public static async Task<DatabaseInspection> ReadAsync(string connectionString, bool allowPendingEnrollment = false)
     {
         var target = new MySqlConnectionStringBuilder(connectionString);
         if (target.Database != "sporthub" || target.Port != 3306 ||
@@ -35,8 +35,10 @@ internal sealed record DatabaseInspection(string Host, uint Port, string Databas
         await using (var reader = await command.ExecuteReaderAsync())
             while (await reader.ReadAsync()) migrations.Add(reader.GetString(0));
         await using var context = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseMySQL(connectionString).Options);
-        if (migrations.Count != 12 || migrations[^1] != "20261115123059_AddRankSeasonsAndSeasonResults" ||
-            !migrations.SequenceEqual(context.Database.GetMigrations()) || context.Database.HasPendingModelChanges())
+        var expected=context.Database.GetMigrations().ToArray();
+        if (expected.Length!=14 || expected[^1]!="20261116040322_AddSeasonEnrollmentActivationProof" ||
+            !(migrations.Count==expected.Length || allowPendingEnrollment && migrations.Count>=12 && migrations.Count<expected.Length) ||
+            !migrations.SequenceEqual(expected.Take(migrations.Count)) || context.Database.HasPendingModelChanges())
             throw new InvalidOperationException("Phase 1 migration history/model does not match the required baseline.");
         if (Convert.ToInt32(await Scalar("SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() AND TRIGGER_NAME='TR_UserSeasonRankResults_Immutable' AND EVENT_MANIPULATION='UPDATE' AND ACTION_TIMING='BEFORE' AND LOWER(EVENT_OBJECT_TABLE)='userseasonrankresults' AND ACTION_STATEMENT LIKE '%SIGNAL%45000%'")) != 1)
             throw new InvalidOperationException("Snapshot immutable trigger is missing or incompatible.");

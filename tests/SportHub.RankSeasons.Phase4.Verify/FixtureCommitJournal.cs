@@ -25,6 +25,21 @@ internal sealed class FixtureCommitJournal(MatchFixtures journal,string folder):
             await Read(table,$"tournament_id IN ({Set(tournaments)})");
         await Read("tournament_roster_nominations",$"tournament_team_id IN ({Set(journal.Rows.GetValueOrDefault("tournament_teams")??[])})");
         await Read("match_participants",$"match_id IN ({Set(journal.Rows.GetValueOrDefault("matches")??[])})");
+        foreach(var table in new[]{"UserSportRanks","UserSeasonEnrollments","UserSeasonRankResults"})
+        {
+            await using var cmd=transaction.Connection!.CreateCommand();cmd.Transaction=transaction;
+            cmd.CommandText=table=="UserSportRanks"?$"SELECT Id,UserId,SportId FROM {table} WHERE UserId IN ({Set(journal.Parents.Users.Keys)}) AND SportId IN ({Set(journal.Parents.Sports.Keys)})":
+                $"SELECT Id,SeasonId,UserId FROM {table} WHERE UserId IN ({Set(journal.Parents.Users.Keys)}) AND SeasonId IN ({Set(journal.Parents.Seasons.Keys)})";
+            await using var r=await cmd.ExecuteReaderAsync(cancellationToken);
+            while(await r.ReadAsync(cancellationToken))
+                lock(journal.Rows)
+                {
+                    if(table=="UserSportRanks")
+                    {var id=new SportHub.RankSeasons.Phase2.Verify.RankIdentity(r.GetInt32(0),r.GetInt32(1),r.GetInt32(2));if(!journal.Parents.Ranks.Contains(id))journal.Parents.Ranks.Add(id);}
+                    else
+                    {var id=new SportHub.RankSeasons.Phase2.Verify.SnapshotIdentity(r.GetInt32(0),r.GetInt32(1),r.GetInt32(2));var ids=table=="UserSeasonEnrollments"?journal.Parents.Enrollments:journal.Parents.Snapshots;if(!ids.Contains(id))ids.Add(id);}
+                }
+        }
         journal.Save(folder);
         return result;
     }

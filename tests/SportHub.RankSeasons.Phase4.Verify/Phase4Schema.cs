@@ -35,7 +35,8 @@ internal static class Phase4Schema
             await Count("SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE WHERE CONSTRAINT_SCHEMA=DATABASE() AND CONSTRAINT_NAME='fk_frozen_roster_tournament_team' AND ((COLUMN_NAME='tournament_team_id' AND REFERENCED_COLUMN_NAME='id') OR (COLUMN_NAME='tournament_id' AND REFERENCED_COLUMN_NAME='tournament_id'))")!=2 ||
             await Count("SELECT COUNT(*) FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='tournament_roster_nominations'")!=3)
             throw new InvalidOperationException("V004 roster unique/composite FK/nomination constraints mismatch.");
-        if(before.Migrations.Count!=12 || before.RowCounts.Count!=30) throw new InvalidOperationException("Unexpected EF/supplemental table inventory.");
+        var phase5=before.RowCounts.ContainsKey("userseasonenrollments");
+        if(!(phase5?before.Migrations.Count is 13 or 14:before.Migrations.Count==12) || before.RowCounts.Count!=(phase5?31:30)) throw new InvalidOperationException("Unexpected EF/supplemental table inventory.");
         if(await Count("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND ((TABLE_NAME='tournament_team_members' AND COLUMN_NAME='tournament_id' AND DATA_TYPE='int' AND IS_NULLABLE='NO') OR (TABLE_NAME='matches' AND COLUMN_NAME IN ('result_audited_at','tiebreak_recorded_at') AND DATA_TYPE='datetime' AND DATETIME_PRECISION=6) OR (TABLE_NAME='tournament_teams' AND COLUMN_NAME IN ('reviewed_at','roster_frozen_at') AND DATA_TYPE='datetime' AND DATETIME_PRECISION=6))")!=5)
             throw new InvalidOperationException("V004 required types/nullability/time precision differ.");
         foreach(var version in new[]{"V003__ranked_match_provenance.sql","V004__team_elo_registration.sql"})
@@ -56,6 +57,6 @@ internal static class Phase4Schema
             await r.ReadAsync();definitions.AppendLine(r.GetString(1)+";");
         }
         await File.WriteAllTextAsync(Path.Combine(folder,"verified-supplemental-schema.sql"),definitions.ToString());
-        Console.WriteLine("PASS V004: 29 business tables, 12 EF migrations, frozen roster unique/composite FK, six companion triggers; V003 retained.");
+        Console.WriteLine($"PASS V004: {before.RowCounts.Count-1} business tables, {before.Migrations.Count} EF migrations, frozen roster unique/composite FK, six companion triggers; V003 retained.");
     }
 }

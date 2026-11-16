@@ -12,6 +12,7 @@ public sealed class RankSeasonRepository(AppDbContext context) : IRankSeasonRepo
 {
     public async Task<RankSeason> CreateAsync(RankSeason season, CancellationToken cancellationToken = default)
     {
+        RequireClean();
         if (season.Id != 0 || season.Status != RankSeasonStatus.UPCOMING)
             throw new InvalidOperationException("Create a new UPCOMING season first.");
         await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
@@ -28,8 +29,12 @@ public sealed class RankSeasonRepository(AppDbContext context) : IRankSeasonRepo
     public async Task<RankSeason> TransitionAsync(int seasonId, RankSeasonStatus next, DateTime changedAt,
         CancellationToken cancellationToken = default)
     {
+        RequireClean();
         if (next == RankSeasonStatus.CLOSED)
             throw new InvalidOperationException("Persist CLOSED only in the Phase 2 snapshot/reset transaction.");
+        RankSeasonRules.RequireUtc(changedAt, nameof(changedAt));
+        if (next == RankSeasonStatus.ACTIVE)
+            return await new Services.SeasonEnrollmentService(context, TimeProvider.System).ActivateAsync(seasonId, token: cancellationToken);
         var sportId = await context.RankSeasons.AsNoTracking().Where(s => s.Id == seasonId)
             .Select(s => (int?)s.SportId).SingleOrDefaultAsync(cancellationToken)
             ?? throw new KeyNotFoundException("Season does not exist.");
@@ -37,6 +42,7 @@ public sealed class RankSeasonRepository(AppDbContext context) : IRankSeasonRepo
         await RankSeasonWriteLock.AcquireAsync(context, sportId, cancellationToken);
         var season = await context.RankSeasons.SingleAsync(s => s.Id == seasonId, cancellationToken);
         await context.Entry(season).ReloadAsync(cancellationToken);
+        if (season.SportId != sportId) throw new InvalidOperationException("Season Sport changed during routing.");
         if (RankSeasonRules.IsOccupying(next) && await context.RankSeasons.AsNoTracking().AnyAsync(
             s => s.SportId == sportId && s.Id != seasonId
                 && (s.Status == RankSeasonStatus.ACTIVE || s.Status == RankSeasonStatus.CLOSING), cancellationToken))
@@ -45,5 +51,12 @@ public sealed class RankSeasonRepository(AppDbContext context) : IRankSeasonRepo
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return season;
+    }
+
+    private void RequireClean()
+    {
+        if(context.Database.CurrentTransaction is not null || context.ChangeTracker.HasChanges())
+            throw new InvalidOperationException("Season writes require their own clean unit of work.");
+        context.ChangeTracker.Clear();
     }
 }

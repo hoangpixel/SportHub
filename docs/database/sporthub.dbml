@@ -160,8 +160,52 @@ Table user_sport_ranks {
 
   indexes {
     (user_id, sport_id) [unique]
+    (id, user_id, sport_id) [unique] // Phase 5 enrollment composite FK parent.
     sport_id
     rank_tier
+  }
+}
+
+// Phase 5 EF schema (conceptual snake_case names; physical EF names are PascalCase).
+Table rank_seasons {
+  id int [pk, increment]
+  sport_id int [not null]
+  season_number int [not null]
+  name varchar(150) [not null]
+  start_at datetime [not null]
+  end_at datetime [not null]
+  status varchar(30) [not null, default: 'UPCOMING']
+  reset_ratio decimal(3,2) [not null, default: 0.50]
+  version int [not null, default: 1]
+  result_sequence bigint [not null, default: 0]
+  enrollment_activated_at datetime
+  closed_at datetime
+  created_at datetime [not null]
+  updated_at datetime
+  indexes {
+    (id, sport_id) [unique]
+    (sport_id, season_number) [unique]
+  }
+}
+
+Table user_season_enrollments {
+  id int [pk, increment]
+  season_id int [not null]
+  sport_id int [not null]
+  user_id int [not null]
+  user_sport_rank_id int [not null]
+  activation_version int [not null]
+  initial_rating int [not null]
+  initial_rank_tier varchar(30) [not null]
+  baseline_ranked_matches int [not null]
+  baseline_wins int [not null]
+  baseline_losses int [not null]
+  baseline_draws int [not null]
+  enrollment_source varchar(30) [not null]
+  enrolled_at datetime [not null]
+  created_at datetime [not null]
+  indexes {
+    (season_id, user_id) [unique]
   }
 }
 
@@ -777,6 +821,7 @@ Table matches {
   result_kind varchar(30) // NORMAL_WIN_LOSS / DRAW_WITH_TIEBREAK / WALKOVER / FORFEIT
   rating_outcome varchar(20) // TeamAWin / TeamBWin / Draw; NULL for administrative result.
   result_audited_at datetime
+  result_sequence bigint // V005 committed Season order; NULL for WALKOVER/unranked.
   forfeiting_team_id int
   result_reason varchar(500)
   tiebreak_type varchar(50)
@@ -1030,7 +1075,11 @@ Ref: matches.winner_tournament_team_id > tournament_teams.id
 Ref: matches.forfeiting_team_id > tournament_teams.id
 Ref: matches.tiebreak_winner_id > tournament_teams.id
 Ref: matches.tiebreak_recorded_by > users.id
-// rank_season_id references EF RankSeasons.Id; see Phase 1 SQL/model for its full definition.
+Ref: matches.rank_season_id > rank_seasons.id
+Ref: rank_seasons.sport_id > sports.id
+Ref: user_season_enrollments.(season_id, sport_id) > rank_seasons.(id, sport_id)
+Ref: user_season_enrollments.(user_sport_rank_id, user_id, sport_id) > user_sport_ranks.(id, user_id, sport_id)
+Ref: user_season_enrollments.user_id > users.id
 Ref: matches.started_by > users.id
 Ref: matches.next_match_id > matches.id
 Ref: matches.result_recorded_by > users.id

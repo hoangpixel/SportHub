@@ -38,6 +38,15 @@ public sealed class RankSeason
     public DateTime? UpdatedAt { get; private set; }
     // Application-managed token: MySQL TIMESTAMP is not SQL Server rowversion.
     public int Version { get; private set; } = 1;
+    public long ResultSequence { get; private set; }
+    public DateTime? EnrollmentActivatedAt { get; private set; }
+    public void ActivateWithEnrollments(DateTime now)
+    {
+        if(EnrollmentActivatedAt is not null) throw new InvalidOperationException("Enrollment activation proof already exists.");
+        TransitionTo(RankSeasonStatus.ACTIVE, now);
+        EnrollmentActivatedAt = now;
+    }
+    public long AllocateResultSequence() => ResultSequence = checked(ResultSequence + 1);
     public Sport? Sport { get; private set; }
     public ICollection<UserSeasonRankResult> Results { get; private set; } = new List<UserSeasonRankResult>();
 

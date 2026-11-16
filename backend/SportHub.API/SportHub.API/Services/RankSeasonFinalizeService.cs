@@ -66,7 +66,8 @@ public sealed class RankSeasonFinalizeService(
             // datetime(6) stores microseconds, while DateTime also contains 100 ns ticks.
             // Return the exact same UTC instant that every snapshot/rank/season persists.
             var closedAt = new DateTime(now.Ticks - now.Ticks % 10, DateTimeKind.Utc);
-            try { plan = SeasonFinalizationPlan.Create(seasonId, sportId.Value, ranks, closedAt); }
+            var enrollments = await context.UserSeasonEnrollments.AsNoTracking().Where(e => e.SeasonId == seasonId).ToListAsync(cancellationToken);
+            try { plan = SeasonFinalizationPlan.Create(season, ranks, enrollments, closedAt); }
             catch (ArgumentException) { return new(seasonId, sportId, SeasonFinalizeOutcome.IntegrityConflict); }
 
             // Flush immutable snapshots first. They remain uncommitted until resets and CLOSED succeed.

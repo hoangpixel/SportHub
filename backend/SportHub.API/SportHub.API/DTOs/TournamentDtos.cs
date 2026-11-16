@@ -34,6 +34,7 @@ public class TournamentMatchDto
 {
     public int? RankSeasonId { get; set; }
     public DateTime? RatingProcessedAt { get; set; }
+    public long? ResultSequence { get; set; }
     public int Id { get; set; }
     public int TournamentId { get; set; }
     public int RoundId { get; set; }

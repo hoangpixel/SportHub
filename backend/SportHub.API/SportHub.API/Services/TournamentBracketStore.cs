@@ -144,7 +144,7 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
                        m.next_match_id, m.next_match_slot, m.status,
                        m.scheduled_start_at, m.scheduled_end_at, m.actual_start_at, m.actual_end_at,
                        m.rank_season_id, m.rating_processed_at,m.result_kind,m.rating_outcome,m.result_audited_at,
-                       m.rating_policy,m.forfeiting_team_id,m.result_reason,m.tiebreak_type,m.tiebreak_winner_id,m.tiebreak_recorded_by,m.tiebreak_recorded_at
+                       m.rating_policy,m.forfeiting_team_id,m.result_reason,m.tiebreak_type,m.tiebreak_winner_id,m.tiebreak_recorded_by,m.tiebreak_recorded_at,m.result_sequence
                 FROM matches m
                 LEFT JOIN courts c ON m.court_id = c.id
                 LEFT JOIN tournament_teams tt1 ON m.tournament_team1_id = tt1.id
@@ -164,6 +164,7 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
                 {
                     RankSeasonId = mReader.IsDBNull(21) ? null : mReader.GetInt32(21),
                     RatingProcessedAt = mReader.IsDBNull(22) ? null : DateTime.SpecifyKind(mReader.GetDateTime(22), DateTimeKind.Utc),
+                    ResultSequence = mReader.IsDBNull(33) ? null : mReader.GetInt64(33),
                     Id = mReader.GetInt32(0),
                     TournamentId = mReader.GetInt32(1),
                     RoundId = mReader.GetInt32(2),

@@ -22,12 +22,18 @@ public sealed class RankedMatchService(AppDbContext context, MatchIntegrationRep
             if (m.Status != "SCHEDULED" || m.StartedAt is not null || m.SeasonId is not null || m.TournamentStatus != "ONGOING" || m.BracketType != "SINGLE_ELIMINATION") return Fail("MatchNotStartable");
             if (m.Team1 is null || m.Team2 is null || m.Team1 == m.Team2) return Fail("InvalidTeams");
             var now = UtcNow();
-            if (m.Ranked && (season is null || season.Status != RankSeasonStatus.ACTIVE || now < season.StartAt || now >= season.EndAt)) return Fail("ActiveSeasonRequired");
+            if (m.Ranked && (season is null || season.Status != RankSeasonStatus.ACTIVE || season.EnrollmentActivatedAt is null || now < season.StartAt || now >= season.EndAt)) return Fail("ActiveSeasonRequired");
             var roster = await store.RosterAsync(m, token);
             var selected = roster.Where(p => users.Contains(p.UserId)).ToArray();
             if (users.Count == 0 || users.Count != users.Distinct().Count() || selected.Length != users.Count || selected.Any(p => !p.Eligible) ||
                 !selected.Any(p => p.TournamentTeamId == m.Team1) || !selected.Any(p => p.TournamentTeamId == m.Team2)) return Fail("InvalidRoster");
             if (m.Ranked && await context.UserSportRanks.CountAsync(r => r.SportId == m.SportId && users.Contains(r.UserId), token) != users.Count) return Fail("RegisteredRanksRequired");
+            if (m.Ranked)
+                foreach (var rank in await context.UserSportRanks.AsNoTracking().Where(r => r.SportId == m.SportId && users.Contains(r.UserId)).ToListAsync(token))
+                {
+                    var enrollment = await context.UserSeasonEnrollments.AsNoTracking().SingleOrDefaultAsync(e => e.SeasonId == season!.Id && e.UserId == rank.UserId, token);
+                    if (enrollment is null || !enrollment.Matches(season!, rank) || enrollment.EnrolledAt > now) return Fail("ValidEnrollmentRequired");
+                }
             if ((await store.HistoryAsync(id, token)).Count != 0) return Fail("HistoryConflict");
             foreach (var p in selected.OrderBy(p => p.UserId))
                 await store.ExecuteAsync("INSERT INTO match_participants(match_id,user_id,tournament_team_id,result,rating_change,created_at) VALUES(@m,@u,@t,'PENDING',0,@now)",
@@ -80,6 +86,8 @@ public sealed class RankedMatchService(AppDbContext context, MatchIntegrationRep
                     var locked = await context.UserSportRanks.FromSqlInterpolated($"SELECT * FROM UserSportRanks WHERE SportId={m.SportId} AND UserId={p.UserId} FOR UPDATE").AsTracking().ToListAsync(token);
                     if (locked.Count != 1) return Fail("RegisteredRanksRequired");
                     if (locked[0].RankTier != RankTierCalculator.Calculate(locked[0].RatingPoints)) return Fail("InconsistentExistingRank");
+                    var enrollment = await context.UserSeasonEnrollments.AsNoTracking().SingleOrDefaultAsync(e => e.SeasonId == m.SeasonId && e.UserId == p.UserId, token);
+                    if (enrollment is null || !enrollment.Matches(season!, locked[0]) || enrollment.EnrolledAt > m.StartedAt) return Fail("ValidEnrollmentRequired");
                     ranks.Add(locked[0]);
                 }
             IReadOnlyDictionary<int, int>? deltas = null;
@@ -115,9 +123,10 @@ public sealed class RankedMatchService(AppDbContext context, MatchIntegrationRep
                     """, ("@result", result), ("@before", before), ("@delta", delta), ("@after", r?.RatingPoints),
                     ("@tb", tier), ("@ta", r?.RankTier.ToString()), ("@id", p.Id));
             }
+            var sequence = m.Ranked && !walkover ? season!.AllocateResultSequence() : (long?)null;
             await context.SaveChangesAsync(token);
             await store.CompleteResultAsync(m, request, kind, outcome?.ToString(), winner, actor, now,
-                walkover || forfeit ? AdministrativePolicy : m.Ranked ? ratingPolicy.PolicyId : null);
+                walkover || forfeit ? AdministrativePolicy : m.Ranked ? ratingPolicy.PolicyId : null, sequence);
             await AdvanceAsync(m, winner, now, token);
             return new(true, "Processed", m.SeasonId);
         }, token);
@@ -176,7 +185,7 @@ public sealed class RankedMatchService(AppDbContext context, MatchIntegrationRep
             if (fresh is null || fresh.SportId != hint.SportId) return Fail("InvalidProvenance");
             int? seasonId = start && fresh.Ranked ? await context.RankSeasons.Where(s => s.SportId == fresh.SportId && s.Status == RankSeasonStatus.ACTIVE).Select(s => (int?)s.Id).SingleOrDefaultAsync(token) : fresh.SeasonId;
             RankSeason? season = null;
-            if (seasonId is not null) season = (await context.RankSeasons.FromSqlInterpolated($"SELECT * FROM RankSeasons WHERE Id={seasonId} FOR UPDATE").AsNoTracking().ToListAsync(token)).SingleOrDefault();
+            if (seasonId is not null) season = (await context.RankSeasons.FromSqlInterpolated($"SELECT * FROM RankSeasons WHERE Id={seasonId} FOR UPDATE").AsTracking().ToListAsync(token)).SingleOrDefault();
             var m = await store.FindAsync(id, true, token);
             if (m is null || m.SportId != fresh.SportId || m.SeasonId != fresh.SeasonId) return Fail("InvalidProvenance");
             await using (var round = store.Command("SELECT COUNT(*) FROM tournament_rounds WHERE id=(SELECT round_id FROM matches WHERE id=@id) AND tournament_id=@t", ("@id", id), ("@t", m.TournamentId)))
@@ -205,12 +214,12 @@ public sealed class RankedMatchService(AppDbContext context, MatchIntegrationRep
         if (expected.Error is not null || expected.Kind != m.Kind || expected.Outcome?.ToString() != m.Outcome || expected.Winner != m.Winner) return false;
         if (m.Kind == "DRAW_WITH_TIEBREAK") { if (m.TieBreakActor != m.RecordedBy || m.TieBreakAt != m.RecordedAt) return false; }
         else if (m.TieBreakAt is not null || m.TieBreakActor is not null) return false;
-        if (m.Kind == "WALKOVER") return m.StartedAt is null && m.StartedBy is null && m.SeasonId is null && m.StartVersion is null && m.RosterCount is null && history.Count == 0 && m.ProcessedAt is null && m.PolicyId == AdministrativePolicy;
+        if (m.Kind == "WALKOVER") return m.StartedAt is null && m.StartedBy is null && m.SeasonId is null && m.StartVersion is null && m.RosterCount is null && history.Count == 0 && m.ProcessedAt is null && m.ResultSequence is null && m.PolicyId == AdministrativePolicy;
         if (m.StartedAt is null || m.StartedBy is null || m.EndedAt < m.StartedAt || !ValidRoster(m, history, await store.RosterAsync(m, token))) return false;
         if (history.Any(p => p.Result != (m.Kind == "FORFEIT" ? "FORFEIT" : expected.Outcome == EloOutcome.Draw ? "DRAW" : p.TeamId == m.Winner ? "WIN" : "LOSS"))) return false;
         if (admin && (m.PolicyId != AdministrativePolicy || m.ProcessedAt is not null)) return false;
         if (!m.Ranked) return m.SeasonId is null && m.StartVersion is null && m.ProcessedAt is null && (admin || m.PolicyId is null) && history.All(p => p.Before is null && p.After is null && p.Delta == 0 && p.BeforeTier is null && p.AfterTier is null);
-        if (m.SeasonId is null || m.StartVersion is not > 0 || (!admin && m.ProcessedAt != m.RecordedAt) || string.IsNullOrWhiteSpace(m.PolicyId) || history.Any(p => p.Before is null || p.After is null ||
+        if (m.SeasonId is null || m.StartVersion is not > 0 || m.ResultSequence is not > 0 || (!admin && m.ProcessedAt != m.RecordedAt) || string.IsNullOrWhiteSpace(m.PolicyId) || history.Any(p => p.Before is null || p.After is null ||
             (long)p.Before + p.Delta != p.After || p.BeforeTier != RankTierCalculator.Calculate(p.Before.Value).ToString() || p.AfterTier != RankTierCalculator.Calculate(p.After.Value).ToString())) return false;
         if (admin) return history.All(p => p.Delta == 0 && p.Before == p.After && p.BeforeTier == p.AfterTier);
         if (!verifyPolicy) return true;

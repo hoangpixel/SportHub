@@ -14,7 +14,7 @@ public sealed record MatchRecord(int Id, int TournamentId, int SportId, bool Ran
     string? PolicyId, int? NextMatch, string? NextSlot, DateTime? RecordedAt, DateTime? EndedAt, int? RecordedBy,
     string? Kind = null, string? Outcome = null, DateTime? AuditedAt = null, int? ForfeitingTeam = null,
     string? Reason = null, string? TieBreakType = null, int? TieBreakWinner = null, int? TieBreakActor = null,
-    DateTime? TieBreakAt = null, string BracketType = "SINGLE_ELIMINATION");
+    DateTime? TieBreakAt = null, string BracketType = "SINGLE_ELIMINATION", long? ResultSequence = null);
 public sealed record MatchRosterPlayer(int UserId, int TournamentTeamId, int SnapshotRating, string SnapshotTier, bool Eligible = true);
 public sealed record MatchHistory(int Id, int UserId, int TeamId, string Result, int? Before, int Delta,
     int? After, string? BeforeTier, string? AfterTier);
@@ -45,7 +45,7 @@ public class MatchIntegrationRepository(AppDbContext context)
                 m.team1_score,m.team2_score,m.winner_tournament_team_id,m.rating_processed_at,
                 m.rating_policy,m.next_match_id,m.next_match_slot,m.result_recorded_at,m.actual_end_at,m.result_recorded_by,
                 m.result_kind,m.rating_outcome,m.result_audited_at,m.forfeiting_team_id,m.result_reason,
-                m.tiebreak_type,m.tiebreak_winner_id,m.tiebreak_recorded_by,m.tiebreak_recorded_at,t.bracket_type
+                m.tiebreak_type,m.tiebreak_winner_id,m.tiebreak_recorded_by,m.tiebreak_recorded_at,t.bracket_type,m.result_sequence
             FROM matches m JOIN tournaments t ON t.id=m.tournament_id WHERE m.id=@id
             """ + (locked ? " FOR UPDATE" : ""), ("@id", id));
         await using var reader = await command.ExecuteReaderAsync(token);
@@ -56,7 +56,7 @@ public class MatchIntegrationRepository(AppDbContext context)
         return new(reader.GetInt32(0), reader.GetInt32(1), reader.GetInt32(2), reader.GetBoolean(3), String(4) ?? "",
             Int(5), Int(6), reader.GetString(7), Int(8), Int(9), Int(10), Date(11), Int(12), Int(13), Int(14),
             Int(15), Date(16), String(17), Int(18), String(19), Date(20), Date(21), Int(22), String(23), String(24),
-            Date(25), Int(26), String(27), String(28), Int(29), Int(30), Date(31), String(32) ?? "");
+            Date(25), Int(26), String(27), String(28), Int(29), Int(30), Date(31), String(32) ?? "", reader.IsDBNull(33) ? null : reader.GetInt64(33));
     }
 
     public async Task<List<MatchRosterPlayer>> RosterAsync(MatchRecord match, CancellationToken token)
@@ -130,15 +130,15 @@ public class MatchIntegrationRepository(AppDbContext context)
     }
 
     public virtual Task CompleteResultAsync(MatchRecord match, MatchResultCommand result, string kind, string? outcome,
-        int winner, int actor, DateTime now, string? policy) => ExecuteAsync("""
+        int winner, int actor, DateTime now, string? policy, long? sequence = null) => ExecuteAsync("""
         UPDATE matches SET team1_score=@s1,team2_score=@s2,winner_tournament_team_id=@winner,status='COMPLETED',
           actual_end_at=@now,result_recorded_by=@actor,result_recorded_at=@now,updated_at=@now,
           rating_processed_at=@processed,rating_policy=@policy,result_kind=@kind,rating_outcome=@outcome,
-          result_audited_at=@now,forfeiting_team_id=@forfeit,result_reason=@reason,
+          result_audited_at=@now,result_sequence=@sequence,forfeiting_team_id=@forfeit,result_reason=@reason,
           tiebreak_type=@tieType,tiebreak_winner_id=@tieWinner,tiebreak_recorded_by=@tieActor,tiebreak_recorded_at=@tieAt
         WHERE id=@id AND status=@previous
         """, ("@s1", result.Team1Score), ("@s2", result.Team2Score), ("@winner", winner), ("@now", now), ("@actor", actor),
-        ("@processed", match.Ranked && outcome is not null ? now : null), ("@policy", policy), ("@kind", kind), ("@outcome", outcome),
+        ("@processed", match.Ranked && outcome is not null ? now : null), ("@policy", policy), ("@kind", kind), ("@outcome", outcome), ("@sequence", sequence),
         ("@forfeit", result.ForfeitingTeamId), ("@reason", result.Reason), ("@tieType", result.TieBreakType),
         ("@tieWinner", result.TieBreakWinnerTeamId), ("@tieActor", result.TieBreakWinnerTeamId is null ? null : actor),
         ("@tieAt", result.TieBreakWinnerTeamId is null ? null : now), ("@id", match.Id), ("@previous", match.Status));

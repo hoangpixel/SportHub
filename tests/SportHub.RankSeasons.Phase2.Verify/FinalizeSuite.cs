@@ -79,7 +79,7 @@ internal sealed class FinalizeSuite(string connection, FixtureRegistry registry,
             Check(snapshot.ArchivedAt == result.ClosedAt && snapshot.ArchivedAt.Kind == DateTimeKind.Utc,
                 $"Snapshot timestamp mismatch: stored={snapshot.ArchivedAt:O}; result={result.ClosedAt:O}");
             Check(rank.RatingPoints == expectedRating && rank.Tier == RankTierCalculator.Calculate(expectedRating) &&
-                rank.Matches == 0 && rank.Wins == 0 && rank.Losses == 0 && rank.Draws == 0 &&
+                rank.Matches == old.Matches && rank.Wins == old.Wins && rank.Losses == old.Losses && rank.Draws == old.Draws &&
                 rank.UpdatedAt == result.ClosedAt && rank.CreatedAt == old.CreatedAt, "Rank reset is incomplete or wrong.");
         }
         var state = await State(group.SeasonId);

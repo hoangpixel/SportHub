@@ -11,5 +11,6 @@ public interface IUserSportRankRepository
     
     Task AddAsync(UserSportRank userSportRank);
     Task SaveChangesAsync();
+    Task ValidateCurrentEnrollmentAsync(UserSportRank rank);
     Task WithSeasonBarrierAsync(int sportId, bool manualElo, Func<Task> action);
 }

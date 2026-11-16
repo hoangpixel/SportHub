@@ -35,7 +35,7 @@ internal sealed class MatchFixtures
 
     public async Task<MatchFixture> CreateAsync(string connection,string folder,string name,bool ranked=true)
     {
-        var group=await Parents.CreateAsync(name,[350,350,900],connection,Path.Combine(folder,"parents.json"),initialStatus:RankSeasonStatus.ACTIVE);
+        var group=await Parents.CreateAsync(name,[350,350,900],connection,Path.Combine(folder,"parents.json"),initialStatus:RankSeasonStatus.ACTIVE,zeroCounters:true);
         await using var context=FixtureRegistry.Context(connection);
         await using var transaction=await context.Database.BeginTransactionAsync();
         var sql=new MatchIntegrationRepository(context);
@@ -95,7 +95,7 @@ internal sealed class MatchFixtures
     public async Task CleanupAsync(string connection,string folder)
     {
         var expectedTables=new[]{"permissions","roles","rolepermissions","userroles","teams","teammembers","tournament_roster_nominations"}.Concat(SupplementalSchema.Tables).ToHashSet();
-        if(Rows.Keys.Any(t=>!expectedTables.Contains(t)) || Rows.Values.SelectMany(ids=>ids).Any(id=>id<=0) || !(Parents.Prefix.StartsWith("rs_p3_") || Parents.Prefix.StartsWith("rs_p4_")))
+        if(Rows.Keys.Any(t=>!expectedTables.Contains(t)) || Rows.Values.SelectMany(ids=>ids).Any(id=>id<=0) || !(Parents.Prefix.StartsWith("rs_p3_") || Parents.Prefix.StartsWith("rs_p4_") || Parents.Prefix.StartsWith("rs_p5_")))
             throw new InvalidOperationException("Invalid Phase 3 fixture registry.");
         await using var context=FixtureRegistry.Context(connection);
         await context.Database.OpenConnectionAsync();
@@ -108,7 +108,7 @@ internal sealed class MatchFixtures
             await using var exists=sql.Command("SELECT COUNT(*) FROM Sports WHERE Id=@id",("@id",id));
             if(Convert.ToInt32(await exists.ExecuteScalarAsync())>0) await RankSeasonWriteLock.AcquireAsync(context,id);
         }
-        if (Parents.Prefix.StartsWith("rs_p4_"))
+        if (Parents.Prefix.StartsWith("rs_p4_") || Parents.Prefix.StartsWith("rs_p5_"))
         {
             // Recover a service commit whose response/ID journal write was interrupted.
             // Require owned Sport + actor + exact fixture name prefix before adopting a tournament.
@@ -141,6 +141,9 @@ internal sealed class MatchFixtures
         var archives=await context.UserSeasonRankResults.Where(r=>parentUserIds.Contains(r.UserId) || parentSeasonIds.Contains(r.SeasonId)).AsNoTracking().ToListAsync();
         if(archives.Any(r=>!parentUserIds.Contains(r.UserId) || !parentSeasonIds.Contains(r.SeasonId))) throw new InvalidOperationException("Unowned archive depends on fixture parents.");
         owned["userseasonrankresults"]=archives.Select(r=>r.Id).ToHashSet();
+        var enrollments=await context.UserSeasonEnrollments.Where(e=>parentUserIds.Contains(e.UserId) || parentSeasonIds.Contains(e.SeasonId)).AsNoTracking().ToListAsync();
+        if(enrollments.Any(e=>!parentUserIds.Contains(e.UserId) || !parentSeasonIds.Contains(e.SeasonId) || !Parents.Ranks.Contains(new(e.UserSportRankId,e.UserId,e.SportId))))throw new InvalidOperationException("Unowned enrollment depends on fixture parents.");
+        owned["userseasonenrollments"]=enrollments.Select(e=>e.Id).ToHashSet();
         var userSet=Set(Parents.Users.Keys); var sportSet=Set(Parents.Sports.Keys);
         var predicates=new Dictionary<string,string>
         {

@@ -55,11 +55,11 @@ internal sealed class Phase4Suite(string connection,string folder,MatchFixtures 
         }
         journal.Save(folder);
     }
-    private async Task<TournamentFixture> Create(string name,int[]? a=null,int[]? b=null,bool ready=true)
+    internal async Task<TournamentFixture> Create(string name,int[]? a=null,int[]? b=null,bool ready=true,bool activate=true)
     {
         a??=[300,400];b??=[350,350];
         var ratings=new[]{350,a[0],a[1],900,b[0],b[1],b.Length>2?b[2]:350,950,350,350,350,350,350,350};
-        var g=await journal.Parents.CreateAsync(name,ratings,connection,Path.Combine(folder,"parents.json"),initialStatus:RankSeasonStatus.ACTIVE);
+        var g=await journal.Parents.CreateAsync(name,ratings,connection,Path.Combine(folder,"parents.json"),initialStatus:activate?RankSeasonStatus.ACTIVE:RankSeasonStatus.UPCOMING,zeroCounters:true);
         int[] teams=new int[8];int[][] rosters=new int[8][];var actor=g.UserIds[0];
         await using(var c=Context())
         {
@@ -164,7 +164,7 @@ internal sealed class Phase4Suite(string connection,string folder,MatchFixtures 
         await using(var c=Context())
         {
             await c.UserSportRanks.Where(r=>r.SportId==overflow.Group.SportId && overflow.Selected.Contains(r.UserId)).ExecuteUpdateAsync(s=>s.SetProperty(r=>r.RatingPoints,350).SetProperty(r=>r.RankTier,RankTier.GOLD));
-            await c.UserSportRanks.Where(r=>r.SportId==overflow.Group.SportId && r.UserId==overflow.Selected[0]).ExecuteUpdateAsync(s=>s.SetProperty(r=>r.RankedMatches,int.MaxValue));
+            await c.UserSportRanks.Where(r=>r.SportId==overflow.Group.SportId && r.UserId==overflow.Selected[0]).ExecuteUpdateAsync(s=>s.SetProperty(r=>r.RankedMatches,int.MaxValue).SetProperty(r=>r.Wins,int.MaxValue));
         }
         try{await Result(overflow,new(1,0));throw new Exception("Counter overflow not rejected.");}catch(OverflowException){}
         Check((await History(overflow.Match)).All(p=>p.Result=="PENDING") && (await Read(overflow.Match)).AuditedAt is null,"Counter overflow leaked audit.");
@@ -288,6 +288,8 @@ internal sealed class Phase4Suite(string connection,string folder,MatchFixtures 
         await c.TeamMembers.Where(m=>m.TeamId==pending.Teams[0] && m.UserId==pending.Rosters[0][0]).ExecuteUpdateAsync(s=>s.SetProperty(m=>m.Status,"PENDING"));
         await Rejected(()=>Registration(c).ReviewAsync(pending.Tournament,pending.Registrations[0],true,pending.Actor),"Pending member was frozen.");
         await c.TeamMembers.Where(m=>m.TeamId==pending.Teams[0]).ExecuteUpdateAsync(s=>s.SetProperty(m=>m.Status,"ACTIVE"));
+        // Negative fixture only: remove its owned enrollment before removing the FK-protected rank.
+        await c.UserSeasonEnrollments.Where(e=>e.SeasonId==pending.Group.SeasonId && e.UserId==pending.Rosters[0][0]).ExecuteDeleteAsync();
         await c.UserSportRanks.Where(r=>r.SportId==pending.Group.SportId && r.UserId==pending.Rosters[0][0]).ExecuteDeleteAsync();
         await Rejected(()=>Registration(c).ReviewAsync(pending.Tournament,pending.Registrations[0],true,pending.Actor),"Rankless member was frozen.");
         await c.Users.Where(u=>u.Id==f.Selected[0]).ExecuteUpdateAsync(s=>s.SetProperty(u=>u.Status,UserStatus.Inactive));

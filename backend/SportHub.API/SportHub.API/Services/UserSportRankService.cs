@@ -31,6 +31,11 @@ namespace SportHub.API.Services
         {
             await _repository.WithSeasonBarrierAsync(sportId, false, async () =>
             {
+                if (await _repository.GetByUserAndSportAsync(userId, sportId) is { } existing)
+                {
+                    await _repository.ValidateCurrentEnrollmentAsync(existing);
+                    return;
+                }
                 UserSportRank rank =
                     new UserSportRank(userId, sportId);
 

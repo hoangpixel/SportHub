@@ -26,6 +26,7 @@ internal sealed class FixtureRegistry
     public Dictionary<int, string> Seasons { get; set; } = [];
     public List<RankIdentity> Ranks { get; set; } = [];
     public List<SnapshotIdentity> Snapshots { get; set; } = [];
+    public List<SnapshotIdentity> Enrollments { get; set; } = [];
     public List<TransientIdentity> RolledBackRows { get; set; } = [];
     public bool Cleaned { get; set; }
 
@@ -57,7 +58,7 @@ internal sealed class FixtureRegistry
 
     public static FixtureRegistry Read(string path)
     {
-        var roots = new[] { "rank-seasons-phase2", "rank-seasons-phase3", "rank-seasons-phase4" }.Select(folder=>
+        var roots = new[] { "rank-seasons-phase2", "rank-seasons-phase3", "rank-seasons-phase4", "rank-seasons-phase5" }.Select(folder=>
             Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), ".local-database", folder))+Path.DirectorySeparatorChar);
         if (!roots.Any(root=>Path.GetFullPath(path).StartsWith(root,StringComparison.OrdinalIgnoreCase)))
             throw new InvalidOperationException("Recovery registry must be inside .local-database/rank-seasons-phase2.");
@@ -69,7 +70,7 @@ internal sealed class FixtureRegistry
 
     private void Validate()
     {
-        if (Database != "sporthub" || !Regex.IsMatch(Prefix, "^rs_p[234]_[0-9a-f]{32}$") ||
+        if (Database != "sporthub" || !Regex.IsMatch(Prefix, "^rs_p[2345]_[0-9a-f]{32}$") ||
             Users.Values.Concat(Sports.Values).Concat(Seasons.Values).Any(name => !name.StartsWith(Prefix + "_", StringComparison.Ordinal)) ||
             Users.Keys.Concat(Sports.Keys).Concat(Seasons.Keys).Any(id => id <= 0) ||
             Ranks.Any(r => !Users.ContainsKey(r.UserId) || !Sports.ContainsKey(r.SportId)))
@@ -77,11 +78,11 @@ internal sealed class FixtureRegistry
     }
 
     public async Task<FixtureGroup> CreateAsync(string name, int[] ratings, string connectionString, string path, int extraUsers = 0,
-        RankSeasonStatus initialStatus = RankSeasonStatus.CLOSING)
+        RankSeasonStatus initialStatus = RankSeasonStatus.CLOSING, bool zeroCounters = false)
     {
         await using var context = Context(connectionString);
         await using var transaction = await context.Database.BeginTransactionAsync();
-        var now = DateTime.UtcNow;
+        var now = SportHub.API.Services.SeasonEnrollmentService.UtcNow(TimeProvider.System);
         var sport = new Sport { Name = Prefix + "_" + name + "_Badminton" };
         var otherSport = new Sport { Name = Prefix + "_" + name + "_Football" };
         context.Sports.AddRange(sport, otherSport);
@@ -104,26 +105,42 @@ internal sealed class FixtureRegistry
             ranks.Add(new(users[index].Id, sport.Id)
             {
                 RatingPoints = ratings[index], RankTier = RankTierCalculator.Calculate(ratings[index]),
-                RankedMatches = 7, Wins = 4, Losses = 2, Draws = 1
+                RankedMatches = 0, Wins = 0, Losses = 0, Draws = 0
             });
             ranks.Add(new(users[index].Id, otherSport.Id)
             {
-                RatingPoints = 777 + index, RankTier = RankTier.MASTER,
-                RankedMatches = 9, Wins = 5, Losses = 3, Draws = 1
+                RatingPoints = 777 + index, RankTier = RankTierCalculator.Calculate(777 + index),
+                RankedMatches = 0, Wins = 0, Losses = 0, Draws = 0
             });
         }
         context.UserSportRanks.AddRange(ranks);
         var season = new RankSeason(sport.Id, 1, Prefix + "_" + name + "_S1", now.AddDays(-30),
-            initialStatus==RankSeasonStatus.ACTIVE?now.AddDays(30):now, now);
-        season.TransitionTo(RankSeasonStatus.ACTIVE, now);
-        if(initialStatus==RankSeasonStatus.CLOSING) season.TransitionTo(RankSeasonStatus.CLOSING, now);
+            now.AddDays(30), now);
         var otherSeason = new RankSeason(otherSport.Id, 1, Prefix + "_" + name + "_OtherS1", now.AddDays(-30), now.AddDays(30), now);
-        otherSeason.TransitionTo(RankSeasonStatus.ACTIVE, now);
         context.RankSeasons.AddRange(season, otherSeason);
         await context.SaveChangesAsync();
         Seasons.Add(season.Id, season.Name);
         Seasons.Add(otherSeason.Id, otherSeason.Name);
         Ranks.AddRange(ranks.Select(r => new RankIdentity(r.Id, r.UserId, r.SportId)));
+        // Controlled engine fixtures: enroll zero-counter starting records first, then seed
+        // synthetic season counters for the existing fixture-only completion gate. Never legacy repair.
+        if(initialStatus!=RankSeasonStatus.UPCOMING)
+        {
+            var enrollments=ranks.Select(r=>new UserSeasonEnrollment(r.SportId==sport.Id?season.Id:otherSeason.Id,2,r,SeasonEnrollmentSource.FRESH_START,now)).ToArray();
+            context.UserSeasonEnrollments.AddRange(enrollments);
+            await context.SaveChangesAsync();
+            Enrollments.AddRange(enrollments.Select(e=>new SnapshotIdentity(e.Id,e.SeasonId,e.UserId)));
+            season.ActivateWithEnrollments(now);otherSeason.ActivateWithEnrollments(now);
+            await context.SaveChangesAsync(); // Persist the audited UPCOMING -> ACTIVE boundary before CLOSING.
+            if(initialStatus==RankSeasonStatus.CLOSING)season.TransitionTo(RankSeasonStatus.CLOSING,now);
+            if(!zeroCounters)
+                foreach(var rank in ranks)
+                {
+                    var other=rank.SportId==otherSport.Id;
+                    rank.RankedMatches=other?9:7;rank.Wins=other?5:4;rank.Losses=other?3:2;rank.Draws=1;
+                }
+            await context.SaveChangesAsync();
+        }
         Save(path);
         await transaction.CommitAsync();
         Console.WriteLine($"Fixture {name}: Sports={sport.Id},{otherSport.Id}; Seasons={season.Id},{otherSeason.Id}; Users={users.Length}; Ranks={ranks.Count}");
@@ -170,6 +187,14 @@ internal sealed class FixtureRegistry
         if (ranks.Any(r => !Ranks.Contains(new(r.Id, r.UserId, r.SportId))))
             throw new InvalidOperationException("Unowned rank depends on fixture parents; cleanup refused.");
         var snapshots = await context.UserSeasonRankResults.Where(r => userIds.Contains(r.UserId) || seasonIds.Contains(r.SeasonId)).ToListAsync();
+        var enrollments = await context.UserSeasonEnrollments.Where(e => userIds.Contains(e.UserId) || seasonIds.Contains(e.SeasonId)).ToListAsync();
+        if(enrollments.Any(e=>!seasonIds.Contains(e.SeasonId) || !userIds.Contains(e.UserId) || !Ranks.Contains(new(e.UserSportRankId,e.UserId,e.SportId))))
+            throw new InvalidOperationException("Unowned enrollment depends on fixture parents.");
+        foreach(var e in enrollments)
+        {
+            var id=new SnapshotIdentity(e.Id,e.SeasonId,e.UserId);
+            if(!Enrollments.Contains(id))Enrollments.Add(id);
+        }
         if (snapshots.Any(r => !seasonIds.Contains(r.SeasonId) || !userIds.Contains(r.UserId)))
             throw new InvalidOperationException("Unowned snapshot depends on fixture parents; cleanup refused.");
         // Discover committed snapshots after a crash/uncertain response using BOTH owned season and user IDs.
@@ -185,6 +210,8 @@ internal sealed class FixtureRegistry
         var rankIds = ranks.Select(r => r.Id).ToArray();
         Console.WriteLine($"Cleanup registry: {path}; Users={userIds.Length}; Sports={sportIds.Length}; Seasons={seasonIds.Length}; Ranks={rankIds.Length}; Snapshots={snapshotIds.Length}");
         await context.UserSeasonRankResults.Where(r => snapshotIds.Contains(r.Id)).ExecuteDeleteAsync();
+        var enrollmentIds=enrollments.Select(e=>e.Id).ToArray();
+        await context.UserSeasonEnrollments.Where(e=>enrollmentIds.Contains(e.Id)).ExecuteDeleteAsync();
         await context.UserSportRanks.Where(r => rankIds.Contains(r.Id)).ExecuteDeleteAsync();
         await context.RankSeasons.Where(s => seasonIds.Contains(s.Id)).ExecuteDeleteAsync();
         await context.Sports.Where(s => sportIds.Contains(s.Id)).ExecuteDeleteAsync();
@@ -211,7 +238,7 @@ internal sealed class FixtureRegistry
             while (await reader.ReadAsync()) references.Add((reader.GetString(0), reader.GetString(1), reader.GetString(2).ToLowerInvariant()));
         foreach (var reference in references)
         {
-            if (new[] { "usersportranks", "rankseasons", "userseasonrankresults" }.Contains(reference.Table.ToLowerInvariant())) continue;
+            if (new[] { "usersportranks", "rankseasons", "userseasonrankresults", "userseasonenrollments" }.Contains(reference.Table.ToLowerInvariant())) continue;
             var ids = reference.Parent switch { "users" => users, "sports" => sports, _ => seasons };
             if (ids.Length == 0) continue;
             var parameters = ids.Select((_, index) => "@id" + index).ToArray();

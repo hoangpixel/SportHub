@@ -13,6 +13,7 @@ public static class RankingServiceCollectionExtensions
         services.AddScoped<IRankedMatchRatingPolicy, TeamEloPolicyV1>();
         services.AddScoped<Repositories.MatchIntegrationRepository>();
         services.AddScoped<RankedMatchService>();
+        services.AddScoped<SeasonEnrollmentService>();
         return services;
     }
 }

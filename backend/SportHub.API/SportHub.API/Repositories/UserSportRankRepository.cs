@@ -12,7 +12,7 @@ public class UserSportRankRepository : IUserSportRankRepository
         async Task Validate()
         {
             if (await _context.RankSeasons.AnyAsync(s => s.SportId == sportId) &&
-                (manualElo || !await _context.RankSeasons.AnyAsync(s => s.SportId == sportId && s.Status == Enums.RankSeasonStatus.ACTIVE)))
+                (manualElo || !await _context.RankSeasons.AnyAsync(s => s.SportId == sportId && s.Status == Enums.RankSeasonStatus.ACTIVE && s.EnrollmentActivatedAt != null)))
                 throw new Exceptions.ConflictException("Rank changes require an ACTIVE season and ranked Elo must originate from Match processing.");
         }
         if (!_context.Database.IsRelational()) { await Validate(); await action(); return; }
@@ -23,6 +23,7 @@ public class UserSportRankRepository : IUserSportRankRepository
         try
         {
             await Data.RankSeasonWriteLock.AcquireAsync(_context, sportId);
+            await _context.RankSeasons.FromSqlInterpolated($"SELECT * FROM RankSeasons WHERE SportId={sportId} AND Status IN ('ACTIVE','CLOSING') FOR UPDATE").ToListAsync();
             await Validate();
             await action();
             await transaction.CommitAsync();
@@ -80,8 +81,20 @@ public class UserSportRankRepository : IUserSportRankRepository
         await _context.UserSportRanks.AddAsync(userSportRank);
     }
 
-    public Task SaveChangesAsync()
+    public async Task ValidateCurrentEnrollmentAsync(UserSportRank rank)
     {
-        return _context.SaveChangesAsync();
+        var season = await _context.RankSeasons.AsNoTracking().SingleOrDefaultAsync(s => s.SportId == rank.SportId && s.Status == Enums.RankSeasonStatus.ACTIVE);
+        if (season is null) return;
+        var enrollment = await _context.UserSeasonEnrollments.AsNoTracking().SingleOrDefaultAsync(e => e.SeasonId == season.Id && e.UserId == rank.UserId);
+        if (enrollment is null || !enrollment.Matches(season, rank)) throw new Exceptions.ConflictException("Existing rank has no valid Season enrollment; no automatic legacy bootstrap.");
+    }
+
+    public async Task SaveChangesAsync()
+    {
+        var added = _context.ChangeTracker.Entries<UserSportRank>().Where(e => e.State == EntityState.Added).Select(e => e.Entity).ToArray();
+        if (added.Length > 0 && _context.Database.IsRelational() && _context.Database.CurrentTransaction is null)
+            throw new InvalidOperationException("Rank creation requires the Sport transaction barrier.");
+        await _context.SaveChangesAsync();
+        if (added.Length > 0) await Services.SeasonEnrollmentService.EnrollNewRanksAsync(_context, added);
     }
 }
