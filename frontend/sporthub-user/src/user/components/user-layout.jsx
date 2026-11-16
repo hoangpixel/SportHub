@@ -7,10 +7,12 @@ import {
 import { cn } from '@/services/utils';
 import { jwtDecode } from "jwt-decode";
 import { getAuthClaims } from '@/services/authz';
+import { canManageSeasons } from '@/services/season-contract';
 import axiosClient from '@/config/axiosClient';
 import { UserFooter } from './user-footer';
 
 const navLinks = [
+  { title: 'Bảng xếp hạng', href: '/leaderboard' },
   { title: 'Khám phá', href: '/' },
   { title: 'Đặt sân', href: '/venues' },
   { title: 'Tìm kèo', href: '/open-play' },
@@ -37,6 +39,7 @@ export function UserLayout({ children }) {
   // 1. Lấy thông tin xác thực từ token và auth claims
   const token = typeof window !== 'undefined' ? localStorage.getItem('accessToken') : null;
   const { roles, username: authUsername, email: authEmail, isAuthenticated } = getAuthClaims();
+  const canAccessSeasons = canManageSeasons(getAuthClaims());
   let username = authUsername;
   let email = authEmail;
 
@@ -282,7 +285,7 @@ export function UserLayout({ children }) {
             </span>
           </Link>
 
-          <nav className="hidden md:flex items-center gap-7" aria-label="Menu chính">
+          <nav className="hidden xl:flex items-center gap-4 whitespace-nowrap" aria-label="Menu chính">
             {navLinks.map((item) => {
               const active = activePath(pathname, item.href);
               return (
@@ -302,7 +305,7 @@ export function UserLayout({ children }) {
             })}
           </nav>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1 sm:gap-3">
             <button
               onClick={() => navigate('/venues')}
               className="flex size-9 items-center justify-center rounded-full hover:bg-muted transition-colors cursor-pointer text-muted-foreground hover:text-foreground"
@@ -383,6 +386,7 @@ export function UserLayout({ children }) {
 
                       <div className="my-1 border-t border-border" />
 
+                      {canAccessSeasons && <Link to="/admin/rank-seasons" className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent text-primary"><Trophy className="size-4"/> Quản lý mùa xếp hạng</Link>}
                       {canAccessAdmin && (
                         <Link
                           to="/admin"
@@ -414,7 +418,7 @@ export function UserLayout({ children }) {
             )}
 
             <button
-              className="flex size-9 items-center justify-center rounded-lg hover:bg-muted md:hidden cursor-pointer"
+              className="flex size-9 items-center justify-center rounded-lg hover:bg-muted xl:hidden cursor-pointer"
               onClick={() => setMobileOpen(true)}
               aria-label="Mở menu"
             >
@@ -426,7 +430,7 @@ export function UserLayout({ children }) {
 
       {/* Mobile Drawer */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 md:hidden">
+        <div className="fixed inset-0 z-50 xl:hidden">
           <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setMobileOpen(false)} />
           <aside className="absolute right-0 top-0 h-full w-72 bg-card p-6 shadow-xl flex flex-col justify-between">
             <div>
@@ -456,6 +460,7 @@ export function UserLayout({ children }) {
                 })}
               </nav>
             </div>
+            {canAccessSeasons && <Link to="/admin/rank-seasons" className="flex items-center gap-2 border-t pt-4 text-sm font-semibold text-primary"><Trophy className="size-4"/> Quản lý mùa xếp hạng</Link>}
             {canAccessAdmin && (
               <div className="border-t pt-4">
                 <Link

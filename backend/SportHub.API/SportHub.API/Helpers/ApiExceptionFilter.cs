@@ -13,6 +13,8 @@ public sealed class ApiExceptionFilter : IExceptionFilter
         {
             ArgumentException => StatusCodes.Status400BadRequest,
             ConflictException => StatusCodes.Status409Conflict,
+            Services.SeasonAdminForbiddenException => StatusCodes.Status403Forbidden,
+            KeyNotFoundException => StatusCodes.Status404NotFound,
             _ => 0
         };
         if (status == 0) return;

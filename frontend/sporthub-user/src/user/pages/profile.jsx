@@ -10,6 +10,7 @@ import { userService } from '@/services/userService';
 import { authService } from '@/services/authService';
 import { showToast, showErrorAlert } from '@/services/toast';
 import { cn } from '@/services/utils';
+import ProfileSeasonHistory from '@/user/components/profile-season-history';
 
 export function ProfileSidebar({ activeTab }) {
   const navigate = useNavigate();
@@ -244,7 +245,7 @@ export default function UserProfilePage() {
         <div className="flex flex-col md:flex-row gap-8">
           <ProfileSidebar activeTab="profile" />
 
-          <div className="flex-1">
+          <div className="flex-1 min-w-0">
             <div className="mb-6">
               <h1 className="text-2xl font-bold tracking-tight text-foreground">Hồ sơ cá nhân</h1>
               <p className="text-xs text-muted-foreground mt-1">
@@ -445,6 +446,7 @@ export default function UserProfilePage() {
                 )}
               </CardContent>
             </Card>
+            <ProfileSeasonHistory />
           </div>
         </div>
       </div>

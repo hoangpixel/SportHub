@@ -39,6 +39,9 @@ import UserOpenPlayPage from '@/user/pages/open-play';
 // Auth
 import ProtectedRoute from '@/components/auth/ProtectedRoute';
 import AccessRoute from '@/components/auth/AccessRoute';
+import SeasonAdminRoute from '@/components/auth/SeasonAdminRoute';
+import RankSeasonsPage, { RankSeasonDetailPage, RankReadinessPage, RankSchedulerPage } from '@/admin/pages/rank-seasons';
+import LeaderboardPage from '@/user/pages/leaderboard';
 
 export default function App() {
   return (
@@ -49,6 +52,7 @@ export default function App() {
       <Route path="/register" element={<UserLoginPage />} />
 
       {/* ===== User Facing Routes ===== */}
+      <Route path="/leaderboard" element={<UserLayout><LeaderboardPage /></UserLayout>} />
       <Route path="/" element={<UserLayout><UserHomePage /></UserLayout>} />
       <Route path="/venues" element={<UserLayout><UserVenuesPage /></UserLayout>} />
       <Route path="/venues/:id" element={<UserLayout><UserVenueDetailPage /></UserLayout>} />
@@ -66,6 +70,10 @@ export default function App() {
       <Route path="/match-history" element={<ProtectedRoute><UserLayout><UserOpenPlayPage /></UserLayout></ProtectedRoute>} />
 
       {/* ===== Admin Routes ===== */}
+      <Route path="/admin/rank-seasons" element={<SeasonAdminRoute><AdminShell><RankSeasonsPage /></AdminShell></SeasonAdminRoute>} />
+      <Route path="/admin/rank-seasons/readiness" element={<SeasonAdminRoute><AdminShell><RankReadinessPage /></AdminShell></SeasonAdminRoute>} />
+      <Route path="/admin/rank-seasons/scheduler" element={<SeasonAdminRoute><AdminShell><RankSchedulerPage /></AdminShell></SeasonAdminRoute>} />
+      <Route path="/admin/rank-seasons/:id" element={<SeasonAdminRoute><AdminShell><RankSeasonDetailPage /></AdminShell></SeasonAdminRoute>} />
       <Route path="/admin" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']}><AdminShell><DashboardPage /></AdminShell></AccessRoute>} />
       <Route path="/admin/bookings" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['MANAGE_BOOKINGS', 'VIEW_OWNER_BOOKINGS']}><AdminShell><BookingsPage /></AdminShell></AccessRoute>} />
       <Route path="/admin/messages" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['VIEW_SUPPORT', 'MANAGE_SUPPORT']}><AdminShell><MessagesPage /></AdminShell></AccessRoute>} />

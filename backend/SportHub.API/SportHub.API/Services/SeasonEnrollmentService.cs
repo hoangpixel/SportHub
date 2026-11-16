@@ -28,6 +28,19 @@ public sealed class SeasonEnrollmentService(AppDbContext context, TimeProvider c
             await RankSeasonWriteLock.AcquireAsync(context, sport, token);
             var season = (await context.RankSeasons.FromSqlInterpolated($"SELECT * FROM RankSeasons WHERE Id={seasonId} FOR UPDATE").ToListAsync(token)).Single();
             if (season.SportId != sport) throw new ConflictException("Season Sport changed.");
+            await ActivateLockedAsync(season,expectedVersion,token);
+            await tx.CommitAsync(token);
+            return season;
+        }
+        catch { await tx.RollbackAsync(CancellationToken.None); throw; }
+        finally { context.ChangeTracker.Clear(); }
+    }
+
+    // Shared core for the audited API/worker transaction. Caller owns Sport -> Season locks.
+    internal async Task ActivateLockedAsync(RankSeason season,int? expectedVersion,CancellationToken token)
+    {
+            if(context.Database.CurrentTransaction is null)throw new InvalidOperationException("Activation requires the caller's Sport transaction.");
+            var seasonId=season.Id;var sport=season.SportId;
             var ranks = new List<UserSportRank>();
             foreach (var user in await context.UserSportRanks.Where(r => r.SportId == sport).OrderBy(r => r.UserId).Select(r => r.UserId).ToListAsync(token))
                 ranks.Add((await context.UserSportRanks.FromSqlInterpolated($"SELECT * FROM UserSportRanks WHERE SportId={sport} AND UserId={user} FOR UPDATE").ToListAsync(token)).Single());
@@ -37,8 +50,7 @@ public sealed class SeasonEnrollmentService(AppDbContext context, TimeProvider c
                 if (season.EnrollmentActivatedAt is null || (expectedVersion is not null && expectedVersion != season.Version && expectedVersion != season.Version - 1) ||
                     enrollments.Count != ranks.Count || ranks.Any(r => enrollments.Count(e => e.Matches(season, r)) != 1))
                     throw new ConflictException("Existing ACTIVE Season lacks a complete enrollment baseline; no automatic bootstrap.");
-                await tx.CommitAsync(token);
-                return season;
+                return;
             }
             var now = UtcNow(clock);
             if (season.Status != RankSeasonStatus.UPCOMING || (expectedVersion is not null && expectedVersion != season.Version) ||
@@ -46,26 +58,15 @@ public sealed class SeasonEnrollmentService(AppDbContext context, TimeProvider c
                 await context.RankSeasons.AnyAsync(s => s.SportId == sport && s.Id != seasonId && (s.Status == RankSeasonStatus.ACTIVE || s.Status == RankSeasonStatus.CLOSING), token))
                 throw new ConflictException("Season cannot activate at this time/version or has conflicting provenance.");
             if (!await context.Sports.AnyAsync(s => s.Id == sport && s.Status == "ACTIVE", token)) throw new ConflictException("Sport is not ACTIVE.");
-            var sql = new Repositories.MatchIntegrationRepository(context);
-            await using (var legacy = sql.Command("""
-                SELECT COUNT(*) FROM matches m JOIN tournaments t ON t.id=m.tournament_id
-                WHERE t.sport_id=@sport AND t.is_ranked=1 AND m.rank_season_id IS NULL
-                  AND (m.actual_start_at IS NOT NULL OR m.status IN ('IN_PROGRESS','COMPLETED') OR m.rating_processed_at IS NOT NULL
-                    OR EXISTS(SELECT 1 FROM match_participants p WHERE p.match_id=m.id))
-                  AND (m.result_kind IS NULL OR m.result_kind<>'WALKOVER')
-                """, ("@sport", sport)))
-                if (Convert.ToInt32(await legacy.ExecuteScalarAsync(token)) != 0) throw new ConflictException("Unbound legacy Match evidence requires a reviewed reconciliation.");
+            if(await context.RankSeasons.AnyAsync(s=>s.SportId==sport && s.Id!=seasonId && s.StartAt<season.EndAt && season.StartAt<s.EndAt,token))
+                throw new ConflictException("Season periods overlap; review the schedule before activation.");
+            await SeasonActivationEvidence.RequireNoUnboundConflictAsync(context,sport,token);
             foreach (var rank in ranks)
                 context.UserSeasonEnrollments.Add(new(season.Id, checked(season.Version + 1), rank,
                     rank.RankedMatches == 0 ? SeasonEnrollmentSource.FRESH_START : SeasonEnrollmentSource.LEGACY_CARRY_FORWARD, now));
             await context.SaveChangesAsync(token);
             season.ActivateWithEnrollments(now);
             await context.SaveChangesAsync(token);
-            await tx.CommitAsync(token);
-            return season;
-        }
-        catch { await tx.RollbackAsync(CancellationToken.None); throw; }
-        finally { context.ChangeTracker.Clear(); }
     }
 
     internal static async Task EnrollNewRanksAsync(AppDbContext context, IReadOnlyList<UserSportRank> ranks, CancellationToken token = default)

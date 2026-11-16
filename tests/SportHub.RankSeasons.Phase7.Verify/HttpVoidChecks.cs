@@ -38,6 +38,7 @@ internal static class HttpVoidChecks
         builder.Configuration.AddInMemoryCollection(new Dictionary<string,string?>{{"Jwt:Key",key},{"Jwt:Issuer","Phase7Fixture"},{"Jwt:Audience","Phase7FixtureClient"}});
         builder.Services.AddDbContext<AppDbContext>(o=>o.UseMySQL(cs).AddInterceptors(new FixtureCommitJournal(journal,folder)));
         builder.Services.AddRankSeasonFinalization();builder.Services.AddScoped<IEloRatingService,EloRatingService>();
+        builder.Services.Configure<SeasonLifecycleSchedulerOptions>(o=>o.Enabled=false); // Verification host never runs a global scheduler.
         builder.Services.AddScoped<IUserRepository,UserRepository>();builder.Services.AddScoped<JwtHelper>();builder.Services.AddScoped<CurrentAccountJwtEvents>();builder.Services.AddScoped<ApiExceptionFilter>();
         builder.Services.AddControllers().AddApplicationPart(typeof(RankSeasonsController).Assembly);
         builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o=>

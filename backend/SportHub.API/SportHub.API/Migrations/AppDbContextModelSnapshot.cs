@@ -417,6 +417,61 @@ namespace SportHub.API.Migrations
                         });
                 });
 
+            modelBuilder.Entity("SportHub.API.Entities.RankSeasonLifecycleAudit", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ActorUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("NewStatus")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<int>("NewVersion")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("PreviousStatus")
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<int>("PreviousVersion")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SeasonId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<int>("SportId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorUserId");
+
+                    b.HasIndex("SeasonId", "NewStatus")
+                        .IsUnique();
+
+                    b.HasIndex("SeasonId", "SportId");
+
+                    b.ToTable("RankSeasonLifecycleAudits", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_LifecycleAudit_Source", "(BINARY `Source`='MANUAL' AND `ActorUserId` IS NOT NULL) OR (BINARY `Source`='SCHEDULER' AND `ActorUserId` IS NULL AND `PreviousStatus` IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_LifecycleAudit_Transition", "(`PreviousStatus` IS NULL AND BINARY `NewStatus`='UPCOMING' AND `PreviousVersion`=0 AND `NewVersion`=1) OR (`PreviousStatus` IS NOT NULL AND `PreviousVersion`>0 AND `NewVersion`=CAST(`PreviousVersion` AS SIGNED)+1 AND ((BINARY `PreviousStatus`='UPCOMING' AND BINARY `NewStatus`='ACTIVE') OR (BINARY `PreviousStatus`='ACTIVE' AND BINARY `NewStatus`='CLOSING')))");
+                        });
+                });
+
             modelBuilder.Entity("SportHub.API.Entities.RankSeasonVoidAudit", b =>
                 {
                     b.Property<int>("Id")
@@ -1263,6 +1318,21 @@ namespace SportHub.API.Migrations
                         .IsRequired();
 
                     b.Navigation("Sport");
+                });
+
+            modelBuilder.Entity("SportHub.API.Entities.RankSeasonLifecycleAudit", b =>
+                {
+                    b.HasOne("SportHub.API.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SportHub.API.Entities.RankSeason", null)
+                        .WithMany()
+                        .HasForeignKey("SeasonId", "SportId")
+                        .HasPrincipalKey("Id", "SportId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("SportHub.API.Entities.RankSeasonVoidAudit", b =>

@@ -16,7 +16,7 @@ namespace SportHub.RankSeasons.Phase5.Verify;
 internal static class Phase5Schema
 {
     public const string Migration="20261116040322_AddSeasonEnrollmentActivationProof";
-    public static async Task ApplyOrVerifyAsync(string cs,DatabaseInspection before,bool migrate,string folder)
+    public static async Task ApplyOrVerifyAsync(string cs,DatabaseInspection before,bool migrate,string folder,bool allowPendingLifecycleAudit=false)
     {
         await Phase4Schema.ApplyOrVerifyAsync(cs,before,false,folder);
         await using var context=FixtureRegistry.Context(cs);
@@ -64,9 +64,10 @@ internal static class Phase5Schema
             await Count("SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='userseasonenrollments' AND INDEX_NAME='IX_UserSeasonEnrollments_SeasonId_UserId' AND NON_UNIQUE=0")!=2 ||
             await Count("SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='userseasonenrollments' AND REFERENCED_TABLE_NAME IS NOT NULL")!=6)
             throw new InvalidOperationException("Enrollment unique/composite FK or result sequence key missing.");
-        var after=await DatabaseInspection.ReadAsync(cs);
-        var phase7=after.Migrations.Count==15 && after.RowCounts.ContainsKey("rankseasonvoidaudits");
-        if((!phase7 && after.Migrations.Count!=14) || after.RowCounts.Count!=(phase7?32:31) || await Count("SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() AND TRIGGER_NAME IN ('TR_RankSeasons_EnrollmentActivation','TR_UserSeasonEnrollments_ActivationProof') AND ACTION_STATEMENT LIKE '%SIGNAL%45000%'")!=2)
+        var after=await DatabaseInspection.ReadAsync(cs,allowPendingLifecycleAudit && before.Migrations.Count==15);
+        var phase7=after.Migrations.Count is 15 or 16 && after.RowCounts.ContainsKey("rankseasonvoidaudits");
+        var phase8=after.Migrations.Count==16 && after.RowCounts.ContainsKey("rankseasonlifecycleaudits");
+        if((!phase7 && after.Migrations.Count!=14) || after.RowCounts.Count!=(phase8?33:phase7?32:31) || await Count("SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() AND TRIGGER_NAME IN ('TR_RankSeasons_EnrollmentActivation','TR_UserSeasonEnrollments_ActivationProof') AND ACTION_STATEMENT LIKE '%SIGNAL%45000%'")!=2)
             throw new InvalidOperationException("Phase 5 inventory differs from 14 EF migrations/30 business tables or activation proof triggers missing.");
         if(await Count("""
             SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND (

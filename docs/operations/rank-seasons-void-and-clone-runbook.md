@@ -1,5 +1,7 @@
 # Rank Seasons Phase 7 — Admin VOID & clone rehearsal
 
+Phase 8 bổ sung Admin lifecycle API, audit riêng và scheduler mặc định tắt; xem [Admin/scheduler runbook](rank-seasons-admin-and-scheduler-runbook.md). Source đã lên migration audit Phase 8; clone Phase 7 được giữ nguyên và không được truy cập/upgrade trong Phase 8. Không chạy lại restore hoặc dùng clone lịch sử với schema runtime mới mà chưa có scope được duyệt riêng.
+
 Chính sách đã được người dùng phê duyệt: **EMPTY_SEASON_VOID_V1 = VOID_WITHOUT_ELO_RESET**. VOID là lifecycle riêng, không gọi finalize/reset. Runtime finalize thông thường tiếp tục dùng `UnavailableSeasonMatchCompletionGate`.
 
 ## 1. Contract trước khi Admin VOID

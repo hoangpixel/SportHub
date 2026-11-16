@@ -36,7 +36,7 @@ internal sealed record DatabaseInspection(string Host, uint Port, string Databas
             while (await reader.ReadAsync()) migrations.Add(reader.GetString(0));
         await using var context = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseMySQL(connectionString).Options);
         var expected=context.Database.GetMigrations().ToArray();
-        if (expected.Length!=15 || expected[^1]!="20261116060712_AddRankSeasonVoidLifecycle" ||
+        if (expected.Length!=16 || expected[^1]!="20261116074446_AddRankSeasonLifecycleAudits" ||
             !(migrations.Count==expected.Length || allowPendingEnrollment && migrations.Count>=12 && migrations.Count<expected.Length) ||
             !migrations.SequenceEqual(expected.Take(migrations.Count)) || context.Database.HasPendingModelChanges())
             throw new InvalidOperationException("Phase 1 migration history/model does not match the required baseline.");

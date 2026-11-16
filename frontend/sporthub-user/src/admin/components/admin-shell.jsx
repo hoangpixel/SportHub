@@ -36,6 +36,7 @@ import { cn } from '@/services/utils';
 
 const operations = [
   { title: 'Tổng quan', href: '/admin', icon: Home },
+  { title: 'Mùa xếp hạng', href: '/admin/rank-seasons', icon: Trophy, permissions: ['MANAGE_RANK_SEASONS'], strictPermission: true },
   { title: 'Cơ sở & Sân', href: '/admin/venues', icon: Goal, permissions: ['VIEW_VENUES'] },
   { title: 'Lịch sân', href: '/admin/schedule', icon: CalendarDays, permissions: ['VIEW_COURTS'] },
   { title: 'Đặt sân', href: '/admin/bookings', icon: Ticket, permissions: ['MANAGE_BOOKINGS', 'VIEW_OWNER_BOOKINGS', 'VIEW_OWN_BOOKINGS'] },
@@ -81,7 +82,7 @@ export function AdminShell({ children }) {
 
   const visibleOperations = operations.filter((item) => {
     if (!item.permissions || item.permissions.length === 0) return true;
-    if (isAdmin) return true;
+    if (isAdmin && !item.strictPermission) return true;
     return hasPermission(item.permissions);
   });
 

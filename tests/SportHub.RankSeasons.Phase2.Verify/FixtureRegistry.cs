@@ -58,7 +58,7 @@ internal sealed class FixtureRegistry
 
     public static FixtureRegistry Read(string path)
     {
-        var roots = new[] { "rank-seasons-phase2", "rank-seasons-phase3", "rank-seasons-phase4", "rank-seasons-phase5", "rank-seasons-phase6", "rank-seasons-phase7" }.Select(folder=>
+        var roots = new[] { "rank-seasons-phase2", "rank-seasons-phase3", "rank-seasons-phase4", "rank-seasons-phase5", "rank-seasons-phase6", "rank-seasons-phase7", "rank-seasons-phase8" }.Select(folder=>
             Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), ".local-database", folder))+Path.DirectorySeparatorChar);
         if (!roots.Any(root=>Path.GetFullPath(path).StartsWith(root,StringComparison.OrdinalIgnoreCase)))
             throw new InvalidOperationException("Recovery registry must be inside .local-database/rank-seasons-phase2.");
@@ -70,7 +70,7 @@ internal sealed class FixtureRegistry
 
     private void Validate()
     {
-        if (!(Database == "sporthub" || Database == "sporthub_rs_phase7_clone" && Prefix.StartsWith("rs_p7_",StringComparison.Ordinal)) || !Regex.IsMatch(Prefix, "^rs_p[234567]_[0-9a-f]{32}$") ||
+        if (!(Database == "sporthub" || Database == "sporthub_rs_phase7_clone" && Prefix.StartsWith("rs_p7_",StringComparison.Ordinal)) || !Regex.IsMatch(Prefix, "^rs_p[2345678]_[0-9a-f]{32}$") ||
             Users.Values.Concat(Sports.Values).Concat(Seasons.Values).Any(name => !name.StartsWith(Prefix + "_", StringComparison.Ordinal)) ||
             Users.Keys.Concat(Sports.Keys).Concat(Seasons.Keys).Any(id => id <= 0) ||
             Ranks.Any(r => !Users.ContainsKey(r.UserId) || !Sports.ContainsKey(r.SportId)))

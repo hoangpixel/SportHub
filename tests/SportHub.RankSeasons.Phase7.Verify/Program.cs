@@ -61,7 +61,7 @@ try
     }
     else if(mode=="--inspect" && args.Length<=1)
     {
-        if(before.Migrations.Length==15){await Phase7Schema.Verify(source,false);await using var c=Phase7Schema.Context(source);await DiagnosticArtifacts.SaveAsync(folder,await new RankSeasonDiagnosticsService(c,TimeProvider.System).InspectAsync());}
+        if(before.Migrations.Length is 15 or 16){await Phase7Schema.Verify(source,false);await using var c=Phase7Schema.Context(source);await DiagnosticArtifacts.SaveAsync(folder,await new RankSeasonDiagnosticsService(c,TimeProvider.System).InspectAsync());}
         else if(before.Migrations.Length!=14)throw new InvalidOperationException("Unexpected baseline migration count.");
         Console.WriteLine($"Source inspection: migrations={before.Migrations.Length}; tables={before.Rows.Count}; business rows={before.Rows.Where(p=>p.Key!="__efmigrationshistory").Sum(p=>p.Value)}. No fixture/migration/clone operation.");
     }

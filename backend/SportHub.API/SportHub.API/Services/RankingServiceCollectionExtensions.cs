@@ -15,6 +15,11 @@ public static class RankingServiceCollectionExtensions
         services.AddScoped<RankedMatchService>();
         services.AddScoped<SeasonEnrollmentService>();
         services.AddScoped<RankSeasonVoidService>();
+        services.AddScoped<SeasonRankingReader>();
+        services.AddScoped<SeasonLifecycleService>();services.AddScoped<RankSeasonAdminReader>();
+        services.AddOptions<SeasonLifecycleSchedulerOptions>().BindConfiguration(SeasonLifecycleSchedulerOptions.Section).Validate(o=>o.IsValid(),"Poll interval must be 10..3600 seconds and batch size 1..100.").ValidateOnStart();
+        services.AddSingleton<SeasonLifecycleMonitor>();services.AddSingleton<SeasonLifecycleTickService>();services.AddHostedService<SeasonLifecycleWorker>();
+        services.AddSingleton<ISeasonLifecycleTickRunner>(p=>p.GetRequiredService<SeasonLifecycleTickService>());
         services.AddAuthorization(o => o.AddPolicy(Helpers.Permissions.ManageRankSeasons,
             p => p.RequireAuthenticatedUser().RequireClaim("permission", Helpers.Permissions.ManageRankSeasons)));
         return services;
