@@ -211,6 +211,37 @@ public sealed class Module2Tests : IDisposable
     }
 
     [Fact]
+    public async Task PriceSummaryUsesOnlyApplicableEffectivePrices()
+    {
+        context.CourtPrices.AddRange(
+            new CourtPrice
+            {
+                CourtId = 1,
+                TimeSlotId = 1,
+                DayOfWeek = Day(date),
+                Price = 500,
+                EffectiveFrom = date.AddDays(1)
+            },
+            new CourtPrice
+            {
+                CourtId = 1,
+                TimeSlotId = 1,
+                DayOfWeek = Day(date),
+                Price = 300,
+                EffectiveFrom = date.AddDays(-1),
+                EffectiveTo = date
+            });
+        await context.SaveChangesAsync();
+
+        var action = await courts.GetCourts(new() { Date = date, VenueId = 1 });
+        var result = Assert.IsType<PagedResponse<CourtSummaryDto>>(Assert.IsType<OkObjectResult>(action.Result).Value);
+        var summary = Assert.Single(result.Items);
+
+        Assert.Equal(300, summary.BasePrice);
+        Assert.Equal(300, summary.PeakPrice);
+    }
+
+    [Fact]
     public async Task SavingSchedulePreservesExistingRowIdentity()
     {
         var originalId = context.CourtSchedules.Single().Id;
@@ -266,34 +297,39 @@ public sealed class Module2Tests : IDisposable
     [InlineData(nameof(TimeSlotsController.CreateTimeSlot))]
     [InlineData(nameof(TimeSlotsController.UpdateTimeSlot))]
     [InlineData(nameof(TimeSlotsController.DeactivateTimeSlot))]
-    public async Task SharedTimeSlotMutationsRequireAdmin(string method)
+    public async Task SharedTimeSlotMutationsRequireAdminOrOwner(string method)
     {
         var methodInfo = typeof(TimeSlotsController).GetMethod(method)!;
         Assert.True(methodInfo.GetCustomAttributes(typeof(AuthorizeAttribute), true).Any());
 
         var controller = new TimeSlotsController(context, usage);
-        AsUser(controller, 99, "USER");
-
-        IActionResult? unprivilegedResult = method switch
+        foreach (var role in new[] { "USER", "STAFF" })
         {
-            nameof(TimeSlotsController.GetManagedTimeSlots) => (await controller.GetManagedTimeSlots()).Result,
-            nameof(TimeSlotsController.CreateTimeSlot) => (await controller.CreateTimeSlot(new() { StartTime = TimeSpan.FromHours(11), EndTime = TimeSpan.FromHours(12) })).Result,
-            nameof(TimeSlotsController.UpdateTimeSlot) => (await controller.UpdateTimeSlot(1, new() { StartTime = TimeSpan.FromHours(8), EndTime = TimeSpan.FromHours(9) })).Result,
-            nameof(TimeSlotsController.DeactivateTimeSlot) => await controller.DeactivateTimeSlot(1),
-            _ => throw new ArgumentOutOfRangeException(nameof(method), method, null)
+            AsUser(controller, 99, role);
+            IActionResult? unprivilegedResult = method switch
+            {
+                nameof(TimeSlotsController.GetManagedTimeSlots) => (await controller.GetManagedTimeSlots()).Result,
+                nameof(TimeSlotsController.CreateTimeSlot) => (await controller.CreateTimeSlot(new() { StartTime = TimeSpan.FromHours(11), EndTime = TimeSpan.FromHours(12) })).Result,
+                nameof(TimeSlotsController.UpdateTimeSlot) => (await controller.UpdateTimeSlot(1, new() { StartTime = TimeSpan.FromHours(8), EndTime = TimeSpan.FromHours(9) })).Result,
+                nameof(TimeSlotsController.DeactivateTimeSlot) => await controller.DeactivateTimeSlot(1),
+                _ => throw new ArgumentOutOfRangeException(nameof(method), method, null)
         };
         Assert.IsType<ForbidResult>(unprivilegedResult);
+        }
 
-        AsUser(controller, 1, "ADMIN");
-        IActionResult? adminResult = method switch
+        foreach (var role in new[] { "ADMIN", "OWNER" })
         {
-            nameof(TimeSlotsController.GetManagedTimeSlots) => (await controller.GetManagedTimeSlots()).Result,
-            nameof(TimeSlotsController.CreateTimeSlot) => (await controller.CreateTimeSlot(new() { StartTime = TimeSpan.FromHours(11), EndTime = TimeSpan.FromHours(12) })).Result,
-            nameof(TimeSlotsController.UpdateTimeSlot) => (await controller.UpdateTimeSlot(1, new() { StartTime = TimeSpan.FromHours(8), EndTime = TimeSpan.FromHours(9) })).Result,
-            nameof(TimeSlotsController.DeactivateTimeSlot) => await controller.DeactivateTimeSlot(1),
-            _ => throw new ArgumentOutOfRangeException(nameof(method), method, null)
+            AsUser(controller, 1, role);
+            IActionResult? adminResult = method switch
+            {
+                nameof(TimeSlotsController.GetManagedTimeSlots) => (await controller.GetManagedTimeSlots()).Result,
+                nameof(TimeSlotsController.CreateTimeSlot) => (await controller.CreateTimeSlot(new() { StartTime = TimeSpan.FromHours(11), EndTime = TimeSpan.FromHours(12) })).Result,
+                nameof(TimeSlotsController.UpdateTimeSlot) => (await controller.UpdateTimeSlot(1, new() { StartTime = TimeSpan.FromHours(8), EndTime = TimeSpan.FromHours(9) })).Result,
+                nameof(TimeSlotsController.DeactivateTimeSlot) => await controller.DeactivateTimeSlot(1),
+                _ => throw new ArgumentOutOfRangeException(nameof(method), method, null)
         };
         Assert.IsNotType<ForbidResult>(adminResult);
+        }
     }
 
     [Fact]
@@ -337,12 +373,14 @@ public sealed class Module2Tests : IDisposable
     }
 
     [Fact]
-    public async Task SharedSlotsRejectOverlapButAllowMidnightEnd()
+    public async Task SharedSlotsRejectDuplicatesButAllowDifferentDurationsAndMidnightEnd()
     {
         var controller = new TimeSlotsController(context, usage);
-        AsUser(controller, 1, "ADMIN");
-        var overlap = await controller.CreateTimeSlot(new() { StartTime = TimeSpan.FromHours(8.5), EndTime = TimeSpan.FromHours(9.5) });
-        Assert.IsType<ConflictObjectResult>(overlap.Result);
+        AsUser(controller, 1, "OWNER");
+        var duplicate = await controller.CreateTimeSlot(new() { StartTime = TimeSpan.FromHours(8), EndTime = TimeSpan.FromHours(9) });
+        Assert.IsType<ConflictObjectResult>(duplicate.Result);
+        var differentDuration = await controller.CreateTimeSlot(new() { StartTime = TimeSpan.FromHours(8.5), EndTime = TimeSpan.FromHours(9.5) });
+        Assert.IsType<CreatedAtActionResult>(differentDuration.Result);
         var midnight = await controller.CreateTimeSlot(new() { StartTime = TimeSpan.FromHours(23), EndTime = TimeSpan.FromHours(24) });
         Assert.IsType<CreatedAtActionResult>(midnight.Result);
     }
@@ -355,6 +393,29 @@ public sealed class Module2Tests : IDisposable
         AsUser(controller, 1, "ADMIN");
         Assert.Equal(503, Assert.IsType<ObjectResult>(await controller.DeactivateTimeSlot(2)).StatusCode);
         Assert.Equal("ACTIVE", (await context.TimeSlots.FindAsync(2))!.Status);
+    }
+
+    [Fact]
+    public async Task InactiveSlotStillReservesItsUniqueTimeRange()
+    {
+        (await context.TimeSlots.FindAsync(2))!.Status = "INACTIVE";
+        context.TimeSlots.Add(new TimeSlot { Id = 3, StartTime = TimeSpan.FromHours(12), EndTime = TimeSpan.FromHours(13) });
+        await context.SaveChangesAsync();
+        var controller = new TimeSlotsController(context, usage);
+        AsUser(controller, 1, "OWNER");
+        Assert.IsType<ConflictObjectResult>((await controller.CreateTimeSlot(new()
+            { StartTime = TimeSpan.FromHours(9), EndTime = TimeSpan.FromHours(10) })).Result);
+        Assert.IsType<ConflictObjectResult>((await controller.UpdateTimeSlot(3, new()
+            { StartTime = TimeSpan.FromHours(9), EndTime = TimeSpan.FromHours(10), IsActive = false })).Result);
+    }
+
+    [Fact]
+    public async Task UnusedSlotCanChangeToAnOverlappingDuration()
+    {
+        var controller = new TimeSlotsController(context, usage);
+        AsUser(controller, 1, "OWNER");
+        Assert.IsType<OkObjectResult>((await controller.UpdateTimeSlot(2, new()
+            { StartTime = TimeSpan.FromHours(8.5), EndTime = TimeSpan.FromHours(9.5), IsActive = true })).Result);
     }
 
     [Fact]

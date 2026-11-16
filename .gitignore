@@ -68,3 +68,4 @@ dist/
 .DS_Store
 Thumbs.db
 .local-database/
+/backend/SportHub.API/SportHub.API/appsettings.json

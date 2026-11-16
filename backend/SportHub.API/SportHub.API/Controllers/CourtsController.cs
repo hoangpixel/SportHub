@@ -25,9 +25,23 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
         ImageUrl = court.ImageUrl,
         CourtType = court.CourtType, Capacity = court.Capacity, Status = court.Status, Description = court.Description,
         IsActive = court.Status != "INACTIVE",
-        BasePrice = court.CourtPrices.Where(price => price.Status == "ACTIVE" && price.TimeSlot!.Status == "ACTIVE")
+        BasePrice = court.CourtPrices.Where(price => price.Status == "ACTIVE" && price.TimeSlot!.Status == "ACTIVE"
+            && (!price.EffectiveFrom.HasValue || price.EffectiveFrom <= date)
+            && (!price.EffectiveTo.HasValue || price.EffectiveTo >= date)
+            && (price.DayOfWeek == null || price.DayOfWeek == (date.DayOfWeek == DayOfWeek.Sunday ? 7 : (int)date.DayOfWeek))
+            && (price.DayOfWeek != null || !court.CourtPrices.Any(specific => specific.TimeSlotId == price.TimeSlotId
+                && specific.Status == "ACTIVE" && specific.DayOfWeek == (date.DayOfWeek == DayOfWeek.Sunday ? 7 : (int)date.DayOfWeek)
+                && (!specific.EffectiveFrom.HasValue || specific.EffectiveFrom <= date)
+                && (!specific.EffectiveTo.HasValue || specific.EffectiveTo >= date))))
             .Min(price => (decimal?)price.Price),
-        PeakPrice = court.CourtPrices.Where(price => price.Status == "ACTIVE" && price.TimeSlot!.Status == "ACTIVE")
+        PeakPrice = court.CourtPrices.Where(price => price.Status == "ACTIVE" && price.TimeSlot!.Status == "ACTIVE"
+            && (!price.EffectiveFrom.HasValue || price.EffectiveFrom <= date)
+            && (!price.EffectiveTo.HasValue || price.EffectiveTo >= date)
+            && (price.DayOfWeek == null || price.DayOfWeek == (date.DayOfWeek == DayOfWeek.Sunday ? 7 : (int)date.DayOfWeek))
+            && (price.DayOfWeek != null || !court.CourtPrices.Any(specific => specific.TimeSlotId == price.TimeSlotId
+                && specific.Status == "ACTIVE" && specific.DayOfWeek == (date.DayOfWeek == DayOfWeek.Sunday ? 7 : (int)date.DayOfWeek)
+                && (!specific.EffectiveFrom.HasValue || specific.EffectiveFrom <= date)
+                && (!specific.EffectiveTo.HasValue || specific.EffectiveTo >= date))))
             .Max(price => (decimal?)price.Price),
         MinPrice = court.CourtPrices.Where(price => price.Status == "ACTIVE" && price.TimeSlot!.Status == "ACTIVE"
             && (!price.EffectiveFrom.HasValue || price.EffectiveFrom <= date)
@@ -159,6 +173,8 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
     [HttpPost("/api/owner/courts")]
     public async Task<IActionResult> CreateCourt(CreateCourtDto dto)
     {
+        await using var transaction = context.Database.IsRelational()
+            ? await context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable) : null;
         var venue = await context.Venues.FindAsync(dto.VenueId);
         if (venue == null) return NotFound();
         if (!VenueAccess.CanManage(User, venue.OwnerId)) return Forbid();
@@ -245,6 +261,7 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
         }
 
         await context.SaveChangesAsync();
+        if (transaction != null) await transaction.CommitAsync();
 
         return CreatedAtAction(nameof(GetCourt), new { id = court.Id }, await context.Courts.Where(item => item.Id == court.Id).Select(Summary(CourtUsageReader.LocalNow.Date)).SingleAsync());
     }

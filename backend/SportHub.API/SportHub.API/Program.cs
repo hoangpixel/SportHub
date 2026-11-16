@@ -167,16 +167,7 @@ builder.Services
         };
     });
 
-builder.Services.AddAuthorization(options =>
-{
-    foreach (var permission in Permissions.All)
-    {
-        options.AddPolicy(permission, policy =>
-        {
-            policy.RequireAuthenticatedUser().RequireClaim("permission", permission);
-        });
-    }
-});
+builder.Services.AddAuthorization(PermissionPolicies.Configure);
 
 // ==================================================
 // BUILD APP

@@ -8,6 +8,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Content Update="appsettings.json" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" />
+    <Content Update="appsettings.example.json" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Compile Remove="Migrations/20260908151120_AddVenueCourtSchedule*.cs" />
     <Compile Remove="Migrations/20261017014256_AlignTimeSlotSchema*.cs" />
     <Compile Remove="Migrations/20261017022627_VenueScheduleDbmlAlignment*.cs" />

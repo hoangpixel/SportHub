@@ -59,7 +59,9 @@ internal sealed class TeamEnhancementSuite(HttpClient http, DbContextOptions<App
         yield return ("enhancement: fresh invitation schema and fixtures", async () =>
         {
             await using var db = Db();
-            Check((await db.Database.GetAppliedMigrationsAsync()).Last().EndsWith("AddTeamInvitations"), "Invitation migration missing.");
+            var applied = (await db.Database.GetAppliedMigrationsAsync()).ToArray();
+            Check(applied.Any(migration => migration.EndsWith("AddTeamInvitations", StringComparison.Ordinal)), "Invitation migration missing.");
+            Check(applied.SequenceEqual(db.Database.GetMigrations()), "Integrated migration chain is incomplete.");
             ownerId = (await db.Users.SingleAsync(u => u.Username == "team_owner")).Id;
             memberId = (await db.Users.SingleAsync(u => u.Username == "team_member")).Id;
             outsiderId = (await db.Users.SingleAsync(u => u.Username == "team_outsider")).Id;

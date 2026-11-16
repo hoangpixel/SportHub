@@ -197,8 +197,8 @@ namespace SportHub.API.Data
 
                 foreach (var court in courts)
                 {
-                    decimal basePrice = court.SportId == 1 ? 250000m : 120000m; // Sân bóng 250k, Cầu lông 120k
-                    int targetDuration = court.SportId == 1 ? 90 : 60; // Bóng đá 90 phút, Cầu lông 60 phút
+                    decimal basePrice = court.SportId == football.Id ? 250000m : 120000m; // Sân bóng 250k, Cầu lông 120k
+                    int targetDuration = court.SportId == football.Id ? 90 : 60; // Bóng đá 90 phút, Cầu lông 60 phút
                     var courtSlots = timeSlots.Where(s => Math.Abs((s.EndTime - s.StartTime).TotalMinutes - targetDuration) < 1);
                     foreach (var slot in courtSlots)
                     {
