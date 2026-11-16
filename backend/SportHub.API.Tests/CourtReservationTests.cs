@@ -115,12 +115,12 @@ public sealed class CourtReservationTests : IDisposable
         public IReadOnlyList<CourtBaseSlotDto>? SavedSlots { get; private set; }
         public int Inserts { get; private set; }
         public override Task<ExistingCourtBooking?> FindAsync(string code) => Task.FromResult(existing);
-        public override Task<CourtBookingReceipt> CreateAsync(int userId, int courtId, DateTime date, string code, string? note, IReadOnlyList<CourtBaseSlotDto> slots)
+        public override Task<CourtBookingReceipt> CreateAsync(int userId, int courtId, DateTime date, string code, string? note, IReadOnlyList<CourtBaseSlotDto> slots, BookingQuote? quote = null)
         {
             Inserts++;
             SavedSlots = slots;
             var receipt = new CourtBookingReceipt(1, code, "PENDING", slots.Sum(slot => slot.Price));
-            existing = new(receipt, userId, date, note, slots.Select(slot => slot.TimeSlotId).ToList(), courtId);
+            existing = new(receipt, userId, date, note, slots.Select(slot => slot.TimeSlotId).ToList(), courtId) { RequestVoucherCode = quote?.VoucherCode, RequestTotalAmount = receipt.TotalAmount };
             return Task.FromResult(receipt);
         }
     }

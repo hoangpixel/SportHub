@@ -1,54 +1,45 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SportHub.API.DTOs.Booking;
-using SportHub.API.Exceptions;
+using SportHub.API.Enums;
+using SportHub.API.Helpers;
 using SportHub.API.Services;
 
-namespace SportHub.API.Controllers
+namespace SportHub.API.Controllers;
+
+[ApiController]
+[Route("api/bookings")]
+public class BookingController(IBookingService bookingService, PrivateBookingWriter writer) : ControllerBase
 {
-    [ApiController]
-    [Route("api/bookings")]
-    public class BookingController : ControllerBase
+    [Authorize(Policy = Permissions.CreateBooking)]
+    [HttpPost("quote")]
+    public async Task<IActionResult> Quote([FromBody] CreateBookingRequest request)
     {
-        private readonly IBookingService _bookingService;
-
-        public BookingController(
-            IBookingService bookingService)
+        var userId = VenueAccess.UserId(User);
+        if (!userId.HasValue) return Forbid();
+        try
         {
-            _bookingService = bookingService;
+            return Ok(await writer.QuoteAsync(userId.Value, request));
         }
-
-        [HttpPost]
-        public async Task<IActionResult> CreateBooking(
-            [FromBody] CreateBookingRequest request)
+        catch (BookingRequestException exception)
         {
-            try
-            {
-                // Tạm thời hard-code để test.
-                // Sau này lấy UserId từ JWT.
-                int userId = 1;
+            return StatusCode(exception.StatusCode, new { message = exception.Message, currentTotal = exception.CurrentTotal });
+        }
+    }
 
-                var result =
-                    await _bookingService.CreateBookingAsync(
-                        userId,
-                        request
-                    );
-
-                return StatusCode(201, result);
-            }
-            catch (ConflictException ex)
-            {
-                return Conflict(new
-                {
-                    message = ex.Message
-                });
-            }
-            catch (ArgumentException ex)
-            {
-                return BadRequest(new
-                {
-                    message = ex.Message
-                });
-            }
+    [Authorize(Policy = Permissions.CreateBooking)]
+    [HttpPost]
+    public async Task<IActionResult> CreateBooking([FromBody] CreateBookingRequest request)
+    {
+        var userId = VenueAccess.UserId(User);
+        if (!userId.HasValue) return Forbid();
+        try
+        {
+            return StatusCode(201, await bookingService.CreateBookingAsync(userId.Value, request));
+        }
+        catch (BookingRequestException exception)
+        {
+            return StatusCode(exception.StatusCode, new { message = exception.Message, currentTotal = exception.CurrentTotal });
         }
     }
 }

@@ -1,94 +1,60 @@
-import { Copy, Plus, TicketPercent } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Plus, TicketPercent } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Progress } from '@/components/ui/progress';
-import { Switch } from '@/components/ui/switch';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/shared';
-import { findUser, formatVND, voucherUsages, vouchers } from '@/services/mock-data';
-import { cn } from '@/services/utils';
+import { listAdminVouchers, saveAdminVoucher, setVoucherActive, listVoucherUsages } from '@/services/voucherAdminService';
+import { reviewError } from '@/services/reviewService';
+import { hasPermission } from '@/services/authz';
+
+const money = value => Number(value).toLocaleString('vi-VN') + 'đ';
+const fresh = () => ({ code: '', discountType: 'PERCENT', discountValue: '20', minAmount: '0', expiryDate: '', usageLimit: '10', isActive: true });
+
 export default function VouchersPage() {
-    return (<>
-      <PageHeader title="Mã giảm giá" description="Bảng vouchers · voucher_usages">
-        <Button>
-          <Plus className="size-4"/> Tạo voucher
-        </Button>
-      </PageHeader>
-
-      <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4" aria-label="Danh sách voucher">
-        {vouchers.map((v) => {
-            const used = Math.round((v.used / v.usageLimit) * 100);
-            const exhausted = v.used >= v.usageLimit;
-            return (<Card key={v.id} className={cn('relative overflow-hidden', !v.active && 'opacity-70')}>
-              <div className="absolute -left-2 top-1/2 size-4 -translate-y-1/2 rounded-full border bg-background" aria-hidden="true"/>
-              <div className="absolute -right-2 top-1/2 size-4 -translate-y-1/2 rounded-full border bg-background" aria-hidden="true"/>
-              <CardContent className="flex flex-col gap-3">
-                <div className="flex items-start justify-between">
-                  <div className="flex flex-col">
-                    <span className="font-mono text-lg font-bold tracking-wider">{v.code}</span>
-                    <span className="text-xs text-muted-foreground">{v.description}</span>
-                  </div>
-                  <Switch defaultChecked={v.active} aria-label={`Bật ${v.code}`}/>
-                </div>
-                <div className="flex items-end justify-between border-y border-dashed py-3">
-                  <div className="flex flex-col">
-                    <span className="text-xs text-muted-foreground">Giảm</span>
-                    <span className="font-mono text-2xl font-bold text-primary">{v.type === 'percent' ? `${v.value}%` : formatVND(v.value)}</span>
-                  </div>
-                  <div className="flex flex-col items-end text-xs text-muted-foreground">
-                    <span>Đơn tối thiểu</span>
-                    <span className="font-mono font-medium text-foreground">{formatVND(v.minOrder)}</span>
-                  </div>
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <div className="flex justify-between text-xs">
-                    <span className="text-muted-foreground">Đã dùng</span>
-                    <span className={cn('font-mono font-medium', exhausted && 'text-destructive')}>
-                      {v.used}/{v.usageLimit}
-                    </span>
-                  </div>
-                  <Progress value={used}/>
-                </div>
-                <div className="flex items-center justify-between text-xs text-muted-foreground">
-                  <span>HSD: <span className="font-mono">{(v.expiresAt || '2026-12-31').split('-').reverse().join('/')}</span></span>
-                  <Button variant="ghost" size="xs">
-                    <Copy className="size-3"/> Sao chép
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>);
-        })}
-      </section>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <TicketPercent className="size-4 text-primary"/> Lịch sử sử dụng
-          </CardTitle>
-          <CardDescription>Bảng voucher_usages · mỗi dòng gắn với một phiếu đặt</CardDescription>
-        </CardHeader>
-        <CardContent className="p-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="pl-4">Mã</TableHead>
-                <TableHead>Khách hàng</TableHead>
-                <TableHead>Phiếu đặt</TableHead>
-                <TableHead className="text-right">Giảm</TableHead>
-                <TableHead className="pr-4 text-right">Thời gian</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {voucherUsages.map((u) => (<TableRow key={u.id}>
-                  <TableCell className="pl-4 font-mono font-semibold">{vouchers.find((v) => v.id === u.voucherId)?.code}</TableCell>
-                  <TableCell>{findUser(u.userId)?.fullName}</TableCell>
-                  <TableCell className="font-mono">{u.bookingId}</TableCell>
-                  <TableCell className="text-right font-mono text-success">-{formatVND(u.discount)}</TableCell>
-                  <TableCell className="pr-4 text-right font-mono text-xs text-muted-foreground">{u.usedAt}</TableCell>
-                </TableRow>))}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
-    </>);
+  const [page, setPage] = useState({ items: [], total: 0 });
+  const [skip, setSkip] = useState(0);
+  const [form, setForm] = useState(null);
+  const [editingId, setEditingId] = useState(null);
+  const [usage, setUsage] = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const canWrite = hasPermission(['MANAGE_VOUCHERS']);
+  const load = () => listAdminVouchers(skip).then(setPage);
+  useEffect(() => { let active = true; setError(''); listAdminVouchers(skip).then(data => { if (active) setPage(data); }).catch(failure => { if (active) setError(reviewError(failure)); }); return () => { active = false; }; }, [skip]);
+  const act = async operation => { if (busy) return; setBusy(true); setError(''); try { await operation(); } catch (failure) { setError(reviewError(failure)); } finally { setBusy(false); } };
+  const edit = voucher => { setEditingId(voucher?.id || null); setForm(voucher ? { ...voucher, expiryDate: voucher.expiryDate.slice(0, 16) } : fresh()); };
+  const save = event => { event.preventDefault(); act(async () => { await saveAdminVoucher(editingId, { ...form, discountValue: Number(form.discountValue), minAmount: Number(form.minAmount), usageLimit: Number(form.usageLimit) }); setForm(null); await load(); }); };
+  return <>
+    <PageHeader title="Mã giảm giá" description="Dữ liệu thật · chỉ ghi lượt khi thanh toán SUCCESS · ngừng mã không xóa lịch sử">
+      {canWrite && <Button onClick={() => edit(null)}><Plus className="size-4" /> Tạo voucher</Button>}
+    </PageHeader>
+    {error && <p role="alert" className="text-destructive mb-4">{error}</p>}
+    {form && <Card className="mb-6"><CardHeader><CardTitle>{editingId ? 'Sửa voucher #' + editingId : 'Tạo voucher'}</CardTitle></CardHeader><CardContent>
+      <form onSubmit={save} className="grid gap-4 sm:grid-cols-2">
+        <label className="text-sm">Mã (3–50 ký tự)<Input required maxLength={50} value={form.code} onChange={event => setForm({ ...form, code: event.target.value })} /></label>
+        <label className="text-sm">Loại giảm<select aria-label="Loại giảm" className="block w-full rounded-md border p-2 bg-background" value={form.discountType} onChange={event => setForm({ ...form, discountType: event.target.value })}><option value="PERCENT">Phần trăm</option><option value="FIXED_AMOUNT">Số tiền cố định</option></select></label>
+        {[['discountValue', 'Giá trị giảm', '0.01', '0.01'], ['minAmount', 'Giá trị đơn tối thiểu', '0', '0.01'], ['usageLimit', 'Giới hạn lượt (0 = hết lượt)', '0', '1']].map(([key, label, min, step]) => <label className="text-sm" key={key}>{label}<Input type="number" required min={min} step={step} value={form[key]} onChange={event => setForm({ ...form, [key]: event.target.value })} /></label>)}
+        <label className="text-sm">Hạn dùng (giờ Việt Nam)<Input type="datetime-local" required value={form.expiryDate} onChange={event => setForm({ ...form, expiryDate: event.target.value })} /></label>
+        <p className="sm:col-span-2 text-sm text-muted-foreground">Sửa mã không đổi giá/voucher đã chốt trên booking. Quota không được thấp hơn lượt đã dùng. Không xóa voucher đã liên kết đơn.</p>
+        <div className="flex gap-2"><Button disabled={busy}>Lưu voucher</Button><Button type="button" variant="outline" onClick={() => setForm(null)}>Đóng</Button></div>
+      </form>
+    </CardContent></Card>}
+    <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-3" aria-label="Danh sách voucher">
+      {page.items.map(voucher => <Card key={voucher.id}><CardHeader><CardTitle className="font-mono flex gap-2"><TicketPercent className="size-5" />{voucher.code}</CardTitle></CardHeader><CardContent className="space-y-3 text-sm">
+        <p>Giảm {voucher.discountType === 'PERCENT' ? voucher.discountValue + '%' : money(voucher.discountValue)} · tối thiểu {money(voucher.minAmount)}</p>
+        <p>Đã dùng {voucher.used}/{voucher.usageLimit} · {voucher.isActive ? 'Đang áp dụng' : 'Đã ngừng'}</p>
+        <p>Hạn: {voucher.expiryDate.replace('T', ' ')}</p>
+        <div className="flex gap-2 flex-wrap">{canWrite && <><Button size="sm" variant="outline" onClick={() => edit(voucher)}>Sửa</Button><Button size="sm" variant="outline" disabled={busy} onClick={() => act(async () => { await setVoucherActive(voucher.id, !voucher.isActive); await load(); })}>{voucher.isActive ? 'Ngừng áp dụng' : 'Bật lại'}</Button></>}
+        <Button size="sm" variant="ghost" onClick={() => act(async () => setUsage({ code: voucher.code, id: voucher.id, ...(await listVoucherUsages(voucher.id)) }))}>Lịch sử dùng</Button></div>
+      </CardContent></Card>)}
+    </section>
+    {!page.items.length && <p className="py-4">Chưa có voucher trong trang dữ liệu này.</p>}
+    <div className="flex items-center gap-3 my-4"><Button variant="outline" disabled={!skip || busy} onClick={() => setSkip(skip - 20)}>Trước</Button><span>{page.total} mã</span><Button variant="outline" disabled={skip + 20 >= page.total || busy} onClick={() => setSkip(skip + 20)}>Sau</Button></div>
+    {usage && <Card><CardHeader><CardTitle>Lịch sử {usage.code} ({usage.total})</CardTitle></CardHeader><CardContent className="space-y-2 text-sm">
+      {usage.items.map(item => <p key={item.id}>Booking #{item.bookingId} · khách #{item.userId} · giảm {money(item.discount)} · {item.usedAt.replace('T', ' ')}</p>)}
+      {!usage.total && <p>Chưa ghi nhận lượt sử dụng.</p>}
+      <div className="flex gap-2"><Button variant="outline" disabled={!usage.skip || busy} onClick={() => act(async () => setUsage({ ...usage, ...(await listVoucherUsages(usage.id, usage.skip - 20)) }))}>Trước</Button><Button variant="outline" disabled={usage.skip + 20 >= usage.total || busy} onClick={() => act(async () => setUsage({ ...usage, ...(await listVoucherUsages(usage.id, usage.skip + 20)) }))}>Sau</Button><Button variant="ghost" onClick={() => setUsage(null)}>Đóng lịch sử</Button></div>
+    </CardContent></Card>}
+  </>;
 }

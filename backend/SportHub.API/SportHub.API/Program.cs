@@ -17,6 +17,21 @@ var builder = WebApplication.CreateBuilder(args);
 JwtConfiguration.Configure(builder.Configuration, builder.Environment);
 builder.Services.AddScoped<SportHub.API.Services.CourtUsageReader>();
 builder.Services.AddScoped<CourtBookingStore>();
+builder.Services.AddScoped<PrivateBookingWriter>();
+builder.Services.AddScoped<MockPaymentService>();
+builder.Services.AddScoped<BookingCancellationService>();
+builder.Services.AddScoped<VoucherAdminService>();
+builder.Services.AddScoped<ReviewDirectoryService>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton(new BookingHoldOptions(builder.Configuration.GetValue<int?>("Booking:HoldMinutes") ?? 15,
+    builder.Configuration.GetValue<int?>("Booking:SweepSeconds") ?? 30));
+builder.Services.AddSingleton<PendingBookingPolicy>();
+builder.Services.AddScoped<PendingBookingService>();
+builder.Services.AddHostedService<PendingBookingWorker>();
+builder.Services.AddScoped<BookingLifecycleService>();
+builder.Services.AddScoped<PrivateBookingReviewService>();
+builder.Services.AddSingleton(new MockPaymentOptions(
+    builder.Configuration.GetValue<bool?>("Payment:MockEnabled") ?? builder.Environment.IsDevelopment()));
 builder.Services.AddScoped<TournamentBracketStore>();
 
 // ==============================
@@ -112,10 +127,9 @@ builder.Services.AddSwaggerGen(options =>
 // 2. DATABASE
 // ==============================
 
-var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
-    ?? (builder.Environment.IsDevelopment()
-        ? "Server=localhost;Port=3306;Database=sporthub_db;User=root;Password=;"
-        : throw new InvalidOperationException("ConnectionStrings:DefaultConnection chưa được cấu hình."));
+var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+if (string.IsNullOrWhiteSpace(connectionString))
+    throw new InvalidOperationException("Configure ConnectionStrings:DefaultConnection using user-secrets or environment variables.");
 
 builder.Services.AddDbContext<AppDbContext>(options =>
 {

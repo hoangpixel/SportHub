@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace SportHub.API.Entities
 {
     public class Review
@@ -13,8 +15,16 @@ namespace SportHub.API.Entities
         public int UserId { get; set; }
         public User User { get; set; } = null!;
 
+        public const int MaxCommentLength = 2000;
+        [Range(1, 5)]
         public int Rating { get; set; }
+        [MaxLength(MaxCommentLength)]
         public string? Comment { get; set; }
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+        public bool IsHidden { get; set; }
+        [MaxLength(500)]
+        public string? ModerationReason { get; set; }
+        public int? ModeratedByUserId { get; set; }
+        public DateTime? ModeratedAtUtc { get; set; }
     }
 }

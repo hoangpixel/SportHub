@@ -17,7 +17,7 @@ public sealed class MySqlVerificationFactAttribute : FactAttribute
     public MySqlVerificationFactAttribute()
     {
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("SPORTHUB_TEST_MYSQL")))
-            Skip = "Set SPORTHUB_TEST_MYSQL to a migrated disposable sporthub_module2_verify_* database with the supplemental tables.";
+            Skip = "Set SPORTHUB_TEST_MYSQL to a disposable sporthub_module2_verify_* database with all EF migrations, matches and court_use_sessions.";
     }
 }
 
@@ -34,6 +34,8 @@ public sealed class Module2MySqlTests
         var owner = new User { Username = "owner_" + suffix, Email = "owner_" + suffix + "@example.test" };
         var staffRole = await context.Roles.FirstOrDefaultAsync(role => role.Name == "STAFF") ?? new Role { Name = "STAFF" };
         var staff = new User { Username = "staff_" + suffix, Email = "staff_" + suffix + "@example.test", UserRoles = [new UserRole { Role = staffRole }] };
+        var adminRole = await context.Roles.FirstOrDefaultAsync(role => role.Name == "ADMIN") ?? new Role { Name = "ADMIN" };
+        var admin = new User { Username = "admin_" + suffix, Email = "admin_" + suffix + "@example.test", UserRoles = [new UserRole { Role = adminRole }] };
         var sport = new Sport { Name = "Sport_" + suffix };
         var venue = new Venue { Owner = owner, Name = "Venue_" + suffix, Address = "Test" };
         var court = new Court { Venue = venue, Sport = sport, Name = "Court_" + suffix };
@@ -41,6 +43,7 @@ public sealed class Module2MySqlTests
         var slot = existingSlots.FirstOrDefault(slot => slot.StartTime == TimeSpan.Zero && slot.EndTime == TimeSpan.FromDays(1))
             ?? new TimeSlot { StartTime = TimeSpan.Zero, EndTime = TimeSpan.FromDays(1) };
         context.Users.Add(staff);
+        context.Users.Add(admin);
         context.Courts.Add(court);
         context.CourtPrices.Add(new CourtPrice { Court = court, TimeSlot = slot, Price = 100 });
         for (var day = 1; day <= 7; day++) context.CourtSchedules.Add(new CourtSchedule { Court = court, DayOfWeek = day, OpenTime = TimeSpan.Zero, CloseTime = TimeSpan.FromDays(1) });
@@ -81,9 +84,19 @@ public sealed class Module2MySqlTests
         var store = new CourtBookingStore(context);
         await using (var transaction = await CourtWriteLock.BeginAsync(context, court.Id))
         {
-            receipt = await store.CreateAsync(owner.Id, court.Id, CourtUsageReader.LocalNow.Date, "TEST" + suffix, null,
-                [new() { TimeSlotId = slot.Id, StartTime = slot.StartTime, EndTime = slot.EndTime, Price = 100 }]);
-            Assert.True(await store.TransitionAsync(receipt.Id, "CONFIRMED"));
+            var startsAtUtc = CourtUsageReader.LocalNow.Date.AddHours(-7);
+            var paidBooking = new Booking
+            {
+                UserId = owner.Id, BookingCode = "SH" + suffix, BookingDate = CourtUsageReader.LocalNow.Date,
+                Status = SportHub.API.Enums.BookingStatus.Confirmed, Subtotal = 100, TotalAmount = 100,
+                CreatedAtUtc = startsAtUtc.AddMinutes(-5), HoldExpiresAtUtc = startsAtUtc, DeadlineSource = "CREATED",
+                BookingDetails = [new() { CourtId = court.Id, TimeSlotId = slot.Id, Date = CourtUsageReader.LocalNow.Date, Price = 100 }],
+                Payments = [new() { Amount = 100, Status = SportHub.API.Enums.PaymentStatus.Success, IsMock = true, PaidAt = startsAtUtc.AddMinutes(-4) }]
+            };
+            context.Bookings.Add(paidBooking);
+            await context.SaveChangesAsync();
+            receipt = new(paidBooking.Id, paidBooking.BookingCode, "CONFIRMED", paidBooking.TotalAmount);
+            Assert.Single(await context.Payments.Where(payment => payment.BookingId == paidBooking.Id && payment.Status == SportHub.API.Enums.PaymentStatus.Success).ToListAsync());
             await transaction!.CommitAsync();
         }
         Assert.IsType<OkObjectResult>(await operations.CheckIn(court.Id, new() { BookingCode = receipt.BookingCode }));
@@ -109,12 +122,7 @@ public sealed class Module2MySqlTests
         var matchDate = date.AddDays(1);
         await using (var transaction = await CourtWriteLock.BeginAsync(context, court.Id))
         {
-            var tournamentName = "Match fixture " + suffix;
-            await context.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO tournaments (sport_id,venue_id,created_by,name,start_date,end_date) VALUES ({sport.Id},{venue.Id},{owner.Id},{tournamentName},{matchDate},{matchDate})");
-            var tournamentId = await context.Database.SqlQuery<int>($"SELECT id AS Value FROM tournaments WHERE name={tournamentName}").SingleAsync();
-            await context.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO tournament_rounds (tournament_id,round_number) VALUES ({tournamentId},1)");
-            var roundId = await context.Database.SqlQuery<int>($"SELECT id AS Value FROM tournament_rounds WHERE tournament_id={tournamentId}").SingleAsync();
-            await context.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO matches (tournament_id,round_id,court_id,match_number,scheduled_start_at,scheduled_end_at,status) VALUES ({tournamentId},{roundId},{court.Id},1,{matchDate.AddHours(8)},{matchDate.AddHours(9)},'SCHEDULED')");
+            await context.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO matches (court_id,scheduled_start_at,scheduled_end_at,status) VALUES ({court.Id},{matchDate.AddHours(8)},{matchDate.AddHours(9)},'SCHEDULED')");
             await transaction!.CommitAsync();
         }
         var matchUsage = await usageReader.ReadAsync(court.Id, matchDate, matchDate.AddDays(1));
@@ -149,10 +157,14 @@ public sealed class Module2MySqlTests
         slot.Status = "INACTIVE";
         await context.SaveChangesAsync();
         var sharedStart = TimeSpan.FromSeconds(Random.Shared.Next(1, 86398));
+        var deniedSlots = new TimeSlotsController(context, new(context, NullLogger<CourtUsageReader>.Instance));
+        Login(deniedSlots, staff.Id, "STAFF");
+        Assert.IsType<ForbidResult>((await deniedSlots.CreateTimeSlot(new() { StartTime = sharedStart, EndTime = sharedStart.Add(TimeSpan.FromSeconds(1)) })).Result);
         async Task<int> CreateSharedSlot()
         {
             await using var requestContext = CreateContext();
             var controller = new TimeSlotsController(requestContext, new(requestContext, NullLogger<CourtUsageReader>.Instance));
+            Login(controller, admin.Id, "ADMIN");
             try
             {
                 var result = await controller.CreateTimeSlot(new() { StartTime = sharedStart, EndTime = sharedStart.Add(TimeSpan.FromSeconds(1)) });

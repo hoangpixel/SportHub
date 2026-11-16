@@ -13,5 +13,9 @@ namespace SportHub.API.Entities
         public PaymentMethod PaymentMethod { get; set; }
         public PaymentStatus Status { get; set; } = PaymentStatus.Pending;
         public DateTime? PaidAt { get; set; }
+        public string? RequestId { get; set; }
+        public bool IsMock { get; set; }
+        public int PriceRevision { get; set; }
+        public string? InvalidationReason { get; set; }
     }
 }

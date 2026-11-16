@@ -92,9 +92,28 @@ public class CourtOperationsController(AppDbContext context, CourtUsageReader us
                 || slots.All(slot => booking.Date + slot.EndTime <= CourtUsageReader.LocalNow))
                 return Conflict(new { message = "Booking da het gio hoac khung gio khong hop le." });
         }
-        if (!await store.TransitionAsync(booking.Receipt.Id, dto.Status)) return Conflict();
+        try { if (!await store.TransitionAsync(booking.Receipt.Id, dto.Status)) return Conflict(); }
+        catch (BookingRequestException exception) { return StatusCode(exception.StatusCode, new { message = exception.Message }); }
         if (transaction != null) await transaction.CommitAsync();
         return NoContent();
+    }
+
+    [Authorize(Policy = Permissions.OperateCourts)]
+    [HttpPost("{id:int}/complete-booking")]
+    public async Task<IActionResult> CompleteBooking(int id, CourtCheckIn dto)
+    {
+        await using var transaction = await CourtWriteLock.BeginAsync(context, id);
+        if (!await ScopedCourts().AnyAsync(court => court.Id == id)) return NotFound();
+        var bookingId = await context.Bookings.Where(booking => booking.BookingCode == dto.BookingCode.Trim())
+            .Select(booking => (int?)booking.Id).SingleOrDefaultAsync();
+        if (!bookingId.HasValue) return NotFound();
+        try
+        {
+            await new BookingLifecycleService(context).CompleteAsync(id, bookingId.Value, true);
+            if (transaction != null) await transaction.CommitAsync();
+            return Ok(new { bookingId = bookingId.Value, status = "COMPLETED" });
+        }
+        catch (BookingRequestException exception) { return StatusCode(exception.StatusCode, new { message = exception.Message }); }
     }
 
     [Authorize(Policy = Permissions.OperateCourts)]
@@ -157,6 +176,9 @@ public class CourtOperationsController(AppDbContext context, CourtUsageReader us
         session.EndedByUserId = userId;
         session.ActiveCourtId = null;
         await context.SaveChangesAsync();
+        var bookingId = await context.BookingDetails.Where(detail => detail.Id == session.BookingDetailId)
+            .Select(detail => (int?)detail.BookingId).SingleOrDefaultAsync();
+        if (bookingId.HasValue) await new BookingLifecycleService(context).CompleteAsync(id, bookingId.Value, false);
         if (transaction != null) await transaction.CommitAsync();
         return NoContent();
     }

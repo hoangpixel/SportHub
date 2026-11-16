@@ -1,0 +1,69 @@
+using System.Data;
+using Microsoft.EntityFrameworkCore;
+using SportHub.API.Data;
+using SportHub.API.Entities;
+
+namespace SportHub.API.Services;
+
+public sealed record PublicReviewReceipt(int Id, int Rating, string? Comment, DateTime CreatedAt, string Author);
+public sealed record PublicCourtReviews(int CourtId, decimal AverageRating, int Total, int Skip, int Take, IReadOnlyList<PublicReviewReceipt> Items);
+public sealed record ManagedReviewReceipt(int Id, int BookingId, int CourtId, string CourtName, string VenueName,
+    int Rating, string? Comment, bool IsHidden, string? ModerationReason, DateTime? ModeratedAtUtc);
+
+public sealed class ReviewDirectoryService(AppDbContext context, TimeProvider clock)
+{
+    private static readonly SemaphoreSlim MemoryGate = new(1, 1);
+    public async Task<PublicCourtReviews> PublicAsync(int courtId, int skip, int take)
+    {
+        VoucherAdminService.ValidatePage(skip, take);
+        if (!await context.Courts.AnyAsync(court => court.Id == courtId)) throw new BookingRequestException(404, "Khong tim thay san.");
+        await using var snapshot = context.Database.IsRelational()
+            ? await context.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead) : null;
+        var query = context.Reviews.AsNoTracking().Where(review => review.CourtId == courtId && !review.IsHidden);
+        var total = await query.CountAsync();
+        var average = total == 0 ? 0 : decimal.Round((decimal)await query.AverageAsync(review => (double)review.Rating), 2, MidpointRounding.AwayFromZero);
+        var items = await query.OrderByDescending(review => review.Id).Skip(skip).Take(take).Select(review => new PublicReviewReceipt(
+            review.Id, review.Rating, review.Comment, review.CreatedAt,
+            review.User.Profile != null ? review.User.Profile.FullName ?? "Khach da choi" : "Khach da choi")).ToListAsync();
+        if (snapshot != null) await snapshot.CommitAsync();
+        return new(courtId, average, total, skip, take, items);
+    }
+
+    public async Task<ResultPage<ManagedReviewReceipt>> ManagedAsync(int skip, int take)
+    {
+        VoucherAdminService.ValidatePage(skip, take);
+        var query = from review in context.Reviews.AsNoTracking()
+                    join court in context.Courts on review.CourtId equals court.Id
+                    join venue in context.Venues on court.VenueId equals venue.Id
+                    select new { Review = review, Court = court, Venue = venue };
+        var total = await query.CountAsync();
+        var items = await query.OrderByDescending(row => row.Review.Id).Skip(skip).Take(take)
+            .Select(row => new ManagedReviewReceipt(row.Review.Id, row.Review.BookingId, row.Court.Id,
+                row.Court.Name, row.Venue.Name, row.Review.Rating, row.Review.Comment, row.Review.IsHidden,
+                row.Review.ModerationReason, row.Review.ModeratedAtUtc)).ToListAsync();
+        return new(items, total, skip, take);
+    }
+
+    public async Task SetVisibilityAsync(int userId, int reviewId, bool isHidden, string? reason)
+    {
+        if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length > 500)
+            throw new BookingRequestException(400, "Can ly do kiem duyet 1-500 ky tu.");
+        var memory = !context.Database.IsRelational();
+        if (memory) await MemoryGate.WaitAsync();
+        try
+        {
+            await using var transaction = memory ? null : await context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted);
+            var review = memory ? await context.Reviews.SingleOrDefaultAsync(review => review.Id == reviewId)
+                : (await context.Reviews.FromSqlInterpolated($"SELECT * FROM Reviews WHERE Id = {reviewId} FOR UPDATE").ToListAsync()).SingleOrDefault();
+            if (review == null) throw new BookingRequestException(404, "Khong tim thay danh gia.");
+            if (review.IsHidden != isHidden)
+            {
+                review.IsHidden = isHidden; review.ModerationReason = reason.Trim();
+                review.ModeratedByUserId = userId; review.ModeratedAtUtc = clock.GetUtcNow().UtcDateTime;
+                await context.SaveChangesAsync();
+            }
+            if (transaction != null) await transaction.CommitAsync();
+        }
+        finally { if (memory) MemoryGate.Release(); }
+    }
+}

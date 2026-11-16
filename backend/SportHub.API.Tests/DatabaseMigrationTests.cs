@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using SportHub.API.Data;
 using Xunit;
 
@@ -28,8 +30,74 @@ public sealed class DatabaseMigrationTests
             "20261109150352_EnforceUniqueRoleName",
             "20261110033455_AlignAuthStringLengths",
             "20261110043709_AddTeamsAndMembers",
-            "20261110053053_AddTeamInvitations"
+            "20261110053053_AddTeamInvitations",
+            "20261113084846_AddPrivateBookingRequestIdentity",
+            "20261113094247_AddUc07MatchOccupancy",
+            "20261113171625_AddBookingVoucherSnapshot",
+            "20261114144943_AddMockPaymentConsistency",
+            "20261114154458_LimitPrivateReviewComment",
+            "20261114162850_AddPendingBookingLifecycle",
+            "20261115182749_CompletePrivateBookingModules"
         }, context.Database.GetMigrations());
+    }
+
+    [Fact]
+    public void Uc07MigrationProvidesOnlyRequiredMatchOccupancySchema()
+    {
+        using var context = CreateContext();
+        var sql = context.GetService<IMigrator>().GenerateScript(
+            "20261113084846_AddPrivateBookingRequestIdentity", "20261113094247_AddUc07MatchOccupancy");
+        Assert.Contains("CREATE TABLE matches", sql);
+        Assert.Contains("scheduled_start_at DATETIME NULL", sql);
+        Assert.Contains("scheduled_end_at DATETIME NULL", sql);
+        Assert.Contains("status VARCHAR(30) NOT NULL DEFAULT 'SCHEDULED'", sql);
+        Assert.Contains("FOREIGN KEY (court_id) REFERENCES courts (id)", sql);
+        Assert.DoesNotContain("CREATE TABLE tournaments", sql);
+        Assert.DoesNotContain("CREATE TABLE Bookings", sql);
+    }
+
+    [Fact]
+    public void PaymentMigrationAddsRetryIdentityAndUniqueUsageWithoutReplacingBusinessTables()
+    {
+        using var context = CreateContext();
+        var sql = context.GetService<IMigrator>().GenerateScript(
+            "20261113171625_AddBookingVoucherSnapshot", "20261114144943_AddMockPaymentConsistency");
+        Assert.Contains("CREATE UNIQUE INDEX `IX_VoucherUsages_BookingId`", sql);
+        Assert.Contains("CREATE UNIQUE INDEX `IX_Payments_BookingId_RequestId`", sql);
+        Assert.Contains("ADD `IsMock`", sql);
+        Assert.Contains("ADD `RequestId`", sql);
+        Assert.DoesNotContain("CREATE TABLE", sql);
+        Assert.DoesNotContain("DROP TABLE", sql);
+        Assert.True(sql.IndexOf("CREATE INDEX `IX_VoucherUsages_BookingId_Support`", StringComparison.Ordinal)
+            < sql.IndexOf("DROP INDEX IX_VoucherUsages_BookingId ON", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void PendingMigrationUsesStatementTimeWithoutConnectionUserVariables()
+    {
+        using var context = CreateContext();
+        var sql = context.GetService<IMigrator>().GenerateScript(
+            "20261114154458_LimitPrivateReviewComment", "20261114162850_AddPendingBookingLifecycle");
+        Assert.Contains("LEAST(DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 15 MINUTE), slots.FirstStartUtc)", sql);
+        Assert.Contains("LEGACY_TRANSITION", sql);
+        Assert.Contains("NOT EXISTS (SELECT 1 FROM Payments p WHERE p.BookingId = b.Id AND p.Status = 1)", sql);
+        Assert.DoesNotContain("@pending_transition_utc", sql);
+        Assert.DoesNotContain("DELETE FROM", sql);
+    }
+
+    [Fact]
+    public void CompletionMigrationIsAdditiveAndPreservesOriginalTransactions()
+    {
+        using var context = CreateContext();
+        var sql = context.GetService<IMigrator>().GenerateScript("20261114162850_AddPendingBookingLifecycle", "20261115182749_CompletePrivateBookingModules");
+        Assert.Contains("CREATE TABLE `BookingRefunds`", sql);
+        Assert.Contains("CREATE UNIQUE INDEX `IX_BookingRefunds_BookingId`", sql);
+        Assert.Contains("CREATE UNIQUE INDEX `IX_Vouchers_Code`", sql);
+        Assert.Contains("ADD `IsActive`", sql);
+        Assert.Contains("ADD `IsHidden`", sql);
+        Assert.DoesNotContain("DROP TABLE", sql);
+        Assert.DoesNotContain("UPDATE `Payments`", sql);
+        Assert.DoesNotContain("DELETE FROM", sql);
     }
 
     [Fact]

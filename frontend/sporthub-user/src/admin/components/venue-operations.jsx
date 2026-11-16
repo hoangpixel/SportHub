@@ -17,7 +17,8 @@ import {
   getOperationalCourts,
   setOperationalStatus,
   checkInCourt,
-  finishCourtUse
+  finishCourtUse,
+  completeCourtBooking
 } from '@/services/venueService';
 import { UserCheck, UserMinus, Shield, Search, CheckCircle, RefreshCw, Key, LogIn, LogOut } from 'lucide-react';
 
@@ -386,15 +387,7 @@ function CourtOperationCard({ court, reload }) {
                   </Button>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="outline"
-                    disabled={!bookingCode.trim()}
-                    onClick={() => run(() => decideCourtReservation(court.id, bookingCode, 'CONFIRMED'))}
-                  >
-                    Xác nhận booking chờ
-                  </Button>
+                  <p className="text-xs text-muted-foreground">Booking PRIVATE được xác nhận tự động khi thanh toán SUCCESS; không xác nhận đơn chưa thanh toán tại quầy.</p>
                   <Button
                     type="button"
                     size="xs"
@@ -407,6 +400,13 @@ function CourtOperationCard({ court, reload }) {
                 </div>
               </form>
             )}
+
+            {!court.sessionId && <div className="space-y-2">
+              <Button size="sm" variant="outline" disabled={!bookingCode.trim()} onClick={() => run(() => completeCourtBooking(court.id, bookingCode.trim()))}>
+                Hoàn tất booking đã checkout
+              </Button>
+              <p className="text-xs text-muted-foreground">Dùng mã booking ở trên. Chỉ hoàn tất sau giờ kết thúc cuối cùng và khi mọi slot đã checkout.</p>
+            </div>}
 
             {!court.sessionId && court.configuredStatus !== 'INACTIVE' && (
               <div className="flex gap-2 items-center pt-2 border-t">

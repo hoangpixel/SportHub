@@ -32,6 +32,7 @@ namespace SportHub.API.Data
         public DbSet<BookingDetail> BookingDetails { get; set; }
 
         public DbSet<Payment> Payments { get; set; }
+        public DbSet<BookingRefund> BookingRefunds { get; set; }
 
         public DbSet<Voucher> Vouchers { get; set; }
 
@@ -251,6 +252,42 @@ namespace SportHub.API.Data
                 .HasOne(p => p.Booking)
                 .WithMany(b => b.Payments)
                 .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<BookingRefund>().HasOne(refund => refund.Booking).WithMany()
+                .HasForeignKey(refund => refund.BookingId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<BookingRefund>().HasOne(refund => refund.Payment).WithMany()
+                .HasForeignKey(refund => refund.PaymentId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<BookingRefund>().HasIndex(refund => refund.BookingId).IsUnique();
+            modelBuilder.Entity<BookingRefund>().HasIndex(refund => refund.PaymentId).IsUnique();
+            modelBuilder.Entity<BookingRefund>().HasIndex(refund => refund.RequestId).IsUnique();
+            modelBuilder.Entity<BookingRefund>().HasIndex(refund => refund.Reference).IsUnique();
+            modelBuilder.Entity<BookingRefund>().Property(refund => refund.RequestId).HasMaxLength(36);
+            modelBuilder.Entity<BookingRefund>().Property(refund => refund.Reference).HasMaxLength(50);
+            modelBuilder.Entity<BookingRefund>().Property(refund => refund.PolicyVersion).HasMaxLength(30);
+            modelBuilder.Entity<BookingRefund>().Property(refund => refund.PaidAmount).HasPrecision(18, 2);
+            modelBuilder.Entity<BookingRefund>().Property(refund => refund.Amount).HasPrecision(18, 2);
+            modelBuilder.Entity<Voucher>().Property(voucher => voucher.Code).HasMaxLength(50);
+            modelBuilder.Entity<Voucher>().HasIndex(voucher => voucher.Code).IsUnique();
+            modelBuilder.Entity<Voucher>().Property(voucher => voucher.IsActive).HasDefaultValue(true);
+            modelBuilder.Entity<Review>().HasIndex(review => new { review.CourtId, review.IsHidden, review.CreatedAt });
+            modelBuilder.Entity<Review>().HasOne<User>().WithMany().HasForeignKey(review => review.ModeratedByUserId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<VoucherUsage>().HasIndex(usage => usage.BookingId).IsUnique();
+            modelBuilder.Entity<Payment>().Property(payment => payment.RequestId).HasMaxLength(36);
+            modelBuilder.Entity<Payment>().HasIndex(payment => new { payment.BookingId, payment.RequestId }).IsUnique();
+
+
+            modelBuilder.Entity<Booking>().Property(booking => booking.BookingCode).HasMaxLength(34);
+            modelBuilder.Entity<Booking>().HasIndex(booking => booking.BookingCode).IsUnique();
+            modelBuilder.Entity<Booking>().Property(booking => booking.Note).HasMaxLength(500);
+            modelBuilder.Entity<Booking>().Property(booking => booking.VoucherCode).HasMaxLength(50);
+            modelBuilder.Entity<Booking>().Property(booking => booking.RequestVoucherCode).HasMaxLength(50);
+            modelBuilder.Entity<Booking>().Property(booking => booking.RequestTotalAmount).HasPrecision(18, 2);
+            modelBuilder.Entity<Booking>().Property(booking => booking.DeadlineSource).HasMaxLength(30);
+            modelBuilder.Entity<Booking>().Property(booking => booking.CancellationReason).HasMaxLength(30);
+            modelBuilder.Entity<Booking>().HasIndex(booking => new { booking.Status, booking.HoldExpiresAtUtc });
+            modelBuilder.Entity<Payment>().Property(payment => payment.InvalidationReason).HasMaxLength(30);
+            modelBuilder.Entity<Booking>().HasOne(booking => booking.Voucher).WithMany()
+                .HasForeignKey(booking => booking.VoucherId).OnDelete(DeleteBehavior.Restrict);
 
             modelBuilder.Entity<BookingDetail>()
                 .HasOne(bd => bd.Booking)

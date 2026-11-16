@@ -1,6 +1,10 @@
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
-import { CheckCircle2, AlertCircle } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
+import { createPrivateBooking } from '@/services/bookingService';
+import { getPrivateBookingQuote } from '@/services/bookingQuote';
+import { getAvailability } from '@/services/venueService';
+import { getCurrentUser } from '@/services/authz';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -12,12 +16,56 @@ export default function UserBookingConfirmPage() {
 
   const bookingState = location.state;
 
-  const [voucher, setVoucher] = useState('SPORT20');
-  const [appliedVoucher, setAppliedVoucher] = useState(true);
   const [note, setNote] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const [refreshedSlots, setRefreshedSlots] = useState(null);
+  const [slotConflict, setSlotConflict] = useState(false);
+  const inFlight = useRef(false);
+  const attempt = useRef(null);
+  const requestId = useRef(bookingState?.requestId || crypto.randomUUID());
+  const currentUser = getCurrentUser();
+  const [quote, setQuote] = useState(null);
+  const [voucherInput, setVoucherInput] = useState('');
+  const [quoting, setQuoting] = useState(false);
+  const quoteVersion = useRef(0);
+  const quoteBusy = useRef(false);
+
+  const loadQuote = async voucherCode => {
+    if (inFlight.current || attempt.current) return;
+    const version = ++quoteVersion.current;
+    quoteBusy.current = true;
+    setQuoting(true);
+    setQuote(null);
+    setError('');
+    try {
+      const next = await getPrivateBookingQuote({
+        courtId: bookingState.court.id, date: bookingState.date,
+        timeSlotIds: bookingState.selectedSlots.map(slot => slot.id),
+        requestId: requestId.current, voucherCode,
+      });
+      if (version === quoteVersion.current) {
+        setQuote(next);
+        setVoucherInput(next.voucherCode || '');
+      }
+    } catch (failure) {
+      if (version === quoteVersion.current)
+        setError(failure.response?.data?.message || failure.message || 'Không tải được báo giá.');
+    } finally {
+      if (version === quoteVersion.current) {
+        quoteBusy.current = false;
+        setQuoting(false);
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (bookingState?.court && bookingState.selectedSlots?.length) loadQuote(null);
+    return () => { quoteVersion.current += 1; };
+  }, [bookingState]);
 
   // Nếu người dùng vào thẳng trang mà không chọn sân
-  if (!bookingState || !bookingState.court) {
+  if (!bookingState?.court || !/^\d{4}-\d{2}-\d{2}$/.test(bookingState.date || '') || !bookingState.selectedSlots?.length) {
     return (
       <div className="py-24 max-w-md mx-auto text-center space-y-4 px-4">
         <AlertCircle className="size-10 mx-auto text-muted-foreground/60" />
@@ -37,28 +85,49 @@ export default function UserBookingConfirmPage() {
   const dateText = bookingState.dateText || 'Hôm nay';
   const selectedSlots = bookingState.selectedSlots || [];
 
-  const subtotal = bookingState.totalPrice || selectedSlots.reduce((sum, s) => sum + (s.price || 80000), 0);
-  const discount = appliedVoucher ? Math.round(subtotal * 0.2) : 0;
-  const total = Math.max(0, subtotal - discount);
+  const subtotal = quote?.subtotal;
+  const total = quote?.totalAmount;
+  const amount = value => Number.isFinite(value) ? value.toLocaleString('vi-VN') + 'đ' : '—';
 
-  const handleApplyVoucher = () => {
-    if (voucher.toUpperCase() === 'SPORT20') {
-      setAppliedVoucher(true);
-    } else {
-      alert('Mã giảm giá không hợp lệ!');
+  const handlePayment = async () => {
+    if (inFlight.current || quoteBusy.current || !quote || slotConflict) return;
+    inFlight.current = true;
+    setSubmitting(true);
+    setError('');
+    attempt.current ||= {
+      courtId: court.id, date: bookingState.date, timeSlotIds: selectedSlots.map(slot => slot.id),
+      requestId: requestId.current, expectedTotal: total, note, voucherCode: quote.voucherCode,
+    };
+    try {
+      const booking = await createPrivateBooking(attempt.current);
+      navigate('/payment?bookingId=' + booking.id, {
+        replace: true,
+        state: {
+          court, venue, dateText, date: bookingState.date, selectedSlots,
+          bookingId: booking.id, bookingCode: booking.bookingCode, bookingStatus: booking.status,
+          total: booking.totalAmount, booking,
+        },
+      });
+    } catch (failure) {
+      setError(failure.response?.data?.message || failure.message || 'Không tạo được đơn. Vui lòng thử lại.');
+      if (failure.response?.status >= 400 && failure.response.status < 500 && failure.response.status !== 409) {
+        attempt.current = null;
+        requestId.current = crypto.randomUUID();
+        setQuote(null);
+      }
+      if (failure.response?.status === 409) {
+        setSlotConflict(true);
+        try {
+          const slots = await getAvailability(court.id, bookingState.date);
+          setRefreshedSlots(Array.isArray(slots) ? slots.filter(slot => slot.isAvailable) : []);
+        } catch {
+          setError('Không tải được lịch mới. Vui lòng quay lại chọn sân; chưa chuyển sang thanh toán.');
+        }
+      }
+    } finally {
+      inFlight.current = false;
+      setSubmitting(false);
     }
-  };
-
-  const handlePayment = () => {
-    navigate('/payment', {
-      state: {
-        court,
-        venue,
-        dateText,
-        selectedSlots,
-        total,
-      },
-    });
   };
 
   return (
@@ -80,7 +149,7 @@ export default function UserBookingConfirmPage() {
                 <div className="space-y-1.5">
                   <Label className="text-xs font-semibold text-foreground">Họ và tên</Label>
                   <Input
-                    value="Minh Huy"
+                    value={currentUser?.fullName || currentUser?.username || 'Tài khoản đang đăng nhập'}
                     readOnly
                     className="bg-muted text-sm font-semibold rounded-xl border-border"
                   />
@@ -89,7 +158,7 @@ export default function UserBookingConfirmPage() {
                 <div className="space-y-1.5">
                   <Label className="text-xs font-semibold text-foreground">Số điện thoại</Label>
                   <Input
-                    value="0901234567"
+                    value={currentUser?.phone || 'Chưa cập nhật số điện thoại'}
                     readOnly
                     className="bg-muted text-sm font-semibold font-mono rounded-xl border-border"
                   />
@@ -99,12 +168,14 @@ export default function UserBookingConfirmPage() {
                   <Label className="text-xs font-semibold text-foreground">Ghi chú (không bắt buộc)</Label>
                   <textarea
                     rows={3}
+                    maxLength={500}
+                    disabled={submitting || !!attempt.current}
                     placeholder="Ví dụ: Cần hỗ trợ thêm, yêu cầu đặc biệt..."
                     className="w-full rounded-xl border border-border bg-card p-3 text-xs focus:outline-none focus:ring-1 focus:ring-foreground"
                     value={note}
                     onChange={(e) => setNote(e.target.value)}
                   />
-                  <p className="text-[10px] text-muted-foreground text-right font-mono">0/200</p>
+                  <p className="text-[10px] text-muted-foreground text-right font-mono">{note.length}/500</p>
                 </div>
               </CardContent>
             </Card>
@@ -137,10 +208,10 @@ export default function UserBookingConfirmPage() {
                             {slot.start} - {slot.end}
                           </td>
                           <td className="py-3 px-3 text-right font-mono">
-                            {(slot.price || 80000).toLocaleString('vi-VN')}đ
+                            {slot.price.toLocaleString('vi-VN')}đ
                           </td>
                           <td className="py-3 px-3 text-right font-mono font-bold text-foreground">
-                            {(slot.price || 80000).toLocaleString('vi-VN')}đ
+                            {slot.price.toLocaleString('vi-VN')}đ
                           </td>
                         </tr>
                       ))}
@@ -148,32 +219,7 @@ export default function UserBookingConfirmPage() {
                   </table>
                 </div>
 
-                {/* Voucher Box */}
-                <div className="pt-4 border-t border-border flex flex-col sm:flex-row items-center gap-3">
-                  <div className="flex-1 w-full flex gap-2">
-                    <Input
-                      placeholder="Mã giảm giá"
-                      value={voucher}
-                      onChange={(e) => setVoucher(e.target.value)}
-                      className="bg-card text-xs font-mono font-bold uppercase rounded-full border-border"
-                    />
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={handleApplyVoucher}
-                      className="font-bold text-xs rounded-full border-border hover:bg-muted"
-                    >
-                      Áp dụng
-                    </Button>
-                  </div>
-
-                  {appliedVoucher && (
-                    <div className="flex items-center gap-1.5 text-xs text-foreground bg-muted px-3 py-1.5 rounded-full border border-border">
-                      <CheckCircle2 className="size-4 text-emerald-600" />
-                      <span className="font-semibold">Giảm 20% thành công!</span>
-                    </div>
-                  )}
-                </div>
+                <p className="pt-4 border-t border-border text-xs text-muted-foreground">Đặt trọn khung giờ theo bảng giá sân. Voucher và tổng tiền do server kiểm tra lại khi tạo đơn.</p>
               </CardContent>
             </Card>
           </div>
@@ -216,35 +262,62 @@ export default function UserBookingConfirmPage() {
                   </div>
                 </div>
 
+                <div className="border-t border-border pt-3 space-y-2">
+                  <Label htmlFor="voucherCode">Mã giảm giá</Label>
+                  <Input id="voucherCode" value={voucherInput} maxLength={50}
+                    disabled={submitting || quoting || Boolean(attempt.current)}
+                    onChange={event => setVoucherInput(event.target.value)} />
+                  <div className="flex gap-2">
+                    <Button variant="outline" disabled={submitting || quoting || Boolean(attempt.current)}
+                      onClick={() => loadQuote(voucherInput)}>Áp dụng mã</Button>
+                    <Button variant="outline" disabled={submitting || quoting || Boolean(attempt.current)}
+                      onClick={() => { setVoucherInput(''); return loadQuote(null); }}>Bỏ mã</Button>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {quoting ? 'Đang lấy báo giá từ server…' : quote?.voucherCode ? 'Mã đang áp dụng: ' + quote.voucherCode : 'Không áp dụng mã giảm giá.'}
+                  </p>
+                  {attempt.current && <p className="text-xs text-muted-foreground">Yêu cầu đã gửi; thử lại giữ nguyên mã và nội dung để tránh tạo hai đơn.</p>}
+                </div>
                 <div className="border-t border-border pt-3 space-y-2 text-xs">
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Tạm tính</span>
-                    <span className="font-bold text-foreground font-mono">{subtotal.toLocaleString('vi-VN')}đ</span>
+                    <span className="font-bold text-foreground font-mono">{amount(subtotal)}</span>
                   </div>
-                  {appliedVoucher && (
-                    <div className="flex justify-between text-emerald-600 font-bold">
-                      <span>Giảm giá (SPORT20)</span>
-                      <span className="font-mono">-{discount.toLocaleString('vi-VN')}đ</span>
-                    </div>
-                  )}
+
                 </div>
 
+                <div className="flex justify-between text-xs">
+                  <span>Giảm giá</span><span className="font-mono">{amount(quote?.discount)}</span>
+                </div>
                 <div className="border-t border-border pt-4 flex justify-between items-center text-base font-extrabold">
                   <span className="text-foreground">Tổng cộng</span>
-                  <span className="text-foreground text-xl font-mono">{total.toLocaleString('vi-VN')}đ</span>
+                  <span className="text-foreground text-xl font-mono">{amount(total)}</span>
                 </div>
 
+                {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+                {refreshedSlots && (
+                  <p className="text-xs text-muted-foreground">
+                    Lịch vừa tải lại: {refreshedSlots.length ? refreshedSlots.map(slot => `${String(slot.startTime).slice(0, 5)}–${String(slot.endTime).slice(0, 5)}`).join(', ') : 'Không còn slot trống.'}
+                  </p>
+                )}
+                {slotConflict && (
+                  <Button variant="outline" onClick={() => navigate(`/court-booking/${court.id}`, { state: { date: bookingState.date } })}>
+                    Chọn lại khung giờ
+                  </Button>
+                )}
                 <Button
+                  disabled={submitting || quoting || !quote || slotConflict}
                   onClick={handlePayment}
                   className="w-full font-bold h-11 text-sm shadow-xs mt-2 rounded-full bg-foreground text-background hover:bg-foreground/90 cursor-pointer transition-all hover:scale-[1.01] active:scale-[0.99]"
                 >
-                  Tiếp tục thanh toán
+                  {submitting ? 'Đang tạo đơn…' : 'Xác nhận đặt sân'}
                 </Button>
 
                 <Button
                   variant="outline"
                   className="w-full text-xs font-bold rounded-full border-border hover:bg-muted"
-                  onClick={() => navigate(-1)}
+                  disabled={submitting}
+                  onClick={() => navigate(`/court-booking/${court.id}`, { state: { date: bookingState.date } })}
                 >
                   Quay lại
                 </Button>

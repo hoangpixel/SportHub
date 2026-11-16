@@ -403,19 +403,13 @@ public class TournamentBracketStore(AppDbContext context)
         }
 
         // 3. Check conflict with bookings (excluding cancelled/rejected)
-        await using var checkBooking = CreateCommand("""
-            SELECT COUNT(1) FROM booking_details bd
-            JOIN bookings b ON bd.booking_id = b.id
-            JOIN time_slots ts ON bd.time_slot_id = ts.id
-            WHERE bd.court_id = @courtId
-              AND bd.booking_date = @date
-              AND b.status NOT IN ('CANCELLED', 'CANCELED', 'EXPIRED', 'REJECTED')
-              AND ts.start_time < @endText
-              AND ts.end_time > @startText
-            """, ("@courtId", courtId), ("@date", startAt.Date),
-                 ("@startText", startAt.ToString("HH:mm:ss")), ("@endText", endAt.ToString("HH:mm:ss")));
-
-        var bookingConflicts = Convert.ToInt32(await checkBooking.ExecuteScalarAsync());
+        var bookingRows = await (from detail in context.BookingDetails.AsNoTracking()
+                                 join slot in context.TimeSlots on detail.TimeSlotId equals slot.Id
+                                 where detail.CourtId == courtId && detail.Date == startAt.Date
+                                     && detail.Booking.Status != SportHub.API.Enums.BookingStatus.Cancelled
+                                     && detail.Booking.Status != SportHub.API.Enums.BookingStatus.Rejected
+                                 select new { detail.Date, slot.StartTime, slot.EndTime }).ToListAsync();
+        var bookingConflicts = bookingRows.Count(row => row.Date + row.StartTime < endAt && row.Date + row.EndTime > startAt);
         if (bookingConflicts > 0)
         {
             return (false, "Sân đã có khách đặt lịch trong khung giờ này. Vui lòng chọn sân hoặc khung giờ khác.");

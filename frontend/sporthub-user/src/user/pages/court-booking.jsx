@@ -1,4 +1,4 @@
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, Link, useNavigate, useLocation } from 'react-router-dom';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { ChevronRight, MapPin, Clock, Users, Home, AlertCircle, Check, MousePointerClick, X, Zap, Calendar, ArrowRight, ShieldCheck, Phone } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button';
 import { getCourt, getCourts, getAvailability } from '@/services/venueService';
 import { cn } from '@/services/utils';
 import { showToast } from '@/services/toast';
+import { getSelectedBookingSlots } from '@/services/bookingSelection';
+import { CourtReviews } from '@/components/shared/court-reviews';
 
 // Sinh danh sách 7 ngày tiếp theo từ hôm nay
 function generateUpcomingDays() {
@@ -69,9 +71,11 @@ const masterTimelineSlots = generateMasterTimelineSlots(5, 23);
 export default function UserCourtBookingPage() {
   const { courtId } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const bookingRequest = useRef(null);
 
   const daysList = generateUpcomingDays();
-  const [selectedDayIndex, setSelectedDayIndex] = useState(0);
+  const [selectedDayIndex, setSelectedDayIndex] = useState(() => Math.max(0, daysList.findIndex(day => day.dateStr === location.state?.date)));
   const currentDay = daysList[selectedDayIndex] || daysList[0];
 
   const [currentCourt, setCurrentCourt] = useState(null);
@@ -321,7 +325,7 @@ export default function UserCourtBookingPage() {
       const slotMinutes = (!Number.isNaN(sh) && !Number.isNaN(eh))
         ? Math.max(30, (eh * 60 + (em || 0)) - (sh * 60 + (sm || 0)))
         : 30;
-      const rawPrice = Number(match.price) || 75000;
+      const rawPrice = Number(match.price);
       const cellPrice = slotMinutes > 30 ? Math.round((rawPrice * 30) / slotMinutes) : rawPrice;
 
       return {
@@ -332,17 +336,7 @@ export default function UserCourtBookingPage() {
       };
     }
 
-    // Nếu backend chưa có bảng giá cụ thể cho khung giờ này, lấy giá cơ bản nửa tiếng
-    const isPeak = slot.start >= '17:00' && slot.end <= '21:00';
-    const baseHourPrice = court.basePrice || court.minPrice || 150000;
-    const priceHalfHour = Math.round((isPeak ? baseHourPrice * 1.3 : baseHourPrice) / 2);
-
-    return {
-      status: 'available',
-      price: priceHalfHour,
-      timeSlotId: null,
-      slot,
-    };
+    return { status: 'closed', price: 0, timeSlotId: null, slot };
   };
 
   // Click 1 ô: Nếu có preset ca chuẩn thì tự chọn đủ số ô liên tục, hoặc chọn các khung giờ liên tiếp sát nhau
@@ -561,39 +555,33 @@ export default function UserCourtBookingPage() {
   // Danh sách các khung giờ được chọn để tính tiền & truyền sang trang Xác nhận
   const selectedSlotsData = useMemo(() => {
     if (!selectedCourt || selectedCellIndices.length === 0) return [];
-    return selectedCellIndices.map((idx) => {
-      const slot = masterTimelineSlots[idx];
-      const cell = getCellData(selectedCourt, idx);
-      return {
-        id: cell.timeSlotId || idx + 1,
-        start: slot.start,
-        end: slot.end,
-        price: cell.price || 75000,
-        status: 'available',
-      };
-    });
+    return getSelectedBookingSlots(courtsAvailabilityMap[selectedCourt.id] || [], masterTimelineSlots, selectedCellIndices);
   }, [selectedCourt, selectedCellIndices, courtsAvailabilityMap]);
 
   const totalPrice = useMemo(() => {
     return selectedSlotsData.reduce((sum, s) => sum + s.price, 0);
   }, [selectedSlotsData]);
 
-  const totalMinutes = selectedCellIndices.length * 30;
+  const totalMinutes = selectedSlotsData.reduce((sum, slot) => {
+    const minutes = time => time.split(':').map(Number).reduce((hours, value) => hours * 60 + value);
+    return sum + minutes(slot.end) - minutes(slot.start);
+  }, 0);
 
-  const formattedRange = useMemo(() => {
-    if (selectedCellIndices.length === 0) return 'Chưa chọn';
-    const first = masterTimelineSlots[selectedCellIndices[0]];
-    const last = masterTimelineSlots[selectedCellIndices[selectedCellIndices.length - 1]];
-    return `${first.start} – ${last.end}`;
-  }, [selectedCellIndices]);
+  const formattedRange = useMemo(() => selectedSlotsData.length
+    ? selectedSlotsData.map(slot => `${slot.start} – ${slot.end}`).join(', ') : 'Chưa chọn', [selectedSlotsData]);
 
   const handleContinue = () => {
-    if (!selectedCourt || selectedSlotsData.length === 0) return;
+    if (!selectedCourt || selectedSlotsData.length === 0 || isLoadingAvail) return;
+    const signature = JSON.stringify([selectedCourt.id, currentDay.dateStr, selectedSlotsData.map(slot => slot.id), totalPrice]);
+    if (bookingRequest.current?.signature !== signature)
+      bookingRequest.current = { signature, requestId: crypto.randomUUID() };
     navigate('/booking-confirm', {
       state: {
         court: selectedCourt,
         venue,
         dateText: currentDay.displayDate,
+        date: currentDay.dateStr,
+        requestId: bookingRequest.current.requestId,
         selectedSlots: selectedSlotsData,
         totalPrice,
       },
@@ -872,7 +860,7 @@ export default function UserCourtBookingPage() {
                             const isCurrentSlot = currentDay.isToday && nowTimeStr >= slot.start && nowTimeStr < slot.end;
 
                             // Kiểm tra xem ô này có đang được chọn không
-                            const isSelected = isCourtFocused && selectedCellIndices.includes(sIdx);
+const isSelected = isCourtFocused && selectedSlotsData.some(selected => selected.id === cell.timeSlotId);
 
                             // Kiểm tra xem ô này có đang nằm trong dải kéo chuột không
                             const inDragRange =
@@ -983,6 +971,8 @@ export default function UserCourtBookingPage() {
         </div>
 
         {/* THANH TỔNG KẾT ĐẶT SÂN & TIẾP TỤC (STICKY BOTTOM BAR) */}
+        <CourtReviews courtId={currentCourt?.id} />
+
         <div className="sticky bottom-4 z-30 bg-card/95 backdrop-blur-md border border-border p-4 rounded-2xl shadow-xl flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div className="flex items-center gap-4">
             <div className="size-11 rounded-xl bg-primary/10 text-primary flex items-center justify-center font-bold text-lg shrink-0">
@@ -995,7 +985,7 @@ export default function UserCourtBookingPage() {
                 </span>
                 {selectedCellIndices.length > 0 && (
                   <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
-                    {totalMinutes} phút ({selectedCellIndices.length} ô)
+                    {totalMinutes} phút ({selectedSlotsData.length} khung giờ)
                   </span>
                 )}
               </div>
@@ -1029,7 +1019,7 @@ export default function UserCourtBookingPage() {
 
             <Button
               onClick={handleContinue}
-              disabled={selectedCellIndices.length === 0}
+              disabled={selectedSlotsData.length === 0 || isLoadingAvail}
               className="font-bold h-11 px-6 text-sm rounded-full bg-foreground text-background hover:bg-foreground/90 cursor-pointer shadow-md transition-all hover:scale-[1.02] active:scale-[0.98] disabled:opacity-40"
             >
               Tiếp tục đặt sân <ArrowRight className="size-4 ml-1.5" />

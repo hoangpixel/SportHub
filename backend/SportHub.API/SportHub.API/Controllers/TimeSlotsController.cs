@@ -74,11 +74,12 @@ namespace SportHub.API.Controllers
                 return BadRequest(new { message = validationError });
             }
 
-            var isDuplicate = await _context.TimeSlots.AnyAsync(slot =>
-                slot.Status == "ACTIVE" && slot.StartTime == dto.StartTime && slot.EndTime == dto.EndTime);
-            if (isDuplicate)
+            var overlaps = await _context.TimeSlots.AnyAsync(slot =>
+                (slot.StartTime == dto.StartTime && slot.EndTime == dto.EndTime) ||
+                (slot.Status == "ACTIVE" && dto.StartTime < slot.EndTime && dto.EndTime > slot.StartTime));
+            if (overlaps)
             {
-                return Conflict(new { message = "Khung giờ này đã tồn tại trong hệ thống." });
+                return Conflict(new { message = "Khung giờ bị trùng với khung giờ đang hoạt động." });
             }
 
             var timeSlot = new TimeSlot
@@ -177,11 +178,12 @@ namespace SportHub.API.Controllers
                 if (error != null) return error;
             }
 
-            var isDuplicate = await _context.TimeSlots.AnyAsync(slot => slot.Id != id &&
-                dto.IsActive && slot.Status == "ACTIVE" && slot.StartTime == dto.StartTime && slot.EndTime == dto.EndTime);
-            if (isDuplicate)
+            var overlaps = await _context.TimeSlots.AnyAsync(slot => slot.Id != id &&
+                ((slot.StartTime == dto.StartTime && slot.EndTime == dto.EndTime) ||
+                (dto.IsActive && slot.Status == "ACTIVE" && dto.StartTime < slot.EndTime && dto.EndTime > slot.StartTime)));
+            if (overlaps)
             {
-                return Conflict(new { message = "Khung giờ này đã tồn tại trong hệ thống." });
+                return Conflict(new { message = "Khung giờ bị trùng với khung giờ đang hoạt động." });
             }
 
             timeSlot.StartTime = dto.StartTime;

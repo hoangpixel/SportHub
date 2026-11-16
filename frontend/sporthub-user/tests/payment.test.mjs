@@ -1,0 +1,171 @@
+import test, { before, after, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import { createServer } from 'vite';
+
+let server, Payment, client, service, fixture, hold;
+const snapshot = { bookingId: 901, bookingCode: 'SHtest', bookingStatus: 'PENDING', bookingDate: '2026-11-25',
+  subtotal: 390000, discount: 78000, totalAmount: 312000, voucherCode: 'PAY20', mockEnabled: true, payment: null };
+const attempt = { id: 71, status: 'PENDING', amount: 312000, isMock: true };
+function nodes(node, match) {
+  if (!node || typeof node !== 'object') return [];
+  if (Array.isArray(node)) return node.flatMap(child => nodes(child, match));
+  return [...(match(node) ? [node] : []), ...nodes(node.props?.children, match)];
+}
+function text(node) {
+  if (node == null || typeof node === 'boolean') return '';
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  return Array.isArray(node) ? node.map(text).join('') : text(node.props?.children);
+}
+const button = (tree, label) => nodes(tree, node => typeof node.props?.onClick === 'function' && text(node).trim() === label)[0];
+const render = () => { fixture.index = 0; return Payment(); };
+const tick = () => new Promise(resolve => setImmediate(resolve));
+async function loaded() { render(); await tick(); return render(); }
+const response = (config, data) => ({ status: 200, statusText: 'OK', data, headers: {}, config });
+
+before(async () => {
+  server = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), server: { middlewareMode: true, hmr: false }, appType: 'custom', plugins: [{
+    name: 'payment-hooks', enforce: 'pre',
+    transform(code, id) {
+      if (!/user[\/]pages[\/]payment\.jsx/.test(id)) return;
+      return code.replace("from 'react'", "from 'payment-test-hooks'").replace("from 'react-router-dom'", "from 'payment-test-router'");
+    },
+    resolveId(id) { if (id.startsWith('payment-test-')) return '\0' + id; },
+    load(id) {
+      if (id === '\0payment-test-hooks') return 'export const useState=initial=>globalThis.__paymentTest.useState(initial); export const useRef=initial=>globalThis.__paymentTest.useRef(initial); export const useEffect=(callback,deps)=>globalThis.__paymentTest.useEffect(callback,deps);';
+      if (id === '\0payment-test-router') return 'export const useLocation=()=>globalThis.__paymentTest.location; export const Link=()=>null;';
+    },
+  }] });
+  ({ default: Payment } = await server.ssrLoadModule('/src/user/pages/payment.jsx'));
+  ({ default: client } = await server.ssrLoadModule('/src/config/axiosClient.js'));
+  service = await server.ssrLoadModule('/src/services/paymentService.js');
+  hold = await server.ssrLoadModule('/src/components/shared/booking-hold.jsx');
+});
+after(async () => { await server?.close(); delete globalThis.__paymentTest; });
+beforeEach(() => {
+  fixture = { index: 0, slots: [], calls: [], location: { search: '?bookingId=901', state: null } };
+  fixture.useState = initial => {
+    const index = fixture.index++;
+    if (!(index in fixture.slots)) fixture.slots[index] = initial;
+    return [fixture.slots[index], value => { fixture.slots[index] = typeof value === 'function' ? value(fixture.slots[index]) : value; }];
+  };
+  fixture.useRef = initial => { const index = fixture.index++; return fixture.slots[index] ??= { current: initial }; };
+  fixture.useEffect = (callback, deps) => {
+    if (JSON.stringify(deps) !== JSON.stringify(fixture.deps)) { fixture.deps = deps; fixture.cleanup?.(); fixture.cleanup = callback(); }
+  };
+  globalThis.__paymentTest = fixture;
+  globalThis.localStorage = { getItem: () => null };
+  const storage = new Map(); globalThis.sessionStorage = { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) };
+  client.defaults.adapter = async config => { fixture.calls.push(config); return response(config, snapshot); };
+});
+
+test('reload loads owned booking by URL ID and ignores fake router money', async () => {
+  fixture.location.state = { bookingId: 33, total: 1 };
+  const tree = await loaded();
+  assert.equal(fixture.calls[0].url, '/bookings/901/payment');
+  assert.ok(text(tree).includes('#901')); assert.ok(text(tree).includes('312.000đ'));
+  assert.ok(text(tree).includes('78.000đ')); assert.ok(text(tree).includes('PENDING'));
+  assert.ok(text(tree).includes('Thanh toán mô phỏng'));
+});
+
+test('double click starts once; ambiguous failure retries the same requestId', async () => {
+  await loaded();
+  let reject;
+  client.defaults.adapter = config => { fixture.calls.push(config); return new Promise((resolve, fail) => { reject = fail; }); };
+  const first = button(render(), 'Tạo lần thanh toán mô phỏng').props.onClick();
+  await button(render(), 'Tạo lần thanh toán mô phỏng').props.onClick(); await tick();
+  assert.equal(fixture.calls.length, 2);
+  reject(new Error('timeout')); await first;
+  client.defaults.adapter = async config => { fixture.calls.push(config); return response(config, { ...snapshot, payment: attempt }); };
+  await button(render(), 'Tạo lần thanh toán mô phỏng').props.onClick();
+  assert.equal(JSON.parse(fixture.calls[1].data).requestId, JSON.parse(fixture.calls[2].data).requestId);
+  assert.equal(button(render(), 'Mô phỏng SUCCESS') != null, true);
+});
+
+test('success shows real confirmed state and disables all payment actions', async () => {
+  client.defaults.adapter = async config => { fixture.calls.push(config); return response(config,
+    config.method === 'get' ? { ...snapshot, payment: attempt } : { ...snapshot, bookingStatus: 'CONFIRMED', payment: { ...attempt, status: 'SUCCESS' } }); };
+  await loaded(); await button(render(), 'Mô phỏng SUCCESS').props.onClick();
+  assert.equal(fixture.calls[1].url, '/bookings/901/payment/attempts/71/mock-result');
+  assert.deepEqual(JSON.parse(fixture.calls[1].data), { result: 'SUCCESS' });
+  assert.ok(text(render()).includes('CONFIRMED'));
+  assert.equal(nodes(render(), node => typeof node.props?.onClick === 'function').length, 0);
+});
+
+test('failure permits a new attempt; quota error does not show successful booking', async () => {
+  client.defaults.adapter = async config => { fixture.calls.push(config); return response(config, { ...snapshot, payment: attempt }); };
+  await loaded();
+  client.defaults.adapter = async () => { throw Object.assign(new Error('quota'), { response: { status: 409, data: { message: 'Voucher da het luot' } } }); };
+  await button(render(), 'Mô phỏng SUCCESS').props.onClick();
+  assert.ok(text(render()).includes('Voucher da het luot')); assert.ok(text(render()).includes('PENDING'));
+  client.defaults.adapter = async config => response(config, { ...snapshot, payment: { ...attempt, status: 'FAILED' } });
+  await button(render(), 'Mô phỏng FAILED').props.onClick();
+  assert.ok(button(render(), 'Thử lại bằng lần thanh toán mới'));
+});
+
+test('disabled mock and forbidden reads never expose completion buttons', async () => {
+  client.defaults.adapter = async config => response(config, { ...snapshot, mockEnabled: false });
+  const tree = await loaded();
+  assert.equal(button(tree, 'Mô phỏng SUCCESS'), undefined);
+  assert.equal(button(tree, 'Tạo lần thanh toán mô phỏng'), undefined);
+  assert.ok(button(tree, 'Hủy đơn chờ'));
+  fixture.deps = null;
+  client.defaults.adapter = async () => { throw Object.assign(new Error('forbidden'), { response: { status: 403, data: { message: 'Not owner' } } }); };
+  assert.ok(text(await loaded()).includes('Not owner'));
+  assert.equal(nodes(render(), node => typeof node.props?.onClick === 'function').length, 0);
+});
+
+test('payment service rejects malformed server totals', async () => {
+  client.defaults.adapter = async config => response(config, { ...snapshot, totalAmount: -1 });
+  await assert.rejects(service.loadBookingPayment(901), /hop le/);
+});
+
+
+
+test('voucher removal is quoted then explicitly confirmed with server revision and total', async () => {
+  await loaded();
+  const input = nodes(render(), node => node.props?.['aria-label'] === 'Voucher của đơn chờ')[0];
+  input.props.onChange({ target: { value: '' } });
+  const quote = { bookingId: 901, priceRevision: 4, subtotal: 390000, discount: 0, totalAmount: 390000, voucherCode: null };
+  client.defaults.adapter = async config => {
+    fixture.calls.push(config);
+    return response(config, config.url.endsWith('/quote') ? quote : { ...snapshot, ...quote });
+  };
+  await button(render(), 'Báo giá lại voucher').props.onClick();
+  assert.equal(fixture.calls.filter(call => call.method === 'put').length, 0);
+  assert.ok(text(render()).includes('390.000đ'));
+  await button(render(), 'Xác nhận tổng mới và cập nhật mã').props.onClick();
+  const update = fixture.calls.find(call => call.method === 'put');
+  assert.deepEqual(JSON.parse(update.data), { voucherCode: null, priceRevision: 4, expectedTotal: 390000 });
+  assert.ok(text(render()).includes('Đã cập nhật tổng tiền từ server'));
+  await button(render(), 'Tạo lần thanh toán mô phỏng').props.onClick();
+  const start = fixture.calls.find(call => call.url.endsWith('/attempts'));
+  assert.equal(JSON.parse(start.data).priceRevision, 4);
+  assert.equal(JSON.parse(start.data).expectedTotal, 390000);
+});
+
+test('cancel posts once and reloads authoritative expired/cancelled state', async () => {
+  await loaded();
+  client.defaults.adapter = async config => { fixture.calls.push(config); return response(config, { ...snapshot, bookingStatus: 'CANCELLED' }); };
+  await button(render(), 'Hủy đơn chờ').props.onClick();
+  assert.equal(fixture.calls.filter(call => call.url.endsWith('/cancel')).length, 1);
+  assert.equal(button(render(), 'Tạo lần thanh toán mô phỏng'), undefined);
+  assert.equal(button(render(), 'Hủy đơn chờ'), undefined);
+  assert.ok(text(render()).includes('Quay lại chọn sân và slot'));
+});
+
+test('reload expired booking hides pending mutations and payment controls', async () => {
+  client.defaults.adapter = async config => response(config, { ...snapshot, bookingStatus: 'EXPIRED' });
+  const tree = await loaded();
+  assert.equal(button(tree, 'Hủy đơn chờ'), undefined);
+  assert.equal(button(tree, 'Báo giá lại voucher'), undefined);
+  assert.equal(button(tree, 'Tạo lần thanh toán mô phỏng'), undefined);
+});
+
+test('hold countdown uses server clock offset and never extends after local clock moves backwards', () => {
+  assert.equal(hold.remainingHoldSeconds('2026-11-15T00:15:00Z', '2026-11-15T00:00:00Z', 10000, 70000), 840);
+  assert.equal(hold.remainingHoldSeconds('2026-11-15T00:15:00Z', '2026-11-15T00:00:00Z', 10000, 0), 900);
+  assert.equal(hold.remainingHoldSeconds('2026-11-15T00:15:00Z', '2026-11-15T00:00:00Z', 0, 9999999), 0);
+  assert.equal(hold.remainingHoldSeconds(null, null, 0), null);
+});
+

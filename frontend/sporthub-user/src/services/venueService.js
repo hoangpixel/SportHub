@@ -40,6 +40,7 @@ export const getOperationalCourts = async (params = {}) => (await axiosClient.ge
 export const setOperationalStatus = (id, status) => axiosClient.put(`/operations/courts/${id}/status`, { status });
 export const checkInCourt = (id, bookingCode) => axiosClient.post(`/operations/courts/${id}/check-in`, { bookingCode });
 export const finishCourtUse = (id, sessionId) => axiosClient.post(`/operations/courts/${id}/sessions/${sessionId}/finish`);
+export const completeCourtBooking = (id, bookingCode) => axiosClient.post(`/operations/courts/${id}/complete-booking`, { bookingCode });
 export const reserveCourt = async (id, data) => (await axiosClient.post(`/courts/${id}/reservations`, data)).data;
 export const decideCourtReservation = (id, bookingCode, status) => axiosClient.post(`/operations/courts/${id}/reservation-decision`, { bookingCode, status });
 

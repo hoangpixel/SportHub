@@ -1,0 +1,547 @@
+using System.Security.Claims;
+using System.IdentityModel.Tokens.Jwt;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.IdentityModel.Tokens;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using MySql.Data.MySqlClient;
+using SportHub.API.Controllers;
+using SportHub.API.Data;
+using SportHub.API.DTOs.Booking;
+using SportHub.API.Entities;
+using SportHub.API.Enums;
+using SportHub.API.Helpers;
+using SportHub.API.Services;
+using Xunit;
+
+namespace SportHub.API.Tests;
+
+public class PrivateBookingTests
+{
+    private sealed class CheckInClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(CourtUsageReader.LocalNow.Date.AddHours(-7).AddMinutes(-1), TimeSpan.Zero);
+    }
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BothApisPersistMultipleSlotsWithServerPrices(bool venueApi)
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await CheckPricesAsync(fixture, venueApi);
+    }
+
+    [Fact]
+    public async Task TwoCustomersRacingAcrossApisGetOneBooking()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await CheckRaceAsync(fixture);
+    }
+
+    [Fact]
+    public async Task RepeatedConfirmationAcrossApisReturnsSamePersistedBooking()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await CheckReplayAsync(fixture);
+    }
+
+    [Fact]
+    public async Task MatchAndUnknownOccupancyFailClosed()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await using var context = fixture.Context();
+        var usage = new FakeExternalUsage(context) { Reservations = [new(fixture.Date.AddHours(8.5), fixture.Date.AddHours(10))] };
+        var writer = new PrivateBookingWriter(context, usage, new(context));
+        Assert.Equal(409, (await Assert.ThrowsAsync<BookingRequestException>(() => writer.CreateAsync(fixture.FirstUserId, fixture.Request()))).StatusCode);
+        usage.Known = false;
+        Assert.Equal(503, (await Assert.ThrowsAsync<BookingRequestException>(() => writer.CreateAsync(fixture.FirstUserId, fixture.Request()))).StatusCode);
+        Assert.Empty(await context.Bookings.ToListAsync());
+    }
+
+    [Fact]
+    public async Task ReusedKeyCannotChangeUserOrPayloadButPriceChangesDoNotDuplicate()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var request = fixture.Request();
+        var first = await fixture.SubmitAsync(false, fixture.FirstUserId, request);
+        Assert.Equal(201, first.Status);
+        Assert.Equal(409, (await fixture.SubmitAsync(true, fixture.SecondUserId, request)).Status);
+        var changed = fixture.Request(request.RequestId); changed.Note = "different";
+        Assert.Equal(409, (await fixture.SubmitAsync(false, fixture.FirstUserId, changed)).Status);
+        await using var context = fixture.Context();
+        (await context.CourtPrices.FirstAsync(price => price.CourtId == fixture.CourtId)).Price = 999;
+        await context.SaveChangesAsync();
+        Assert.Equal(first.Id, (await fixture.SubmitAsync(true, fixture.FirstUserId, request)).Id);
+        Assert.Single(await context.Bookings.ToListAsync());
+    }
+
+    [Fact]
+    public async Task CancelledAndRejectedBookingsReleaseSlotsAndHistoryUsesEfSchema()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await fixture.SubmitAsync(false, fixture.FirstUserId, fixture.Request());
+        await using var context = fixture.Context();
+        var usage = new FakeExternalUsage(context);
+        Assert.Equal(2, (await usage.ReadAsync(fixture.CourtId, fixture.Date, fixture.Date.AddDays(1))).Reservations.Count);
+        var booking = await context.Bookings.SingleAsync();
+        booking.Status = BookingStatus.Cancelled;
+        await context.SaveChangesAsync();
+        Assert.Empty((await usage.ReadAsync(fixture.CourtId, fixture.Date)).Reservations);
+        booking.Status = BookingStatus.Rejected;
+        await context.SaveChangesAsync();
+        Assert.Empty((await usage.ReadAsync(fixture.CourtId, fixture.Date)).Reservations);
+        Assert.True(await usage.HasSlotHistoryAsync(fixture.SlotIds[0]));
+        Assert.True(await usage.HasCourtHistoryAsync(fixture.CourtId));
+    }
+
+    [Fact]
+    public async Task BadSlotsPriceAndRequestIdentityCannotWrite()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var duplicate = fixture.Request(); duplicate.TimeSlotIds = [fixture.SlotIds[0], fixture.SlotIds[0]];
+        Assert.Equal(400, (await fixture.SubmitAsync(false, fixture.FirstUserId, duplicate)).Status);
+        var noKey = fixture.Request(); noKey.RequestId = Guid.Empty;
+        Assert.Equal(400, (await fixture.SubmitAsync(true, fixture.FirstUserId, noKey)).Status);
+        var unpriced = fixture.Request(); unpriced.TimeSlotIds = [int.MaxValue];
+        Assert.Equal(409, (await fixture.SubmitAsync(false, fixture.FirstUserId, unpriced)).Status);
+        var stale = fixture.Request(); stale.ExpectedTotal = 0;
+        Assert.Equal(409, (await fixture.SubmitAsync(true, fixture.FirstUserId, stale)).Status);
+        var notMidnight = fixture.Request(); notMidnight.Date = fixture.Date.AddHours(1);
+        Assert.Equal(400, (await fixture.SubmitAsync(false, fixture.FirstUserId, notMidnight)).Status);
+        await using var context = fixture.Context();
+        Assert.Empty(await context.Bookings.ToListAsync());
+    }
+
+    [Fact]
+    public async Task BookingIdentityComesFromAuthenticatedClaimsAndInactiveUsersCannotWrite()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await using var context = fixture.Context();
+        var usage = new FakeExternalUsage(context);
+        var service = new BookingService(context, usage, new(context, usage, new(context)));
+        var controller = new BookingController(service, new(context, usage, new(context))) { ControllerContext = new() { HttpContext = new DefaultHttpContext() } };
+        Assert.IsType<ForbidResult>(await controller.CreateBooking(fixture.Request()));
+        Assert.Equal("CREATE_BOOKING", typeof(BookingController).GetMethod(nameof(BookingController.CreateBooking))!
+            .GetCustomAttributes(typeof(AuthorizeAttribute), true).Cast<AuthorizeAttribute>().Single().Policy);
+        (await context.Users.FindAsync(fixture.SecondUserId))!.Status = UserStatus.Inactive;
+        await context.SaveChangesAsync();
+        Assert.Equal(403, (await fixture.SubmitAsync(false, fixture.SecondUserId, fixture.Request())).Status);
+        Assert.Equal(201, (await fixture.SubmitAsync(false, fixture.FirstUserId, fixture.Request())).Status);
+        Assert.Equal(fixture.FirstUserId, (await context.Bookings.AsNoTracking().SingleAsync()).UserId);
+    }
+
+    [Fact]
+    public async Task HttpJwtPolicyAndBothCreationContractsUseTheSameBooking()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Logging.ClearProviders();
+        builder.Services.AddControllers().AddApplicationPart(typeof(BookingController).Assembly);
+        builder.Services.AddScoped(_ => fixture.Context());
+        builder.Services.AddScoped<CourtUsageReader, FakeExternalUsage>();
+        builder.Services.AddScoped<CourtBookingStore>();
+        builder.Services.AddScoped<PrivateBookingWriter>();
+        builder.Services.AddScoped<IBookingService, BookingService>();
+        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes("uc07-test-only-signing-key-32-bytes-minimum"));
+        builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
+            options.TokenValidationParameters = new TokenValidationParameters
+            {
+                ValidateIssuer = false, ValidateAudience = false, IssuerSigningKey = key, ClockSkew = TimeSpan.Zero
+            });
+        builder.Services.AddAuthorization(options => options.AddPolicy(Permissions.CreateBooking,
+            policy => policy.RequireAuthenticatedUser().RequireClaim("permission", Permissions.CreateBooking)));
+        await using var app = builder.Build();
+        app.UseAuthentication();
+        app.UseAuthorization();
+        app.MapControllers();
+        await app.StartAsync();
+        try
+        {
+            using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+            var request = fixture.Request();
+            using var anonymous = await client.PostAsJsonAsync("/api/bookings", request);
+            Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+            string Token(bool permission)
+            {
+                var claims = new List<Claim> { new(ClaimTypes.NameIdentifier, fixture.SecondUserId.ToString()) };
+                if (permission) claims.Add(new("permission", Permissions.CreateBooking));
+                return new JwtSecurityTokenHandler().WriteToken(new JwtSecurityToken(claims: claims,
+                    expires: DateTime.UtcNow.AddMinutes(5), signingCredentials: new(key, SecurityAlgorithms.HmacSha256)));
+            }
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token(false));
+            using var forbidden = await client.PostAsJsonAsync("/api/bookings", request);
+            Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token(true));
+            using var quoted = await client.PostAsJsonAsync("/api/bookings/quote", request);
+            Assert.Equal(HttpStatusCode.OK, quoted.StatusCode);
+            Assert.Equal(390m, (await quoted.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("subtotal").GetDecimal());
+            using var created = await client.PostAsJsonAsync("/api/bookings", request);
+            Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+            var first = await created.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal(fixture.SecondUserId, first.GetProperty("userId").GetInt32());
+            Assert.Equal("PENDING", first.GetProperty("status").GetString());
+            Assert.Equal(390m, first.GetProperty("totalAmount").GetDecimal());
+            using var replay = await client.PostAsJsonAsync($"/api/courts/{fixture.CourtId}/reservations", request);
+            Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
+            var second = await replay.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal(first.GetProperty("id").GetInt32(), second.GetProperty("id").GetInt32());
+            using var occupied = await client.GetAsync($"/api/courts/{fixture.CourtId}/availability?date={fixture.Date:yyyy-MM-dd}");
+            occupied.EnsureSuccessStatusCode();
+            var slots = await occupied.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.All(slots.EnumerateArray(), slot => Assert.False(slot.GetProperty("isAvailable").GetBoolean()));
+        }
+        finally
+        {
+            await app.StopAsync();
+        }
+    }
+
+    [Fact]
+    public async Task EfStoreTransitionsAndCheckInLookupUseTheSameBooking()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await using var context = fixture.Context();
+        var slot = await context.TimeSlots.FindAsync(fixture.SlotIds[0]);
+        slot!.StartTime = TimeSpan.Zero;
+        slot.EndTime = TimeSpan.FromDays(1);
+        await context.SaveChangesAsync();
+        var policy = new PendingBookingPolicy(new CheckInClock(), new());
+        var store = new CourtBookingStore(context, policy);
+        var receipt = await store.CreateAsync(fixture.FirstUserId, fixture.CourtId, CourtUsageReader.LocalNow.Date,
+            "SH" + Guid.NewGuid().ToString("N"), "check-in", [new() { TimeSlotId = slot.Id, StartTime = slot.StartTime, EndTime = slot.EndTime, Price = 140 }]);
+        Assert.Equal(409, (await Assert.ThrowsAsync<BookingRequestException>(() => store.TransitionAsync(receipt.Id, "CONFIRMED"))).StatusCode);
+        var paidBooking = (await context.Bookings.FindAsync(receipt.Id))!;
+        paidBooking.Status = BookingStatus.Confirmed;
+        context.Payments.Add(new Payment { BookingId = receipt.Id, Amount = receipt.TotalAmount,
+            Status = PaymentStatus.Success, IsMock = true, PaidAt = policy.UtcNow });
+        await context.SaveChangesAsync();
+        Assert.Single(await context.Payments.Where(payment => payment.BookingId == receipt.Id && payment.Status == PaymentStatus.Success).ToListAsync());
+        Assert.False(await store.TransitionAsync(receipt.Id, "REJECTED"));
+        var current = await new FakeExternalUsage(context).FindCurrentBookingAsync(fixture.CourtId, receipt.BookingCode);
+        Assert.True(current.IsKnown);
+        Assert.Equal((await context.BookingDetails.SingleAsync()).Id, current.Booking!.DetailId);
+        Assert.Equal("CONFIRMED", (await store.FindAsync(receipt.BookingCode))!.Receipt.Status);
+    }
+
+    [PrivateBookingMySqlFact]
+    public async Task MySqlMultiSlotRaceAndReplayOnExistingDisposableDatabase()
+    {
+        var connection = Environment.GetEnvironmentVariable("SPORTHUB_UC07_TEST_MYSQL")!;
+        Assert.StartsWith("sporthub_uc07_verify_", new MySqlConnectionStringBuilder(connection).Database);
+        await using var fixture = await Fixture.CreateAsync(connection);
+        await CheckPricesAsync(fixture, false);
+        fixture.Date = fixture.Date.AddDays(7);
+        await CheckPricesAsync(fixture, true);
+        fixture.Date = fixture.Date.AddDays(7);
+        await CheckRaceAsync(fixture);
+        fixture.Date = fixture.Date.AddDays(7);
+        await CheckReplayAsync(fixture);
+    }
+
+    private static async Task CheckPricesAsync(Fixture fixture, bool venueApi)
+    {
+        var result = await fixture.SubmitAsync(venueApi, fixture.SecondUserId, fixture.Request());
+        Assert.Equal(201, result.Status);
+        Assert.Equal(390m, result.Total);
+        await using var context = fixture.Context();
+        var booking = await context.Bookings.Include(booking => booking.BookingDetails).SingleAsync(booking => booking.Id == result.Id);
+        Assert.Equal(fixture.SecondUserId, booking.UserId);
+        Assert.Equal(BookingStatus.Pending, booking.Status);
+        Assert.Equal(390m, booking.Subtotal);
+        Assert.Equal(0m, booking.Discount);
+        Assert.Equal(new[] { 140m, 250m }, booking.BookingDetails.OrderBy(detail => detail.TimeSlotId).Select(detail => detail.Price));
+        Assert.All(booking.BookingDetails, detail => Assert.Equal(fixture.Date, detail.Date));
+    }
+
+    private static async Task CheckRaceAsync(Fixture fixture)
+    {
+        var results = await Task.WhenAll(fixture.SubmitAsync(false, fixture.FirstUserId, fixture.Request()),
+            fixture.SubmitAsync(true, fixture.SecondUserId, fixture.Request()));
+        Assert.Single(results, result => result.Status == 201);
+        Assert.Single(results, result => result.Status == 409);
+        await using var context = fixture.Context();
+        Assert.Single(await context.Bookings.Where(booking => booking.BookingDate == fixture.Date
+            && booking.BookingDetails.Any(detail => detail.CourtId == fixture.CourtId)).ToListAsync());
+    }
+
+    private static async Task CheckReplayAsync(Fixture fixture)
+    {
+        var request = fixture.Request();
+        var results = await Task.WhenAll(fixture.SubmitAsync(false, fixture.FirstUserId, request),
+            fixture.SubmitAsync(true, fixture.FirstUserId, request));
+        Assert.All(results, result => Assert.InRange(result.Status, 200, 201));
+        Assert.Equal(results[0].Id, results[1].Id);
+        Assert.Equal(390m, results[1].Total);
+        await using var context = fixture.Context();
+        Assert.Single(await context.Bookings.Where(booking => booking.BookingDate == fixture.Date
+            && booking.BookingDetails.Any(detail => detail.CourtId == fixture.CourtId)).ToListAsync());
+    }
+
+    private sealed class PrivateBookingMySqlFactAttribute : FactAttribute
+    {
+        public PrivateBookingMySqlFactAttribute()
+        {
+            if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("SPORTHUB_UC07_TEST_MYSQL")))
+                Skip = "Requires an explicitly supplied, already migrated disposable sporthub_uc07_verify_* DB with matches/session tables. Does not create or migrate DBs.";
+        }
+    }
+
+    private sealed class FakeExternalUsage(AppDbContext context) : CourtUsageReader(context, NullLogger<CourtUsageReader>.Instance)
+    {
+        public bool Known { get; set; } = true;
+        public IReadOnlyList<CourtReservation> Reservations { get; set; } = [];
+        protected override async Task<CourtUsageResult> ReadExternalAsync(int courtId, DateTime from, DateTime? until)
+        {
+            await Task.Yield();
+            return new(Known, Reservations);
+        }
+    }
+
+    [Theory]
+    [InlineData(DiscountType.Percent, 20, 78, 312)]
+    [InlineData(DiscountType.FixedAmount, 50, 50, 340)]
+    [InlineData(DiscountType.FixedAmount, 500, 390, 0)]
+    public async Task VoucherQuoteAndPendingBookingUseServerPricesWithoutUsage(DiscountType type, int value, int discount, int total)
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await using var context = fixture.Context();
+        var voucher = new Voucher { Code = "SAVE20", DiscountType = type, DiscountValue = value,
+            MinAmount = 300, ExpiryDate = CourtUsageReader.LocalNow.AddDays(1), UsageLimit = 2 };
+        context.Vouchers.Add(voucher);
+        await context.SaveChangesAsync();
+        var writer = new PrivateBookingWriter(context, new FakeExternalUsage(context), new(context));
+        var request = fixture.Request();
+        request.VoucherCode = " save20 ";
+        request.ExpectedTotal = total;
+        var quote = await writer.QuoteAsync(fixture.FirstUserId, request);
+        Assert.Equal(390, quote.Subtotal);
+        Assert.Equal(discount, quote.Discount);
+        Assert.Equal(total, quote.TotalAmount);
+        Assert.Equal("SAVE20", quote.VoucherCode);
+        Assert.Empty(context.Bookings);
+        var result = await writer.CreateAsync(fixture.FirstUserId, request);
+        var saved = await context.Bookings.Include(booking => booking.BookingDetails).SingleAsync();
+        Assert.Equal(390, saved.Subtotal);
+        Assert.Equal(discount, saved.Discount);
+        Assert.Equal(total, saved.TotalAmount);
+        Assert.Equal(390, saved.BookingDetails.Sum(detail => detail.Price));
+        Assert.Equal(voucher.Id, saved.VoucherId);
+        Assert.Equal("SAVE20", result.Receipt.VoucherCode);
+        Assert.Equal(saved.Subtotal, result.Receipt.Subtotal);
+        Assert.Equal(saved.Discount, result.Receipt.Discount);
+        Assert.Equal(BookingStatus.Pending, saved.Status);
+        Assert.Empty(context.VoucherUsages);
+    }
+
+    [Theory]
+    [InlineData("expired")]
+    [InlineData("minimum")]
+    [InlineData("quota")]
+    [InlineData("zero-quota")]
+    [InlineData("percent-over-100")]
+    [InlineData("negative-value")]
+    [InlineData("unknown-type")]
+    public async Task InvalidVoucherCannotQuoteOrCreateBooking(string scenario)
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await using var context = fixture.Context();
+        var voucher = new Voucher { Code = "SAVE20", DiscountType = DiscountType.Percent, DiscountValue = 20,
+            MinAmount = 0, ExpiryDate = CourtUsageReader.LocalNow.AddDays(1), UsageLimit = 1 };
+        if (scenario == "expired") voucher.ExpiryDate = CourtUsageReader.LocalNow.AddSeconds(-1);
+        if (scenario == "minimum") voucher.MinAmount = 1000;
+        if (scenario == "zero-quota") voucher.UsageLimit = 0;
+        if (scenario == "percent-over-100") voucher.DiscountValue = 101;
+        if (scenario == "negative-value") voucher.DiscountValue = -10;
+        if (scenario == "unknown-type") voucher.DiscountType = (DiscountType)99;
+        context.Vouchers.Add(voucher);
+        await context.SaveChangesAsync();
+        if (scenario == "quota")
+        {
+            context.VoucherUsages.Add(new() { VoucherId = voucher.Id, UserId = fixture.FirstUserId,
+                Booking = new() { UserId = fixture.FirstUserId, BookingDate = fixture.Date }, UsedAt = DateTime.UtcNow });
+            await context.SaveChangesAsync();
+        }
+        var before = await context.Bookings.CountAsync();
+        var writer = new PrivateBookingWriter(context, new FakeExternalUsage(context), new(context));
+        var request = fixture.Request();
+        request.VoucherCode = "SAVE20";
+        Assert.Equal(422, (await Assert.ThrowsAsync<BookingRequestException>(() => writer.QuoteAsync(fixture.FirstUserId, request))).StatusCode);
+        Assert.Equal(422, (await Assert.ThrowsAsync<BookingRequestException>(() => writer.CreateAsync(fixture.FirstUserId, request))).StatusCode);
+        Assert.Equal(before, await context.Bookings.CountAsync());
+    }
+
+    [Fact]
+    public async Task VoucherReplayReturnsStoredMoneyAfterExpiryAndRejectsChangedVoucher()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await using var context = fixture.Context();
+        var voucher = new Voucher { Code = "SAVE20", DiscountType = DiscountType.Percent, DiscountValue = 20,
+            ExpiryDate = CourtUsageReader.LocalNow.AddDays(1), UsageLimit = 1 };
+        context.Vouchers.Add(voucher);
+        await context.SaveChangesAsync();
+        var writer = new PrivateBookingWriter(context, new FakeExternalUsage(context), new(context));
+        var request = fixture.Request();
+        request.VoucherCode = "SAVE20";
+        request.ExpectedTotal = 312;
+        var first = await writer.CreateAsync(fixture.FirstUserId, request);
+        voucher.ExpiryDate = CourtUsageReader.LocalNow.AddDays(-1);
+        voucher.DiscountValue = 50;
+        foreach (var price in await context.CourtPrices.ToListAsync()) price.Price += 100;
+        await context.SaveChangesAsync();
+        var replay = await writer.CreateAsync(fixture.FirstUserId, request);
+        Assert.True(replay.Replayed);
+        Assert.Equal(first.Receipt, replay.Receipt);
+        Assert.Equal(390, replay.Receipt.Subtotal);
+        Assert.Equal(78, replay.Receipt.Discount);
+        request.VoucherCode = null;
+        Assert.Equal(409, (await Assert.ThrowsAsync<BookingRequestException>(() => writer.CreateAsync(fixture.FirstUserId, request))).StatusCode);
+        request.VoucherCode = "OTHER";
+        Assert.Equal(409, (await Assert.ThrowsAsync<BookingRequestException>(() => writer.CreateAsync(fixture.FirstUserId, request))).StatusCode);
+        Assert.Single(context.Bookings);
+        Assert.Empty(context.VoucherUsages);
+    }
+
+    [Fact]
+    public async Task RemovingVoucherQuotesFullPriceAndDoesNotReserveUsage()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await using var context = fixture.Context();
+        context.Vouchers.Add(new() { Code = "SAVE20", DiscountType = DiscountType.Percent, DiscountValue = 20,
+            ExpiryDate = CourtUsageReader.LocalNow.AddDays(1), UsageLimit = 1 });
+        await context.SaveChangesAsync();
+        var writer = new PrivateBookingWriter(context, new FakeExternalUsage(context), new(context));
+        var request = fixture.Request();
+        request.VoucherCode = "SAVE20";
+        Assert.Equal(312, (await writer.QuoteAsync(fixture.FirstUserId, request)).TotalAmount);
+        request.VoucherCode = "  ";
+        var removed = await writer.QuoteAsync(fixture.FirstUserId, request);
+        Assert.Null(removed.VoucherCode);
+        Assert.Equal(0, removed.Discount);
+        Assert.Equal(390, removed.TotalAmount);
+        var created = await writer.CreateAsync(fixture.FirstUserId, request);
+        Assert.Equal(390, created.Receipt.TotalAmount);
+        Assert.Null((await context.Bookings.SingleAsync()).VoucherId);
+        Assert.Empty(context.VoucherUsages);
+    }
+
+    [Fact]
+    public async Task VoucherRoundingUsesTwoDecimalHalfUp()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await using var context = fixture.Context();
+        context.Vouchers.Add(new() { Code = "ROUND", DiscountType = DiscountType.Percent, DiscountValue = 12.35m,
+            ExpiryDate = CourtUsageReader.LocalNow.AddDays(1), UsageLimit = 1 });
+        await context.SaveChangesAsync();
+        var request = fixture.Request();
+        request.VoucherCode = "ROUND";
+        var quote = await new PrivateBookingWriter(context, new FakeExternalUsage(context), new(context)).QuoteAsync(fixture.FirstUserId, request);
+        Assert.Equal(48.17m, quote.Discount);
+        Assert.Equal(341.83m, quote.TotalAmount);
+    }
+
+    [Fact]
+    public async Task UnknownMalformedOrAmbiguousVoucherCannotWriteBooking()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await using var context = fixture.Context();
+        var writer = new PrivateBookingWriter(context, new FakeExternalUsage(context), new(context));
+        var request = fixture.Request();
+        request.VoucherCode = "MISSING";
+        Assert.Equal(422, (await Assert.ThrowsAsync<BookingRequestException>(() => writer.QuoteAsync(fixture.FirstUserId, request))).StatusCode);
+        request.VoucherCode = "@@";
+        Assert.Equal(400, (await Assert.ThrowsAsync<BookingRequestException>(() => writer.CreateAsync(fixture.FirstUserId, request))).StatusCode);
+        context.Vouchers.AddRange(new Voucher { Code = "DUP", DiscountType = DiscountType.Percent, DiscountValue = 20 },
+            new Voucher { Code = "dup", DiscountType = DiscountType.Percent, DiscountValue = 10 });
+        await context.SaveChangesAsync();
+        request.VoucherCode = "DUP";
+        Assert.Equal(503, (await Assert.ThrowsAsync<BookingRequestException>(() => writer.CreateAsync(fixture.FirstUserId, request))).StatusCode);
+        Assert.Empty(context.Bookings);
+    }
+
+    private sealed class Fixture(DbContextOptions<AppDbContext> options, bool relational) : IAsyncDisposable
+    {
+        public DateTime Date { get; set; } = CourtUsageReader.LocalNow.Date.AddDays(2);
+        public int CourtId { get; private set; }
+        public int FirstUserId { get; private set; }
+        public int SecondUserId { get; private set; }
+        public List<int> SlotIds { get; private set; } = [];
+        public AppDbContext Context() => new(options);
+        public CreateBookingRequest Request(Guid? key = null) => new()
+        {
+            CourtId = CourtId, Date = Date, TimeSlotIds = [.. SlotIds], RequestId = key ?? Guid.NewGuid(), ExpectedTotal = 390m
+        };
+        public static async Task<Fixture> CreateAsync(string? connection = null)
+        {
+            var builder = new DbContextOptionsBuilder<AppDbContext>();
+            if (connection == null) builder.UseInMemoryDatabase(Guid.NewGuid().ToString()); else builder.UseMySQL(connection);
+            var fixture = new Fixture(builder.Options, connection != null);
+            await using var context = fixture.Context();
+            if (connection != null) Assert.Empty(await context.Database.GetPendingMigrationsAsync());
+            var suffix = Guid.NewGuid().ToString("N");
+            var owner = new User { Username = "uc07_owner_" + suffix, Email = suffix + "@owner.test" };
+            var customer = new User { Username = "uc07_customer_" + suffix, Email = suffix + "@customer.test" };
+            var sport = new Sport { Name = "UC07_" + suffix };
+            var venue = new Venue { Owner = owner, Name = "UC07", Address = "Test" };
+            var court = new Court { Venue = venue, Sport = sport, Name = "UC07" };
+            var existingSlots = connection == null ? new List<TimeSlot>() : await context.TimeSlots.ToListAsync();
+            var slots = new[]
+            {
+                existingSlots.SingleOrDefault(slot => slot.StartTime == TimeSpan.FromHours(8) && slot.EndTime == TimeSpan.FromHours(9))
+                    ?? new TimeSlot { StartTime = TimeSpan.FromHours(8), EndTime = TimeSpan.FromHours(9) },
+                existingSlots.SingleOrDefault(slot => slot.StartTime == TimeSpan.FromHours(9) && slot.EndTime == TimeSpan.FromHours(10))
+                    ?? new TimeSlot { StartTime = TimeSpan.FromHours(9), EndTime = TimeSpan.FromHours(10) }
+            };
+            Assert.All(slots, slot => Assert.Equal("ACTIVE", slot.Status));
+            context.Users.Add(customer);
+            context.Courts.Add(court);
+            context.CourtSchedules.Add(new() { Court = court, DayOfWeek = fixture.Date.DayOfWeek == DayOfWeek.Sunday ? 7 : (int)fixture.Date.DayOfWeek,
+                OpenTime = TimeSpan.FromHours(6), CloseTime = TimeSpan.FromHours(22) });
+            context.CourtPrices.AddRange(new CourtPrice { Court = court, TimeSlot = slots[0], Price = 100 },
+                new CourtPrice { Court = court, TimeSlot = slots[0], Price = 140, DayOfWeek = fixture.Date.DayOfWeek == DayOfWeek.Sunday ? 7 : (int)fixture.Date.DayOfWeek },
+                new CourtPrice { Court = court, TimeSlot = slots[1], Price = 250 });
+            await context.SaveChangesAsync();
+            fixture.CourtId = court.Id; fixture.FirstUserId = owner.Id; fixture.SecondUserId = customer.Id;
+            fixture.SlotIds = slots.Select(slot => slot.Id).ToList();
+            return fixture;
+        }
+        public async Task<(int Status, int Id, decimal Total)> SubmitAsync(bool venueApi, int userId, CreateBookingRequest request)
+        {
+            await using var context = Context();
+            CourtUsageReader usage = relational ? new CourtUsageReader(context, NullLogger<CourtUsageReader>.Instance) : new FakeExternalUsage(context);
+            var store = new CourtBookingStore(context);
+            ControllerBase controller = venueApi ? new CourtReservationsController(context, usage, store)
+                : new BookingController(new BookingService(context, usage, new(context, usage, store)), new(context, usage, store));
+            controller.ControllerContext = new() { HttpContext = new DefaultHttpContext
+            {
+                User = new(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, userId.ToString())], "test"))
+            } };
+            var action = venueApi ? await ((CourtReservationsController)controller).Reserve(CourtId, new()
+            {
+                Date = request.Date, TimeSlotIds = request.TimeSlotIds, ExpectedTotal = request.ExpectedTotal ?? 0,
+                RequestId = request.RequestId, Note = request.Note
+            }) : await ((BookingController)controller).CreateBooking(request);
+            var result = Assert.IsAssignableFrom<ObjectResult>(action);
+            return result.Value switch
+            {
+                CourtBookingReceipt receipt => (result.StatusCode ?? 200, receipt.Id, receipt.TotalAmount),
+                BookingResponse receipt => (result.StatusCode ?? 200, receipt.Id, receipt.TotalAmount),
+                _ => (result.StatusCode ?? 500, 0, 0)
+            };
+        }
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+}
+

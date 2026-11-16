@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Authorization;
+﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SportHub.API.Data;
@@ -19,6 +19,7 @@ public class VenueStaffController(AppDbContext context) : ControllerBase
         var isOwner = VenueAccess.HasRole(User, "OWNER");
         if (!isAdmin && !isOwner) return Forbid();
         if (role != "STAFF" && role != "OWNER") return BadRequest(new { message = "Vai trò tìm kiếm không hợp lệ." });
+        if (string.Equals(role, "OWNER", StringComparison.OrdinalIgnoreCase) && !isAdmin) return Forbid();
 
         var roleUpper = role.ToUpperInvariant();
         var query = context.Users.AsNoTracking().Where(user => user.Status == UserStatus.Active &&

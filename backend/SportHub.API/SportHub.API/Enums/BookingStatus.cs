@@ -5,6 +5,7 @@ namespace SportHub.API.Enums
         Pending,
         Confirmed,
         Completed,
-        Cancelled
+        Cancelled,
+        Rejected
     }
 }
