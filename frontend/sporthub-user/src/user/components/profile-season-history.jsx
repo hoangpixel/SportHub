@@ -3,12 +3,13 @@ import { Link } from 'react-router-dom';
 import { Card, CardContent } from '@/components/ui/card';
 import { seasonService } from '@/services/seasonService';
 import { DataNotice, localDate, ReadState, SeasonPager, SeasonSummary, Standings, useSeasonRead } from '@/components/shared/season-ui';
+import { EloValue } from '@/components/shared/rank-tier';
 
 export function ProfileSeasonEntry({ entry }) {
   const { season, dataStatus, current, final } = entry;
   const standing = season.status === 'CLOSED' ? final : ['ACTIVE','CLOSING'].includes(season.status) ? current : null;
   return <article className="rounded-xl border p-4 space-y-4"><SeasonSummary season={season}/><DataNotice status={dataStatus}/>{standing && <Standings items={[standing]} historical={season.status === 'CLOSED'}/>}
-    {season.status === 'CLOSED' && final && <p className="text-sm">Elo khởi đầu mùa kế tiếp: <strong>{final.nextSeasonInitialRating}</strong> · Chốt lúc {localDate(season.closedAt)}</p>}
+    {season.status === 'CLOSED' && final && <p className="text-sm">Elo khởi đầu mùa kế tiếp: <EloValue value={final.nextSeasonInitialRating}/> · Chốt lúc {localDate(season.closedAt)}</p>}
   </article>;
 }
 export default function ProfileSeasonHistory() {

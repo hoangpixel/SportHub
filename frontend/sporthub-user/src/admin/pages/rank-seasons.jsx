@@ -18,6 +18,7 @@ import { cn } from '@/services/utils';
 const selectClass = 'h-10 rounded-lg border border-input bg-background px-3 text-sm w-full';
 const sportsRead = () => getPublicSports().then(r => r.data);
 export const enrollmentHelp = 'Số người chơi đã được ghi nhận dữ liệu xếp hạng khi bắt đầu mùa giải.';
+export const seasonVersionHelp = 'Số phiên bản dữ liệu của mùa giải, dùng để tránh xung đột khi có nhiều quản trị viên cập nhật cùng lúc.';
 export function SeasonAdminTable({ items, sports = [] }) {
   return <div className="space-y-3">
     <p id="enrollment-help" className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground"><Info size={15} className="mt-0.5 shrink-0" aria-hidden="true"/><span>Người chơi đầu mùa: {enrollmentHelp}</span></p>
@@ -26,7 +27,7 @@ export function SeasonAdminTable({ items, sports = [] }) {
       <table className="w-full min-w-[1100px] table-fixed text-left text-sm">
         <caption className="sr-only">Danh sách mùa giải xếp hạng</caption>
         <colgroup>{[260,100,150,190,160,90,150].map((width,i)=><col key={i} style={{width}}/>)}</colgroup>
-        <thead><tr className="border-b bg-muted/30">{['Mùa','Môn','Trạng thái','Thời gian địa phương','Người chơi đầu mùa','Phiên bản','Thao tác'].map(t=><th scope="col" className="p-3 font-semibold" title={t==='Người chơi đầu mùa'?enrollmentHelp:undefined} aria-describedby={t==='Người chơi đầu mùa'?'enrollment-help':undefined} key={t}>{t}</th>)}</tr></thead>
+        <thead><tr className="border-b bg-muted/30">{['Mùa','Môn','Trạng thái','Thời gian địa phương','Người chơi đầu mùa','Lần cập nhật','Thao tác'].map(t=><th scope="col" className="p-3 font-semibold" title={t==='Người chơi đầu mùa'?enrollmentHelp:t==='Lần cập nhật'?seasonVersionHelp:undefined} aria-describedby={t==='Người chơi đầu mùa'?'enrollment-help':t==='Lần cập nhật'?'season-version-help':undefined} key={t}>{t}</th>)}</tr></thead>
         <tbody>{items.map(s=><tr key={s.id} className="border-b hover:bg-muted/40">
           <td className="p-3 font-semibold"><span tabIndex={0} title={s.name} className="line-clamp-2 break-all rounded-sm focus:line-clamp-none focus-visible:outline-2 focus-visible:outline-ring">#{s.seasonNumber} · {s.name}</span></td>
           <td className="p-3 break-words">{sports.find(x=>x.id===s.sportId)?.name || `Môn #${s.sportId}`}</td>
@@ -37,6 +38,7 @@ export function SeasonAdminTable({ items, sports = [] }) {
         </tr>)}</tbody>
       </table>
     </div>
+    <p id="season-version-help" className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground"><Info size={15} className="mt-0.5 shrink-0" aria-hidden="true"/><span>Lần cập nhật: {seasonVersionHelp}</span></p>
   </div>;
 }
 export function SeasonFilters({ sports, sportId, onSport }) {

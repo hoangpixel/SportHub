@@ -6,10 +6,11 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import { canManageSeasons, createSeasonPayload, localToUtc, voidReason, seasonAction, seasonError, runSeasonCommand } from '../src/services/season-contract.js';
 import { diagnosticCopy, readinessCopy, outcomeCopy, activityCopy, lifecycleCopy, installationCopy, diagnosticText, readinessText, outcomeText, activityText, lifecycleText, installationText, actionText, needsReview } from '../src/services/season-monitoring-copy.js';
+import { rankAppearance, getRankAppearance } from '../src/services/rank-appearance.js';
 
 const require = createRequire(import.meta.url);
 const React = require('react'), { renderToString, renderToPipeableStream } = require('react-dom/server'), { MemoryRouter } = require('react-router-dom');
-let server, client, api, admin, ui, picker, SportLeaderboard, LeaderboardView, ProfileSeasonEntry, Guard, AdminShell, App, calls;
+let server, client, api, admin, ui, rankUI, picker, SportLeaderboard, LeaderboardView, ProfileSeasonEntry, Guard, AdminShell, App, calls;
 const storage = new Map();
 before(async () => {
   server = await createServer({root:fileURLToPath(new URL('..',import.meta.url)),server:{middlewareMode:true,hmr:false},appType:'custom'});
@@ -17,6 +18,7 @@ before(async () => {
   ({seasonService:api}=await server.ssrLoadModule('/src/services/seasonService.js'));
   admin=await server.ssrLoadModule('/src/admin/pages/rank-seasons.jsx');
   ui=await server.ssrLoadModule('/src/components/shared/season-ui.jsx');
+  rankUI=await server.ssrLoadModule('/src/components/shared/rank-tier.jsx');
   ({LeaderboardView,SportLeaderboard}=await server.ssrLoadModule('/src/user/pages/leaderboard.jsx'));
   picker=await server.ssrLoadModule('/src/components/shared/season-picker.jsx');
   ({ProfileSeasonEntry}=await server.ssrLoadModule('/src/user/components/profile-season-history.jsx'));
@@ -213,6 +215,41 @@ test('Season search extends GET params and player pager labels its own dataset',
 test('Rank tier, lifecycle and data status use Vietnamese without changing machine values',()=>{
   assert.equal(ui.rankTierLabel('DIAMOND'),'Kim cương');assert.equal(ui.rankTierLabel('EMERALD'),'Lục bảo');assert.equal(ui.rankTierLabel('NEW_TIER'),'Chưa xác định');
   assert.ok(render(ui.SeasonStatus,{status:'VOIDED'}).includes('Đã hủy mùa'));assert.ok(render(ui.SeasonStatus,{status:'CLOSING'}).includes('Đang đối soát'));assert.ok(!render(ui.DataNotice,{status:'NEW_CODE'}).includes('NEW_CODE'));
+});
+test('All ten rank badges have Vietnamese labels, distinct tokens and decorative icons',()=>{
+  assert.deepEqual(Object.keys(rankAppearance),['IRON','BRONZE','SILVER','GOLD','PLATINUM','EMERALD','DIAMOND','MASTER','GRANDMASTER','CHALLENGER']);
+  assert.equal(new Set(Object.values(rankAppearance).map(x=>x.accent)).size,10);
+  for(const [tier,appearance] of Object.entries(rankAppearance)) {
+    const html=render(rankUI.RankTierBadge,{tier});assert.ok(html.includes(appearance.label));assert.ok(html.includes('data-rank-tier="'+tier+'"'));assert.ok(html.includes('aria-hidden="true"'));assert.ok(!html.includes('tabindex'));assert.ok(!html.includes('<button'));assert.ok(!html.includes('<img'));
+  }
+});
+test('Rank foreground contrast covers badge, table and hovered row in both themes',()=>{
+  const luminance=hex=>{const rgb=hex.slice(1).match(/../g).map(x=>parseInt(x,16)/255).map(x=>x<=0.04045?x/12.92:((x+0.055)/1.055)**2.4);return rgb[0]*0.2126+rgb[1]*0.7152+rgb[2]*0.0722;};
+  const contrast=(a,b)=>{const x=luminance(a),y=luminance(b);return (Math.max(x,y)+0.05)/(Math.min(x,y)+0.05);};
+  for(const appearance of [...Object.values(rankAppearance),getRankAppearance(null)])for(const theme of ['light','dark']) {
+    const {foreground,background}=appearance[theme];
+    for(const bg of [background,...(theme==='light'?['#FFFFFF','#F8FAFC','#F1F5F9']:['#131B2E','#1A253A','#0B0F17'])])assert.ok(contrast(foreground,bg)>=4.5,`${appearance.label} ${theme} on ${bg}: ${contrast(foreground,bg)}`);
+  }
+});
+test('Unknown tier uses neutral fallback including null and inherited property names',()=>{
+  for(const tier of ['FUTURE_TIER','toString','__proto__',null,undefined]) {
+    const html=render(rankUI.RankTierBadge,{tier});assert.ok(html.includes('Chưa xác định'));assert.ok(html.includes('data-rank-tier="UNKNOWN"'));assert.ok(!html.includes('rank-tier-elite'));
+  }
+});
+test('Elo renders exact server values, zero and negative scores without inventing changes or tiers',()=>{
+  for(const value of [0,-16,321,950]) {
+    const html=render(rankUI.EloValue,{value,tier:'IRON'});assert.ok(html.endsWith(`${value}</span>`));assert.ok(html.includes('tabular-nums'));assert.ok(html.includes('Điểm Elo:'));assert.ok(!html.includes('+16'));
+  }
+  for(const value of [null,undefined,NaN])assert.ok(render(rankUI.EloValue,{value}).includes('Chưa xác định'));
+  const html=render(ui.Standings,{items:[{...standing,ratingPoints:950,rankTier:'IRON'}]});assert.ok(html.includes('data-rank-tier="IRON"'));assert.ok(html.includes('>Sắt<'));assert.ok(html.includes('950'));
+});
+test('Profile history reuses rank badges and exact final Elo but does not derive the next tier',()=>{
+  const html=render(ProfileSeasonEntry,{entry:{season:{...season,status:'CLOSED'},dataStatus:'FINAL',current:null,final:standing}});
+  assert.equal((html.match(/class="[^"]*rank-tier /g)||[]).length,1);assert.ok(html.includes('>Vàng<'));assert.ok(html.includes('160</span>'));assert.ok(html.includes('#61'));
+});
+test('Admin last-update help describes data concurrency and keeps version values',()=>{
+  const html=render(admin.SeasonAdminTable,{items:[{...season,version:3}],sports:[]});
+  assert.ok(html.includes('Lần cập nhật'));assert.ok(html.includes('title="'+admin.seasonVersionHelp+'"'));assert.ok(html.includes('aria-describedby="season-version-help"'));assert.ok(html.includes('>v3</td>'));assert.ok(!html.includes('>Phiên bản</th>'));
 });
 test('existing Auth/User/Sport/Team/Tournament routes still render through the real router',async()=>{
   token({role:'ADMIN',permission:['VIEW_SPORTS','VIEW_TEAMS','MANAGE_RANK_SEASONS']});

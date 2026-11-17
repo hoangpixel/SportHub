@@ -3,6 +3,8 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { seasonLabels, seasonError, dataLabels } from '@/services/season-contract';
+import { EloValue, RankTierBadge } from './rank-tier';
+export { rankTierLabel } from '@/services/rank-appearance';
 
 export function useSeasonRead(read, dependencies = []) {
   const [revision, setRevision] = useState(0);
@@ -36,11 +38,10 @@ export function SeasonPager({ total, page, size, onPage, disabled = false, label
 export function Standings({ items = [], historical = false }) {
   return <><p className="text-xs text-muted-foreground sm:hidden">Cuộn ngang để xem đủ thống kê.</p><div tabIndex={0} role="region" aria-label="Bảng xếp hạng, có thể cuộn ngang" className="overflow-x-auto rounded-lg focus-visible:outline-2 focus-visible:outline-ring"><table className="w-full text-sm text-left"><caption className="sr-only">Bảng xếp hạng theo mùa</caption>
     <thead><tr className="border-b text-muted-foreground">{['Hạng','Người chơi',historical ? 'Elo cuối mùa' : 'Elo','Bậc','Trận','Thắng','Thua','Hòa'].map(t => <th key={t} scope="col" className="p-3 whitespace-nowrap">{t}</th>)}</tr></thead>
-    <tbody>{items.map(r => <tr key={r.userId} className="border-b hover:bg-muted/40"><td className="p-3 font-bold">#{r.position}</td><td className="p-3 whitespace-nowrap">Người chơi #{r.userId}</td><td className="p-3 font-semibold">{r.ratingPoints}</td><td className="p-3 whitespace-nowrap">{rankTierLabel(r.rankTier)}</td><td className="p-3">{r.rankedMatches}</td><td className="p-3">{r.wins}</td><td className="p-3">{r.losses}</td><td className="p-3">{r.draws}</td></tr>)}</tbody>
+    <tbody>{items.map(r => <tr key={r.userId} className="border-b hover:bg-muted/40 transition-colors duration-200 motion-reduce:transition-none"><td className="p-3 font-bold tabular-nums">#{r.position}</td><td className="p-3 whitespace-nowrap">Người chơi #{r.userId}</td><td className="p-3"><EloValue value={r.ratingPoints} tier={r.rankTier}/></td><td className="p-3 whitespace-nowrap"><RankTierBadge tier={r.rankTier}/></td><td className="p-3 tabular-nums">{r.rankedMatches}</td><td className="p-3 tabular-nums">{r.wins}</td><td className="p-3 tabular-nums">{r.losses}</td><td className="p-3 tabular-nums">{r.draws}</td></tr>)}</tbody>
   </table></div></>;
 }
 export function SeasonSummary({ season }) {
   return <div className="space-y-2 min-w-0 [overflow-wrap:anywhere]"><p className="text-sm text-muted-foreground">{season.sportName || `Môn #${season.sportId}`} · Mùa {season.seasonNumber}</p><h2 className="text-xl font-bold">{season.name}</h2><SeasonStatus status={season.status}/><p className="text-sm text-muted-foreground">{localDate(season.startAt)} → {localDate(season.endAt)} · Giờ địa phương ({Intl.DateTimeFormat().resolvedOptions().timeZone})</p></div>;
 }
-export function rankTierLabel(tier) { const labels={IRON:'Sắt',BRONZE:'Đồng',SILVER:'Bạc',GOLD:'Vàng',PLATINUM:'Bạch kim',EMERALD:'Lục bảo',DIAMOND:'Kim cương',MASTER:'Cao thủ',GRANDMASTER:'Đại cao thủ',CHALLENGER:'Thách đấu'};return Object.hasOwn(labels,tier)?labels[tier]:'Chưa xác định'; }
 export function DataNotice({ status }) { return <p role="status" className="rounded-xl bg-muted p-3 text-sm">{Object.hasOwn(dataLabels,status) ? dataLabels[status] : 'Chưa xác minh được dữ liệu mùa giải.'}</p>; }
