@@ -65,9 +65,10 @@ internal static class Phase5Schema
             await Count("SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='userseasonenrollments' AND REFERENCED_TABLE_NAME IS NOT NULL")!=6)
             throw new InvalidOperationException("Enrollment unique/composite FK or result sequence key missing.");
         var after=await DatabaseInspection.ReadAsync(cs,allowPendingLifecycleAudit && before.Migrations.Count==15);
-        var phase7=after.Migrations.Count is 15 or 16 && after.RowCounts.ContainsKey("rankseasonvoidaudits");
-        var phase8=after.Migrations.Count==16 && after.RowCounts.ContainsKey("rankseasonlifecycleaudits");
-        if((!phase7 && after.Migrations.Count!=14) || after.RowCounts.Count!=(phase8?33:phase7?32:31) || await Count("SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() AND TRIGGER_NAME IN ('TR_RankSeasons_EnrollmentActivation','TR_UserSeasonEnrollments_ActivationProof') AND ACTION_STATEMENT LIKE '%SIGNAL%45000%'")!=2)
+        var phase7=after.Migrations.Count is 15 or 16 or 17 && after.RowCounts.ContainsKey("rankseasonvoidaudits");
+        var phase8=after.Migrations.Count is 16 or 17 && after.RowCounts.ContainsKey("rankseasonlifecycleaudits");
+        var phase11=after.Migrations.Count==17 && after.Migrations[^1]=="20261117102249_AddRankSeasonFinalizationAudit" && after.RowCounts.ContainsKey("rankseasonfinalizationaudits");
+        if((!phase7 && after.Migrations.Count!=14) || after.RowCounts.Count!=(phase11?34:phase8?33:phase7?32:31) || await Count("SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() AND TRIGGER_NAME IN ('TR_RankSeasons_EnrollmentActivation','TR_UserSeasonEnrollments_ActivationProof') AND ACTION_STATEMENT LIKE '%SIGNAL%45000%'")!=2)
             throw new InvalidOperationException("Phase 5 inventory differs from 14 EF migrations/30 business tables or activation proof triggers missing.");
         if(await Count("""
             SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND (

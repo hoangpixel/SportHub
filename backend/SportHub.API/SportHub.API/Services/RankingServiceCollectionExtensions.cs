@@ -9,7 +9,10 @@ public static class RankingServiceCollectionExtensions
     {
         services.TryAddSingleton<TimeProvider>(TimeProvider.System);
         services.AddScoped<ISeasonMatchCompletionGate, UnavailableSeasonMatchCompletionGate>();
-        services.AddScoped<IRankSeasonFinalizeService, RankSeasonFinalizeService>();
+        services.AddScoped<RankSeasonFinalizeService>();
+        services.AddScoped<IRankSeasonFinalizeService>(p=>p.GetRequiredService<RankSeasonFinalizeService>());
+        services.AddScoped<MatchEvidenceCompletionGate>();
+        services.AddScoped<SeasonFinalizationInspector>();
         services.AddScoped<IRankedMatchRatingPolicy, TeamEloPolicyV1>();
         services.AddScoped<Repositories.MatchIntegrationRepository>();
         services.AddScoped<RankedMatchService>();
@@ -22,6 +25,8 @@ public static class RankingServiceCollectionExtensions
         services.AddSingleton<ISeasonLifecycleTickRunner>(p=>p.GetRequiredService<SeasonLifecycleTickService>());
         services.AddAuthorization(o => o.AddPolicy(Helpers.Permissions.ManageRankSeasons,
             p => p.RequireAuthenticatedUser().RequireClaim("permission", Helpers.Permissions.ManageRankSeasons)));
+        services.AddAuthorization(o => o.AddPolicy(Helpers.Permissions.FinalizeRankSeasons,
+            p => p.RequireAuthenticatedUser().RequireClaim("permission", Helpers.Permissions.FinalizeRankSeasons)));
         return services;
     }
 }

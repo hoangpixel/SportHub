@@ -20,7 +20,7 @@ internal static class Phase8Schema
     public static async Task Preflight(string cs,string folder)
     {
         TargetEvidence.Guard(cs,false);var inventory=await DatabaseInspection.ReadAsync(cs,true);
-        if(inventory.Migrations.Count is not (15 or 16))throw new InvalidOperationException("Only intact Phase 7/8 source is supported.");
+        if(inventory.Migrations.Count is not (15 or 16 or 17))throw new InvalidOperationException("Only intact Phase 7/8/11 source is supported.");
         await Phase5Schema.ApplyOrVerifyAsync(cs,inventory,false,folder,true);await Phase7Schema.Verify(cs,false);
     }
     public static async Task Migrate(string cs,string folder)
@@ -44,7 +44,9 @@ internal static class Phase8Schema
     }
     public static async Task Verify(string cs,string folder)
     {
-        await Preflight(cs,folder);var state=await TargetEvidence.Read(cs,false);if(state.Migrations.Length!=16||state.Migrations[^1]!=Migration||state.Rows.Count!=33)throw new InvalidOperationException("Phase 8 migration inventory mismatch.");
+        await Preflight(cs,folder);var state=await TargetEvidence.Read(cs,false);
+        var phase11=state.Migrations.Length==17 && state.Migrations[^1]=="20261117102249_AddRankSeasonFinalizationAudit" && state.Rows.ContainsKey("rankseasonfinalizationaudits");
+        if(!(state.Migrations.Length==16 && state.Migrations[^1]==Migration || phase11)||state.Rows.Count!=(phase11?34:33))throw new InvalidOperationException("Phase 8 migration inventory mismatch.");
         await using var c=Phase7Schema.Context(cs);await c.Database.OpenConnectionAsync();var connection=(MySqlConnection)c.Database.GetDbConnection();
         foreach(var query in new[]{"SELECT COUNT(*) FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='rankseasonlifecycleaudits' AND DELETE_RULE='RESTRICT'","SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='rankseasonlifecycleaudits' AND CONSTRAINT_TYPE='CHECK'"})
         {await using var q=new MySqlCommand(query,connection);if(Convert.ToInt32(await q.ExecuteScalarAsync())!=2)throw new InvalidOperationException("Lifecycle audit FK/CHECKs differ.");}

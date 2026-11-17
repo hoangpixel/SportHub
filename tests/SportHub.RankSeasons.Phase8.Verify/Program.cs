@@ -31,7 +31,7 @@ try
     else if(mode=="--inspect" && args.Length<=1)
     {
         await Phase8Schema.Preflight(cs,folder);
-        if(before.Migrations.Length==16){await Phase8Schema.Verify(cs,folder);await using var c=Phase7Schema.Context(cs);await DiagnosticArtifacts.SaveAsync(folder,await new RankSeasonDiagnosticsService(c,TimeProvider.System).InspectAsync());}
+        if(before.Migrations.Length is 16 or 17){await Phase8Schema.Verify(cs,folder);await using var c=Phase7Schema.Context(cs);await DiagnosticArtifacts.SaveAsync(folder,await new RankSeasonDiagnosticsService(c,TimeProvider.System).InspectAsync());}
         Console.WriteLine($"Source only: {before.Migrations.Length} migrations; {before.Rows.Count} tables; business rows={before.Rows.Where(p=>p.Key!="__efmigrationshistory").Sum(p=>p.Value)}. Scheduler disabled by default; no clone access.");
     }
     else throw new InvalidOperationException("Use --inspect (default), --migrate, --verify, --measure or --recover <registry>. No clone/finalize/VOID/backfill mode.");

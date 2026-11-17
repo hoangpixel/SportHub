@@ -36,8 +36,8 @@ internal sealed record DatabaseInspection(string Host, uint Port, string Databas
             while (await reader.ReadAsync()) migrations.Add(reader.GetString(0));
         await using var context = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseMySQL(connectionString).Options);
         var expected=context.Database.GetMigrations().ToArray();
-        if (expected.Length!=16 || expected[^1]!="20261116074446_AddRankSeasonLifecycleAudits" ||
-            !(migrations.Count==expected.Length || allowPendingEnrollment && migrations.Count>=12 && migrations.Count<expected.Length) ||
+        if (!(expected.Length==16 && expected[^1]=="20261116074446_AddRankSeasonLifecycleAudits" || expected.Length==17 && expected[^1]=="20261117102249_AddRankSeasonFinalizationAudit" && expected[^2]=="20261116074446_AddRankSeasonLifecycleAudits") ||
+            !(migrations.Count==expected.Length || expected.Length==17 && migrations.Count==16 || allowPendingEnrollment && migrations.Count>=12 && migrations.Count<expected.Length) ||
             !migrations.SequenceEqual(expected.Take(migrations.Count)) || context.Database.HasPendingModelChanges())
             throw new InvalidOperationException("Phase 1 migration history/model does not match the required baseline.");
         if (Convert.ToInt32(await Scalar("SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() AND TRIGGER_NAME='TR_UserSeasonRankResults_Immutable' AND EVENT_MANIPULATION='UPDATE' AND ACTION_TIMING='BEFORE' AND LOWER(EVENT_OBJECT_TABLE)='userseasonrankresults' AND ACTION_STATEMENT LIKE '%SIGNAL%45000%'")) != 1)

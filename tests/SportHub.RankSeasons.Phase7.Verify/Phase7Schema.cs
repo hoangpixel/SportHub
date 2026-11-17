@@ -35,8 +35,9 @@ internal static class Phase7Schema
     {
         var state=await TargetEvidence.Read(cs,clone);
         await using var c=Context(cs);
-        var phase8=!clone && state.Migrations.Length==16 && state.Migrations[^1]=="20261116074446_AddRankSeasonLifecycleAudits" && state.Rows.ContainsKey("rankseasonlifecycleaudits");
-        if((!phase8 && (state.Migrations.Length!=15 || state.Migrations[^1]!=Migration)) || state.Rows.Count!=(phase8?33:32) || c.Database.HasPendingModelChanges())throw new InvalidOperationException("Phase 7 migration/model inventory mismatch.");
+        var phase11=!clone && state.Migrations.Length==17 && state.Migrations[^1]=="20261117102249_AddRankSeasonFinalizationAudit" && state.Rows.ContainsKey("rankseasonfinalizationaudits");
+        var phase8=!clone && (state.Migrations.Length==16 && state.Migrations[^1]=="20261116074446_AddRankSeasonLifecycleAudits" || phase11) && state.Rows.ContainsKey("rankseasonlifecycleaudits");
+        if((!phase8 && (state.Migrations.Length!=15 || state.Migrations[^1]!=Migration)) || state.Rows.Count!=(phase11?34:phase8?33:32) || c.Database.HasPendingModelChanges())throw new InvalidOperationException("Phase 7 migration/model inventory mismatch.");
         await c.Database.OpenConnectionAsync();var conn=(MySqlConnection)c.Database.GetDbConnection();
         foreach(var name in new[]{"TR_VoidAudit_Immutable","TR_VoidAudit_Insert","TR_RankSeasons_VoidDecision","TR_RankSeasons_NoInitialVoid","TR_Snapshots_NoVoid","TR_UserSeasonRankResults_Immutable","TR_UserSeasonEnrollments_Immutable","TR_match_result_sequence_immutable"})
         {await using var q=new MySqlCommand("SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() AND TRIGGER_NAME=@name AND ACTION_STATEMENT LIKE '%SIGNAL%45000%'",conn);q.Parameters.AddWithValue("@name",name);if(Convert.ToInt32(await q.ExecuteScalarAsync())!=1)throw new InvalidOperationException("Required protective trigger missing: "+name);}

@@ -27,6 +27,7 @@ namespace SportHub.API.Data
         public DbSet<UserSeasonEnrollment> UserSeasonEnrollments { get; set; }
         public DbSet<RankSeasonVoidAudit> RankSeasonVoidAudits { get; set; }
         public DbSet<RankSeasonLifecycleAudit> RankSeasonLifecycleAudits { get; set; }
+        public DbSet<RankSeasonFinalizationAudit> RankSeasonFinalizationAudits { get; set; }
 
         public DbSet<Permission> Permissions { get; set; }
 
@@ -49,6 +50,8 @@ namespace SportHub.API.Data
 
         private void ProtectSeasonSnapshots()
         {
+            if(ChangeTracker.Entries<RankSeasonFinalizationAudit>().Any(e=>e.State is EntityState.Modified or EntityState.Deleted))
+                throw new InvalidOperationException("Finalization decisions are append-only.");
             if(ChangeTracker.Entries<RankSeasonLifecycleAudit>().Any(e=>e.State is EntityState.Modified or EntityState.Deleted))
                 throw new InvalidOperationException("Lifecycle decisions are append-only.");
             if (ChangeTracker.Entries<RankSeasonVoidAudit>().Any(entry => entry.State is EntityState.Modified or EntityState.Deleted))
@@ -141,6 +144,7 @@ namespace SportHub.API.Data
             modelBuilder.ApplyConfiguration(new Configurations.UserSeasonEnrollmentConfiguration());
             modelBuilder.ApplyConfiguration(new Configurations.RankSeasonVoidAuditConfiguration());
             modelBuilder.ApplyConfiguration(new Configurations.RankSeasonLifecycleAuditConfiguration());
+            modelBuilder.ApplyConfiguration(new Configurations.RankSeasonFinalizationAuditConfiguration());
 
             // DBML already specifies a unique role name; enforce races at the database boundary.
             modelBuilder.Entity<Role>().Property(r => r.Name).HasMaxLength(50);

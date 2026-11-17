@@ -125,7 +125,7 @@ namespace SportHub.API.Data.Seed
             // ========================================
 
             // Season VOID is an explicit operational grant, including for ADMIN; never auto-assign it.
-            string[] adminPermissions = Permissions.All.Where(p => p != Permissions.ManageRankSeasons).ToArray();
+            string[] adminPermissions = Permissions.All.Where(p => p != Permissions.ManageRankSeasons && p != Permissions.FinalizeRankSeasons).ToArray();
 
 
             if (userRole != null && newRoleIds.Contains(userRole.Id))

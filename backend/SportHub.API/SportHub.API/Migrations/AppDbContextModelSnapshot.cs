@@ -417,6 +417,70 @@ namespace SportHub.API.Migrations
                         });
                 });
 
+            modelBuilder.Entity("SportHub.API.Entities.RankSeasonFinalizationAudit", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    b.Property<int>("ActorUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("EvidenceFingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<DateTime>("FinalizedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("NewVersion")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<string>("PolicyId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<int>("PreviousVersion")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SeasonId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SnapshotCount")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SnapshotFingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<int>("SportId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorUserId");
+
+                    b.HasIndex("SeasonId")
+                        .IsUnique();
+
+                    b.HasIndex("SeasonId", "SportId");
+
+                    b.ToTable("RankSeasonFinalizationAudits", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_FinalizeAudit_Decision", "BINARY `PolicyId`='RANK_SEASON_FINALIZATION_V1' AND BINARY `Outcome`='FINALIZED' AND `PreviousVersion`>0 AND `NewVersion`=CAST(`PreviousVersion` AS SIGNED)+1 AND `SnapshotCount`>0");
+
+                            t.HasCheckConstraint("CK_FinalizeAudit_Fingerprints", "REGEXP_LIKE(`EvidenceFingerprint`,'^[0-9A-F]{64}$','c') AND REGEXP_LIKE(`SnapshotFingerprint`,'^[0-9A-F]{64}$','c')");
+                        });
+                });
+
             modelBuilder.Entity("SportHub.API.Entities.RankSeasonLifecycleAudit", b =>
                 {
                     b.Property<int>("Id")
@@ -1318,6 +1382,22 @@ namespace SportHub.API.Migrations
                         .IsRequired();
 
                     b.Navigation("Sport");
+                });
+
+            modelBuilder.Entity("SportHub.API.Entities.RankSeasonFinalizationAudit", b =>
+                {
+                    b.HasOne("SportHub.API.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SportHub.API.Entities.RankSeason", null)
+                        .WithMany()
+                        .HasForeignKey("SeasonId", "SportId")
+                        .HasPrincipalKey("Id", "SportId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("SportHub.API.Entities.RankSeasonLifecycleAudit", b =>

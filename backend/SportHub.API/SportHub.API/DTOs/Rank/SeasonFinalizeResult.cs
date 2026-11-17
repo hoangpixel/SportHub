@@ -7,7 +7,12 @@ public enum SeasonFinalizeOutcome
     NotFound,
     InvalidState,
     MatchCompletionBlocked,
-    IntegrityConflict
+    IntegrityConflict,
+    Forbidden,
+    StaleVersion,
+    StaleEvidence,
+    ProductionUnavailable,
+    AuditConflict
 }
 
 public sealed record SeasonFinalizeResult(
@@ -15,4 +20,6 @@ public sealed record SeasonFinalizeResult(
     int? SportId,
     SeasonFinalizeOutcome Outcome,
     int SnapshotCount = 0,
-    DateTime? ClosedAt = null);
+    DateTime? ClosedAt = null,
+    int? AuditId = null,
+    string? EvidenceFingerprint = null);
