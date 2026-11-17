@@ -206,7 +206,11 @@ public sealed class RankedMatchService(AppDbContext context, MatchIntegrationRep
         m.RosterCount is > 0 && h.Count == m.RosterCount && h.Select(p => p.UserId).Distinct().Count() == h.Count &&
         h.Any(p => p.TeamId == m.Team1) && h.Any(p => p.TeamId == m.Team2) && h.All(p => roster.Count(r => r.UserId == p.UserId && r.TournamentTeamId == p.TeamId) == 1);
 
-    public async Task<bool> EvidenceValidAsync(MatchRecord m, List<MatchHistory> history, bool verifyPolicy, CancellationToken token = default)
+    public Task<bool> EvidenceValidAsync(MatchRecord m,List<MatchHistory> history,bool verifyPolicy,CancellationToken token=default)=>
+        EvidenceCoreAsync(m,history,verifyPolicy,()=>store.RosterAsync(m,token),token);
+    internal Task<bool> EvidenceCapturedAsync(MatchEvidenceRow row,bool verifyPolicy,CancellationToken token)=>
+        EvidenceCoreAsync(row.Match,row.History,verifyPolicy,()=>Task.FromResult(row.Roster),token);
+    private async Task<bool> EvidenceCoreAsync(MatchRecord m,List<MatchHistory> history,bool verifyPolicy,Func<Task<List<MatchRosterPlayer>>> roster,CancellationToken token)
     {
         if (m.Status != "COMPLETED" || m.RecordedAt is null || m.EndedAt != m.RecordedAt || m.AuditedAt != m.RecordedAt || m.RecordedBy is null || m.Team1 is null || m.Team2 is null || m.Team1 == m.Team2) return false;
         var admin = m.Kind is "WALKOVER" or "FORFEIT";
@@ -215,7 +219,7 @@ public sealed class RankedMatchService(AppDbContext context, MatchIntegrationRep
         if (m.Kind == "DRAW_WITH_TIEBREAK") { if (m.TieBreakActor != m.RecordedBy || m.TieBreakAt != m.RecordedAt) return false; }
         else if (m.TieBreakAt is not null || m.TieBreakActor is not null) return false;
         if (m.Kind == "WALKOVER") return m.StartedAt is null && m.StartedBy is null && m.SeasonId is null && m.StartVersion is null && m.RosterCount is null && history.Count == 0 && m.ProcessedAt is null && m.ResultSequence is null && m.PolicyId == AdministrativePolicy;
-        if (m.StartedAt is null || m.StartedBy is null || m.EndedAt < m.StartedAt || !ValidRoster(m, history, await store.RosterAsync(m, token))) return false;
+        if (m.StartedAt is null || m.StartedBy is null || m.EndedAt < m.StartedAt || !ValidRoster(m, history, await roster())) return false;
         if (history.Any(p => p.Result != (m.Kind == "FORFEIT" ? "FORFEIT" : expected.Outcome == EloOutcome.Draw ? "DRAW" : p.TeamId == m.Winner ? "WIN" : "LOSS"))) return false;
         if (admin && (m.PolicyId != AdministrativePolicy || m.ProcessedAt is not null)) return false;
         if (!m.Ranked) return m.SeasonId is null && m.StartVersion is null && m.ProcessedAt is null && (admin || m.PolicyId is null) && history.All(p => p.Before is null && p.After is null && p.Delta == 0 && p.BeforeTier is null && p.AfterTier is null);

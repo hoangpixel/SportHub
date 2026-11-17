@@ -36,20 +36,26 @@ public class MatchIntegrationRepository(AppDbContext context)
         return command;
     }
 
-    public async Task<MatchRecord?> FindAsync(int id, bool locked, CancellationToken token = default)
-    {
-        if (context.Database.GetDbConnection().State != ConnectionState.Open) await context.Database.OpenConnectionAsync(token);
-        await using var command = Command("""
+    private const string MatchSelect = """
             SELECT m.id,m.tournament_id,t.sport_id,t.is_ranked,t.status,m.tournament_team1_id,m.tournament_team2_id,
                 m.status,m.rank_season_id,m.rank_season_version,m.start_roster_count,m.actual_start_at,m.started_by,
                 m.team1_score,m.team2_score,m.winner_tournament_team_id,m.rating_processed_at,
                 m.rating_policy,m.next_match_id,m.next_match_slot,m.result_recorded_at,m.actual_end_at,m.result_recorded_by,
                 m.result_kind,m.rating_outcome,m.result_audited_at,m.forfeiting_team_id,m.result_reason,
                 m.tiebreak_type,m.tiebreak_winner_id,m.tiebreak_recorded_by,m.tiebreak_recorded_at,t.bracket_type,m.result_sequence
-            FROM matches m JOIN tournaments t ON t.id=m.tournament_id WHERE m.id=@id
-            """ + (locked ? " FOR UPDATE" : ""), ("@id", id));
+            FROM matches m JOIN tournaments t ON t.id=m.tournament_id
+            """;
+    public async Task<MatchRecord?> FindAsync(int id, bool locked, CancellationToken token = default)
+    {
+        if (context.Database.GetDbConnection().State != ConnectionState.Open) await context.Database.OpenConnectionAsync(token);
+        await using var command = Command(MatchSelect + " WHERE m.id=@id" + (locked ? " FOR UPDATE" : ""), ("@id", id));
         await using var reader = await command.ExecuteReaderAsync(token);
         if (!await reader.ReadAsync(token)) return null;
+        return ReadMatch(reader);
+    }
+
+    private static MatchRecord ReadMatch(DbDataReader reader)
+    {
         int? Int(int index) => reader.IsDBNull(index) ? null : reader.GetInt32(index);
         DateTime? Date(int index) => reader.IsDBNull(index) ? null : DateTime.SpecifyKind(reader.GetDateTime(index), DateTimeKind.Utc);
         string? String(int index) => reader.IsDBNull(index) ? null : reader.GetString(index);
@@ -57,6 +63,32 @@ public class MatchIntegrationRepository(AppDbContext context)
             Int(5), Int(6), reader.GetString(7), Int(8), Int(9), Int(10), Date(11), Int(12), Int(13), Int(14),
             Int(15), Date(16), String(17), Int(18), String(19), Date(20), Date(21), Int(22), String(23), String(24),
             Date(25), Int(26), String(27), String(28), Int(29), Int(30), Date(31), String(32) ?? "", reader.IsDBNull(33) ? null : reader.GetInt64(33));
+    }
+
+    // Immutable, operation-local graph. No cross-request/transaction cache and no writer lock changes.
+    internal async Task<Dictionary<int, MatchEvidenceRow>> EvidenceAsync(IEnumerable<int> ids,CancellationToken token,bool reference=false)
+    {
+        if(context.Database.CurrentTransaction is null)throw new InvalidOperationException("Evidence requires the caller's consistency boundary.");
+        var result=new Dictionary<int,MatchEvidenceRow>();
+        foreach(var chunk in ids.Distinct().Order().Chunk(256))
+        {
+            var records=new Dictionary<int,MatchRecord>();var histories=new Dictionary<int,List<MatchHistory>>();
+            if(reference)
+            {
+                foreach(var id in chunk){var m=await FindAsync(id,false,token)??throw new InvalidOperationException("Match disappeared.");records.Add(id,m);histories.Add(id,await HistoryAsync(id,token));}
+            }
+            else
+            {
+                var parameters=chunk.Select((id,i)=>("@id"+i,(object?)id)).ToArray();var list=string.Join(',',parameters.Select(p=>p.Item1));
+                await using(var q=Command(MatchSelect+" WHERE m.id IN ("+list+") ORDER BY m.id",parameters))
+                await using(var reader=await q.ExecuteReaderAsync(token))while(await reader.ReadAsync(token)){var m=ReadMatch(reader);records.Add(m.Id,m);histories.Add(m.Id,[]);}
+                if(records.Count!=chunk.Length)throw new InvalidOperationException("Match disappeared from the evidence boundary.");
+                await using(var q=Command("SELECT match_id,id,user_id,tournament_team_id,result,rating_before,rating_change,rating_after,rank_tier_before,rank_tier_after FROM match_participants WHERE match_id IN ("+list+") ORDER BY match_id,user_id",parameters))
+                await using(var reader=await q.ExecuteReaderAsync(token))while(await reader.ReadAsync(token))histories[reader.GetInt32(0)].Add(ReadHistory(reader,1));
+            }
+            foreach(var id in chunk)result.Add(id,new(records[id],histories[id],await RosterAsync(records[id],token,lockEligibility:false)));
+        }
+        return result;
     }
 
     public async Task<List<MatchRosterPlayer>> RosterAsync(MatchRecord match, CancellationToken token, bool lockEligibility = true)
@@ -117,11 +149,11 @@ public class MatchIntegrationRepository(AppDbContext context)
         await using var command = Command("SELECT id,user_id,tournament_team_id,result,rating_before,rating_change,rating_after,rank_tier_before,rank_tier_after FROM match_participants WHERE match_id=@id ORDER BY user_id", ("@id", matchId));
         var history = new List<MatchHistory>();
         await using var reader = await command.ExecuteReaderAsync(token);
-        while (await reader.ReadAsync(token)) history.Add(new(reader.GetInt32(0), reader.GetInt32(1), reader.GetInt32(2), reader.GetString(3),
-            reader.IsDBNull(4) ? null : reader.GetInt32(4), reader.GetInt32(5), reader.IsDBNull(6) ? null : reader.GetInt32(6),
-            reader.IsDBNull(7) ? null : reader.GetString(7), reader.IsDBNull(8) ? null : reader.GetString(8)));
+        while (await reader.ReadAsync(token)) history.Add(ReadHistory(reader,0));
         return history;
     }
+    private static MatchHistory ReadHistory(DbDataReader r,int n)=>new(r.GetInt32(n),r.GetInt32(n+1),r.GetInt32(n+2),r.GetString(n+3),
+        r.IsDBNull(n+4)?null:r.GetInt32(n+4),r.GetInt32(n+5),r.IsDBNull(n+6)?null:r.GetInt32(n+6),r.IsDBNull(n+7)?null:r.GetString(n+7),r.IsDBNull(n+8)?null:r.GetString(n+8));
 
     public virtual async Task ExecuteAsync(string sql, params (string Name, object? Value)[] parameters)
     {
@@ -144,3 +176,5 @@ public class MatchIntegrationRepository(AppDbContext context)
         ("@tieWinner", result.TieBreakWinnerTeamId), ("@tieActor", result.TieBreakWinnerTeamId is null ? null : actor),
         ("@tieAt", result.TieBreakWinnerTeamId is null ? null : now), ("@id", match.Id), ("@previous", match.Status));
 }
+
+internal sealed record MatchEvidenceRow(MatchRecord Match,List<MatchHistory> History,List<MatchRosterPlayer> Roster);

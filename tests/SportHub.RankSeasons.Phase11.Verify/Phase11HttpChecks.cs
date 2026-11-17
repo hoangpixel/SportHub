@@ -26,6 +26,7 @@ using SportHub.API.Repositories.Interfaces;
 using SportHub.API.Services;
 using SportHub.API.Services.Interfaces;
 using SportHub.RankSeasons.Phase3.Verify;
+using SportHub.RankSeasons.Phase2.Verify;
 using SportHub.RankSeasons.Phase4.Verify;
 
 namespace SportHub.RankSeasons.Phase11.Verify;
@@ -34,6 +35,7 @@ internal static class Phase11HttpChecks
 {
     public static async Task Run(string cs,string folder,MatchFixtures journal,Phase11Suite suite)
     {
+        var timings=new List<object>();
         var f=await suite.Create("http");var preview=await suite.Preview(f);var clock=await suite.Ended(f.Group.SeasonId);
         var managerOnly=f.Group.UserIds[^1];await suite.Grant(managerOnly,Permissions.ManageRankSeasons);
         foreach(var controlled in new[]{false,true})
@@ -67,7 +69,9 @@ internal static class Phase11HttpChecks
                 {
                     using var request=new HttpRequestMessage(method,path);if(token is not null)request.Headers.Authorization=new AuthenticationHeaderValue("Bearer",token);
                     request.Headers.Add("X-Enable-Finalize","true");if(body is not null)request.Content=JsonContent.Create(body);
-                    using var response=await client.SendAsync(request);return(response.StatusCode,await response.Content.ReadAsStringAsync());
+                    var timer=System.Diagnostics.Stopwatch.StartNew();using var response=await client.SendAsync(request);var json=await response.Content.ReadAsStringAsync();timer.Stop();
+                    timings.Add(new{Method=method.Method,Route=path.Contains("finalize-preview")?"finalize-preview":"finalize",Status=(int)response.StatusCode,ControlledHost=controlled,ElapsedMs=timer.Elapsed.TotalMilliseconds,PayloadBytes=Encoding.UTF8.GetByteCount(json)});
+                    return(response.StatusCode,json);
                 }
                 var path=$"/api/rank-seasons/{f.Group.SeasonId}";var body=new{expectedVersion=preview.Version,expectedEvidenceFingerprint=preview.EvidenceFingerprint,confirmation=SeasonFinalizationCommand.Acknowledgement};
                 var actorToken=await Token(f.Actor);var forged=await Token(f.Selected[0],true);
@@ -110,5 +114,6 @@ internal static class Phase11HttpChecks
             finally{await app.StopAsync();}
         }
         await suite.PermissionRaces();
+        await System.IO.File.WriteAllTextAsync(System.IO.Path.Combine(folder,"phase13-http-latency.json"),JsonSerializer.Serialize(timings,FixtureRegistry.Json));
     }
 }

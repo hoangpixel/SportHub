@@ -31,10 +31,11 @@ public sealed class RankSeasonDiagnosticsService(AppDbContext context, TimeProvi
         await using(var q=store.Command("SELECT id FROM matches ORDER BY id"))
         await using(var r=await q.ExecuteReaderAsync(token))while(await r.ReadAsync(token))ids.Add(r.GetInt32(0));
         var evidence=new List<MatchEvidence>();
+        var graph=await store.EvidenceAsync(ids,token);
         foreach(var id in ids)
         {
-            var m=await store.FindAsync(id,false,token)??throw new InvalidOperationException("Match disappeared from the inspection snapshot.");
-            var history=await store.HistoryAsync(id,token);
+            var row=graph[id];var m=row.Match;
+            var history=row.History;
             var f=new List<DiagnosticFinding>();
             void Add(DiagnosticCode code,string detail)=>f.Add(new(code,detail));
             var activeEvidence=EmptySeasonVoidEvidence.HasActivity(m,history.Count);
@@ -52,9 +53,9 @@ public sealed class RankSeasonDiagnosticsService(AppDbContext context, TimeProvi
             }
             if(m.Status=="COMPLETED")
             {
-                if((await store.RosterAsync(m,token,lockEligibility:false)).Count==0)
+                if(row.Roster.Count==0)
                     Add(DiagnosticCode.WRONG_SPORT_OR_ROSTER,"Approved historical frozen roster is missing, mismatched or fails its hash/count.");
-                if(!await validator.EvidenceValidAsync(m,history,true,token))Add(DiagnosticCode.UNKNOWN_OR_UNVERIFIABLE,"Result classification, policy or immutable receipt audit cannot be verified.");
+                if(!await validator.EvidenceCapturedAsync(row,true,token))Add(DiagnosticCode.UNKNOWN_OR_UNVERIFIABLE,"Result classification, policy or immutable receipt audit cannot be verified.");
             }
             else if(activeEvidence && m.Status!="IN_PROGRESS")Add(DiagnosticCode.UNKNOWN_OR_UNVERIFIABLE,"Activity is inconsistent with the Match status.");
             if(f.Count==0)f.Add(new(DiagnosticCode.CLEAN,activeEvidence?"Match evidence is consistent.":"Scheduled Match has no activity; no Season binding is expected yet.",false));

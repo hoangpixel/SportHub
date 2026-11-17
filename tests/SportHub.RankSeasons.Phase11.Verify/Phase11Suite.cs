@@ -151,6 +151,7 @@ internal sealed partial class Phase11Suite(string cs,string folder,MatchFixtures
         yield return("Q diagnostics fail-closed for no data/legacy",Diagnostics);
         yield return("R representative match/receipt workload measured (not production capacity)",Performance);
         yield return("Phase 12 multi-Sport bracket workload, concurrent preview/result and measurements",Phase12Benchmark);
+        yield return("Phase 13 batch/reference equivalence and bounded population matrix",Phase13Benchmark);
     }
     private async Task PreviewMath()
     {

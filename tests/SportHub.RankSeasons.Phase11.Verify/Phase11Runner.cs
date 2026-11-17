@@ -7,7 +7,7 @@ namespace SportHub.RankSeasons.Phase11.Verify;
 
 internal static class Phase11Runner
 {
-    public static async Task Run(string cs,string folder,bool benchmarkOnly=false)
+    public static async Task Run(string cs,string folder,bool benchmarkOnly=false,bool phase13Only=false)
     {
         await Phase11Schema.Verify(cs,folder);
         var before=await TargetEvidence.Read(cs,false);
@@ -24,7 +24,7 @@ internal static class Phase11Runner
         var results=new List<object>();var failures=new List<string>();
         try
         {
-            foreach(var (name,run) in suite.Cases().Where(c=>!benchmarkOnly||c.Item1.StartsWith("Phase 12 ",StringComparison.Ordinal)))
+            foreach(var (name,run) in suite.Cases().Where(c=>(!benchmarkOnly||c.Item1.StartsWith("Phase 12 ",StringComparison.Ordinal))&&(!phase13Only||c.Item1.StartsWith("Phase 13 ",StringComparison.Ordinal))))
             {
                 var watch=System.Diagnostics.Stopwatch.StartNew();
                 try{await run();results.Add(new{Name=name,Status="PASS",ElapsedMs=watch.ElapsedMilliseconds});Console.WriteLine("PASS "+name);}

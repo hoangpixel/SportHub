@@ -36,7 +36,7 @@ public sealed class SeasonFinalizationInspector(AppDbContext context,MatchEviden
     }
 
     // Preview calls this within a read-only snapshot. The command calls it again under write barriers.
-    internal async Task<FinalizationPreview> CaptureAsync(RankSeason season,int page,int size,CancellationToken token)
+    internal async Task<FinalizationPreview> CaptureAsync(RankSeason season,int page,int size,CancellationToken token,bool reference=false)
     {
         if(context.Database.CurrentTransaction is null)throw new InvalidOperationException("A consistent transaction is required.");
         var now=SeasonEnrollmentService.UtcNow(clock);
@@ -51,11 +51,12 @@ public sealed class SeasonFinalizationInspector(AppDbContext context,MatchEviden
             """,("@season",season.Id),("@sport",season.SportId)))
         await using(var r=await q.ExecuteReaderAsync(token))while(await r.ReadAsync(token))ids.Add(r.GetInt32(0));
         var records=new List<MatchRecord>();var evidence=new List<object>();
+        var graph=await store.EvidenceAsync(ids,token,reference);
         foreach(var id in ids)
         {
-            var match=await store.FindAsync(id,false,token)??throw new InvalidOperationException("Match disappeared during capture.");records.Add(match);
-            var history=await store.HistoryAsync(id,token);
-            var roster=await store.RosterAsync(match,token,lockEligibility:false);
+            var row=graph[id];var match=row.Match;records.Add(match);
+            var history=row.History;
+            var roster=row.Roster;
             evidence.Add(new{Match=match,History=history,Roster=roster.OrderBy(r=>r.UserId).Select(r=>new{r.UserId,r.TournamentTeamId,r.SnapshotRating,r.SnapshotTier}).ToArray()});
         }
         var fingerprint=Hash(new{Policy=RankSeasonFinalizationAudit.Policy,Season=new{season.Id,season.SportId,season.Status,season.Version,season.StartAt,season.EndAt,season.EnrollmentActivatedAt,season.ResultSequence},
@@ -69,7 +70,7 @@ public sealed class SeasonFinalizationInspector(AppDbContext context,MatchEviden
         if(bound.Any(m=>m.Status!="COMPLETED"))blockers.Add("PENDING_MATCH");
         if(bound.Length==0)blockers.Add("EMPTY_SEASON_REQUIRES_VOID");
         if(enrolled.Count!=ranks.Count || ranks.Any(r=>enrolled.Count(e=>e.Matches(season,r))!=1))blockers.Add("ENROLLMENT_UNVERIFIED");
-        if(!await candidate.IsCompleteAsync(new(season.Id,season.SportId,season.StartAt,season.EndAt,season.Version),token))blockers.Add("CANDIDATE_EVIDENCE_REJECTED");
+        if(!await candidate.CapturedAsync(season,graph,ranks,enrolled,token))blockers.Add("CANDIDATE_EVIDENCE_REJECTED");
         SeasonFinalizationPlan? plan=null;
         if(blockers.Count==0)
         {

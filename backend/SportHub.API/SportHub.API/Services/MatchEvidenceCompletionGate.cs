@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using SportHub.API.Data;
 using SportHub.API.Domain.Ranking;
 using SportHub.API.Enums;
+using SportHub.API.Entities;
 using SportHub.API.Repositories;
 using SportHub.API.Services.Interfaces;
 
@@ -26,34 +27,41 @@ public sealed class MatchEvidenceCompletionGate(AppDbContext context, MatchInteg
             """, ("@sport", season.SportId)))
         await using (var reader = await legacy.ExecuteReaderAsync(cancellationToken))
             while (await reader.ReadAsync(cancellationToken)) unbound.Add(reader.GetInt32(0));
-        foreach (var id in unbound)
-        {
-            var match = await store.FindAsync(id, false, cancellationToken);
-            if (match is null || match.Kind != "WALKOVER" || !await matches.EvidenceValidAsync(match, await store.HistoryAsync(id, cancellationToken), true, cancellationToken)) return false;
-        }
         var ids = new List<int>();
         await using (var command = store.Command("SELECT id FROM matches WHERE rank_season_id=@season ORDER BY result_sequence,id", ("@season", season.SeasonId)))
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
             while (await reader.ReadAsync(cancellationToken)) ids.Add(reader.GetInt32(0));
+        var graph=await store.EvidenceAsync(ids.Concat(unbound),cancellationToken);
+        var ranks = await context.UserSportRanks.AsNoTracking().Where(r => r.SportId == season.SportId).ToListAsync(cancellationToken);
+        var enrollments = await context.UserSeasonEnrollments.AsNoTracking().Where(e => e.SeasonId == season.SeasonId).ToListAsync(cancellationToken);
+        return await CapturedAsync(current,graph,ranks,enrollments,cancellationToken);
+    }
+
+    internal async Task<bool> CapturedAsync(RankSeason current,IReadOnlyDictionary<int,MatchEvidenceRow> graph,
+        IReadOnlyList<UserSportRank> ranks,IReadOnlyList<UserSeasonEnrollment> enrollments,CancellationToken cancellationToken)
+    {
+        if(context.Database.CurrentTransaction is null || current.EnrollmentActivatedAt is null || current.Status!=RankSeasonStatus.CLOSING)return false;
+        var season=current;
+        foreach(var row in graph.Values.Where(r=>r.Match.SeasonId is null))
+            if(row.Match.Kind!="WALKOVER" || !await matches.EvidenceCapturedAsync(row,true,cancellationToken))return false;
+        var ids=graph.Values.Where(r=>r.Match.SeasonId==season.Id).OrderBy(r=>r.Match.ResultSequence).ThenBy(r=>r.Match.Id).Select(r=>r.Match.Id).ToList();
         // An empty match set does not establish eligibility for automatic finalization.
         if (ids.Count == 0 || current.ResultSequence != ids.Count) return false;
         var receipts = new List<SequencedReceipt>();
         long sequence = 0;
         foreach (var id in ids)
         {
-            var match = await store.FindAsync(id, false, cancellationToken);
-            var history = await store.HistoryAsync(id, cancellationToken);
+            var row=graph[id];var match=row.Match;var history=row.History;
             if (match is null || !match.Ranked || match.ResultSequence != ++sequence || !RankedMatchService.ValidSeason(match, current) ||
-                !await matches.EvidenceValidAsync(match, history, true, cancellationToken)) return false;
+                !await matches.EvidenceCapturedAsync(row, true, cancellationToken)) return false;
             receipts.AddRange(history.Select(item => new SequencedReceipt(sequence, match, item)));
         }
-        var ranks = await context.UserSportRanks.AsNoTracking().Where(r => r.SportId == season.SportId).ToListAsync(cancellationToken);
-        var enrollments = await context.UserSeasonEnrollments.AsNoTracking().Where(e => e.SeasonId == season.SeasonId).ToListAsync(cancellationToken);
         if (enrollments.Count != ranks.Count || receipts.Any(receipt => ranks.All(rank => rank.UserId != receipt.History.UserId))) return false;
+        var byUser=receipts.GroupBy(r=>r.History.UserId).ToDictionary(g=>g.Key,g=>g.OrderBy(r=>r.Sequence).ToArray());
         foreach (var rank in ranks)
         {
             var enrollment = enrollments.SingleOrDefault(e => e.UserId == rank.UserId);
-            var player = receipts.Where(r => r.History.UserId == rank.UserId).OrderBy(r => r.Sequence).ToArray();
+            var player = byUser.GetValueOrDefault(rank.UserId)??[];
             if (RankReceiptEvidence.Assess(current, rank, enrollment, player).Any(f=>f.BlocksEvidence)) return false;
         }
         return true;
