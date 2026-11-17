@@ -54,7 +54,7 @@ test('activate sends selected detail version; 409 closes confirmation, refreshes
 });
 test('VOID requires on-demand eligible evidence and trimmed reason; refresh reveals audit',async()=>{
   fixture.reads[0].data=detail({...season,status:'CLOSING',version:3});
-  let tree=render(pages.SeasonDetail,{id:9});assert.equal(button(tree,'Hủy mùa rỗng (VOID)'),undefined);button(tree,'Xem readiness / điều kiện VOID').props.onClick();tree=render(pages.SeasonDetail,{id:9});
+  let tree=render(pages.SeasonDetail,{id:9});assert.equal(button(tree,'Hủy mùa rỗng (VOID)'),undefined);button(tree,'Kiểm tra điều kiện hủy mùa').props.onClick();tree=render(pages.SeasonDetail,{id:9});
   nodes(tree,n=>n.type?.name==='ReadinessPanel')[0].props.onData({version:3,emptyVoidReviewEligible:true});tree=render(pages.SeasonDetail,{id:9});button(tree,'Hủy mùa rỗng (VOID)').props.onClick();tree=render(pages.SeasonDetail,{id:9});
   assert.ok(text(tree).includes('Không thể hoàn tác. Không reset Elo'));await nodes(tree,n=>n.type==='form')[0].props.onSubmit({preventDefault(){}});assert.equal(fixture.calls.length,0);
   nodes(tree,n=>n.props?.id==='void-reason')[0].props.onChange({target:{value:' Mùa rỗng đã đối soát '}});

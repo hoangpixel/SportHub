@@ -1,15 +1,15 @@
 export const seasonLabels = {
   UPCOMING: 'Sắp diễn ra', ACTIVE: 'Đang diễn ra', CLOSING: 'Đang đối soát',
-  CLOSED: 'Đã chốt mùa', VOIDED: 'Mùa đã hủy, không reset Elo',
+  CLOSED: 'Đã chốt mùa', VOIDED: 'Đã hủy mùa',
 };
 export const dataLabels = {
   CURRENT: 'Thống kê riêng mùa hiện tại', PROVISIONAL_CLOSING: 'Đang đối soát kết quả — chưa chốt mùa',
   FINAL: 'Kết quả cuối mùa đã chốt', VOIDED_NO_ACHIEVEMENT: 'Mùa đã hủy, không reset Elo và không có thành tích cuối mùa.',
   SCHEDULED: 'Lịch dự kiến — chưa có thành tích', NO_CURRENT_SEASON: 'Chưa có mùa hiện tại',
-  MISSING_ACTIVATION_PROOF: 'Chưa xác minh được proof kích hoạt mùa.',
-  BASELINE_OR_PROVENANCE_UNAVAILABLE: 'Chưa xác minh được baseline và nguồn gốc thống kê mùa.',
+  MISSING_ACTIVATION_PROOF: 'Chưa xác minh được quá trình khởi động mùa.',
+  BASELINE_OR_PROVENANCE_UNAVAILABLE: 'Chưa xác minh được dữ liệu đầu mùa và nguồn gốc thống kê mùa.',
   AMBIGUOUS_CURRENT_SEASON: 'Có nhiều mùa hiện tại; cần quản trị viên đối soát.',
-  SNAPSHOT_UNAVAILABLE: 'Chưa có snapshot cuối mùa hợp lệ.', NO_SNAPSHOT_FOR_USER: 'Bạn không có snapshot trong mùa này.',
+  SNAPSHOT_UNAVAILABLE: 'Chưa có bản ghi kết quả cuối mùa hợp lệ.', NO_SNAPSHOT_FOR_USER: 'Bạn không có bản ghi kết quả trong mùa này.',
   NOT_ENROLLED: 'Bạn chưa tham gia mùa này.',
 };
 export const canManageSeasons = claims => claims.isAuthenticated && claims.permissions.includes('MANAGE_RANK_SEASONS');
@@ -43,6 +43,7 @@ export function seasonAction(season, now = Date.now()) {
   return null;
 }
 export function seasonError(error) {
+  if (['ECONNABORTED','ETIMEDOUT'].includes(error.code)) return 'Yêu cầu quá thời gian chờ. Hãy làm mới trạng thái trước khi thử lại.';
   const status = error.response?.status;
   const labels = { 400:'Dữ liệu nhập không hợp lệ.',401:'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',403:'Bạn không còn quyền quản lý mùa.',404:'Không tìm thấy dữ liệu.',409:'Dữ liệu hoặc điều kiện đã thay đổi. Đã yêu cầu tải lại trạng thái mới nhất.' };
   const body = error.response?.data;

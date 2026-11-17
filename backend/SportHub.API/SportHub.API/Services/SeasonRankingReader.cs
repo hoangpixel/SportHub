@@ -34,14 +34,31 @@ public sealed class SeasonRankingReader(AppDbContext context)
     public static SeasonStanding Final(UserSeasonRankResult r) => new(r.UserId, r.FinalPosition, r.FinalRating,
         r.FinalTier.ToString(), r.RankedMatches, r.Wins, r.Losses, r.Draws, r.NextSeasonInitialRating);
 
-    public async Task<SeasonPage<PublicRankSeason>> SeasonsAsync(int sportId, int page, int size, CancellationToken token)
+    public const int MaximumSeasonSearchLength = 150;
+    public static string? NormalizeSeasonSearch(string? search)
+    {
+        if (search is null) return null;
+        if (search.Length > MaximumSeasonSearchLength) throw new ArgumentException("Season search must not exceed 150 characters.");
+        return string.IsNullOrWhiteSpace(search) ? null : search.Trim();
+    }
+
+    public async Task<SeasonPage<PublicRankSeason>> SeasonsAsync(int sportId, int page, int size, CancellationToken token, string? search = null)
     {
         RankSeasonAdminReader.Page(page, size);
+        var term = NormalizeSeasonSearch(search);
         await using var snapshot = await ReadOnlyInspectionTransaction.BeginAsync(context, token);
         var sport = await SportName(sportId, token);
         var query = context.RankSeasons.AsNoTracking().Where(s => s.SportId == sportId);
+        if (term is not null)
+        {
+            // Contains is parameterized by EF and treats %, _ and quotes as literal text.
+            // Numeric input additionally matches the exact season number (not a numeric substring).
+            var numeric = int.TryParse(term, System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out var number);
+            query = query.Where(s => s.Name.Contains(term) || numeric && s.SeasonNumber == number);
+        }
         var total = await query.CountAsync(token);
-        var rows = await query.OrderByDescending(s => s.SeasonNumber).Skip((page - 1) * size).Take(size).ToListAsync(token);
+        var rows = await query.OrderByDescending(s => s.SeasonNumber).ThenByDescending(s => s.Id).Skip((page - 1) * size).Take(size).ToListAsync(token);
         return new(total, page, size, rows.Select(s => View(s, sport)).ToArray());
     }
     public async Task<SeasonLeaderboard> CurrentAsync(int sportId, int page, int size, CancellationToken token)
@@ -87,7 +104,8 @@ public sealed class SeasonRankingReader(AppDbContext context)
         {
             var query = context.UserSeasonRankResults.AsNoTracking().Where(r => r.SeasonId == season.Id);
             var total = await query.CountAsync(token);
-            var results = await query.OrderBy(r => r.FinalPosition).ThenBy(r => r.UserId).Skip((page - 1) * size).Take(size).ToListAsync(token);
+            // (SeasonId, FinalPosition) is unique; the immutable position is already a total order.
+            var results = await query.OrderBy(r => r.FinalPosition).Skip((page - 1) * size).Take(size).ToListAsync(token);
             return new(view, total == 0 ? "SNAPSHOT_UNAVAILABLE" : "FINAL", "FinalPosition ASC", total, page, size, results.Select(Final).ToArray());
         }
         if (season.Status is not (RankSeasonStatus.ACTIVE or RankSeasonStatus.CLOSING))
@@ -112,13 +130,19 @@ public sealed class SeasonRankingReader(AppDbContext context)
         if (sportId is not null) query = query.Where(s => s.SportId == sportId);
         var total = await query.CountAsync(token);
         var seasons = await query.OrderBy(s => s.SportId).ThenByDescending(s => s.SeasonNumber).Skip((page - 1) * size).Take(size).ToListAsync(token);
+        if (seasons.Count == 0) return new(total, page, size, []);
+        var sportIds = seasons.Select(s => s.SportId).Distinct().ToArray();
+        var sportNames = await context.Sports.AsNoTracking().Where(s => sportIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.Name, token);
+        var closedIds = seasons.Where(s => s.Status == RankSeasonStatus.CLOSED).Select(s => s.Id).ToArray();
+        var snapshots = closedIds.Length == 0 ? new Dictionary<int, UserSeasonRankResult>() :
+            await context.UserSeasonRankResults.AsNoTracking().Where(r => r.UserId == userId && closedIds.Contains(r.SeasonId)).ToDictionaryAsync(r => r.SeasonId, token);
         var items = new List<OwnSeasonRank>();
         foreach (var season in seasons)
         {
-            var view = View(season, await SportName(season.SportId, token));
+            var view = View(season, sportNames.GetValueOrDefault(season.SportId) ?? throw new KeyNotFoundException("Sport was not found."));
             if (season.Status == RankSeasonStatus.CLOSED)
             {
-                var result = await context.UserSeasonRankResults.AsNoTracking().SingleOrDefaultAsync(r => r.SeasonId == season.Id && r.UserId == userId, token);
+                var result = snapshots.GetValueOrDefault(season.Id);
                 items.Add(new(view, result is null ? "NO_SNAPSHOT_FOR_USER" : "FINAL", null, result is null ? null : Final(result)));
             }
             else if (season.Status is RankSeasonStatus.ACTIVE or RankSeasonStatus.CLOSING)

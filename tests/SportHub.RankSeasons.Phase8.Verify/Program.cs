@@ -17,6 +17,7 @@ try
     var mode=args.Length==0?"--inspect":args[0];
     if(mode=="--migrate" && args.Length==1)await Phase8Schema.Migrate(cs,folder);
     else if(mode=="--verify" && args.Length==1)await Phase8Runner.Run(cs,folder);
+    else if(mode=="--measure" && args.Length==1)await Phase10Performance.Run(cs,folder);
     else if(mode=="--recover" && args.Length==2)
     {
         await Phase8Schema.Verify(cs,folder);var path=Path.GetFullPath(args[1]);
@@ -33,7 +34,7 @@ try
         if(before.Migrations.Length==16){await Phase8Schema.Verify(cs,folder);await using var c=Phase7Schema.Context(cs);await DiagnosticArtifacts.SaveAsync(folder,await new RankSeasonDiagnosticsService(c,TimeProvider.System).InspectAsync());}
         Console.WriteLine($"Source only: {before.Migrations.Length} migrations; {before.Rows.Count} tables; business rows={before.Rows.Where(p=>p.Key!="__efmigrationshistory").Sum(p=>p.Value)}. Scheduler disabled by default; no clone access.");
     }
-    else throw new InvalidOperationException("Use --inspect (default), --migrate, --verify or --recover <registry>. No clone/finalize/VOID/backfill mode.");
+    else throw new InvalidOperationException("Use --inspect (default), --migrate, --verify, --measure or --recover <registry>. No clone/finalize/VOID/backfill mode.");
     await File.WriteAllTextAsync(Path.Combine(folder,"after.json"),JsonSerializer.Serialize(await TargetEvidence.Read(cs,false),FixtureRegistry.Json));
 }
 catch(Exception e){var safe=e switch{MySql.Data.MySqlClient.MySqlException m=>"MySQL "+m.Number,DbUpdateException {InnerException:MySql.Data.MySqlClient.MySqlException m}=>"DbUpdate/MySQL "+m.Number,_=>e.GetType().Name+": "+e.Message};failures.Add(safe);Console.Error.WriteLine("FAIL "+safe);}

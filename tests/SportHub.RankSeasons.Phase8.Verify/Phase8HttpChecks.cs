@@ -78,6 +78,14 @@ internal static class Phase8HttpChecks
             using(var json=JsonDocument.Parse(publicBoard.Json))suite.Check(publicBoard.Code==HttpStatusCode.OK && json.RootElement.GetProperty("dataStatus").GetString()=="PROVISIONAL_CLOSING" && json.RootElement.GetProperty("items").GetArrayLength()==1 && !publicBoard.Json.Contains("enrollmentId"),"Phase 9 public board policy/contract failed.");
             suite.Check((await Send(HttpMethod.Get,"/api/season-rankings/seasons/"+g.SeasonId+"/leaderboard?size=101",null)).Code==HttpStatusCode.BadRequest,"Phase 9 unbounded page accepted.");
             suite.Check((await Send(HttpMethod.Get,"/api/season-rankings/seasons/2147483647/leaderboard",null)).Code==HttpStatusCode.NotFound,"Phase 9 unknown Season not 404.");
+            var searchPath="/api/season-rankings/sports/"+g.SportId+"/seasons";
+            var seasonSearch=await Send(HttpMethod.Get,searchPath+"?page=1&size=1&search="+Uri.EscapeDataString(season.Name),null);
+            using(var json=JsonDocument.Parse(seasonSearch.Json))suite.Check(seasonSearch.Code==HttpStatusCode.OK && json.RootElement.GetProperty("total").GetInt32()==1 && json.RootElement.GetProperty("items")[0].GetProperty("id").GetInt32()==g.SeasonId,"Anonymous Season search contract changed.");
+            var noMatches=await Send(HttpMethod.Get,searchPath+"?search="+Uri.EscapeDataString("' OR 1=1 --"),null);
+            using(var json=JsonDocument.Parse(noMatches.Json))suite.Check(noMatches.Code==HttpStatusCode.OK && json.RootElement.GetProperty("total").GetInt32()==0,"Public search interpreted SQL-like text.");
+            suite.Check((await Send(HttpMethod.Get,searchPath+"?search="+new string('x',151),null)).Code==HttpStatusCode.BadRequest,"Unbounded search accepted by HTTP.");
+            suite.Check((await Send(HttpMethod.Get,searchPath+"?page=0",null)).Code==HttpStatusCode.BadRequest && (await Send(HttpMethod.Get,searchPath+"?size=101",null)).Code==HttpStatusCode.BadRequest,"Public search page bounds changed.");
+            suite.Check((await Send(HttpMethod.Get,"/api/season-rankings/sports/2147483647/seasons?search=anything",null)).Code==HttpStatusCode.NotFound,"Missing Sport search not 404.");
         }
         finally{await app.StopAsync();}
     }

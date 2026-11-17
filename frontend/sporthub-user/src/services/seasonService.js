@@ -2,19 +2,22 @@ import client from '@/config/axiosClient';
 import { voidReason } from './season-contract';
 
 const data = response => response.data;
+// Bound hung requests in this module; a timed-out mutation is never retried automatically.
+const request = { timeout:30000 };
+const get = (url, params, timeout = request.timeout) => client.get(url, {params,timeout}).then(data);
 export const seasonService = {
-  list: params => client.get('/rank-seasons', { params }).then(data),
-  detail: (id, params) => client.get(`/rank-seasons/${id}`, { params }).then(data),
-  create: body => client.post('/rank-seasons', body).then(response => ({ ...response.data, httpStatus: response.status })),
+  list: params => get('/rank-seasons',params),
+  detail: (id, params) => get(`/rank-seasons/${id}`,params),
+  create: body => client.post('/rank-seasons', body,request).then(response => ({ ...response.data, httpStatus: response.status })),
   transition: (id, action, expectedVersion) => {
     if (!['activate','close'].includes(action)) throw new Error('Thao tác không được hỗ trợ.');
-    return client.post(`/rank-seasons/${id}/${action}`, { expectedVersion }).then(data);
+    return client.post(`/rank-seasons/${id}/${action}`, { expectedVersion },request).then(data);
   },
-  void: (id, reason) => client.post(`/rank-seasons/${id}/void`, { reason: voidReason(reason) }).then(data),
-  readiness: (id, params) => client.get(id ? `/rank-seasons/${id}/readiness` : '/rank-seasons/readiness', { params }).then(data),
-  scheduler: () => client.get('/rank-seasons/scheduler').then(data),
-  seasons: (sportId, params) => client.get(`/season-rankings/sports/${sportId}/seasons`, { params }).then(data),
-  current: (sportId, params) => client.get(`/season-rankings/sports/${sportId}/current`, { params }).then(data),
-  leaderboard: (id, params) => client.get(`/season-rankings/seasons/${id}/leaderboard`, { params }).then(data),
-  mine: params => client.get('/season-rankings/me', { params }).then(data),
+  void: (id, reason) => client.post(`/rank-seasons/${id}/void`, { reason: voidReason(reason) },request).then(data),
+  readiness: (id, params) => get(id ? `/rank-seasons/${id}/readiness` : '/rank-seasons/readiness',params,60000),
+  scheduler: () => get('/rank-seasons/scheduler'),
+  seasons: (sportId, params) => get(`/season-rankings/sports/${sportId}/seasons`,params),
+  current: (sportId, params) => get(`/season-rankings/sports/${sportId}/current`,params),
+  leaderboard: (id, params) => get(`/season-rankings/seasons/${id}/leaderboard`,params),
+  mine: params => get('/season-rankings/me',params),
 };

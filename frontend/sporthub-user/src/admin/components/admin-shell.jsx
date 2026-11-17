@@ -33,6 +33,7 @@ import {
 import { getAuthClaims, hasPermission } from '@/services/authz';
 import axiosClient from '@/config/axiosClient';
 import { cn } from '@/services/utils';
+import { useDrawerFocus } from '@/hooks/use-drawer-focus';
 
 const operations = [
   { title: 'Tổng quan', href: '/admin', icon: Home },
@@ -61,6 +62,12 @@ export function AdminShell({ children }) {
   const navigate = useNavigate();
 
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [mobileViewport,setMobileViewport] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 1023px)').matches);
+  const drawer = useDrawerFocus(mobileViewport && mobileOpen, () => setMobileOpen(false));
+  useEffect(() => {
+    const media=window.matchMedia('(max-width: 1023px)');const update=()=>setMobileViewport(media.matches);
+    media.addEventListener('change',update);return ()=>media.removeEventListener('change',update);
+  },[]);
   const [adminProfile, setAdminProfile] = useState(null);
   const [adminMenuOpen, setAdminMenuOpen] = useState(false);
 
@@ -138,10 +145,10 @@ export function AdminShell({ children }) {
       )}
 
       {/* Sidebar Rail - Fixed on Left with names for every item */}
-      <aside className={cn('sports-rail flex flex-col', mobileOpen && 'sports-rail-open')}>
+      <aside ref={drawer.panelRef} tabIndex={-1} role={mobileViewport && mobileOpen ? 'dialog' : undefined} aria-modal={mobileViewport && mobileOpen ? true : undefined} aria-label="Menu quản trị" inert={mobileViewport && !mobileOpen} className={cn('sports-rail flex flex-col', mobileOpen && 'sports-rail-open')}>
         {/* Brand Header */}
         <div className="flex h-16 shrink-0 items-center justify-between px-4 border-b border-border">
-          <Link to="/admin" className="flex items-center gap-3 transition-transform hover:scale-102" aria-label="SportHub">
+          <Link to="/admin" className="flex items-center gap-3 transition-transform hover:scale-102">
             <img src="/cr72.png" alt="SportHub Logo" className="size-8 shrink-0 object-contain dark:hidden" />
             <img src="/cr7-dark.png" alt="SportHub Logo" className="hidden size-8 shrink-0 object-contain dark:block" />
             <div className="flex flex-col">
@@ -162,7 +169,7 @@ export function AdminShell({ children }) {
         </div>
 
         {/* Section Label */}
-        <div className="px-4 pt-4 pb-1 text-[11px] font-bold uppercase tracking-wider text-muted-foreground/80">
+        <div className="px-4 pt-4 pb-1 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
           Danh mục quản lý
         </div>
 
@@ -222,10 +229,11 @@ export function AdminShell({ children }) {
       </aside>
 
       {/* Main Content Area */}
-      <div className="sports-content">
+      <div className="sports-content" inert={mobileViewport && mobileOpen}>
         <header className="sports-header">
           {/* Mobile Menu Toggle */}
           <button
+            ref={drawer.openerRef}
             className="mr-2 rounded-lg p-2 text-foreground hover:bg-muted lg:hidden cursor-pointer"
             onClick={() => setMobileOpen(true)}
             aria-label="Mở menu"
@@ -266,7 +274,7 @@ export function AdminShell({ children }) {
               <button
                 onClick={() => setLangOpen((v) => !v)}
                 className="relative flex size-9 items-center justify-center rounded-full border border-border bg-card p-2 text-foreground transition-colors hover:bg-muted cursor-pointer"
-                aria-label="Chuyển đổi ngôn ngữ"
+                aria-label={`Chuyển đổi ngôn ngữ ${lang.toUpperCase()}`}
                 title={`Ngôn ngữ: ${lang === 'vi' ? 'Tiếng Việt' : 'English'}`}
               >
                 <Settings className="size-4 transition-transform duration-200 hover:rotate-45" />

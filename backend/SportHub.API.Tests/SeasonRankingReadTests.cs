@@ -11,6 +11,27 @@ namespace SportHub.API.Tests;
 
 public sealed class SeasonRankingReadTests
 {
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("", null)]
+    [InlineData("   ", null)]
+    [InlineData("  Mùa thu  ", "Mùa thu")]
+    [InlineData(" 5 ", "5")]
+    [InlineData("%_!' OR 1=1 --", "%_!' OR 1=1 --")]
+    public void SeasonSearchNormalizesWithoutInterpretingWildcards(string? input, string? expected)
+        => Assert.Equal(expected, SeasonRankingReader.NormalizeSeasonSearch(input));
+
+    [Fact]
+    public void SeasonSearchHasBoundedInputAndRemainsAnOptionalPublicGet()
+    {
+        Assert.Equal(new string('a',150),SeasonRankingReader.NormalizeSeasonSearch(new string('a',150)));
+        Assert.Throws<ArgumentException>(()=>SeasonRankingReader.NormalizeSeasonSearch(new string('a',151)));
+        var method=typeof(SeasonRankingsController).GetMethod(nameof(SeasonRankingsController.Seasons))!;
+        Assert.NotNull(method.GetCustomAttribute<Microsoft.AspNetCore.Mvc.HttpGetAttribute>());
+        Assert.Null(method.GetCustomAttribute<AuthorizeAttribute>());
+        var search=method.GetParameters().Single(p=>p.Name=="search");
+        Assert.True(search.IsOptional);Assert.Null(search.DefaultValue);
+    }
     private static readonly DateTime Now = new(2026, 11, 16, 0, 0, 0, DateTimeKind.Utc);
     private static (RankSeason, UserSportRank, UserSeasonEnrollment) Carry()
     {

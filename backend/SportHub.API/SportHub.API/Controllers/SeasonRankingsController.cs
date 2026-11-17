@@ -13,8 +13,8 @@ public sealed class SeasonRankingsController(SeasonRankingReader reader) : Contr
 {
     // Public rankings follow the existing UserSportRankController leaderboard policy.
     [HttpGet("sports/{sportId:int}/seasons")]
-    public async Task<IActionResult> Seasons(int sportId, CancellationToken token, int page = 1, int size = 20)
-        => Ok(await reader.SeasonsAsync(sportId, page, size, token));
+    public async Task<IActionResult> Seasons(int sportId, CancellationToken token, int page = 1, int size = 20, string? search = null)
+        => Ok(await reader.SeasonsAsync(sportId, page, size, token, search));
 
     [HttpGet("sports/{sportId:int}/current")]
     public async Task<IActionResult> Current(int sportId, CancellationToken token, int page = 1, int size = 20)

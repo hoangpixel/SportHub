@@ -1,51 +1,57 @@
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { lazy, Suspense } from 'react';
+import { RouteLoading, RouteLoadBoundary } from '@/components/shared/route-loading';
 
 // Admin Shell & Pages
-import { AdminShell } from '@/admin/components/admin-shell';
-import DashboardPage from '@/admin/pages/dashboard';
-import BookingsPage from '@/admin/pages/bookings';
-import MessagesPage from '@/admin/pages/messages';
-import PermissionsPage from '@/admin/pages/permissions';
-import PaymentsPage from '@/admin/pages/payments';
-import ReviewsPage from '@/admin/pages/reviews';
-import SchedulePage from '@/admin/pages/schedule';
-import TeamsPage from '@/admin/pages/teams';
-import TournamentsPage from '@/admin/pages/tournaments';
-import TournamentDetailPage from '@/admin/pages/tournament-detail';
-import UsersPage from '@/admin/pages/users';
-import VenuesPage from '@/admin/pages/venues';
-import VenueDetailPage from '@/admin/pages/venue-detail';
-import VouchersPage from '@/admin/pages/vouchers';
-import SportsPage from '@/admin/pages/sports';
+const AdminShell = lazy(() => import('@/admin/components/admin-shell').then(module => ({default:module.AdminShell})));
+const DashboardPage = lazy(() => import('@/admin/pages/dashboard'));
+const BookingsPage = lazy(() => import('@/admin/pages/bookings'));
+const MessagesPage = lazy(() => import('@/admin/pages/messages'));
+const PermissionsPage = lazy(() => import('@/admin/pages/permissions'));
+const PaymentsPage = lazy(() => import('@/admin/pages/payments'));
+const ReviewsPage = lazy(() => import('@/admin/pages/reviews'));
+const SchedulePage = lazy(() => import('@/admin/pages/schedule'));
+const TeamsPage = lazy(() => import('@/admin/pages/teams'));
+const TournamentsPage = lazy(() => import('@/admin/pages/tournaments'));
+const TournamentDetailPage = lazy(() => import('@/admin/pages/tournament-detail'));
+const UsersPage = lazy(() => import('@/admin/pages/users'));
+const VenuesPage = lazy(() => import('@/admin/pages/venues'));
+const VenueDetailPage = lazy(() => import('@/admin/pages/venue-detail'));
+const VouchersPage = lazy(() => import('@/admin/pages/vouchers'));
+const SportsPage = lazy(() => import('@/admin/pages/sports'));
 
 // User Layout & Pages
 import { UserLayout } from '@/user/components/user-layout';
-import UserHomePage from '@/user/pages/home';
-import UserVenuesPage from '@/user/pages/venues';
-import UserVenueDetailPage from '@/user/pages/venue-detail';
-import UserCourtBookingPage from '@/user/pages/court-booking';
-import UserBookingConfirmPage from '@/user/pages/booking-confirm';
-import UserPaymentPage from '@/user/pages/payment';
-import UserMyBookingsPage from '@/user/pages/my-bookings';
-import UserReviewPage from '@/user/pages/reviews';
-import UserProfilePage from '@/user/pages/profile';
-import UserChangePasswordPage from '@/user/pages/change-password';
-import UserMyTeamsPage from '@/user/pages/my-teams';
-import UserTournamentsPage from '@/user/pages/tournaments';
-import UserLoginPage from '@/user/pages/login';
-import UserRegisterPage from '@/user/pages/register';
-import UserOpenPlayPage from '@/user/pages/open-play';
+const UserHomePage = lazy(() => import('@/user/pages/home'));
+const UserVenuesPage = lazy(() => import('@/user/pages/venues'));
+const UserVenueDetailPage = lazy(() => import('@/user/pages/venue-detail'));
+const UserCourtBookingPage = lazy(() => import('@/user/pages/court-booking'));
+const UserBookingConfirmPage = lazy(() => import('@/user/pages/booking-confirm'));
+const UserPaymentPage = lazy(() => import('@/user/pages/payment'));
+const UserMyBookingsPage = lazy(() => import('@/user/pages/my-bookings'));
+const UserReviewPage = lazy(() => import('@/user/pages/reviews'));
+const UserProfilePage = lazy(() => import('@/user/pages/profile'));
+const UserChangePasswordPage = lazy(() => import('@/user/pages/change-password'));
+const UserMyTeamsPage = lazy(() => import('@/user/pages/my-teams'));
+const UserTournamentsPage = lazy(() => import('@/user/pages/tournaments'));
+const UserLoginPage = lazy(() => import('@/user/pages/login'));
+const UserRegisterPage = lazy(() => import('@/user/pages/register'));
+const UserOpenPlayPage = lazy(() => import('@/user/pages/open-play'));
 
 // Auth
 import ProtectedRoute from '@/components/auth/ProtectedRoute';
 import AccessRoute from '@/components/auth/AccessRoute';
 import SeasonAdminRoute from '@/components/auth/SeasonAdminRoute';
-import RankSeasonsPage, { RankSeasonDetailPage, RankReadinessPage, RankSchedulerPage } from '@/admin/pages/rank-seasons';
-import LeaderboardPage from '@/user/pages/leaderboard';
+const RankSeasonsPage = lazy(() => import('@/admin/pages/rank-seasons'));
+const RankSeasonDetailPage = lazy(() => import('@/admin/pages/rank-seasons').then(module => ({default:module.RankSeasonDetailPage})));
+const RankReadinessPage = lazy(() => import('@/admin/pages/rank-seasons').then(module => ({default:module.RankReadinessPage})));
+const RankSchedulerPage = lazy(() => import('@/admin/pages/rank-seasons').then(module => ({default:module.RankSchedulerPage})));
+const LeaderboardPage = lazy(() => import('@/user/pages/leaderboard'));
 
 export default function App() {
+  const { pathname } = useLocation();
   return (
-    <Routes>
+    <RouteLoadBoundary key={pathname}><Suspense fallback={<RouteLoading/>}><Routes>
 
       {/* ===== Auth standalone routes ===== */}
       <Route path="/login" element={<UserLoginPage />} />
@@ -93,6 +99,6 @@ export default function App() {
       {/* ===== Fallback ===== */}
       <Route path="*" element={<Navigate to="/" replace />} />
 
-    </Routes>
+    </Routes></Suspense></RouteLoadBoundary>
   );
 }

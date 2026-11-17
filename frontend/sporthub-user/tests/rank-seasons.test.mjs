@@ -1,13 +1,15 @@
 import test, { before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import { PassThrough } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import { canManageSeasons, createSeasonPayload, localToUtc, voidReason, seasonAction, seasonError, runSeasonCommand } from '../src/services/season-contract.js';
+import { diagnosticCopy, readinessCopy, outcomeCopy, activityCopy, lifecycleCopy, installationCopy, diagnosticText, readinessText, outcomeText, activityText, lifecycleText, installationText, actionText, needsReview } from '../src/services/season-monitoring-copy.js';
 
 const require = createRequire(import.meta.url);
-const React = require('react'), { renderToString } = require('react-dom/server'), { MemoryRouter } = require('react-router-dom');
-let server, client, api, admin, ui, LeaderboardView, ProfileSeasonEntry, Guard, AdminShell, App, calls;
+const React = require('react'), { renderToString, renderToPipeableStream } = require('react-dom/server'), { MemoryRouter } = require('react-router-dom');
+let server, client, api, admin, ui, picker, SportLeaderboard, LeaderboardView, ProfileSeasonEntry, Guard, AdminShell, App, calls;
 const storage = new Map();
 before(async () => {
   server = await createServer({root:fileURLToPath(new URL('..',import.meta.url)),server:{middlewareMode:true,hmr:false},appType:'custom'});
@@ -15,7 +17,8 @@ before(async () => {
   ({seasonService:api}=await server.ssrLoadModule('/src/services/seasonService.js'));
   admin=await server.ssrLoadModule('/src/admin/pages/rank-seasons.jsx');
   ui=await server.ssrLoadModule('/src/components/shared/season-ui.jsx');
-  ({LeaderboardView}=await server.ssrLoadModule('/src/user/pages/leaderboard.jsx'));
+  ({LeaderboardView,SportLeaderboard}=await server.ssrLoadModule('/src/user/pages/leaderboard.jsx'));
+  picker=await server.ssrLoadModule('/src/components/shared/season-picker.jsx');
   ({ProfileSeasonEntry}=await server.ssrLoadModule('/src/user/components/profile-season-history.jsx'));
   ({default:Guard}=await server.ssrLoadModule('/src/components/auth/SeasonAdminRoute.jsx'));
   ({default:App}=await server.ssrLoadModule('/src/App.jsx'));
@@ -91,11 +94,53 @@ test('readiness/scheduler endpoints are GET only',async()=>{
   await api.readiness(null,{sportId:3,page:2,size:10});await api.readiness(9,{page:2,size:10});await api.scheduler();
   assert.deepEqual(calls.map(c=>[c.method,c.url]),[['get','/rank-seasons/readiness'],['get','/rank-seasons/9/readiness'],['get','/rank-seasons/scheduler']]);
   const html=render(admin.SchedulerView,{data:{enabled:false,pollIntervalSeconds:60,batchSize:50,instanceId:'fixture-instance',lastTick:null}});
-  assert.ok(html.includes('Đã tắt'));assert.ok(html.includes('không đại diện toàn cluster'));assert.ok(!html.includes('<button'));
+  assert.ok(html.includes('Lịch tự động đang tắt'));assert.ok(html.includes('không phải lịch sử của toàn bộ hệ thống'));assert.ok(!html.includes('<button'));
 });
 test('readiness renders proof, empty classification and blockers',()=>{
   const html=render(admin.ReadinessView,{data:{seasonId:9,dataReadiness:'BLOCKED',activity:'B_NO_ENROLLMENT_NO_STARTED_MATCH',evidenceConsistent:false,candidateGateEligible:false,findings:[{code:'MISSING_ENROLLMENT',detail:'Missing baseline',blocksEvidence:true}],ranks:{items:[]},matches:{items:[]}}});
-  assert.ok(html.includes('MISSING_ENROLLMENT'));assert.ok(html.includes('B_NO_ENROLLMENT'));assert.ok(html.includes('không phải quyền finalize'));
+  assert.ok(html.includes('Thiếu dữ liệu xếp hạng đầu mùa'));assert.ok(html.includes('Chưa có dữ liệu đầu mùa và chưa có trận bắt đầu'));assert.ok(html.includes('chốt mùa trên hệ thống chính thức vẫn đang khóa'));
+  assert.ok(html.includes('MISSING_ENROLLMENT'));assert.ok(html.includes('Thông tin kỹ thuật'));assert.ok(!html.includes('<details open'));
+});
+test('Vietnamese presentation covers actual diagnostics, activity, readiness, lifecycle and tick codes',()=>{
+  assert.deepEqual(Object.keys(diagnosticCopy),['CLEAN','LEGACY_BASELINE_OBSERVED','MISSING_ACTIVATION_PROOF','MISSING_ENROLLMENT','MISSING_SEASON_PROVENANCE','MISSING_RESULT_SEQUENCE','RECEIPT_CHAIN_MISMATCH','COUNTER_BASELINE_MISMATCH','WRONG_SPORT_OR_ROSTER','PENDING_MATCH','EMPTY_SEASON','NOT_YET_ACTIVATED','SNAPSHOT_MISMATCH','VOIDED_WITHOUT_RESET','VOID_AUDIT_MISMATCH','UNKNOWN_OR_UNVERIFIABLE']);
+  for(const [map,read] of [[diagnosticCopy,diagnosticText],[readinessCopy,readinessText],[outcomeCopy,outcomeText],[activityCopy,activityText],[lifecycleCopy,lifecycleText],[installationCopy,installationText]])for(const code of Object.keys(map)) {
+    const translated=read(code);assert.notEqual(translated,code);assert.ok(translated.length>0);
+  }
+  assert.equal(actionText('CLOSE'),'Chuyển sang đối soát');
+  assert.equal(outcomeText('AlreadyClosing')[0],'Mùa đang đối soát');
+  assert.equal(Object.keys(outcomeCopy).length,7);
+});
+test('unknown and missing codes stay unverified, including inherited property names',()=>{
+  for(const code of ['NEW_SERVER_STATE','toString','__proto__',undefined,null]) {
+    assert.equal(diagnosticText(code)[0],'Chưa đủ thông tin để xác minh');
+    assert.equal(readinessText(code)[0],'Chưa đủ thông tin để xác minh');
+    assert.equal(outcomeText(code)[0],'Chưa đủ thông tin để xác minh');assert.equal(needsReview(code),true);
+    assert.ok(activityText(code).startsWith('Chưa'));assert.ok(lifecycleText(code).startsWith('Chưa'));assert.ok(installationText(code).startsWith('Chưa'));
+  }
+});
+test('readiness summary counts sports on current page and never fabricates season totals',()=>{
+  const html=render(admin.ReadinessView,{sports:[{id:3,name:'Cầu lông'}],data:{total:31,dataReadiness:'BLOCKED_OR_UNPROVEN',items:[{id:3,seasonCount:7,matchCount:21,dataReadiness:'BLOCKED_PENDING_MATCH',findingCount:1,findings:[{code:'PENDING_MATCH',blocksEvidence:true,detail:'Raw English reason'}]},{id:4,seasonCount:4,dataReadiness:'EVIDENCE_CONSISTENT',findings:[]}]}});
+  assert.ok(html.includes('Cầu lông'));assert.ok(html.includes('Tổng số môn được đánh giá'));assert.ok(html.includes('>31</dd>'));assert.ok(html.includes('Chỉ tính các môn trên trang này'));
+  assert.ok(html.includes('Mùa giải chưa đủ điều kiện để chốt kết quả'));assert.ok(html.includes('Có trận đấu chưa hoàn tất'));
+  assert.ok(!html.includes('Mùa giải đã kiểm tra'));assert.ok(!html.includes('<button'));assert.ok(!html.includes('<details open'));
+  const visible=html.replace(/<details[\s\S]*?<\/details>/g,'');assert.ok(!visible.includes('Raw English reason'));assert.ok(!visible.includes('BLOCKED_PENDING_MATCH'));
+});
+test('readiness no-data and verified states both keep production closing locked',()=>{
+  for(const data of [{total:0,items:[],dataReadiness:'NOT_ESTABLISHED_NO_DATA'},{total:1,items:[{id:3,seasonCount:0,findings:[]}],dataReadiness:'NOT_ESTABLISHED_NO_DATA'}]) {
+    const html=render(admin.ReadinessView,{data});assert.ok(html.includes('Chưa có dữ liệu mùa giải để kiểm tra.'));assert.ok(html.includes('vẫn đang khóa'));assert.ok(!html.includes('All checks passed'));
+  }
+  const html=render(admin.ReadinessView,{data:{total:1,dataReadiness:'EVIDENCE_CONSISTENT',items:[]}});assert.ok(html.includes('Dữ liệu xác minh nhất quán'));assert.ok(html.includes('vẫn đang khóa'));
+  const pageOnly=render(admin.ReadinessView,{data:{total:11,dataReadiness:'BLOCKED_OR_UNPROVEN',items:[{id:3,seasonCount:0,dataReadiness:'NOT_ESTABLISHED_NO_DATA',findings:[]}]}});
+  assert.ok(!pageOnly.includes('Chưa có dữ liệu mùa giải để kiểm tra.'));
+});
+test('scheduler enabled, disabled, unknown, no tick and actual outcomes are read only',()=>{
+  for(const enabled of [true,false,undefined]) {
+    const html=render(admin.SchedulerView,{data:{enabled,pollIntervalSeconds:60,batchSize:50,instanceId:'test-server',lastTick:null}});
+    assert.ok(html.includes(enabled===true?'Lịch tự động đang hoạt động':enabled===false?'Lịch tự động đang tắt':'Chưa xác định trạng thái lịch tự động'));
+    assert.ok(html.includes('Chưa có lần kiểm tra nào được ghi nhận'));assert.ok(html.includes('Chưa có lịch sử kiểm tra trên máy chủ này.'));assert.ok(html.includes('Sơ đồ mô tả quy trình'));assert.ok(!html.includes('<button'));assert.ok(!html.includes('role="switch"'));
+  }
+  const html=render(admin.SchedulerView,{data:{enabled:true,lastTick:{startedAtUtc:'2026-11-17T05:00:00Z',completedAtUtc:'2026-11-17T05:01:00Z',cancelled:true,items:[...Object.keys(outcomeCopy),'NEW_SERVER_STATE'].map((outcome,i)=>({seasonId:i+1,action:'CLOSE',outcome,changed:outcome==='Transitioned'}))}}});
+  for(const code of Object.keys(outcomeCopy))assert.ok(html.includes(outcomeText(code)[0]));assert.ok(html.includes('Lần kiểm tra đã dừng'));assert.ok(html.includes('Chưa đủ thông tin để xác minh'));assert.ok(html.includes('/admin/rank-seasons/1'));assert.ok(!html.includes('<button'));
 });
 test('lifecycle audit distinguishes system source from manual actors',()=>{
   const html=render(admin.LifecycleAudit,{audits:{total:2,items:[{id:1,source:'SCHEDULER',previousStatus:'UPCOMING',newStatus:'ACTIVE',previousVersion:1,newVersion:2},{id:2,source:'MANUAL',actorUserId:42,previousStatus:'ACTIVE',newStatus:'CLOSING',previousVersion:2,newVersion:3}]}});
@@ -107,11 +152,11 @@ test('current/history/profile read routes preserve pagination and do not send ar
 });
 test('current standings use server season counters without client baseline/cumulative substitution',()=>{
   const html=render(LeaderboardView,{data:{season,dataStatus:'CURRENT',items:[standing]}});
-  assert.ok(html.includes('#61'));assert.ok(html.includes('321'));assert.ok(html.includes('đã trừ baseline ở máy chủ'));assert.ok(html.includes('>4</td>'));
+  assert.ok(html.includes('#61'));assert.ok(html.includes('321'));assert.ok(html.includes('đã đối chiếu dữ liệu đầu mùa tại máy chủ'));assert.ok(html.includes('>4</td>'));
 });
 test('historical standings keep immutable position beyond top 50',()=>{
   const html=render(LeaderboardView,{data:{season:{...season,status:'CLOSED'},dataStatus:'FINAL',items:[standing]}});
-  assert.ok(html.includes('#61'));assert.ok(html.includes('snapshot bất biến'));assert.ok(html.includes('Elo cuối mùa'));
+  assert.ok(html.includes('#61'));assert.ok(html.includes('bản ghi kết quả đã chốt và không thay đổi'));assert.ok(html.includes('Elo cuối mùa'));
 });
 test('own profile exposes final only for CLOSED, not CLOSING/VOIDED/UPCOMING',()=>{
   for(const [status,dataStatus] of [['CLOSED','FINAL'],['CLOSING','PROVISIONAL_CLOSING'],['VOIDED','VOIDED_NO_ACHIEVEMENT'],['UPCOMING','SCHEDULED']]) {
@@ -136,10 +181,47 @@ test('401 clears expired session; 403 propagates and must hide mutation UI',asyn
 test('error statuses never become a success message',()=>{
   for(const status of [400,401,403,404,409,500])assert.ok(seasonError({response:{status,data:{message:'backend detail'}}}).includes('backend detail'));
 });
-test('existing Auth/User/Sport/Team/Tournament routes still render through the real router',()=>{
+test('season requests have bounded timeouts and timeout errors preserve uncertainty',async()=>{
+  await api.current(3,{page:1});await api.readiness(9,{});await api.transition(9,'close',2);
+  assert.equal(calls[0].timeout,30000);assert.equal(calls[1].timeout,60000);assert.equal(calls[2].timeout,30000);
+  assert.ok(seasonError({code:'ECONNABORTED'}).includes('làm mới trạng thái'));
+});
+test('Admin season tools remain outlined semantic links with unchanged routes',()=>{
+  const html=render(admin.default);
+  for(const path of ['readiness','scheduler'])assert.match(html,new RegExp(`<a[^>]*class="[^"]*border-border[^"]*"[^>]*href="/admin/rank-seasons/${path}"`));
+  assert.ok(html.includes('Công cụ quản lý mùa giải'));assert.ok(!html.includes('Enrollments'));assert.ok(!html.match(/<a[^>]*class="[^"]*border-transparent/));
+});
+test('Admin enrollment zero, unknown counts, action names and long full names remain distinct',()=>{
+  const name='Mùa_xếp_hạng_dài_'.repeat(9);
+  const html=render(admin.SeasonAdminTable,{sports:[{id:3,name:'Cầu lông'}],items:[{...season,id:1,seasonNumber:1,name,enrollmentCount:0},{...season,id:2,seasonNumber:2,enrollmentCount:null},{...season,id:3,seasonNumber:3}]});
+  assert.ok(html.includes('Người chơi đầu mùa'));assert.ok(html.includes(admin.enrollmentHelp));assert.ok(html.includes('title="'+admin.enrollmentHelp+'"'));
+  assert.ok(html.includes('>0</td>'));assert.equal((html.match(/Chưa xác định<\/td>/g)||[]).length,2);
+  assert.ok(html.includes('Thao tác'));assert.ok(html.includes('aria-label="Xem chi tiết mùa 1: '+name+'"'));assert.ok(html.includes('href="/admin/rank-seasons/1"'));
+  assert.ok(html.includes('line-clamp-2'));assert.ok(html.includes('title="'+name+'"'));assert.ok(html.includes('min-w-[1100px]'));assert.ok(html.includes('có thể cuộn ngang'));assert.ok(!html.includes('<button'));
+});
+test('Season picker keeps selected object without its option page and offers Vietnamese loading UI',()=>{
+  const selected={...season,name:'Mùa ở trang khác',seasonNumber:33,status:'CLOSED'};
+  const html=render(picker.SeasonPicker,{sportId:3,value:selected,onChange:()=>{}});
+  assert.ok(html.includes('Chọn mùa giải'));assert.ok(html.includes('Mùa 33 — Mùa ở trang khác · Đã chốt mùa'));assert.ok(!html.includes('<select'));assert.ok(!html.includes('Phân trang danh sách mùa'));
+  assert.equal(picker.seasonOptionLabel({...selected,status:'NEW_STATE'}),'Mùa 33 — Mùa ở trang khác · Chưa xác định trạng thái');
+  const initial=render(SportLeaderboard,{sportId:3});assert.ok(initial.includes('Đang tải dữ liệu mùa'));assert.ok(!initial.includes('Phân trang kết quả tìm mùa'));
+});
+test('Season search extends GET params and player pager labels its own dataset',async()=>{
+  await api.seasons(3,{page:2,size:20,search:'Mùa %_ 5'});assert.equal(calls[0].method,'get');assert.equal(calls[0].url,'/season-rankings/sports/3/seasons');assert.deepEqual(calls[0].params,{page:2,size:20,search:'Mùa %_ 5'});
+  const html=render(ui.SeasonPager,{total:65,page:1,size:20,noun:'người chơi',label:'Phân trang bảng xếp hạng',onPage:()=>{}});assert.ok(html.includes('65 người chơi'));assert.ok(html.includes('Trang 1 / 4'));
+});
+test('Rank tier, lifecycle and data status use Vietnamese without changing machine values',()=>{
+  assert.equal(ui.rankTierLabel('DIAMOND'),'Kim cương');assert.equal(ui.rankTierLabel('EMERALD'),'Lục bảo');assert.equal(ui.rankTierLabel('NEW_TIER'),'Chưa xác định');
+  assert.ok(render(ui.SeasonStatus,{status:'VOIDED'}).includes('Đã hủy mùa'));assert.ok(render(ui.SeasonStatus,{status:'CLOSING'}).includes('Đang đối soát'));assert.ok(!render(ui.DataNotice,{status:'NEW_CODE'}).includes('NEW_CODE'));
+});
+test('existing Auth/User/Sport/Team/Tournament routes still render through the real router',async()=>{
   token({role:'ADMIN',permission:['VIEW_SPORTS','VIEW_TEAMS','MANAGE_RANK_SEASONS']});
   for(const path of ['/login','/profile','/admin/sports','/my-teams','/tournaments','/leaderboard','/admin/rank-seasons']) {
-    const html=renderToString(React.createElement(MemoryRouter,{initialEntries:[path]},React.createElement(App)));
+    const html=await new Promise((resolve,reject)=>{
+      const output=new PassThrough();let content='';output.on('data',data=>content+=data);output.on('end',()=>resolve(content));
+      const stream=renderToPipeableStream(React.createElement(MemoryRouter,{initialEntries:[path]},React.createElement(App)),{onAllReady(){stream.pipe(output);},onError:reject});
+    });
     assert.ok(html.length>100,`Route ${path} unexpectedly empty`);
+    assert.ok(!html.includes('Đang tải trang…'),`Route ${path} only rendered a Suspense fallback`);
   }
 });

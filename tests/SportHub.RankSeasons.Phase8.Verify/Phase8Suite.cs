@@ -74,6 +74,7 @@ internal sealed class Phase8Suite(string cs,string folder,MatchFixtures journal)
         yield return("Q VOID/CLOSED history compatibility",History);
         yield return("S physical lifecycle audit constraints/immutability",AuditConstraints);
         yield return("Phase 9 public/own read contracts, baseline, immutable pagination",()=>Phase9ReadChecks.Run(cs,folder,journal,this));
+        yield return("Phase 10.2 public Season search, literal matching, bounded pages",()=>Phase102SearchChecks.Run(this));
     }
     private async Task Create()
     {

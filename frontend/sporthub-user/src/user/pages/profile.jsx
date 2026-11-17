@@ -291,7 +291,8 @@ export default function UserProfilePage() {
                           onClick={() => fileInputRef.current?.click()}
                           disabled={isSaving}
                           title="Chọn ảnh đại diện mới"
-                          className="absolute bottom-0 right-0 flex size-7 items-center justify-center rounded-full bg-primary text-white shadow-md hover:brightness-110 transition cursor-pointer disabled:opacity-50"
+                          aria-label="Chọn ảnh đại diện mới"
+                          className="absolute bottom-0 right-0 flex size-7 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-md hover:brightness-110 transition cursor-pointer disabled:opacity-50"
                         >
                           <Camera className="size-3.5" />
                         </button>
@@ -315,8 +316,9 @@ export default function UserProfilePage() {
                     <form onSubmit={handleSave} className="space-y-4">
                       <div className="grid gap-4 sm:grid-cols-2">
                         <div className="space-y-1.5">
-                          <Label className="text-xs font-semibold">Tên đăng nhập</Label>
+                          <Label htmlFor="profile-username" className="text-xs font-semibold">Tên đăng nhập</Label>
                           <Input
+                            id="profile-username"
                             value={profile.username}
                             disabled
                             className="bg-muted text-sm cursor-not-allowed opacity-75"
@@ -324,8 +326,9 @@ export default function UserProfilePage() {
                         </div>
 
                         <div className="space-y-1.5">
-                          <Label className="text-xs font-semibold">Email</Label>
+                          <Label htmlFor="profile-email" className="text-xs font-semibold">Email</Label>
                           <Input
+                            id="profile-email"
                             type="email"
                             value={profile.email}
                             disabled
@@ -334,8 +337,9 @@ export default function UserProfilePage() {
                         </div>
 
                         <div className="space-y-1.5">
-                          <Label className="text-xs font-semibold">Họ và tên *</Label>
+                          <Label htmlFor="profile-name" className="text-xs font-semibold">Họ và tên *</Label>
                           <Input
+                            id="profile-name"
                             value={profile.fullName}
                             onChange={(e) => setProfile({ ...profile, fullName: e.target.value })}
                             className="bg-background text-sm"
@@ -346,8 +350,9 @@ export default function UserProfilePage() {
                         </div>
 
                         <div className="space-y-1.5">
-                          <Label className="text-xs font-semibold">Số điện thoại</Label>
+                          <Label htmlFor="profile-phone" className="text-xs font-semibold">Số điện thoại</Label>
                           <Input
+                            id="profile-phone"
                             value={profile.phone}
                             onChange={(e) => setProfile({ ...profile, phone: e.target.value })}
                             className="bg-background text-sm"
@@ -357,13 +362,13 @@ export default function UserProfilePage() {
                         </div>
 
                         <div className="space-y-1.5">
-                          <Label className="text-xs font-semibold">Giới tính</Label>
+                          <Label htmlFor="profile-gender" className="text-xs font-semibold">Giới tính</Label>
                           <Select
                             value={profile.gender}
                             onValueChange={(val) => setProfile({ ...profile, gender: val })}
                             disabled={isSaving}
                           >
-                            <SelectTrigger className="bg-background text-sm w-full">
+                            <SelectTrigger id="profile-gender" className="bg-background text-sm w-full">
                               <SelectValue placeholder="Chọn giới tính" />
                             </SelectTrigger>
                             <SelectContent>
@@ -375,8 +380,9 @@ export default function UserProfilePage() {
                         </div>
 
                         <div className="space-y-1.5">
-                          <Label className="text-xs font-semibold">Ngày sinh</Label>
+                          <Label htmlFor="profile-birthday" className="text-xs font-semibold">Ngày sinh</Label>
                           <Input
+                            id="profile-birthday"
                             type="date"
                             value={profile.dateOfBirth}
                             onChange={(e) => setProfile({ ...profile, dateOfBirth: e.target.value })}
@@ -386,13 +392,13 @@ export default function UserProfilePage() {
                         </div>
 
                         <div className="space-y-1.5 sm:col-span-2">
-                          <Label className="text-xs font-semibold">Thành phố / Tỉnh</Label>
+                          <Label htmlFor="profile-city" className="text-xs font-semibold">Thành phố / Tỉnh</Label>
                           <Select
                             value={profile.city}
                             onValueChange={(val) => setProfile({ ...profile, city: val })}
                             disabled={isSaving}
                           >
-                            <SelectTrigger className="bg-background text-sm w-full">
+                            <SelectTrigger id="profile-city" className="bg-background text-sm w-full">
                               <SelectValue placeholder="Chọn thành phố" />
                             </SelectTrigger>
                             <SelectContent>
@@ -411,8 +417,9 @@ export default function UserProfilePage() {
                         </div>
 
                         <div className="space-y-1.5 sm:col-span-2">
-                          <Label className="text-xs font-semibold">Địa chỉ chi tiết</Label>
+                          <Label htmlFor="profile-address" className="text-xs font-semibold">Địa chỉ chi tiết</Label>
                           <Input
+                            id="profile-address"
                             value={profile.address}
                             onChange={(e) => setProfile({ ...profile, address: e.target.value })}
                             placeholder="Số nhà, tên đường, phường/xã, quận/huyện..."
