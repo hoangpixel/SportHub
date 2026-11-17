@@ -36,7 +36,7 @@ internal sealed class OwnedCandidateGate(MatchFixtures journal,MatchEvidenceComp
     }
 }
 
-internal sealed class Phase11Suite(string cs,string folder,MatchFixtures journal)
+internal sealed partial class Phase11Suite(string cs,string folder,MatchFixtures journal)
 {
     public int Assertions{get;private set;}
     internal void Check(bool condition,string reason){Assertions++;if(!condition)throw new InvalidOperationException(reason);}
@@ -150,6 +150,7 @@ internal sealed class Phase11Suite(string cs,string folder,MatchFixtures journal
         yield return("P next-season activation uses post-reset baseline; CLOSED retry ignores live ratings",NextSeason);
         yield return("Q diagnostics fail-closed for no data/legacy",Diagnostics);
         yield return("R representative match/receipt workload measured (not production capacity)",Performance);
+        yield return("Phase 12 multi-Sport bracket workload, concurrent preview/result and measurements",Phase12Benchmark);
     }
     private async Task PreviewMath()
     {

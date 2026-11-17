@@ -17,6 +17,7 @@ try
     if(mode=="--prepare-schema" && args.Length==1)await Phase11Schema.Prepare(cs,folder);
     else if(mode=="--inspect" && args.Length<=1){await Phase11Schema.Preflight(cs,folder);Console.WriteLine($"Source sporthub only: {before.Migrations.Length} migrations, {before.Rows.Count} tables. No mutation.");}
     else if(mode=="--verify" && args.Length==1)await Phase11Runner.Run(cs,folder);
+    else if(mode=="--benchmark-phase12" && args.Length==1)await Phase11Runner.Run(cs,folder,benchmarkOnly:true);
     else if(mode=="--recover" && args.Length==2)
     {
         await Phase11Schema.Verify(cs,folder);var path=Path.GetFullPath(args[1]);

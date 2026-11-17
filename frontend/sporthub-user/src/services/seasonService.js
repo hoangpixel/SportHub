@@ -8,6 +8,7 @@ const get = (url, params, timeout = request.timeout) => client.get(url, {params,
 export const seasonService = {
   list: params => get('/rank-seasons',params),
   detail: (id, params) => get(`/rank-seasons/${id}`,params),
+  preview: (id, params) => get(`/rank-seasons/${id}/finalize-preview`,params,60000),
   create: body => client.post('/rank-seasons', body,request).then(response => ({ ...response.data, httpStatus: response.status })),
   transition: (id, action, expectedVersion) => {
     if (!['activate','close'].includes(action)) throw new Error('Thao tác không được hỗ trợ.');
