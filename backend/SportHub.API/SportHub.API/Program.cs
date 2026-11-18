@@ -17,6 +17,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddScoped<SportHub.API.Services.CourtUsageReader>();
 builder.Services.AddScoped<CourtBookingStore>();
 builder.Services.AddScoped<TournamentBracketStore>();
+builder.Services.AddScoped<TournamentRegistrationService>();
 JwtConfiguration.Configure(builder.Configuration, builder.Environment);
 
 // ==============================

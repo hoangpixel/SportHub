@@ -9,46 +9,43 @@ namespace SportHub.API.Controllers;
 
 [ApiController]
 [Route("api")]
-public class TournamentBracketController(TournamentBracketStore store) : ControllerBase
+[ServiceFilter(typeof(ApiExceptionFilter))]
+public class TournamentBracketController(TournamentBracketStore store, TournamentRegistrationService tournaments) : ControllerBase
 {
     private int GetCurrentUserId()
     {
         var claim = User.FindFirst(ClaimTypes.NameIdentifier) ?? User.FindFirst("id");
-        return claim != null && int.TryParse(claim.Value, out var id) ? id : 1;
+        return claim != null && int.TryParse(claim.Value, out var id) ? id : throw new UnauthorizedAccessException();
     }
 
-    [HttpGet("tournaments")]
-    public async Task<IActionResult> GetTournaments()
-    {
-        var tournaments = await store.GetTournamentsAsync();
-        return Ok(tournaments);
-    }
-
-    [HttpGet("tournaments/{id:int}")]
-    public async Task<IActionResult> GetTournament(int id)
-    {
-        var tournament = await store.GetTournamentByIdAsync(id);
-        if (tournament == null) return NotFound(new { message = "Không tìm thấy giải đấu." });
-        return Ok(tournament);
-    }
 
     [HttpGet("tournaments/{id:int}/bracket")]
     public async Task<IActionResult> GetBracket(int id)
     {
+        await tournaments.FindAsync(id);
+        if (!await tournaments.HasBracketAsync(id)) return Ok(Array.Empty<TournamentRoundDto>());
         var rounds = await store.GetBracketAsync(id);
         return Ok(rounds);
     }
 
-    [Authorize]
+    [Authorize(Policy = Permissions.ManageTournaments)]
     [HttpPost("tournaments/{id:int}/bracket/generate")]
     public async Task<IActionResult> GenerateBracket(int id)
     {
+        await using var transaction = await tournaments.BeginWriteAsync(id);
+        var tournament = await tournaments.FindAsync(id);
+        tournaments.RequireManagement(tournament);
+        if (tournament.Status != "UPCOMING" || await tournaments.HasBracketAsync(id))
+            return Conflict(new { message = "The team list is locked; an existing bracket cannot be regenerated." });
+        if ((await tournaments.ApprovedTeamsAsync(id)).Count != 8 || tournament.BracketType != "SINGLE_ELIMINATION")
+            return Conflict(new { message = "The current bracket implementation requires exactly 8 APPROVED teams and SINGLE_ELIMINATION." });
         var success = await store.GenerateSingleEliminationBracketAsync(id, GetCurrentUserId());
         if (!success)
         {
             return BadRequest(new { message = "Không thể sinh nhánh đấu cho giải đấu này." });
         }
 
+        if (transaction != null) await transaction.CommitAsync();
         var bracket = await store.GetBracketAsync(id);
         return Ok(new
         {

@@ -18,6 +18,18 @@ public class TournamentDto
     public int MaxTeams { get; set; } = 8;
     public int RegisteredTeamsCount { get; set; }
     public int MatchesCount { get; set; }
+    public int CreatedBy { get; set; }
+    public DateTime? RegistrationStart { get; set; }
+    public DateTime? RegistrationEnd { get; set; }
+    public int ApprovedTeamsCount { get; set; }
+    public bool CanManage { get; set; }
+    public bool RegistrationLocked { get; set; }
+    public bool IsRanked { get; set; }
+    public int? MinRatingPoints { get; set; }
+    public int? MaxRatingPoints { get; set; }
+    public string RankEligibilityRule { get; set; } = "ALL_MEMBERS";
+    public int BreakDurationMinutes { get; set; }
+    public bool AutoGenerateBracket { get; set; }
 }
 
 public class TournamentRoundDto

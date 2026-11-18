@@ -41,6 +41,8 @@ namespace SportHub.API.Data
         public DbSet<Team> Teams { get; set; }
         public DbSet<TeamMember> TeamMembers { get; set; }
         public DbSet<TeamInvitation> TeamInvitations { get; set; }
+        public DbSet<Tournament> Tournaments { get; set; }
+        public DbSet<TournamentTeam> TournamentTeams { get; set; }
 
         protected override void OnModelCreating(
             ModelBuilder modelBuilder)
@@ -107,6 +109,8 @@ namespace SportHub.API.Data
             modelBuilder.ApplyConfiguration(new Configurations.TeamConfiguration());
             modelBuilder.ApplyConfiguration(new Configurations.TeamMemberConfiguration());
             modelBuilder.ApplyConfiguration(new Configurations.TeamInvitationConfiguration());
+            modelBuilder.ApplyConfiguration(new Configurations.TournamentConfiguration());
+            modelBuilder.ApplyConfiguration(new Configurations.TournamentTeamConfiguration());
 
             // DBML already specifies a unique role name; enforce races at the database boundary.
             modelBuilder.Entity<Role>().Property(r => r.Name).HasMaxLength(50);

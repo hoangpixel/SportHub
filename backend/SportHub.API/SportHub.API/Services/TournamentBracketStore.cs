@@ -26,165 +26,10 @@ public class TournamentBracketStore(AppDbContext context)
         return command;
     }
 
-    public async Task EnsureDemoDataAsync()
-    {
-        await context.Database.OpenConnectionAsync();
-        try
-        {
-            await using var checkCmd = CreateCommand("SELECT COUNT(1) FROM tournaments");
-            var count = Convert.ToInt32(await checkCmd.ExecuteScalarAsync());
-            if (count > 0) return;
-
-            // Find a sport and owner
-            var sport = await context.Sports.FirstOrDefaultAsync(s => s.Status == "ACTIVE") 
-                        ?? await context.Sports.FirstOrDefaultAsync();
-            var owner = await context.Users.FirstOrDefaultAsync() ?? new Entities.User { Id = 1 };
-            var venue = await context.Venues.FirstOrDefaultAsync();
-
-            if (sport == null) return;
-
-            var sportId = sport.Id;
-            var ownerId = owner.Id;
-            var venueId = venue?.Id;
-
-            // Insert demo tournament
-            await using var insertTourney = CreateCommand("""
-                INSERT INTO tournaments (sport_id, venue_id, created_by, name, description, start_date, end_date, max_teams, entry_fee, bracket_type, status, match_duration_minutes, created_at)
-                VALUES (@sportId, @venueId, @ownerId, 'SportHub Champions Cup 2026', 'Giải đấu bóng đá mini tranh cúp vô địch SportHub toàn thành', CURDATE(), DATE_ADD(CURDATE(), INTERVAL 7 DAY), 8, 500000, 'SINGLE_ELIMINATION', 'ONGOING', 90, UTC_TIMESTAMP())
-                """, ("@sportId", sportId), ("@venueId", (object?)venueId ?? DBNull.Value), ("@ownerId", ownerId));
-            await insertTourney.ExecuteNonQueryAsync();
-
-            await using var idCmd = CreateCommand("SELECT LAST_INSERT_ID()");
-            var tournamentId = Convert.ToInt32(await idCmd.ExecuteScalarAsync());
-
-            // Insert 8 demo teams if not exist
-            var demoTeamNames = new[]
-            {
-                "FC Sài Gòn Xanh", "Thủ Đức United", "Bình Thạnh Warriors", "Gò Vấp Rangers",
-                "Phú Nhuận Knights", "Tân Bình Stars", "Quận 1 Dragons", "Bách Khoa FC"
-            };
-
-            for (int i = 0; i < demoTeamNames.Length; i++)
-            {
-                var teamName = demoTeamNames[i];
-                await using var checkTeam = CreateCommand("SELECT id FROM teams WHERE name = @name", ("@name", teamName));
-                var existingId = await checkTeam.ExecuteScalarAsync();
-                int teamId;
-                if (existingId != null && existingId != DBNull.Value)
-                {
-                    teamId = Convert.ToInt32(existingId);
-                }
-                else
-                {
-                    await using var insertTeam = CreateCommand("""
-                        INSERT INTO teams (owner_user_id, sport_id, name, description, status, created_at)
-                        VALUES (@ownerId, @sportId, @name, 'Đội thi đấu thể thao', 'ACTIVE', UTC_TIMESTAMP())
-                        """, ("@ownerId", ownerId), ("@sportId", sportId), ("@name", teamName));
-                    await insertTeam.ExecuteNonQueryAsync();
-                    await using var teamIdCmd = CreateCommand("SELECT LAST_INSERT_ID()");
-                    teamId = Convert.ToInt32(await teamIdCmd.ExecuteScalarAsync());
-                }
-
-                // Register into tournament_teams
-                await using var regCmd = CreateCommand("""
-                    INSERT INTO tournament_teams (tournament_id, team_id, registration_status, seed_number, registered_at)
-                    VALUES (@tId, @teamId, 'APPROVED', @seed, UTC_TIMESTAMP())
-                    """, ("@tId", tournamentId), ("@teamId", teamId), ("@seed", i + 1));
-                await regCmd.ExecuteNonQueryAsync();
-            }
-
-            // Generate initial bracket
-            await GenerateSingleEliminationBracketAsync(tournamentId, ownerId);
-        }
-        catch
-        {
-            // Best effort demo seed
-        }
-    }
-
-    public async Task<IReadOnlyList<TournamentDto>> GetTournamentsAsync()
-    {
-        await EnsureDemoDataAsync();
-        var list = new List<TournamentDto>();
-        await using var cmd = CreateCommand("""
-            SELECT t.id, t.name, t.description, t.sport_id, s.Name AS sport_name, t.venue_id, v.name AS venue_name,
-                   t.start_date, t.end_date, t.status, t.bracket_type, COALESCE(t.match_duration_minutes, 90),
-                   COALESCE(t.entry_fee, 0), COALESCE(t.max_teams, 8),
-                   (SELECT COUNT(1) FROM tournament_teams tt WHERE tt.tournament_id = t.id) AS reg_teams,
-                   (SELECT COUNT(1) FROM matches m WHERE m.tournament_id = t.id) AS match_count
-            FROM tournaments t
-            LEFT JOIN sports s ON t.sport_id = s.Id
-            LEFT JOIN venues v ON t.venue_id = v.id
-            ORDER BY t.id DESC
-            """);
-
-        await using var reader = await cmd.ExecuteReaderAsync();
-        while (await reader.ReadAsync())
-        {
-            list.Add(new TournamentDto
-            {
-                Id = reader.GetInt32(0),
-                Name = reader.GetString(1),
-                Description = reader.IsDBNull(2) ? null : reader.GetString(2),
-                SportId = reader.GetInt32(3),
-                SportName = reader.IsDBNull(4) ? "Thể thao" : reader.GetString(4),
-                VenueId = reader.IsDBNull(5) ? null : reader.GetInt32(5),
-                VenueName = reader.IsDBNull(6) ? null : reader.GetString(6),
-                StartDate = reader.GetDateTime(7),
-                EndDate = reader.GetDateTime(8),
-                Status = reader.IsDBNull(9) ? "UPCOMING" : reader.GetString(9),
-                BracketType = reader.IsDBNull(10) ? "SINGLE_ELIMINATION" : reader.GetString(10),
-                MatchDurationMinutes = reader.GetInt32(11),
-                EntryFee = reader.GetDecimal(12),
-                MaxTeams = reader.GetInt32(13),
-                RegisteredTeamsCount = reader.GetInt32(14),
-                MatchesCount = reader.GetInt32(15)
-            });
-        }
-        return list;
-    }
-
-    public async Task<TournamentDto?> GetTournamentByIdAsync(int id)
-    {
-        await EnsureDemoDataAsync();
-        await using var cmd = CreateCommand("""
-            SELECT t.id, t.name, t.description, t.sport_id, s.Name AS sport_name, t.venue_id, v.name AS venue_name,
-                   t.start_date, t.end_date, t.status, t.bracket_type, COALESCE(t.match_duration_minutes, 90),
-                   COALESCE(t.entry_fee, 0), COALESCE(t.max_teams, 8),
-                   (SELECT COUNT(1) FROM tournament_teams tt WHERE tt.tournament_id = t.id) AS reg_teams,
-                   (SELECT COUNT(1) FROM matches m WHERE m.tournament_id = t.id) AS match_count
-            FROM tournaments t
-            LEFT JOIN sports s ON t.sport_id = s.Id
-            LEFT JOIN venues v ON t.venue_id = v.id
-            WHERE t.id = @id
-            """, ("@id", id));
-
-        await using var reader = await cmd.ExecuteReaderAsync();
-        if (!await reader.ReadAsync()) return null;
-
-        return new TournamentDto
-        {
-            Id = reader.GetInt32(0),
-            Name = reader.GetString(1),
-            Description = reader.IsDBNull(2) ? null : reader.GetString(2),
-            SportId = reader.GetInt32(3),
-            SportName = reader.IsDBNull(4) ? "Thể thao" : reader.GetString(4),
-            VenueId = reader.IsDBNull(5) ? null : reader.GetInt32(5),
-            VenueName = reader.IsDBNull(6) ? null : reader.GetString(6),
-            StartDate = reader.GetDateTime(7),
-            EndDate = reader.GetDateTime(8),
-            Status = reader.IsDBNull(9) ? "UPCOMING" : reader.GetString(9),
-            BracketType = reader.IsDBNull(10) ? "SINGLE_ELIMINATION" : reader.GetString(10),
-            MatchDurationMinutes = reader.GetInt32(11),
-            EntryFee = reader.GetDecimal(12),
-            MaxTeams = reader.GetInt32(13),
-            RegisteredTeamsCount = reader.GetInt32(14),
-            MatchesCount = reader.GetInt32(15)
-        };
-    }
 
     public async Task<IReadOnlyList<TournamentRoundDto>> GetBracketAsync(int tournamentId)
     {
+        await context.Database.OpenConnectionAsync();
         var rounds = new List<TournamentRoundDto>();
         await using var roundCmd = CreateCommand("""
             SELECT id, tournament_id, round_number, name, status
@@ -221,11 +66,11 @@ public class TournamentBracketStore(AppDbContext context)
                 FROM matches m
                 LEFT JOIN courts c ON m.court_id = c.id
                 LEFT JOIN tournament_teams tt1 ON m.tournament_team1_id = tt1.id
-                LEFT JOIN teams t1 ON tt1.team_id = t1.id
+                LEFT JOIN Teams t1 ON tt1.team_id = t1.Id
                 LEFT JOIN tournament_teams tt2 ON m.tournament_team2_id = tt2.id
-                LEFT JOIN teams t2 ON tt2.team_id = t2.id
+                LEFT JOIN Teams t2 ON tt2.team_id = t2.Id
                 LEFT JOIN tournament_teams ttw ON m.winner_tournament_team_id = ttw.id
-                LEFT JOIN teams tw ON ttw.team_id = tw.id
+                LEFT JOIN Teams tw ON ttw.team_id = tw.Id
                 WHERE m.round_id = @roundId
                 ORDER BY m.match_number ASC
                 """, ("@roundId", r.Id));
@@ -331,7 +176,7 @@ public class TournamentBracketStore(AppDbContext context)
         var teams = new List<int>();
         await using var teamsCmd = CreateCommand("""
             SELECT id FROM tournament_teams
-            WHERE tournament_id = @id
+            WHERE tournament_id = @id AND registration_status = 'APPROVED'
             ORDER BY seed_number ASC, id ASC
             LIMIT 8
             """, ("@id", tournamentId));

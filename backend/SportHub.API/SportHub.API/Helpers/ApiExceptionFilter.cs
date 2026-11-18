@@ -11,6 +11,7 @@ public sealed class ApiExceptionFilter : IExceptionFilter
     {
         var status = context.Exception switch
         {
+            TournamentException exception => exception.StatusCode,
             ArgumentException => StatusCodes.Status400BadRequest,
             ConflictException => StatusCodes.Status409Conflict,
             _ => 0

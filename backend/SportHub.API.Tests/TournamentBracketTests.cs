@@ -27,7 +27,7 @@ public sealed class TournamentBracketTests : IDisposable
         context.SaveChanges();
 
         store = new TournamentBracketStore(context);
-        controller = new TournamentBracketController(store)
+        controller = new TournamentBracketController(store, new TournamentRegistrationService(context, new HttpContextAccessor()))
         {
             ControllerContext = new()
             {

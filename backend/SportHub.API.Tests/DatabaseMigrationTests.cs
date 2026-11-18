@@ -23,7 +23,12 @@ public sealed class DatabaseMigrationTests
             "20261003013323_AddDefaultMatchDurationMinutesToSport",
             "20261019060429_ConfigureUserSportRankAndSupportChat",
             "20261103092135_IntegrateVenueCourtSchedule",
-            "20261103100447_AddVenueStaffAndCourtOperations"
+            "20261103100447_AddVenueStaffAndCourtOperations",
+            "20261109150352_EnforceUniqueRoleName",
+            "20261110033455_AlignAuthStringLengths",
+            "20261110043709_AddTeamsAndMembers",
+            "20261110053053_AddTeamInvitations",
+            "20261118122419_AddTournamentRegistration"
         }, context.Database.GetMigrations());
     }
 
