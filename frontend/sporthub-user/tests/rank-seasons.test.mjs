@@ -100,7 +100,7 @@ test('readiness/scheduler endpoints are GET only',async()=>{
 });
 test('readiness renders proof, empty classification and blockers',()=>{
   const html=render(admin.ReadinessView,{data:{seasonId:9,dataReadiness:'BLOCKED',activity:'B_NO_ENROLLMENT_NO_STARTED_MATCH',evidenceConsistent:false,candidateGateEligible:false,findings:[{code:'MISSING_ENROLLMENT',detail:'Missing baseline',blocksEvidence:true}],ranks:{items:[]},matches:{items:[]}}});
-  assert.ok(html.includes('Thiếu dữ liệu xếp hạng đầu mùa'));assert.ok(html.includes('Chưa có dữ liệu đầu mùa và chưa có trận bắt đầu'));assert.ok(html.includes('chốt mùa trên hệ thống chính thức vẫn đang khóa'));
+  assert.ok(html.includes('Thiếu dữ liệu xếp hạng đầu mùa'));assert.ok(html.includes('Chưa có dữ liệu đầu mùa và chưa có trận bắt đầu'));assert.ok(html.includes('Việc kiểm tra dữ liệu và xem trước kết quả đã khả dụng'));assert.ok(html.includes('Chức năng thực hiện chốt mùa chưa được kích hoạt trên hệ thống này'));
   assert.ok(html.includes('MISSING_ENROLLMENT'));assert.ok(html.includes('Thông tin kỹ thuật'));assert.ok(!html.includes('<details open'));
 });
 test('Vietnamese presentation covers actual diagnostics, activity, readiness, lifecycle and tick codes',()=>{
@@ -129,9 +129,9 @@ test('readiness summary counts sports on current page and never fabricates seaso
 });
 test('readiness no-data and verified states both keep production closing locked',()=>{
   for(const data of [{total:0,items:[],dataReadiness:'NOT_ESTABLISHED_NO_DATA'},{total:1,items:[{id:3,seasonCount:0,findings:[]}],dataReadiness:'NOT_ESTABLISHED_NO_DATA'}]) {
-    const html=render(admin.ReadinessView,{data});assert.ok(html.includes('Chưa có dữ liệu mùa giải để kiểm tra.'));assert.ok(html.includes('vẫn đang khóa'));assert.ok(!html.includes('All checks passed'));
+    const html=render(admin.ReadinessView,{data});assert.ok(html.includes('Chưa có dữ liệu mùa giải để kiểm tra.'));assert.ok(html.includes('chưa được kích hoạt'));assert.ok(!html.includes('All checks passed'));
   }
-  const html=render(admin.ReadinessView,{data:{total:1,dataReadiness:'EVIDENCE_CONSISTENT',items:[]}});assert.ok(html.includes('Dữ liệu xác minh nhất quán'));assert.ok(html.includes('vẫn đang khóa'));
+  const html=render(admin.ReadinessView,{data:{total:1,dataReadiness:'EVIDENCE_CONSISTENT',items:[]}});assert.ok(html.includes('Dữ liệu xác minh nhất quán'));assert.ok(html.includes('chưa được kích hoạt'));
   const pageOnly=render(admin.ReadinessView,{data:{total:11,dataReadiness:'BLOCKED_OR_UNPROVEN',items:[{id:3,seasonCount:0,dataReadiness:'NOT_ESTABLISHED_NO_DATA',findings:[]}]}});
   assert.ok(!pageOnly.includes('Chưa có dữ liệu mùa giải để kiểm tra.'));
 });
@@ -139,14 +139,14 @@ test('scheduler enabled, disabled, unknown, no tick and actual outcomes are read
   for(const enabled of [true,false,undefined]) {
     const html=render(admin.SchedulerView,{data:{enabled,pollIntervalSeconds:60,batchSize:50,instanceId:'test-server',lastTick:null}});
     assert.ok(html.includes(enabled===true?'Lịch tự động đang hoạt động':enabled===false?'Lịch tự động đang tắt':'Chưa xác định trạng thái lịch tự động'));
-    assert.ok(html.includes('Chưa có lần kiểm tra nào được ghi nhận'));assert.ok(html.includes('Chưa có lịch sử kiểm tra trên máy chủ này.'));assert.ok(html.includes('Sơ đồ mô tả quy trình'));assert.ok(!html.includes('<button'));assert.ok(!html.includes('role="switch"'));
+    assert.ok(html.includes('Chưa có lần kiểm tra nào được ghi nhận'));assert.ok(html.includes('Chưa ghi nhận lần kiểm tra tự động nào.'));assert.ok(html.includes('Sơ đồ mô tả quy trình'));assert.ok(!html.includes('<button'));assert.ok(!html.includes('role="switch"'));
   }
   const html=render(admin.SchedulerView,{data:{enabled:true,lastTick:{startedAtUtc:'2026-11-17T05:00:00Z',completedAtUtc:'2026-11-17T05:01:00Z',cancelled:true,items:[...Object.keys(outcomeCopy),'NEW_SERVER_STATE'].map((outcome,i)=>({seasonId:i+1,action:'CLOSE',outcome,changed:outcome==='Transitioned'}))}}});
   for(const code of Object.keys(outcomeCopy))assert.ok(html.includes(outcomeText(code)[0]));assert.ok(html.includes('Lần kiểm tra đã dừng'));assert.ok(html.includes('Chưa đủ thông tin để xác minh'));assert.ok(html.includes('/admin/rank-seasons/1'));assert.ok(!html.includes('<button'));
 });
 test('lifecycle audit distinguishes system source from manual actors',()=>{
   const html=render(admin.LifecycleAudit,{audits:{total:2,items:[{id:1,source:'SCHEDULER',previousStatus:'UPCOMING',newStatus:'ACTIVE',previousVersion:1,newVersion:2},{id:2,source:'MANUAL',actorUserId:42,previousStatus:'ACTIVE',newStatus:'CLOSING',previousVersion:2,newVersion:3}]}});
-  assert.ok(html.includes('Scheduler (hệ thống)'));assert.ok(html.includes('Manual · User #42'));assert.ok(html.includes('CLOSING'));
+  assert.ok(html.includes('Hệ thống · Hệ thống'));assert.ok(html.includes('Thủ công · Người dùng #42'));assert.ok(html.includes('Đang đối soát'));
 });
 test('current/history/profile read routes preserve pagination and do not send arbitrary actor',async()=>{
   await api.seasons(3,{page:2,size:20});await api.current(3,{page:3,size:20});await api.leaderboard(9,{page:4,size:20});await api.mine({page:2,size:10});
@@ -197,9 +197,9 @@ test('Admin enrollment zero, unknown counts, action names and long full names re
   const name='Mùa_xếp_hạng_dài_'.repeat(9);
   const html=render(admin.SeasonAdminTable,{sports:[{id:3,name:'Cầu lông'}],items:[{...season,id:1,seasonNumber:1,name,enrollmentCount:0},{...season,id:2,seasonNumber:2,enrollmentCount:null},{...season,id:3,seasonNumber:3}]});
   assert.ok(html.includes('Người chơi đầu mùa'));assert.ok(html.includes(admin.enrollmentHelp));assert.ok(html.includes('title="'+admin.enrollmentHelp+'"'));
-  assert.ok(html.includes('>0</td>'));assert.equal((html.match(/Chưa xác định<\/td>/g)||[]).length,2);
+  assert.ok(html.includes('>0</td>'));assert.equal((html.match(/Chưa xác định<\/td>/g)||[]).length,5);
   assert.ok(html.includes('Thao tác'));assert.ok(html.includes('aria-label="Xem chi tiết mùa 1: '+name+'"'));assert.ok(html.includes('href="/admin/rank-seasons/1"'));
-  assert.ok(html.includes('line-clamp-2'));assert.ok(html.includes('title="'+name+'"'));assert.ok(html.includes('min-w-[1100px]'));assert.ok(html.includes('có thể cuộn ngang'));assert.ok(!html.includes('<button'));
+  assert.ok(html.includes('line-clamp-2'));assert.ok(html.includes('title="'+name+'"'));assert.ok(html.includes('min-w-[1080px]'));assert.ok(html.includes('có thể cuộn ngang'));assert.ok(!html.includes('<button'));
 });
 test('Season picker keeps selected object without its option page and offers Vietnamese loading UI',()=>{
   const selected={...season,name:'Mùa ở trang khác',seasonNumber:33,status:'CLOSED'};
@@ -249,7 +249,7 @@ test('Profile history reuses rank badges and exact final Elo but does not derive
 });
 test('Admin last-update help describes data concurrency and keeps version values',()=>{
   const html=render(admin.SeasonAdminTable,{items:[{...season,version:3}],sports:[]});
-  assert.ok(html.includes('Lần cập nhật'));assert.ok(html.includes('title="'+admin.seasonVersionHelp+'"'));assert.ok(html.includes('aria-describedby="season-version-help"'));assert.ok(html.includes('>v3</td>'));assert.ok(!html.includes('>Phiên bản</th>'));
+  assert.ok(html.includes('Phiên bản dữ liệu'));assert.ok(html.includes('title="'+admin.seasonVersionHelp+'"'));assert.ok(html.includes('aria-describedby="season-version-help"'));assert.ok(html.includes('>Bản số 3</td>'));assert.ok(!html.includes('>Phiên bản</th>'));
 });
 test('existing Auth/User/Sport/Team/Tournament routes still render through the real router',async()=>{
   token({role:'ADMIN',permission:['VIEW_SPORTS','VIEW_TEAMS','MANAGE_RANK_SEASONS']});

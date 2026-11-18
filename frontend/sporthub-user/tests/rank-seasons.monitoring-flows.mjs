@@ -346,7 +346,7 @@ export async function monitoringFlows(
       exact: true
     }).waitFor();
 
-    assert.ok((await page.locator('main').innerText()).includes('vẫn đang khóa'));
+    assert.ok((await page.locator('main').innerText()).includes('chưa được kích hoạt'));
   });
 
   await flow('scheduler-enabled-no-tick-outcomes-error', async (
@@ -365,7 +365,7 @@ export async function monitoringFlows(
       exact: true
     }).waitFor();
 
-    assert.ok((await page.locator('main').innerText()).includes('Chưa có lịch sử kiểm tra trên máy chủ này.'));
+    assert.ok((await page.locator('main').innerText()).includes('Chưa ghi nhận lần kiểm tra tự động nào.'));
     await shot('no-tick');
 
     data = {

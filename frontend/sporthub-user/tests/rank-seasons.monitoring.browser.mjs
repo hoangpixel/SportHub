@@ -18,7 +18,9 @@ const {
 const before = process.argv.includes('--before');
 const origin = process.env.SPORTHUB_MONITORING_ORIGIN || 'http://localhost:5179';
 assert.ok(['http://localhost:5179', 'http://localhost:5181'].includes(origin), 'Fixture loopback origins only');
-const folder = path.join(repo, '.local-database/rank-seasons-phase10-1', before ? 'before' : 'after');
+const releaseRun=process.env.SPORTHUB_RELEASE_QA_RUN;
+assert.ok(!releaseRun || /^[a-zA-Z0-9_-]+$/.test(releaseRun),'QA run must be a single directory name');
+const folder = releaseRun ? path.join(repo,'.local-database/rank-seasons-phase14',releaseRun,'monitoring') : path.join(repo, '.local-database/rank-seasons-phase10-1', before ? 'before' : 'after');
 
 await mkdir(folder, {
   recursive: true

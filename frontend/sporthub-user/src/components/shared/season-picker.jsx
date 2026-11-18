@@ -33,8 +33,8 @@ export function SeasonPicker({ sportId, value, onChange }) {
     <Combobox.Root items={options} value={value} onValueChange={choose} open={open} onOpenChange={changeOpen}
       filter={null} inputValue={query} onInputValueChange={(text,event)=>{if(['input-change','input-clear'].includes(event.reason))setQuery(text);}}
       itemToStringLabel={seasonOptionLabel} isItemEqualToValue={(a,b)=>a.id===b.id}>
-      <Combobox.Trigger ref={trigger} aria-labelledby={`${labelId} ${valueId}`} className={cn(buttonVariants({variant:'outline',size:'lg'}),'h-auto min-h-12 w-full justify-between gap-3 whitespace-normal px-3 py-3 text-left')}>
-        <span id={valueId} className="min-w-0 line-clamp-2 break-words [overflow-wrap:anywhere]" title={value?seasonOptionLabel(value):'Mùa hiện tại'}>{value?seasonOptionLabel(value):'Mùa hiện tại'}</span>
+      <Combobox.Trigger ref={trigger} aria-labelledby={`${labelId} ${valueId}`} className={cn(buttonVariants({variant:'outline',size:'lg'}),'h-12 w-full justify-between gap-3 px-3 text-left')}>
+        <span id={valueId} className="min-w-0 truncate" title={value?seasonOptionLabel(value):'Mùa hiện tại'}>{value?seasonOptionLabel(value):'Mùa hiện tại'}</span>
         <ChevronDown size={18} className="shrink-0 text-muted-foreground" aria-hidden="true"/>
       </Combobox.Trigger>
       <Combobox.Portal>

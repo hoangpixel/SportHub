@@ -94,7 +94,7 @@ export function AdminShell({ children }) {
   });
 
   const getRoleLabel = () => {
-    if (roles.includes('ROLE_ADMIN') || roles.includes('ADMIN')) return 'Admin';
+    if (roles.includes('ROLE_ADMIN') || roles.includes('ADMIN')) return 'Quản trị viên';
     if (roles.includes('ROLE_STAFF') || roles.includes('STAFF')) return 'Nhân viên hỗ trợ';
     if (roles.includes('ROLE_OWNER') || roles.includes('OWNER')) return 'Chủ sân';
     return 'Thành viên';
@@ -155,7 +155,7 @@ export function AdminShell({ children }) {
               <span className="text-base font-black tracking-tight text-foreground flex items-center">
                 Sport<span className="text-primary font-black">Hub</span>
               </span>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Admin Portal</span>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Cổng quản trị</span>
             </div>
           </Link>
 
@@ -212,7 +212,7 @@ export function AdminShell({ children }) {
             )}
             <div className="min-w-0 flex-1">
               <p className="truncate text-xs font-bold text-foreground">
-                {adminProfile?.fullName || adminProfile?.username || username || 'Admin'}
+                {adminProfile?.fullName || adminProfile?.username || username || 'Quản trị viên'}
               </p>
               <p className="truncate text-[10px] text-muted-foreground font-medium">{getRoleLabel()}</p>
             </div>

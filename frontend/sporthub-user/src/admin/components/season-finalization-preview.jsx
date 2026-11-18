@@ -1,14 +1,16 @@
+import {AdminReadState} from '@/admin/components/admin-read-state';
+import { versionText } from '@/services/season-admin-copy';
 import { useState } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { RankTierBadge, EloValue } from '@/components/shared/rank-tier';
-import { ReadState, SeasonPager, SeasonStatus, localDate, useSeasonRead } from '@/components/shared/season-ui';
+import { SeasonPager, SeasonStatus, localDate, useSeasonRead } from '@/components/shared/season-ui';
 import { seasonService } from '@/services/seasonService';
 
 export const previewBlockers = {
   NOT_CLOSING:'Mùa chưa ở giai đoạn đối soát cuối mùa.', END_NOT_REACHED:'Mùa chưa đến thời điểm kết thúc.',
   MISSING_ACTIVATION_PROOF:'Thiếu bằng chứng ghi nhận dữ liệu đầu mùa.', PENDING_MATCH:'Còn trận chưa hoàn tất.',
-  EMPTY_SEASON_REQUIRES_VOID:'Mùa không có hoạt động xếp hạng hợp lệ; cần xem xét quy trình hủy mùa rỗng (VOID).',
+  EMPTY_SEASON_REQUIRES_VOID:'Mùa không có hoạt động xếp hạng hợp lệ; cần xem xét quy trình hủy mùa rỗng.',
   ENROLLMENT_UNVERIFIED:'Dữ liệu người chơi và thông số đầu mùa chưa khớp.',
   CANDIDATE_EVIDENCE_REJECTED:'Chứng cứ trận đấu, biên nhận hoặc dữ liệu đầu mùa chưa được xác minh đầy đủ. Hãy xem phần kiểm tra điều kiện.',
   SNAPSHOT_PLAN_INVALID:'Chưa thể lập bản ghi thành tích cuối mùa từ dữ liệu hiện tại.',
@@ -17,14 +19,14 @@ export function previewState(p) {
   if(p.status==='CLOSED')return 'Mùa đã chốt. Bản xem trước không thay thế thành tích cuối mùa đã lưu.';
   if(p.status==='VOIDED')return 'Mùa đã hủy, không tạo thành tích cuối mùa hoặc giảm Elo.';
   if(p.pendingMatchCount>0)return 'Mùa còn trận chưa hoàn tất.';
-  if(p.blockers?.includes('EMPTY_SEASON_REQUIRES_VOID'))return 'Mùa rỗng cần xem xét quy trình hủy mùa (VOID).';
+  if(p.blockers?.includes('EMPTY_SEASON_REQUIRES_VOID'))return 'Mùa rỗng cần xem xét quy trình hủy mùa.';
   return p.candidateGatePassed?'Dữ liệu đã được kiểm chứng. Hệ thống vẫn chưa cho phép chốt mùa.':'Dữ liệu chưa đủ điều kiện chốt mùa.';
 }
 export function PreviewProjection({ data:p, sportName, onPage, refresh }) {
   const terminal=['CLOSED','VOIDED'].includes(p.status);
   return <div className="space-y-5 min-w-0">
     <p className="break-words font-semibold">{p.name} · {sportName || `Môn #${p.sportId}`}</p>
-    <div className="flex flex-wrap items-center gap-3 text-sm"><SeasonStatus status={p.status}/><span>Lần cập nhật: v{p.version}</span></div>
+    <div className="flex flex-wrap items-center gap-3 text-sm"><SeasonStatus status={p.status}/><span>Phiên bản dữ liệu: {versionText(p.version)}</span></div>
     <p role="status" className="rounded-xl border bg-muted/40 p-4 font-medium">{previewState(p)}</p>
     <p>Chức năng chốt mùa chưa được kích hoạt trên hệ thống này.</p>
     <p className="text-sm text-muted-foreground">Đây là bản xem trước. Điều kiện chốt mùa sẽ được kiểm tra lại khi thực hiện. Kiểm tra dữ liệu thành công không phải là quyền hoặc phê duyệt chốt mùa.</p>
@@ -52,7 +54,7 @@ export function SeasonFinalizationPreview({ id, sportName, revision=0 }) {
   const read=useSeasonRead(()=>seasonService.preview(id,{page,size:20}),[id,page,revision,reload]);
   const refresh=()=>{setPage(1);setReload(n=>n+1);};
   return <Card><CardContent className="space-y-5 min-w-0"><h3 className="text-xl font-bold">Xem trước kết quả chốt mùa</h3>
-    <ReadState loading={read.loading} error={read.error} retry={read.retry}/>
+    <AdminReadState loading={read.loading} error={read.error} retry={read.retry}/>
     {read.data && <PreviewProjection data={read.data} sportName={sportName} onPage={setPage} refresh={refresh}/>}
   </CardContent></Card>;
 }

@@ -34,8 +34,8 @@ beforeEach(()=>{
   client.defaults.adapter=async config=>{fixture.calls.push(config);if(config.method==='post' && fixture.postError)throw fixture.postError;return {status:config.url==='/rank-seasons'?201:200,statusText:'OK',headers:{},data:config.method==='post'?{code:config.url.endsWith('/void')?'Voided':config.url==='/rank-seasons'?'Created':'Transitioned'}:fixture.next,config};};
 });
 test('close opens explicit confirmation; duplicate submission makes one POST and awaits detail refresh',async()=>{
-  let tree=render(pages.SeasonDetail,{id:9});button(tree,'Ngừng nhận trận ranked mới').props.onClick();tree=render(pages.SeasonDetail,{id:9});
-  assert.ok(text(tree).includes('Chưa tạo snapshot hoặc reset Elo'));
+  let tree=render(pages.SeasonDetail,{id:9});button(tree,'Ngừng nhận trận xếp hạng mới').props.onClick();tree=render(pages.SeasonDetail,{id:9});
+  assert.ok(text(tree).includes('Chưa tạo bản ghi kết quả cuối mùa hoặc giảm điểm Elo'));
   const submit=nodes(tree,n=>n.type==='form')[0].props.onSubmit;const e={preventDefault(){}};await Promise.all([submit(e),submit(e)]);
   assert.deepEqual(fixture.calls.map(c=>[c.method,c.url]),[['post','/rank-seasons/9/close'],['get','/rank-seasons/9']]);
   assert.equal(JSON.parse(fixture.calls[0].data).expectedVersion,2);assert.equal(fixture.toasts.length,1);
@@ -43,28 +43,28 @@ test('close opens explicit confirmation; duplicate submission makes one POST and
 test('explicit detail refresh fetches latest version without a transition',async()=>{
   let tree=render(pages.SeasonDetail,{id:9});await button(tree,'Làm mới trạng thái mùa').props.onClick();
   tree=render(pages.SeasonDetail,{id:9});assert.deepEqual(fixture.calls.map(c=>[c.method,c.url]),[['get','/rank-seasons/9']]);
-  assert.equal(button(tree,'Ngừng nhận trận ranked mới'),undefined);assert.equal(fixture.toasts.length,0);
+  assert.equal(button(tree,'Ngừng nhận trận xếp hạng mới'),undefined);assert.equal(fixture.toasts.length,0);
 });
 test('activate sends selected detail version; 409 closes confirmation, refreshes and opens readiness',async()=>{
   fixture.reads[0].data=detail({...season,status:'UPCOMING',startAt:'2020-01-01T00:00:00Z',endAt:'2099-01-01T00:00:00Z',version:1});
   fixture.postError={response:{status:409,data:{message:'Stale version'}}};
   let tree=render(pages.SeasonDetail,{id:9});button(tree,'Kích hoạt mùa').props.onClick();tree=render(pages.SeasonDetail,{id:9});await nodes(tree,n=>n.type==='form')[0].props.onSubmit({preventDefault(){}});
-  tree=render(pages.SeasonDetail,{id:9});assert.equal(JSON.parse(fixture.calls[0].data).expectedVersion,1);assert.ok(text(tree).includes('Stale version'));assert.equal(fixture.toasts.length,0);
+  tree=render(pages.SeasonDetail,{id:9});assert.equal(JSON.parse(fixture.calls[0].data).expectedVersion,1);assert.ok(text(tree).includes('Dữ liệu hoặc điều kiện đã thay đổi'));assert.equal(fixture.toasts.length,0);
   assert.ok(nodes(tree,n=>n.type?.name==='ReadinessPanel').length===1);assert.ok(fixture.calls.some(c=>c.method==='get'));
 });
 test('VOID requires on-demand eligible evidence and trimmed reason; refresh reveals audit',async()=>{
   fixture.reads[0].data=detail({...season,status:'CLOSING',version:3});
-  let tree=render(pages.SeasonDetail,{id:9});assert.equal(button(tree,'Hủy mùa rỗng (VOID)'),undefined);button(tree,'Kiểm tra điều kiện hủy mùa').props.onClick();tree=render(pages.SeasonDetail,{id:9});
-  nodes(tree,n=>n.type?.name==='ReadinessPanel')[0].props.onData({version:3,emptyVoidReviewEligible:true});tree=render(pages.SeasonDetail,{id:9});button(tree,'Hủy mùa rỗng (VOID)').props.onClick();tree=render(pages.SeasonDetail,{id:9});
-  assert.ok(text(tree).includes('Không thể hoàn tác. Không reset Elo'));await nodes(tree,n=>n.type==='form')[0].props.onSubmit({preventDefault(){}});assert.equal(fixture.calls.length,0);
+  let tree=render(pages.SeasonDetail,{id:9});assert.equal(button(tree,'Hủy mùa rỗng'),undefined);button(tree,'Kiểm tra điều kiện hủy mùa').props.onClick();tree=render(pages.SeasonDetail,{id:9});
+  nodes(tree,n=>n.type?.name==='ReadinessPanel')[0].props.onData({version:3,emptyVoidReviewEligible:true});tree=render(pages.SeasonDetail,{id:9});button(tree,'Hủy mùa rỗng').props.onClick();tree=render(pages.SeasonDetail,{id:9});
+  assert.ok(text(tree).includes('Không thể hoàn tác. Điểm Elo được giữ nguyên'));await nodes(tree,n=>n.type==='form')[0].props.onSubmit({preventDefault(){}});assert.equal(fixture.calls.length,0);
   nodes(tree,n=>n.props?.id==='void-reason')[0].props.onChange({target:{value:' Mùa rỗng đã đối soát '}});
   fixture.next={...detail({...season,status:'VOIDED',version:4}),voidAudit:{id:44,actorUserId:1,reason:'Mùa rỗng đã đối soát',policyId:'EMPTY_SEASON_VOID_V1'}};
   tree=render(pages.SeasonDetail,{id:9});await nodes(tree,n=>n.type==='form')[0].props.onSubmit({preventDefault(){}});assert.deepEqual(JSON.parse(fixture.calls[0].data),{reason:'Mùa rỗng đã đối soát'});
-  tree=render(pages.SeasonDetail,{id:9});assert.ok(text(tree).includes('Audit VOID #44'));assert.equal(button(tree,'Hủy mùa rỗng (VOID)'),undefined);
+  tree=render(pages.SeasonDetail,{id:9});assert.ok(text(tree).includes('Lịch sử hủy mùa #44'));assert.equal(button(tree,'Hủy mùa rỗng'),undefined);
 });
 test('revoked grant 403 removes mutation controls and does not report success',async()=>{
-  fixture.postError={response:{status:403}};let tree=render(pages.SeasonDetail,{id:9});button(tree,'Ngừng nhận trận ranked mới').props.onClick();tree=render(pages.SeasonDetail,{id:9});await nodes(tree,n=>n.type==='form')[0].props.onSubmit({preventDefault(){}});
-  tree=render(pages.SeasonDetail,{id:9});assert.equal(button(tree,'Ngừng nhận trận ranked mới'),undefined);assert.equal(fixture.toasts.length,0);
+  fixture.postError={response:{status:403}};let tree=render(pages.SeasonDetail,{id:9});button(tree,'Ngừng nhận trận xếp hạng mới').props.onClick();tree=render(pages.SeasonDetail,{id:9});await nodes(tree,n=>n.type==='form')[0].props.onSubmit({preventDefault(){}});
+  tree=render(pages.SeasonDetail,{id:9});assert.equal(button(tree,'Ngừng nhận trận xếp hạng mới'),undefined);assert.equal(fixture.toasts.length,0);
 });
 test('create actual form handler validates and blocks double click during pending request',async()=>{
   const props={open:true,close:()=>{},sports:[{id:3,name:'Cầu lông'}],onCreated:()=>fixture.refreshes++,onError:()=>{}};

@@ -55,36 +55,36 @@ export async function runBrowserFlows({context,navigate,capture,layout,scan,evid
     await keyboardTrap(page,dialog);
     assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Long name clips dialog content');
     await dialogShot(page,'dialog-activate-long-name-320');
-    await dialog.getByRole('button',{name:'Xác nhận',exact:true}).click();await dialog.waitFor({state:'hidden'});await page.getByText('Đang diễn ra',{exact:true}).waitFor();
+    await dialog.getByRole('button',{name:'Xác nhận',exact:true}).click();await dialog.waitFor({state:'hidden'});await page.getByRole('heading',{level:2}).locator('..').getByText('Đang diễn ra',{exact:true}).waitFor();
   },{width:320,height:700});
   await flow('close-only-closing',async page=>{
-    await navigate(page,'/admin/rank-seasons/9');await page.getByRole('button',{name:'Ngừng nhận trận ranked mới',exact:true}).click();const dialog=page.getByRole('dialog');
-    assert.ok((await dialog.innerText()).includes('Chưa tạo snapshot hoặc reset Elo'));
+    await navigate(page,'/admin/rank-seasons/9');await page.getByRole('button',{name:'Ngừng nhận trận xếp hạng mới',exact:true}).click();const dialog=page.getByRole('dialog');
+    assert.ok((await dialog.innerText()).includes('Chưa tạo bản ghi kết quả cuối mùa hoặc giảm điểm Elo'));
     await dialogShot(page,'dialog-close-1440');
-    await dialog.getByRole('button',{name:'Xác nhận',exact:true}).click();await dialog.waitFor({state:'hidden'});await page.getByText('Đang đối soát',{exact:true}).waitFor();
+    await dialog.getByRole('button',{name:'Xác nhận',exact:true}).click();await dialog.waitFor({state:'hidden'});await page.getByRole('heading',{level:2}).locator('..').getByText('Đang đối soát',{exact:true}).waitFor();
     const events=await (await page.request.get(origin+'/__fixture/api/__qa/events')).json();assert.equal(events.filter(e=>e.method==='POST').length,1);assert.equal(events.find(e=>e.method==='POST').path,'/rank-seasons/9/close');
   });
   await flow('stale-409-refresh-no-retry',async page=>{
-    await navigate(page,'/admin/rank-seasons/9');await page.getByRole('button',{name:'Ngừng nhận trận ranked mới',exact:true}).click();await page.request.post(origin+'/__fixture/api/__qa/stale',{data:{id:9}});
+    await navigate(page,'/admin/rank-seasons/9');await page.getByRole('button',{name:'Ngừng nhận trận xếp hạng mới',exact:true}).click();await page.request.post(origin+'/__fixture/api/__qa/stale',{data:{id:9}});
     await page.getByRole('dialog').getByRole('button',{name:'Xác nhận',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});
-    await page.getByRole('alert').filter({hasText:'Stale version fixture'}).waitFor();await page.getByText('v3',{exact:true}).waitFor();
+    await page.getByRole('alert').filter({hasText:'Dữ liệu hoặc điều kiện đã thay đổi'}).waitFor();await page.getByText('Bản số 3',{exact:true}).waitFor();
     const events=await (await page.request.get(origin+'/__fixture/api/__qa/events')).json();assert.equal(events.filter(e=>e.method==='POST').length,1);assert.ok(events.some(e=>e.path==='/rank-seasons/9/readiness'));
   });
   await flow('void-validation-pending-terminal-audit',async page=>{
-    await navigate(page,'/admin/rank-seasons/8');assert.equal(await page.getByRole('button',{name:'Hủy mùa rỗng (VOID)',exact:true}).count(),0);
-    await page.getByRole('button',{name:'Kiểm tra điều kiện hủy mùa',exact:true}).click();await page.getByRole('button',{name:'Hủy mùa rỗng (VOID)',exact:true}).click();const dialog=page.getByRole('dialog');
-    assert.ok((await dialog.innerText()).includes('Không thể hoàn tác. Không reset Elo'));
+    await navigate(page,'/admin/rank-seasons/8');assert.equal(await page.getByRole('button',{name:'Hủy mùa rỗng',exact:true}).count(),0);
+    await page.getByRole('button',{name:'Kiểm tra điều kiện hủy mùa',exact:true}).click();await page.getByRole('button',{name:'Hủy mùa rỗng',exact:true}).click();const dialog=page.getByRole('dialog');
+    assert.ok((await dialog.innerText()).includes('Không thể hoàn tác. Điểm Elo được giữ nguyên'));
     const reason=dialog.getByLabel('Lý do hủy mùa (1–500 ký tự)',{exact:true});await reason.fill('   ');await dialog.getByRole('button',{name:'Xác nhận',exact:true}).click();await dialog.getByRole('alert').waitFor();
     await reason.fill('Mùa rỗng được kiểm chứng bằng browser fixture');
     let release;const gate=new Promise(resolve=>release=resolve);let posts=0;
     await page.route('**/__fixture/api/rank-seasons/8/void',async route=>{posts++;await gate;await route.continue();});
     await dialog.getByRole('button',{name:'Xác nhận',exact:true}).click();await page.getByRole('button',{name:'Đang xử lý…',exact:true}).waitFor();assert.ok(await page.getByRole('button',{name:'Đang xử lý…',exact:true}).isDisabled());await page.keyboard.press('Escape');await page.mouse.click(4,4);await page.keyboard.press('Enter');assert.ok(await dialog.isVisible());await dialogShot(page,'dialog-void-pending-390');release();
-    await dialog.waitFor({state:'hidden'});await page.getByRole('heading',{name:'Audit VOID #44',exact:true}).waitFor();assert.equal(posts,1);assert.equal(await page.getByRole('button',{name:'Hủy mùa rỗng (VOID)',exact:true}).count(),0);
+    await dialog.waitFor({state:'hidden'});await page.getByRole('heading',{name:'Lịch sử hủy mùa #44',exact:true}).waitFor();assert.equal(posts,1);assert.equal(await page.getByRole('button',{name:'Hủy mùa rỗng',exact:true}).count(),0);
     await page.waitForFunction(()=>document.activeElement?.textContent?.trim()==='Làm mới trạng thái mùa',{timeout:1000});
   },{width:390,height:844});
   await flow('leaderboard-history-immutable-position-profile-states',async page=>{
-    await navigate(page,'/leaderboard');await page.getByRole('row').filter({hasText:'#1'}).first().waitFor();await page.getByRole('combobox',{name:'Môn thể thao',exact:true}).selectOption('4');await page.getByText('Chưa có mùa hiện tại',{exact:true}).waitFor();
-    await page.getByRole('combobox',{name:'Môn thể thao',exact:true}).selectOption('3');await page.getByRole('combobox',{name:/Chọn mùa giải/}).click();await page.getByRole('combobox',{name:'Tìm mùa theo tên hoặc số mùa'}).fill('3');await page.getByRole('option').filter({has:page.getByText('SportHub · Mùa 3',{exact:true})}).click();
+    await navigate(page,'/leaderboard');await page.getByRole('row').filter({hasText:'#1'}).first().waitFor();await page.getByRole('combobox',{name:/^Môn thể thao/}).click();await page.getByRole('option',{name:'Bóng đá',exact:true}).click();await page.getByText('Chưa có mùa hiện tại',{exact:true}).waitFor();
+    await page.getByRole('combobox',{name:/^Môn thể thao/}).click();await page.getByRole('option',{name:'Cầu lông',exact:true}).click();await page.getByRole('combobox',{name:/Chọn mùa giải/}).click();await page.getByRole('combobox',{name:'Tìm mùa theo tên hoặc số mùa'}).fill('3');await page.getByRole('option').filter({has:page.getByText('SportHub · Mùa 3',{exact:true})}).click();
     for(let n=0;n<3;n++){await page.getByRole('navigation',{name:'Phân trang bảng xếp hạng',exact:true}).getByRole('button',{name:'Sau',exact:true}).click();await page.getByText(`Trang ${n+2} / 4`,{exact:false}).waitFor();}
     await page.getByRole('row').filter({hasText:'#61'}).first().waitFor();assert.ok((await page.getByRole('row').filter({hasText:'#61'}).first().innerText()).includes('939'));
     await navigate(page,'/profile');await page.getByRole('heading',{name:'Xếp hạng & lịch sử mùa của tôi',exact:true}).waitFor();
@@ -99,8 +99,8 @@ export async function runBrowserFlows({context,navigate,capture,layout,scan,evid
   await flow('revoked-403-hides-actions',async page=>{
     await navigate(page,'/admin/rank-seasons/9');let posts=0;
     await page.route('**/__fixture/api/rank-seasons/**',async route=>{if(route.request().method()==='POST')posts++;await route.fulfill({status:403,contentType:'application/json',body:JSON.stringify({message:'Permission revoked fixture'})});});
-    await page.getByRole('button',{name:'Ngừng nhận trận ranked mới',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'Xác nhận',exact:true}).click();await page.getByRole('alert').filter({hasText:'không còn quyền'}).waitFor();
-    assert.equal(posts,1);assert.equal(await page.getByRole('button',{name:'Ngừng nhận trận ranked mới',exact:true}).count(),0);
+    await page.getByRole('button',{name:'Ngừng nhận trận xếp hạng mới',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'Xác nhận',exact:true}).click();await page.getByRole('alert').filter({hasText:'không còn quyền'}).waitFor();
+    assert.equal(posts,1);assert.equal(await page.getByRole('button',{name:'Ngừng nhận trận xếp hạng mới',exact:true}).count(),0);
   });
   for(const status of [401,404,500,'network'])await flow('failure-'+status,async page=>{
     let calls=0;await page.route('**/__fixture/api/rank-seasons/9?**',async route=>{calls++;if(status==='network')return route.abort('timedout');return route.fulfill({status,contentType:'application/json',body:JSON.stringify({message:'Failure fixture'})});});
@@ -119,7 +119,7 @@ export async function runBrowserFlows({context,navigate,capture,layout,scan,evid
     await page.route('**/__fixture/api/rank-seasons?**',async route=>{calls++;if(mode==='loading')await gate;if(mode==='error')return route.fulfill({status:500,contentType:'application/json',body:'{"message":"Retry fixture"}'});return route.fulfill({status:200,contentType:'application/json',body:'{"total":0,"page":1,"size":20,"items":[]}'});});
     // Wait for DOM content rather than network-idle while this test deliberately holds the request.
     await page.goto(origin+'/admin/rank-seasons',{waitUntil:'domcontentloaded'});await page.getByRole('status').filter({hasText:'Đang tải dữ liệu mùa'}).waitFor();
-    mode='error';release();await page.getByRole('alert').filter({hasText:'Retry fixture'}).waitFor();assert.equal(calls,1);
+    mode='error';release();await page.getByRole('alert').filter({hasText:'Không thể tải dữ liệu'}).waitFor();assert.equal(calls,1);
     mode='empty';await page.getByRole('button',{name:'Thử lại',exact:true}).click();await page.getByText('Chưa có dữ liệu mùa.',{exact:true}).waitFor();assert.equal(calls,2);
   });
   await flow('chunk-load-error-boundary',async page=>{
@@ -138,7 +138,7 @@ export async function runBrowserFlows({context,navigate,capture,layout,scan,evid
     await navigate(page,'/admin/rank-seasons');await page.getByRole('button',{name:'Tạo mùa',exact:true}).click();const dialog=page.getByRole('dialog');
     await dialog.getByRole('combobox',{name:'Môn thể thao'}).selectOption('3');await dialog.getByLabel('Số mùa',{exact:true}).fill('99');await dialog.getByLabel('Tên mùa',{exact:true}).fill('Mùa validation');
     await dialog.getByLabel('Bắt đầu (giờ địa phương)',{exact:true}).fill('2031-01-01T09:30');await dialog.getByLabel('Kết thúc (giờ địa phương)',{exact:true}).fill('2031-02-01T09:30');await dialog.getByRole('button',{name:'Tạo mùa',exact:true}).click();
-    await dialog.getByRole('alert').filter({hasText:'Input validation fixture'}).waitFor();assert.equal(posts,1);assert.ok(await dialog.isVisible());assert.equal(await page.locator('.swal2-toast').count(),0);
+    await dialog.getByRole('alert').filter({hasText:'Dữ liệu nhập không hợp lệ'}).waitFor();assert.equal(posts,1);assert.ok(await dialog.isVisible());assert.equal(await page.locator('.swal2-toast').count(),0);
   });
   await flow('horizontal-table-keyboard-scroll',async page=>{
     await navigate(page,'/leaderboard');const region=page.getByRole('region',{name:'Bảng xếp hạng, có thể cuộn ngang',exact:true});await region.focus();
