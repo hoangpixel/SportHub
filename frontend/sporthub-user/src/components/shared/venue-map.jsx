@@ -7,6 +7,7 @@ import markerShadow from 'leaflet/dist/images/marker-shadow.png';
 import venueMarkerRed from './venue-marker-red.svg';
 import 'leaflet/dist/leaflet.css';
 import { VIETNAM_CENTER, venuePosition, venueMapMarkers } from '@/services/venue-map.mjs';
+import { VenueMapLabels } from './venue-map-labels';
 
 const locationIcon = icon({ iconUrl: markerIcon, iconRetinaUrl: markerIcon2x, shadowUrl: markerShadow,
   iconSize: [25, 41], iconAnchor: [12, 41], popupAnchor: [1, -34], shadowSize: [41, 41] });
@@ -22,6 +23,7 @@ export function MapTiles({ compact = false }) {
     return () => observer.disconnect();
   }, [map]);
   return <>
+    <VenueMapLabels />
     <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
       attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
       eventHandlers={{ loading: () => setLoading(true), load: () => setLoading(false), tileerror: () => setError(true) }} />
