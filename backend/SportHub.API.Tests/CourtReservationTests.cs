@@ -90,6 +90,50 @@ public sealed class CourtReservationTests : IDisposable
         Assert.Equal(1, store.Inserts);
     }
 
+    [Theory]
+    [InlineData(30)]
+    [InlineData(60)]
+    [InlineData(90)]
+    public async Task OverlappingRealSlotsAreRejectedBeforePersistence(int duration)
+    {
+        context.TimeSlots.Add(new TimeSlot { Id = 2, StartTime = TimeSpan.FromHours(8.5), EndTime = TimeSpan.FromHours(8.5).Add(TimeSpan.FromMinutes(duration)) });
+        context.CourtPrices.Add(new CourtPrice { CourtId = 1, TimeSlotId = 2, Price = 200 });
+        await context.SaveChangesAsync();
+        var request = Request(); request.TimeSlotIds = [2, 1]; request.ExpectedTotal = 300;
+        Assert.IsType<ConflictObjectResult>(await controller.Reserve(1, request));
+        Assert.Equal(0, store.Inserts);
+    }
+
+    [Theory]
+    [InlineData(30)]
+    [InlineData(60)]
+    [InlineData(90)]
+    public async Task ContiguousSlotsAreSortedAndKeepServerPrices(int duration)
+    {
+        context.TimeSlots.Add(new TimeSlot { Id = 2, StartTime = TimeSpan.FromHours(9), EndTime = TimeSpan.FromHours(9).Add(TimeSpan.FromMinutes(duration)) });
+        context.CourtPrices.Add(new CourtPrice { CourtId = 1, TimeSlotId = 2, Price = 0 });
+        await context.SaveChangesAsync();
+        var request = Request(); request.TimeSlotIds = [2, 1];
+        Assert.Equal(201, Assert.IsType<ObjectResult>(await controller.Reserve(1, request)).StatusCode);
+        Assert.Equal(new[] { 1, 2 }, store.SavedSlots!.Select(slot => slot.TimeSlotId));
+        Assert.Equal(100, store.SavedSlots!.Sum(slot => slot.Price));
+    }
+
+    [Theory]
+    [InlineData(8, 9, "INACTIVE")]
+    [InlineData(9, 8, "ACTIVE")]
+    [InlineData(8, 8, "ACTIVE")]
+    [InlineData(-1, 9, "ACTIVE")]
+    [InlineData(8, 25, "ACTIVE")]
+    public async Task InactiveAndMalformedRealSlotsCannotBePersisted(int startHour, int endHour, string status)
+    {
+        var slot = (await context.TimeSlots.FindAsync(1))!;
+        slot.StartTime = TimeSpan.FromHours(startHour); slot.EndTime = TimeSpan.FromHours(endHour); slot.Status = status;
+        await context.SaveChangesAsync();
+        Assert.IsType<ConflictObjectResult>(await controller.Reserve(1, Request()));
+        Assert.Null(store.SavedSlots);
+    }
+
     [Fact]
     public async Task PastTimeAndInactiveCourtCannotBeReserved()
     {

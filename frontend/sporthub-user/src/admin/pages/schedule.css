@@ -1,0 +1,129 @@
+.schedule-page {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.schedule-page .subpage-heading {
+  margin-bottom: 0;
+}
+
+.schedule-controls > [data-slot="select-trigger"] {
+  width: 240px;
+  max-width: 100%;
+  height: 36px;
+  border-radius: 12px;
+}
+
+.schedule-controls > div:has(> button[aria-label="Ngày trước"]) {
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 12px;
+}
+
+.schedule-controls > div:has(> button[aria-label="Ngày trước"]) > button {
+  width: 32px;
+  height: 34px;
+}
+
+.schedule-controls > div:has(> button[aria-label="Ngày trước"]) > span {
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.schedule-controls > button {
+  height: 30px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.schedule-controls > div:last-child {
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+}
+
+.schedule-controls > div:last-child > span {
+  font-weight: 500;
+}
+
+.schedule-controls > div:last-child > button {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.schedule-legend {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.schedule-timeline-scroll {
+  scrollbar-width: auto;
+  scrollbar-color: #929292 var(--card);
+  overscroll-behavior-x: contain;
+}
+
+.schedule-timeline-scroll::-webkit-scrollbar {
+  height: 16px;
+}
+
+.schedule-timeline-scroll::-webkit-scrollbar-track {
+  background: var(--card);
+}
+
+.schedule-timeline-scroll::-webkit-scrollbar-thumb {
+  border: 3px solid var(--card);
+  border-radius: 999px;
+  background: #929292;
+}
+
+.schedule-matrix > [role="columnheader"] {
+  display: flex;
+  min-height: 54px;
+  align-items: center;
+  justify-content: center;
+}
+
+.schedule-matrix > [role="columnheader"]:first-child {
+  justify-content: flex-start;
+  font-weight: 600;
+}
+
+.schedule-matrix > [role="columnheader"]:not(:first-child) {
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.schedule-matrix > [role="rowheader"] > div > span {
+  font-weight: 600;
+}
+
+@media (max-width: 767px) {
+  .schedule-page {
+    gap: 20px;
+  }
+
+  .schedule-controls {
+    width: 100%;
+  }
+
+  .schedule-controls > [data-slot="select-trigger"] {
+    width: 100%;
+  }
+
+  .schedule-controls > div:last-child {
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .schedule-legend {
+    width: 100%;
+    margin-left: 0;
+    gap: 12px;
+    font-size: 11px;
+  }
+}

@@ -24,6 +24,15 @@ namespace SportHub.API.Entities
         [Column("price", TypeName = "decimal(12,2)")]
         public decimal Price { get; set; }
 
+        [Column("is_peak")]
+        public bool? IsPeak { get; set; }
+
+        [Column("peak_start_time")]
+        public TimeSpan? PeakStartTime { get; set; }
+
+        [Column("peak_end_time")]
+        public TimeSpan? PeakEndTime { get; set; }
+
         [Column("effective_from", TypeName = "date")]
         public DateTime? EffectiveFrom { get; set; }
 

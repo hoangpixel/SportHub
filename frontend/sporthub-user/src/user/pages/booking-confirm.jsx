@@ -17,7 +17,9 @@ export default function UserBookingConfirmPage() {
   const [note, setNote] = useState('');
 
   // Nếu người dùng vào thẳng trang mà không chọn sân
-  if (!bookingState || !bookingState.court) {
+  if (!bookingState || !bookingState.court || !Array.isArray(bookingState.selectedSlots)
+    || bookingState.selectedSlots.length === 0 || bookingState.selectedSlots.some(slot => !Number.isInteger(slot.id)
+      || slot.id <= 0 || typeof slot.price !== 'number' || !Number.isFinite(slot.price) || slot.price < 0)) {
     return (
       <div className="py-24 max-w-md mx-auto text-center space-y-4 px-4">
         <AlertCircle className="size-10 mx-auto text-muted-foreground/60" />
@@ -37,7 +39,7 @@ export default function UserBookingConfirmPage() {
   const dateText = bookingState.dateText || 'Hôm nay';
   const selectedSlots = bookingState.selectedSlots || [];
 
-  const subtotal = bookingState.totalPrice || selectedSlots.reduce((sum, s) => sum + (s.price || 80000), 0);
+  const subtotal = selectedSlots.reduce((sum, slot) => sum + slot.price, 0);
   const discount = appliedVoucher ? Math.round(subtotal * 0.2) : 0;
   const total = Math.max(0, subtotal - discount);
 
@@ -137,10 +139,10 @@ export default function UserBookingConfirmPage() {
                             {slot.start} - {slot.end}
                           </td>
                           <td className="py-3 px-3 text-right font-mono">
-                            {(slot.price || 80000).toLocaleString('vi-VN')}đ
+                            {slot.price.toLocaleString('vi-VN')}đ
                           </td>
                           <td className="py-3 px-3 text-right font-mono font-bold text-foreground">
-                            {(slot.price || 80000).toLocaleString('vi-VN')}đ
+                            {slot.price.toLocaleString('vi-VN')}đ
                           </td>
                         </tr>
                       ))}

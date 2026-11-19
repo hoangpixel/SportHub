@@ -53,6 +53,29 @@ public sealed class Module2OperationsTests : IDisposable
     }
 
     [Fact]
+    public async Task StaffVenueSummaryContainsOnlyAssignedVenueAndRealDashboardFields()
+    {
+        await assignments.Assign(1, 3);
+        var venue = (await context.Venues.FindAsync(1))!;
+        venue.Latitude = 21.03m;
+        venue.Longitude = 105.85m;
+        venue.ImageUrl = "/real.png";
+        await context.SaveChangesAsync();
+        Login(assignments, 3, "STAFF");
+        var response = Assert.IsType<OkObjectResult>(await assignments.AssignedVenues());
+        var summary = Assert.Single(Assert.IsType<List<SportHub.API.DTOs.VenueDto>>(response.Value));
+        Assert.Equal(1, summary.Id);
+        Assert.Equal(1, summary.TotalCourts);
+        Assert.Equal("/real.png", summary.ImageUrl);
+        Assert.Equal(venue.Latitude, summary.Latitude);
+        Assert.Equal(venue.Longitude, summary.Longitude);
+        Assert.True(summary.IsActive);
+        Login(assignments, 1, "OWNER");
+        Assert.IsType<ForbidResult>(await assignments.ListAssignments(2));
+        Assert.IsType<ForbidResult>(await assignments.Revoke(2, 3));
+    }
+
+    [Fact]
     public async Task AssignmentIsIdempotentAndCanBeRevokedAndRestored()
     {
         Assert.IsType<NoContentResult>(await assignments.Assign(1, 3));

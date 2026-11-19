@@ -23,6 +23,11 @@ builder.Services.AddScoped<TournamentBracketStore>();
 // ==============================
 
 builder.Services.AddControllers();
+builder.Services.AddHttpClient("VenueGeocoding", client => {
+    client.Timeout = TimeSpan.FromSeconds(8);
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("SportHub/1.0 (venue-location)");
+});
+builder.Services.AddSingleton<IVenueGeocoder, VenueGeocoder>();
 
 // Repositories (Async)
 builder.Services.AddScoped<IUserRepository, UserRepository>();
@@ -139,16 +144,7 @@ builder.Services
         };
     });
 
-builder.Services.AddAuthorization(options =>
-{
-    foreach (var permission in Permissions.All)
-    {
-        options.AddPolicy(permission, policy =>
-        {
-            policy.RequireAssertion(ctx => ctx.User.HasClaim("permission", permission) || SportHub.API.Helpers.VenueAccess.IsAdmin(ctx.User) || SportHub.API.Helpers.VenueAccess.HasRole(ctx.User, "OWNER"));
-        });
-    }
-});
+builder.Services.AddAuthorization(PermissionPolicies.Configure);
 
 // ==================================================
 // BUILD APP
