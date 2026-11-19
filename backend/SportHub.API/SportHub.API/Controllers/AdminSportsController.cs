@@ -7,16 +7,19 @@ using SportHub.API.Services.Interfaces;
 namespace SportHub.API.Controllers
 {
     [ApiController]
+    [ServiceFilter(typeof(ApiExceptionFilter))]
     [Route("api/admin/sports")]
     public class AdminSportsController : ControllerBase
     {
         private readonly ISportService _sportService;
         private readonly IImageStorageService _imageStorageService;
+        private readonly ILogger<AdminSportsController> _logger;
 
-        public AdminSportsController(ISportService sportService, IImageStorageService imageStorageService)
+        public AdminSportsController(ISportService sportService, IImageStorageService imageStorageService, ILogger<AdminSportsController> logger)
         {
             _sportService = sportService;
             _imageStorageService = imageStorageService;
+            _logger = logger;
         }
 
         // Lấy danh sách môn thể thao có phân trang và tìm kiếm cho Admin
@@ -148,6 +151,7 @@ namespace SportHub.API.Controllers
         [Authorize(Policy = Permissions.UpdateSport)]
         [HttpPut("{id:int}/image")]
         [Consumes("multipart/form-data")]
+        [RequestSizeLimit(6 * 1024 * 1024)]
         public async Task<IActionResult> UpdateImage(
             int id,
             IFormFile file)
@@ -168,24 +172,10 @@ namespace SportHub.API.Controllers
 
                 string? oldImage = sport.IconUrl;
 
-                string imageUrl =
-                    await _imageStorageService.UploadAsync(
-                        file,
-                        "sports"
-                    );
-
-                var result =
-                    await _sportService.UpdateImageAsync(
-                        id,
-                        imageUrl
-                    );
-
-                if (!string.IsNullOrWhiteSpace(oldImage))
-                {
-                    await _imageStorageService.DeleteAsync(
-                        oldImage
-                    );
-                }
+                var result = await ImageReplacement.ReplaceAsync(_imageStorageService, file,
+                    $"sports/{id}", oldImage,
+                    url => _sportService.UpdateImageAsync(id, url), _logger);
+                if (result == null) return NotFound(new { message = "Không tìm thấy môn thể thao." });
 
                 return Ok(result);
             }

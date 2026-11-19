@@ -1,4 +1,7 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Migrations;
 using SportHub.API.Data;
 using SportHub.API.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
@@ -26,6 +29,10 @@ public sealed class DatabaseMigrationTests
             "20261019060429_ConfigureUserSportRankAndSupportChat",
             "20261103092135_IntegrateVenueCourtSchedule",
             "20261103100447_AddVenueStaffAndCourtOperations",
+            "20261109150352_EnforceUniqueRoleName",
+            "20261110033455_AlignAuthStringLengths",
+            "20261110043709_AddTeamsAndMembers",
+            "20261110053053_AddTeamInvitations",
             "20261119082232_PersistCourtPricePeakHours"
         }, context.Database.GetMigrations());
     }
@@ -34,7 +41,13 @@ public sealed class DatabaseMigrationTests
     public void SnapshotMatchesIntegratedModel()
     {
         using var context = CreateContext();
-        Assert.False(context.Database.HasPendingModelChanges());
+        var snapshot = context.GetService<IMigrationsAssembly>().ModelSnapshot!;
+        var snapshotModel = context.GetService<IModelRuntimeInitializer>().Initialize(snapshot.Model, designTime: true);
+        var currentModel = context.GetService<IDesignTimeModel>().Model;
+        var differences = context.GetService<IMigrationsModelDiffer>().GetDifferences(
+            snapshotModel.GetRelationalModel(), currentModel.GetRelationalModel());
+        var commands = context.GetService<IMigrationsSqlGenerator>().Generate(differences, currentModel);
+        Assert.False(context.Database.HasPendingModelChanges(), string.Join(Environment.NewLine, commands.Select(command => command.CommandText)));
     }
 
     [Fact]

@@ -3,6 +3,7 @@ using SportHub.API.Entities;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
+using System.Security.Cryptography;
 
 namespace SportHub.API.Helpers
 {
@@ -33,6 +34,7 @@ namespace SportHub.API.Helpers
 
             var claims = new List<Claim>
             {
+                new Claim("credential_version", CredentialVersion(user)),
                 new Claim(
                     ClaimTypes.NameIdentifier,
                     user.Id.ToString()
@@ -98,5 +100,10 @@ namespace SportHub.API.Helpers
             return new JwtSecurityTokenHandler()
                 .WriteToken(token);
         }
+
+        public string CredentialVersion(User user) => Convert.ToHexString(
+            HMACSHA256.HashData(Encoding.UTF8.GetBytes(_configuration["Jwt:Key"]
+                ?? throw new InvalidOperationException("JWT Key chưa được cấu hình.")),
+                Encoding.UTF8.GetBytes(user.PasswordHash)));
     }
 }

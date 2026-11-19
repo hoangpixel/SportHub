@@ -8,14 +8,19 @@ using SportHub.API.Services.Interfaces;
 namespace SportHub.API.Controllers
 {
     [ApiController]
+    [ServiceFilter(typeof(ApiExceptionFilter))]
     [Route("api/admin/users")]
     public class AdminUsersController : ControllerBase
     {
         private readonly IUserService _userService;
+        private readonly IImageStorageService _images;
+        private readonly ILogger<AdminUsersController> _logger;
 
-        public AdminUsersController(IUserService userService)
+        public AdminUsersController(IUserService userService, IImageStorageService images, ILogger<AdminUsersController> logger)
         {
             _userService = userService;
+            _images = images;
+            _logger = logger;
         }
 
         // Lấy danh sách người dùng có tìm kiếm, lọc và phân trang
@@ -69,6 +74,11 @@ namespace SportHub.API.Controllers
         [HttpPost]
         public async Task<IActionResult> Create([FromBody] AdminCreateUserRequest request)
         {
+            if (request.Roles != null &&
+                (request.Roles.Count != 1 || !string.Equals(request.Roles[0]?.Trim(), "USER", StringComparison.OrdinalIgnoreCase)) &&
+                !User.HasClaim("permission", Permissions.UpdateUserRoles)) return Forbid();
+            if (!string.Equals(request.Status?.Trim(), "ACTIVE", StringComparison.OrdinalIgnoreCase) &&
+                !User.HasClaim("permission", Permissions.UpdateUserStatus)) return Forbid();
             try
             {
                 var result = await _userService.CreateUserAsync(request);
@@ -89,6 +99,8 @@ namespace SportHub.API.Controllers
         [HttpPut("{id:int}")]
         public async Task<IActionResult> Update(int id, [FromBody] AdminUpdateUserRequest request)
         {
+            if (request.Roles != null && !User.HasClaim("permission", Permissions.UpdateUserRoles)) return Forbid();
+            if (request.Status != null && !User.HasClaim("permission", Permissions.UpdateUserStatus)) return Forbid();
             try
             {
                 var result = await _userService.UpdateUserAsync(id, request);
@@ -158,6 +170,21 @@ namespace SportHub.API.Controllers
             {
                 return BadRequest(new { message = ex.Message });
             }
+        }
+
+        // Existing admin UI supplies the target ID; never route it to /users/me/avatar.
+        [Authorize(Policy = Permissions.UpdateUser)]
+        [HttpPut("{id:int}/avatar")]
+        [Consumes("multipart/form-data")]
+        [RequestSizeLimit(6 * 1024 * 1024)]
+        public async Task<IActionResult> UpdateAvatar(int id, IFormFile file)
+        {
+            var user = await _userService.GetUserByIdAsync(id);
+            if (user == null) return NotFound(new { message = "Không tìm thấy người dùng." });
+            var updated = await ImageReplacement.ReplaceAsync(_images, file, $"avatars/{id}", user.AvatarUrl,
+                url => _userService.UpdateAvatarAsync(id, url), _logger);
+            if (updated == null) return NotFound(new { message = "Không tìm thấy người dùng." });
+            return Ok(await _userService.GetUserByIdAsync(id));
         }
 
         // Xóa tài khoản người dùng

@@ -73,10 +73,9 @@ export const updateAdminUserRoles = (id, roles) => {
 };
 
 export const updateAdminUserAvatar = async (id, file) => {
-  // Nếu có API upload avatar riêng cho admin
   const formData = new FormData();
   formData.append('file', file);
-  return axiosClient.put('/users/me/avatar', formData, {
+  return axiosClient.put(`/admin/users/${id}/avatar`, formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
   });
 };

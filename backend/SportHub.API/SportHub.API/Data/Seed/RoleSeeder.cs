@@ -5,8 +5,9 @@ namespace SportHub.API.Data.Seed
 {
     public static class RoleSeeder
     {
-        public static async Task SeedAsync(AppDbContext context)
+        public static async Task<List<int>> SeedAsync(AppDbContext context)
         {
+            var created = new List<Role>();
             string[] roleNames =
             {
                 "USER",
@@ -22,7 +23,7 @@ namespace SportHub.API.Data.Seed
 
                 if (!exists)
                 {
-                    context.Roles.Add(new Role
+                    var role = new Role
                     {
                         Name = roleName,
                         Description = roleName switch
@@ -34,11 +35,14 @@ namespace SportHub.API.Data.Seed
                             _ => null
                         },
                         CreatedAt = DateTime.Now
-                    });
+                    };
+                    context.Roles.Add(role);
+                    created.Add(role);
                 }
             }
 
             await context.SaveChangesAsync();
+            return created.Select(r => r.Id).ToList();
         }
     }
 }

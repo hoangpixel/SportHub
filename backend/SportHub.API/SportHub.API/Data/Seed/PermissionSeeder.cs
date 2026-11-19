@@ -6,7 +6,7 @@ namespace SportHub.API.Data.Seed
 {
     public static class PermissionSeeder
     {
-        public static async Task SeedAsync(AppDbContext context)
+        public static async Task SeedAsync(AppDbContext context, IReadOnlyCollection<int> newRoleIds)
         {
             // ========================================
             // 1. TẠO PERMISSION NẾU CHƯA CÓ
@@ -127,22 +127,22 @@ namespace SportHub.API.Data.Seed
             string[] adminPermissions = Permissions.All;
 
 
-            if (userRole != null)
+            if (userRole != null && newRoleIds.Contains(userRole.Id))
             {
                 await AssignPermissionsAsync(context, userRole, userPermissions);
             }
 
-            if (ownerRole != null)
+            if (ownerRole != null && newRoleIds.Contains(ownerRole.Id))
             {
                 await AssignPermissionsAsync(context, ownerRole, ownerPermissions);
             }
 
-            if (staffRole != null)
+            if (staffRole != null && newRoleIds.Contains(staffRole.Id))
             {
                 await AssignPermissionsAsync(context, staffRole, staffPermissions);
             }
 
-            if (adminRole != null)
+            if (adminRole != null && newRoleIds.Contains(adminRole.Id))
             {
                 await AssignPermissionsAsync(context, adminRole, adminPermissions);
             }

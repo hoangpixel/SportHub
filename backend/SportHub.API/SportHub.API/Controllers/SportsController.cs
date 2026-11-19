@@ -1,9 +1,11 @@
 using Microsoft.AspNetCore.Mvc;
 using SportHub.API.Services.Interfaces;
+using SportHub.API.Helpers;
 
 namespace SportHub.API.Controllers
 {
     [ApiController]
+    [ServiceFilter(typeof(ApiExceptionFilter))]
     [Route("api/sports")]
     public class SportsController : ControllerBase
     {
