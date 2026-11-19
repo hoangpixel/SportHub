@@ -1,3 +1,15 @@
+export function expandBookingCellGroups(availability, timeline, indices) {
+  const expanded = new Set();
+  for (const index of indices) {
+    const [slot] = getSelectedBookingSlots(availability, timeline, [index]);
+    if (!slot) return [];
+    timeline.forEach((cell, cellIndex) => {
+      if (cell.start >= slot.start && cell.end <= slot.end) expanded.add(cellIndex);
+    });
+  }
+  return [...expanded].sort((first, second) => first - second);
+}
+
 export function getSelectedBookingSlots(availability, timeline, selectedIndices) {
   const selected = new Map();
   for (const index of selectedIndices) {

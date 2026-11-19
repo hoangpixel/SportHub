@@ -6,8 +6,10 @@ import { Button } from '@/components/ui/button';
 import { getCourt, getCourts, getAvailability } from '@/services/venueService';
 import { cn } from '@/services/utils';
 import { showToast } from '@/services/toast';
-import { getSelectedBookingSlots } from '@/services/bookingSelection';
+import { expandBookingCellGroups, getSelectedBookingSlots } from '@/services/bookingSelection';
+import './court-booking.css';
 import { CourtReviews } from '@/components/shared/court-reviews';
+import RecurringBookingPreview from '@/components/shared/recurring-booking-preview';
 
 // Sinh danh sách 7 ngày tiếp theo từ hôm nay
 function generateUpcomingDays() {
@@ -97,6 +99,10 @@ export default function UserCourtBookingPage() {
   const [dragCurrentIndex, setDragCurrentIndex] = useState(null);
   const [colWidth, setColWidth] = useState(100); // 100px mỗi ô 30p để hiển thị trọn vẹn "06:00 - 06:30"
   const timelineScrollRef = useRef(null);
+  const selectionRef = useRef(null);
+  selectionRef.current = { court: selectedCourt, indices: selectedCellIndices };
+  const dragRef = useRef(null);
+  const finishDragRef = useRef(null);
 
   // Thời gian hiện tại theo thời gian thực (cập nhật mỗi 30s)
   const [nowTimeStr, setNowTimeStr] = useState(() => {
@@ -339,218 +345,109 @@ export default function UserCourtBookingPage() {
     return { status: 'closed', price: 0, timeSlotId: null, slot };
   };
 
-  // Click 1 ô: Nếu có preset ca chuẩn thì tự chọn đủ số ô liên tục, hoặc chọn các khung giờ liên tiếp sát nhau
+  const applySelection = (court, indices) => {
+    selectionRef.current = { court, indices };
+    setSelectedCourt(court);
+    setSelectedCellIndices(indices);
+  };
+
   const handleCellClick = (court, slotIndex) => {
-    const cell = getCellData(court, slotIndex);
-    if (cell.status === 'booked' || cell.status === 'closed' || cell.status === 'past') return;
-
-    // Nếu đang chọn trên cùng sân và click vào ô sát cạnh liền kề (ngay sau hoặc ngay trước) -> Mở rộng thêm khung giờ liên tiếp
-    if (selectedCourt?.id === court.id && selectedCellIndices.length > 0) {
-      const minIdx = Math.min(...selectedCellIndices);
-      const maxIdx = Math.max(...selectedCellIndices);
-
-      if (slotIndex === maxIdx + 1) {
-        const nextIndices = [...selectedCellIndices, slotIndex].sort((a, b) => a - b);
-        setSelectedCellIndices(nextIndices);
-        const first = masterTimelineSlots[minIdx];
-        const last = masterTimelineSlots[slotIndex];
-        showToast(`Đã chọn thêm: ${first.start} – ${last.end} (${nextIndices.length * 30} phút)`, 'info');
-        return;
-      }
-
-      if (slotIndex === minIdx - 1) {
-        const nextIndices = [slotIndex, ...selectedCellIndices].sort((a, b) => a - b);
-        setSelectedCellIndices(nextIndices);
-        const first = masterTimelineSlots[slotIndex];
-        const last = masterTimelineSlots[maxIdx];
-        showToast(`Đã chọn thêm: ${first.start} – ${last.end} (${nextIndices.length * 30} phút)`, 'info');
-        return;
-      }
-
-      // Nếu bấm vào chính ô biên (đầu hoặc cuối) -> Thu hẹp bớt 1 ô
-      if (selectedCellIndices.length > 1) {
-        if (slotIndex === maxIdx) {
-          setSelectedCellIndices(selectedCellIndices.filter((idx) => idx !== slotIndex));
-          return;
-        }
-        if (slotIndex === minIdx) {
-          setSelectedCellIndices(selectedCellIndices.filter((idx) => idx !== slotIndex));
-          return;
-        }
-      }
-    }
-
-    // Chế độ tự do: Toggle 1 ô đơn lẻ
-    if (selectedDuration === 0) {
-      if (selectedCourt?.id === court.id && selectedCellIndices.includes(slotIndex)) {
-        const next = selectedCellIndices.filter((idx) => idx !== slotIndex);
-        setSelectedCellIndices(next);
-        if (next.length === 0) setSelectedCourt(null);
-      } else {
-        setSelectedCourt(court);
-        setSelectedCellIndices((prev) => (selectedCourt?.id === court.id ? [...prev, slotIndex].sort((a, b) => a - b) : [slotIndex]));
-      }
+    if (isLoadingAvail || getCellData(court, slotIndex).status !== 'available') return;
+    const availability = courtsAvailabilityMap[court.id] || [];
+    const group = expandBookingCellGroups(availability, masterTimelineSlots, [slotIndex]);
+    if (!group.length || group.some(index => getCellData(court, index).status !== 'available')) return;
+    const previous = selectionRef.current;
+    const sameCourt = previous.court?.id === court.id;
+    if (sameCourt && group.some(index => previous.indices.includes(index))) {
+      const next = previous.indices.filter(index => !group.includes(index));
+      applySelection(next.length ? court : null, next);
       return;
     }
 
-    // Chế độ ca chuẩn (ví dụ 90 phút = 3 ô, 60 phút = 2 ô)
-    const needed = Math.max(1, Math.round(selectedDuration / 30));
-    const targetIndices = [];
-
-    for (let i = slotIndex; i < slotIndex + needed; i++) {
-      if (i >= masterTimelineSlots.length) {
-        showToast('Không đủ thời gian liên tục trước giờ đóng cửa cơ sở.', 'error');
+    let target = group;
+    const adjacent = sameCourt && previous.indices.length > 0
+      && (group[0] === Math.max(...previous.indices) + 1 || group.at(-1) === Math.min(...previous.indices) - 1);
+    if (selectedDuration > 0 && !adjacent) {
+      const count = Math.max(1, Math.round(selectedDuration / 30));
+      target = expandBookingCellGroups(availability, masterTimelineSlots,
+        Array.from({ length: count }, (_, offset) => slotIndex + offset));
+      if (!target.length || target.some(index => getCellData(court, index).status !== 'available')) {
+        showToast('Không đủ khung giờ liên tục còn trống cho thời lượng đã chọn.', 'error');
         return;
       }
-      const cData = getCellData(court, i);
-      if (cData.status === 'booked') {
-        showToast(`Không thể chọn ca ${selectedDuration} phút vì có khung giờ ở giữa đã có người đặt trước.`, 'error');
-        return;
-      }
-      if (cData.status === 'closed') {
-        showToast('Khung giờ này nằm ngoài giờ hoạt động.', 'error');
-        return;
-      }
-      if (cData.status === 'past') {
-        showToast('Khung giờ này đã qua trong ngày hôm nay.', 'error');
-        return;
-      }
-      targetIndices.push(i);
+    } else if (sameCourt) {
+      target = [...new Set([...previous.indices, ...group])].sort((first, second) => first - second);
     }
-
-    // Nếu đang chọn đúng dải này trên sân này thì bỏ chọn
-    const isSame =
-      selectedCourt?.id === court.id &&
-      selectedCellIndices.length === targetIndices.length &&
-      selectedCellIndices.every((val, idx) => val === targetIndices[idx]);
-
-    if (isSame) {
-      setSelectedCellIndices([]);
-      setSelectedCourt(null);
-    } else {
-      setSelectedCourt(court);
-      setSelectedCellIndices(targetIndices);
-      const startStr = masterTimelineSlots[targetIndices[0]].start;
-      const endStr = masterTimelineSlots[targetIndices[targetIndices.length - 1]].end;
-      showToast(`Đã chọn ${court.name}: ${startStr} – ${endStr} (${selectedDuration} phút)`, 'success');
-    }
+    applySelection(court, target);
   };
 
-  // Kéo thả chuột (Drag-to-select)
-  const handleMouseDown = (court, slotIndex, e) => {
-    if (e.button !== 0) return; // Chỉ nhận chuột trái
-    const cell = getCellData(court, slotIndex);
-    if (cell.status === 'booked' || cell.status === 'closed' || cell.status === 'past') return;
-
+  const startDrag = (court, slotIndex) => {
+    if (isLoadingAvail || getCellData(court, slotIndex).status !== 'available') return;
+    dragRef.current = { courtId: court.id, start: slotIndex, end: slotIndex };
     setIsDragging(true);
     setDragCourtId(court.id);
     setDragStartIndex(slotIndex);
     setDragCurrentIndex(slotIndex);
   };
 
-  const handleMouseEnter = (court, slotIndex) => {
-    if (!isDragging) return;
-    if (dragCourtId === court.id) {
-      setDragCurrentIndex(slotIndex);
-    }
+  const handleMouseDown = (court, slotIndex, event) => {
+    if (event.button !== 0) return;
+    startDrag(court, slotIndex);
   };
 
-  const finishDrag = () => {
-    if (!isDragging || dragCourtId === null || dragStartIndex === null || dragCurrentIndex === null) {
-      setIsDragging(false);
-      setDragCourtId(null);
-      setDragStartIndex(null);
-      setDragCurrentIndex(null);
-      return;
-    }
+  const handleMouseEnter = (court, slotIndex) => {
+    if (dragRef.current?.courtId !== court.id) return;
+    dragRef.current.end = slotIndex;
+    setDragCurrentIndex(slotIndex);
+  };
 
-    const court = allCourts.find((c) => c.id === dragCourtId);
-    if (!court) {
-      setIsDragging(false);
-      return;
-    }
-
-    const start = Math.min(dragStartIndex, dragCurrentIndex);
-    const end = Math.max(dragStartIndex, dragCurrentIndex);
-
-    // Nếu chỉ click tại 1 ô
-    if (start === end) {
-      setIsDragging(false);
-      setDragCourtId(null);
-      setDragStartIndex(null);
-      setDragCurrentIndex(null);
-      handleCellClick(court, start);
-      return;
-    }
-
-    // Kéo qua dải nhiều ô liên tục
-    const validIndices = [];
-    for (let i = start; i <= end; i++) {
-      const cData = getCellData(court, i);
-      if (cData.status === 'booked' || cData.status === 'closed' || cData.status === 'past') {
-        if (validIndices.length === 0) {
-          showToast('Khung giờ bắt đầu không khả dụng!', 'error');
-          setIsDragging(false);
-          setDragCourtId(null);
-          setDragStartIndex(null);
-          setDragCurrentIndex(null);
-          return;
-        }
-        showToast(`Đã chọn ${validIndices.length} ô liên tục trước khung giờ không khả dụng.`, 'info');
-        break;
-      }
-      validIndices.push(i);
-    }
-
-    setSelectedCourt(court);
-    setSelectedCellIndices(validIndices);
-
-    const firstSlot = masterTimelineSlots[validIndices[0]];
-    const lastSlot = masterTimelineSlots[validIndices[validIndices.length - 1]];
-    showToast(`Đã kéo chọn ${court.name}: ${firstSlot.start} – ${lastSlot.end} (${validIndices.length * 30} phút)`, 'success');
-
+  const resetDrag = () => {
+    dragRef.current = null;
     setIsDragging(false);
     setDragCourtId(null);
     setDragStartIndex(null);
     setDragCurrentIndex(null);
   };
 
-  // Window global mouseup để không bị kẹt drag
+  const finishDrag = () => {
+    const drag = dragRef.current;
+    resetDrag();
+    if (!drag) return;
+    const court = allCourts.find(candidate => candidate.id === drag.courtId);
+    if (!court) return;
+    if (drag.start === drag.end) {
+      handleCellClick(court, drag.start);
+      return;
+    }
+    const validIndices = [];
+    for (let index = Math.min(drag.start, drag.end); index <= Math.max(drag.start, drag.end); index++) {
+      if (getCellData(court, index).status !== 'available') break;
+      validIndices.push(index);
+    }
+    const expanded = expandBookingCellGroups(courtsAvailabilityMap[court.id] || [], masterTimelineSlots, validIndices);
+    if (!expanded.length || expanded.some(index => getCellData(court, index).status !== 'available')) return;
+    applySelection(court, expanded);
+  };
+  finishDragRef.current = finishDrag;
+
   useEffect(() => {
-    const onWindowMouseUp = () => {
-      if (isDragging) finishDrag();
-    };
+    const onWindowMouseUp = () => finishDragRef.current();
     window.addEventListener('mouseup', onWindowMouseUp);
     return () => window.removeEventListener('mouseup', onWindowMouseUp);
-  }, [isDragging, dragCourtId, dragStartIndex, dragCurrentIndex, allCourts]);
+  }, []);
 
-  // Touch handlers cho vuốt chọn trên điện thoại
-  const handleTouchStart = (court, slotIndex) => {
-    const cell = getCellData(court, slotIndex);
-    if (cell.status === 'booked' || cell.status === 'closed' || cell.status === 'past') return;
-    setIsDragging(true);
-    setDragCourtId(court.id);
-    setDragStartIndex(slotIndex);
-    setDragCurrentIndex(slotIndex);
-  };
-
-  const handleTouchMove = (e) => {
-    if (!isDragging) return;
-    const touch = e.touches[0];
-    const targetElement = document.elementFromPoint(touch.clientX, touch.clientY);
-    const cellBtn = targetElement?.closest('[data-timeline-cell]');
-    if (cellBtn) {
-      const cId = Number(cellBtn.getAttribute('data-court-id'));
-      const sIdx = Number(cellBtn.getAttribute('data-slot-index'));
-      if (cId === dragCourtId && !isNaN(sIdx)) {
-        setDragCurrentIndex(sIdx);
-      }
+  const handleTouchStart = (court, slotIndex) => startDrag(court, slotIndex);
+  const handleTouchMove = event => {
+    if (!dragRef.current) return;
+    const touch = event.touches[0];
+    const cell = document.elementFromPoint(touch.clientX, touch.clientY)?.closest('[data-timeline-cell]');
+    if (cell) {
+      const court = allCourts.find(candidate => candidate.id === Number(cell.getAttribute('data-court-id')));
+      const index = Number(cell.getAttribute('data-slot-index'));
+      if (court && Number.isInteger(index)) handleMouseEnter(court, index);
     }
   };
-
-  const handleTouchEnd = () => {
-    if (isDragging) finishDrag();
-  };
+  const handleTouchEnd = () => finishDragRef.current();
 
   // Danh sách các khung giờ được chọn để tính tiền & truyền sang trang Xác nhận
   const selectedSlotsData = useMemo(() => {
@@ -860,7 +757,7 @@ export default function UserCourtBookingPage() {
                             const isCurrentSlot = currentDay.isToday && nowTimeStr >= slot.start && nowTimeStr < slot.end;
 
                             // Kiểm tra xem ô này có đang được chọn không
-const isSelected = isCourtFocused && selectedSlotsData.some(selected => selected.id === cell.timeSlotId);
+                            const isSelected = isCourtFocused && selectedCellIndices.includes(sIdx);
 
                             // Kiểm tra xem ô này có đang nằm trong dải kéo chuột không
                             const inDragRange =
@@ -882,19 +779,22 @@ const isSelected = isCourtFocused && selectedSlotsData.some(selected => selected
                               >
                                 {isPast ? (
                                   <div
-                                    className="h-14 w-full bg-muted/30 text-muted-foreground/40 flex items-center justify-center font-medium text-[10px] cursor-not-allowed select-none"
+                                    className="booking-timeline-cell"
+                                    data-state="unavailable"
                                     title="Khung giờ đã qua"
                                   >
                                     Đã qua
                                   </div>
                                 ) : isClosed ? (
                                   <div
-                                    className="h-14 w-full bg-muted/40 cursor-not-allowed opacity-50"
+                                    className="booking-timeline-cell"
+                                    data-state="unavailable"
                                     title="Ngoài giờ mở cửa"
                                   />
                                 ) : isBooked ? (
                                   <div
-                                    className="h-14 w-full bg-muted/80 text-muted-foreground/60 flex items-center justify-center font-bold text-[10px] cursor-not-allowed border-dashed"
+                                    className="booking-timeline-cell"
+                                    data-state="unavailable"
                                     title="Đã có người đặt trước"
                                   >
                                     Đã đặt
@@ -905,25 +805,23 @@ const isSelected = isCourtFocused && selectedSlotsData.some(selected => selected
                                     data-timeline-cell="true"
                                     data-court-id={court.id}
                                     data-slot-index={sIdx}
+                                    data-state={isSelected ? 'selected' : inDragRange ? 'preview' : 'available'}
+                                    aria-pressed={isSelected}
+                                    aria-label={`${court.name} · ${slot.start} - ${slot.end}`}
+                                    disabled={isLoadingAvail}
+                                    onClick={event => { if (event.detail === 0) handleCellClick(court, sIdx); }}
                                     onMouseDown={(e) => handleMouseDown(court, sIdx, e)}
                                     onMouseEnter={() => handleMouseEnter(court, sIdx)}
                                     onTouchStart={() => handleTouchStart(court, sIdx)}
                                     title={`${court.name} · ${slot.start} - ${slot.end} (${cell.price.toLocaleString('vi-VN')}đ)`}
-                                    className={cn(
-                                      'h-14 w-full transition-all flex flex-col items-center justify-center cursor-pointer relative',
-                                      isSelected
-                                        ? 'bg-emerald-600 text-white font-bold shadow-xs'
-                                        : inDragRange
-                                        ? 'bg-blue-600 text-white font-bold shadow-xs scale-[1.02]'
-                                        : 'bg-card hover:bg-emerald-50 dark:hover:bg-emerald-950/30'
-                                    )}
+                                    className="booking-timeline-cell"
                                   >
-                                    {isSelected ? (
+                                    {isLoadingAvail ? null : isSelected ? (
                                       <Check className="size-4 text-white" />
                                     ) : inDragRange ? (
                                       <span className="text-[11px]">✓</span>
                                     ) : (
-                                      <span className="text-xs text-muted-foreground/20 hover:text-muted-foreground/80 font-mono font-bold">
+                                      <span aria-hidden="true" className="booking-timeline-cell__plus">
                                         +
                                       </span>
                                     )}
@@ -946,13 +844,13 @@ const isSelected = isCourtFocused && selectedSlotsData.some(selected => selected
         <div className="flex flex-wrap items-center justify-between gap-4 text-xs text-muted-foreground pt-1">
           <div className="flex items-center gap-4 flex-wrap">
             <span className="flex items-center gap-1.5">
-              <span className="size-3 rounded-sm border border-border bg-card"></span> Còn trống
+              <span className="size-3 rounded-sm border border-emerald-400 bg-emerald-50 dark:bg-emerald-950"></span> Còn trống (+)
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="size-3 rounded-sm bg-emerald-600"></span> Đang chọn
+              <span className="size-3 rounded-sm bg-emerald-700 text-white text-[9px] text-center">✓</span> Đang chọn
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="size-3 rounded-sm bg-blue-600"></span> Đang kéo chuột
+              <span className="size-3 rounded-sm border border-dashed border-white bg-emerald-700"></span> Đang kéo chuột
             </span>
             <span className="flex items-center gap-1.5">
               <span className="size-3 rounded-sm bg-muted/80"></span> Đã đặt
@@ -971,6 +869,7 @@ const isSelected = isCourtFocused && selectedSlotsData.some(selected => selected
         </div>
 
         {/* THANH TỔNG KẾT ĐẶT SÂN & TIẾP TỤC (STICKY BOTTOM BAR) */}
+        <RecurringBookingPreview courts={allCourts} courtId={currentCourt.id} date={currentDay.dateStr} />
         <CourtReviews courtId={currentCourt?.id} />
 
         <div className="sticky bottom-4 z-30 bg-card/95 backdrop-blur-md border border-border p-4 rounded-2xl shadow-xl flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">

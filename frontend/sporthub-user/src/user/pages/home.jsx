@@ -285,7 +285,7 @@ export default function UserHomePage() {
     },
     {
       q: 'Tôi muốn đặt lịch cố định hàng tuần (lịch cứng) được không?',
-      a: 'Hoàn toàn được! Bạn có thể chọn chức năng "Đặt lịch định kỳ" khi chọn khung giờ hoặc liên hệ trực tiếp hotline để được giữ khung giờ quen thuộc theo tháng với giá ưu đãi.',
+      a: 'Hiện màn đặt sân hỗ trợ xem trước lịch trống và giá của 4 buổi hàng tuần, chưa hỗ trợ lưu hoặc thanh toán cả chuỗi. Đặt từng ngày vẫn dùng luồng đặt sân hiện có; điều kiện hợp đồng thuê cố định cần trao đổi với chủ sân.',
     },
     {
       q: 'Đến sân thi đấu thì check-in nhận sân như thế nào?',

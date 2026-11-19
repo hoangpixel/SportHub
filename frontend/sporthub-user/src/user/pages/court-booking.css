@@ -1,0 +1,65 @@
+.booking-timeline-cell {
+  --cell-free-bg: #ecfdf5;
+  --cell-free-hover: #d1fae5;
+  --cell-free-border: #6ee7b7;
+  --cell-free-text: #065f46;
+  --cell-disabled-bg: #e5e7eb;
+  --cell-disabled-text: #4b5563;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  width: 100%;
+  height: 3.5rem;
+  border: 1px solid var(--cell-free-border);
+  background: var(--cell-free-bg);
+  color: var(--cell-free-text);
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: none;
+}
+
+:where(.dark, [data-theme='dark']) .booking-timeline-cell {
+  --cell-free-bg: #052e24;
+  --cell-free-hover: #064e3b;
+  --cell-free-border: #10b981;
+  --cell-free-text: #a7f3d0;
+  --cell-disabled-bg: #27272a;
+  --cell-disabled-text: #a1a1aa;
+}
+
+.booking-timeline-cell[data-state='available']:hover {
+  background: var(--cell-free-hover);
+}
+
+.booking-timeline-cell[data-state='selected'],
+.booking-timeline-cell[data-state='preview'] {
+  background: #047857;
+  color: #fff;
+  border-color: #065f46;
+}
+
+.booking-timeline-cell[data-state='preview'] {
+  border-style: dashed;
+}
+
+.booking-timeline-cell[data-state='unavailable'],
+.booking-timeline-cell:disabled {
+  background: var(--cell-disabled-bg);
+  border-color: var(--cell-disabled-text);
+  color: var(--cell-disabled-text);
+  font-size: 0.625rem;
+  cursor: not-allowed;
+}
+
+.booking-timeline-cell:focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: -3px;
+  z-index: 1;
+}
+
+.booking-timeline-cell__plus {
+  color: inherit;
+  font-size: 1.25rem;
+  line-height: 1;
+}
