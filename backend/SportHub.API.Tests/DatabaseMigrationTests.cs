@@ -1,5 +1,10 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Migrations;
 using SportHub.API.Data;
+using SportHub.API.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Xunit;
 
 namespace SportHub.API.Tests;
@@ -23,7 +28,12 @@ public sealed class DatabaseMigrationTests
             "20261003013323_AddDefaultMatchDurationMinutesToSport",
             "20261019060429_ConfigureUserSportRankAndSupportChat",
             "20261103092135_IntegrateVenueCourtSchedule",
-            "20261103100447_AddVenueStaffAndCourtOperations"
+            "20261103100447_AddVenueStaffAndCourtOperations",
+            "20261109150352_EnforceUniqueRoleName",
+            "20261110033455_AlignAuthStringLengths",
+            "20261110043709_AddTeamsAndMembers",
+            "20261110053053_AddTeamInvitations",
+            "20261119082232_PersistCourtPricePeakHours"
         }, context.Database.GetMigrations());
     }
 
@@ -31,6 +41,28 @@ public sealed class DatabaseMigrationTests
     public void SnapshotMatchesIntegratedModel()
     {
         using var context = CreateContext();
-        Assert.False(context.Database.HasPendingModelChanges());
+        var snapshot = context.GetService<IMigrationsAssembly>().ModelSnapshot!;
+        var snapshotModel = context.GetService<IModelRuntimeInitializer>().Initialize(snapshot.Model, designTime: true);
+        var currentModel = context.GetService<IDesignTimeModel>().Model;
+        var differences = context.GetService<IMigrationsModelDiffer>().GetDifferences(
+            snapshotModel.GetRelationalModel(), currentModel.GetRelationalModel());
+        var commands = context.GetService<IMigrationsSqlGenerator>().Generate(differences, currentModel);
+        Assert.False(context.Database.HasPendingModelChanges(), string.Join(Environment.NewLine, commands.Select(command => command.CommandText)));
+    }
+
+    [Fact]
+    public void PeakMigrationAddsOnlyNullableMetadataWithoutGuessingLegacyData()
+    {
+        var operations = new PersistCourtPricePeakHours().UpOperations;
+        Assert.Equal(3, operations.Count);
+        Assert.All(operations, operation => {
+            var column = Assert.IsType<AddColumnOperation>(operation);
+            Assert.Equal("court_prices", column.Table);
+            Assert.True(column.IsNullable);
+            Assert.Null(column.DefaultValue);
+            Assert.Null(column.DefaultValueSql);
+        });
+        Assert.Equal(new[] { "is_peak", "peak_end_time", "peak_start_time" },
+            operations.Cast<AddColumnOperation>().Select(column => column.Name));
     }
 }

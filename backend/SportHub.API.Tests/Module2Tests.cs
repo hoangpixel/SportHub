@@ -45,6 +45,229 @@ public sealed class Module2Tests : IDisposable
     }
 
     [Fact]
+    public async Task CreatingCourtWithoutVenueHoursDoesNotPersistDefaults()
+    {
+        var result = Assert.IsType<CreatedAtActionResult>(await courts.CreateCourt(new() { VenueId = 1, SportId = 1, Name = "New" }));
+        var created = Assert.IsType<CourtSummaryDto>(result.Value);
+        Assert.False(await context.CourtSchedules.AnyAsync(schedule => schedule.CourtId == created.Id));
+        Assert.False(await context.CourtPrices.AnyAsync(price => price.CourtId == created.Id));
+    }
+
+    [Fact]
+    public async Task GenerationWithoutPeakExplicitlyClearsPreviousConfiguration()
+    {
+        var existing = await context.CourtPrices.SingleAsync();
+        existing.IsPeak = true;
+        existing.PeakStartTime = TimeSpan.FromHours(8);
+        existing.PeakEndTime = TimeSpan.FromHours(10);
+        await context.SaveChangesAsync();
+        Assert.IsType<OkObjectResult>(await courts.AutoGenerateCourtPrices(1, new() { DurationMinutes = 60, BasePrice = 100 }));
+        context.ChangeTracker.Clear();
+        Assert.All(await context.CourtPrices.ToListAsync(), price => {
+            Assert.False(price.IsPeak);
+            Assert.Null(price.PeakStartTime);
+            Assert.Null(price.PeakEndTime);
+        });
+    }
+
+    [Fact]
+    public async Task CourtPriceShortcutUsesPersistedPeakInsteadOfEveningAssumption()
+    {
+        var price = await context.CourtPrices.SingleAsync();
+        price.IsPeak = true;
+        price.PeakStartTime = TimeSpan.FromHours(8);
+        price.PeakEndTime = TimeSpan.FromHours(10);
+        await context.SaveChangesAsync();
+        Assert.IsType<NoContentResult>(await courts.UpdateCourt(1, new() { Name = "Own court", BasePrice = 30, PeakPrice = 50 }));
+        Assert.Equal(50, price.Price);
+        Assert.True(price.IsPeak);
+        Assert.Equal(TimeSpan.FromHours(8), price.PeakStartTime);
+    }
+
+    [Theory]
+    [InlineData(30)]
+    [InlineData(60)]
+    [InlineData(90)]
+    public async Task GeneratedPeakFlagsAndRangePersistEvenWithEqualPrices(int duration)
+    {
+        var schedule = await context.CourtSchedules.SingleAsync();
+        schedule.OpenTime = TimeSpan.FromHours(20);
+        schedule.CloseTime = TimeSpan.FromDays(1);
+        await context.SaveChangesAsync();
+        var request = new AutoGenerateCourtPricesDto { DurationMinutes = duration, BasePrice = 100, PeakPrice = 100,
+            DayOfWeek = (int)date.DayOfWeek, PeakStartTime = TimeSpan.FromHours(21), PeakEndTime = TimeSpan.FromDays(1) };
+        Assert.IsType<OkObjectResult>(await courts.AutoGenerateCourtPrices(1, request));
+        context.ChangeTracker.Clear();
+        var reloaded = Assert.IsAssignableFrom<IEnumerable<CourtPriceDto>>(
+            Assert.IsType<OkObjectResult>(await courts.GetCourtPrices(1)).Value).Where(price => price.DayOfWeek == date.DayOfWeek).ToList();
+        Assert.NotEmpty(reloaded);
+        Assert.All(reloaded, price => {
+            Assert.Equal(request.PeakStartTime, price.PeakStartTime);
+            Assert.Equal(request.PeakEndTime, price.PeakEndTime);
+            Assert.Equal(price.StartTime >= request.PeakStartTime, price.IsPeak);
+        });
+        foreach (var response in new[] { await courts.GetCourtBaseSlots(1, date), await courts.GetAvailability(1, date) })
+        {
+            var slots = Assert.IsType<List<CourtBaseSlotDto>>(Assert.IsType<OkObjectResult>(response).Value);
+            Assert.All(slots, slot => {
+                Assert.NotNull(slot.IsPeak);
+                Assert.Equal(slot.StartTime >= request.PeakStartTime, slot.IsPeak);
+                Assert.Equal(TimeSpan.FromDays(1), slot.PeakEndTime);
+            });
+            Assert.Contains(slots, slot => slot.IsPeak == true);
+        }
+        var json = System.Text.Json.JsonSerializer.SerializeToElement(reloaded, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        Assert.All(json.EnumerateArray(), row => Assert.True(row.TryGetProperty("isPeak", out _)));
+    }
+
+    [Fact]
+    public async Task ManualPriceOnlyUpdatePreservesPeakMetadataAndCanExplicitlyConfigureLegacy()
+    {
+        var existing = await context.CourtPrices.SingleAsync();
+        existing.IsPeak = true; existing.PeakStartTime = TimeSpan.FromHours(7); existing.PeakEndTime = TimeSpan.FromHours(9);
+        await context.SaveChangesAsync();
+        Assert.IsType<NoContentResult>(await courts.UpdateCourtPrices(1, [new() { TimeSlotId = 1, Price = 0 }]));
+        context.ChangeTracker.Clear();
+        var saved = await context.CourtPrices.SingleAsync();
+        Assert.True(saved.IsPeak); Assert.Equal(TimeSpan.FromHours(7), saved.PeakStartTime);
+        Assert.Equal(TimeSpan.FromHours(9), saved.PeakEndTime); Assert.Equal(0, saved.Price);
+        Assert.IsType<NoContentResult>(await courts.UpdateCourtPrices(1, [new() { TimeSlotId = 2, Price = 999, IsPeak = false }]));
+        Assert.False((await context.CourtPrices.SingleAsync()).IsPeak);
+    }
+
+    [Theory]
+    [InlineData(8, -1)]
+    [InlineData(-1, 9)]
+    [InlineData(10, 9)]
+    [InlineData(9, 9)]
+    [InlineData(8, 25)]
+    public async Task InvalidManualPeakRangeNeverReplacesPrices(int start, int end)
+    {
+        Assert.IsType<BadRequestObjectResult>(await courts.UpdateCourtPrices(1, [new() { TimeSlotId = 1, Price = 200,
+            PeakStartTime = start < 0 ? null : TimeSpan.FromHours(start), PeakEndTime = end < 0 ? null : TimeSpan.FromHours(end) }]));
+        Assert.Equal(100, (await context.CourtPrices.SingleAsync()).Price);
+    }
+
+    [Fact]
+    public async Task ManualPeakRangesRequireConsistentFlagsAndUnambiguousEffectivePeriods()
+    {
+        Assert.IsType<BadRequestObjectResult>(await courts.UpdateCourtPrices(1, [new() { TimeSlotId = 1, Price = 100,
+            IsPeak = false, PeakStartTime = TimeSpan.FromHours(8), PeakEndTime = TimeSpan.FromHours(10) }]));
+        var rows = new List<SetCourtPriceDto> {
+            new() { TimeSlotId = 1, Price = 100, PeakStartTime = TimeSpan.FromHours(8), PeakEndTime = TimeSpan.FromHours(9),
+                EffectiveFrom = date, EffectiveTo = date.AddDays(1) },
+            new() { TimeSlotId = 2, Price = 100, PeakStartTime = TimeSpan.FromHours(9), PeakEndTime = TimeSpan.FromHours(10),
+                EffectiveFrom = date.AddDays(1), EffectiveTo = date.AddDays(3) }
+        };
+        Assert.IsType<ConflictObjectResult>(await courts.UpdateCourtPrices(1, rows));
+        Assert.Equal(100, (await context.CourtPrices.SingleAsync()).Price);
+        rows[1].EffectiveFrom = date.AddDays(2);
+        Assert.IsType<NoContentResult>(await courts.UpdateCourtPrices(1, rows));
+        Assert.All(await context.CourtPrices.ToListAsync(), row => Assert.True(row.IsPeak));
+    }
+
+    [Fact]
+    public async Task LegacyPeakIsReturnedAsUnknownAndIsNeverInferredFromPrice()
+    {
+        var prices = Assert.IsAssignableFrom<IEnumerable<CourtPriceDto>>(Assert.IsType<OkObjectResult>(await courts.GetCourtPrices(1)).Value);
+        Assert.Null(Assert.Single(prices).IsPeak);
+        var slots = Assert.IsType<List<CourtBaseSlotDto>>(Assert.IsType<OkObjectResult>(await courts.GetAvailability(1, date)).Value);
+        Assert.Null(Assert.Single(slots).IsPeak);
+        Assert.IsType<NoContentResult>(await courts.UpdateCourtPrices(1, [new() { TimeSlotId = 1, Price = 10000 }]));
+        Assert.Null((await context.CourtPrices.SingleAsync()).IsPeak);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task UpdatingCourtHonorsExplicitZeroAndPreservesOmittedPrice(bool updatePeak)
+    {
+        context.TimeSlots.Add(new TimeSlot { Id = 3, StartTime = TimeSpan.FromHours(18), EndTime = TimeSpan.FromHours(19) });
+        context.CourtPrices.Add(new CourtPrice { CourtId = 1, TimeSlotId = 3, Price = 200 });
+        await context.SaveChangesAsync();
+        Assert.IsType<NoContentResult>(await courts.UpdateCourt(1, new() { Name = "Own court",
+            BasePrice = updatePeak ? null : 0, PeakPrice = updatePeak ? 0 : null }));
+        Assert.Equal(updatePeak ? 100 : 0, (await context.CourtPrices.SingleAsync(price => price.TimeSlotId == 1)).Price);
+        Assert.Equal(updatePeak ? 0 : 200, (await context.CourtPrices.SingleAsync(price => price.TimeSlotId == 3)).Price);
+        var invalid = new UpdateCourtDto { Name = "Court", BasePrice = -1 };
+        Assert.False(Validator.TryValidateObject(invalid, new ValidationContext(invalid), new List<ValidationResult>(), true));
+    }
+
+    [Fact]
+    public async Task CreatingCourtPreservesExplicitZeroPrice()
+    {
+        var venue = await context.Venues.FindAsync(1);
+        venue!.OpenTime = TimeSpan.FromHours(6);
+        venue.CloseTime = TimeSpan.FromHours(22);
+        await context.SaveChangesAsync();
+        var result = Assert.IsType<CreatedAtActionResult>(await courts.CreateCourt(new() {
+            VenueId = 1, SportId = 1, Name = "Free court", BasePrice = 0, PeakPrice = 0 }));
+        var created = Assert.IsType<CourtSummaryDto>(result.Value);
+        var prices = await context.CourtPrices.Where(price => price.CourtId == created.Id).ToListAsync();
+        Assert.NotEmpty(prices);
+        Assert.All(prices, price => Assert.Equal(0m, price.Price));
+    }
+
+    [Theory]
+    [InlineData(1440, 1, 17, 21)]
+    [InlineData(0, 1, 17, 21)]
+    [InlineData(-1, 1, 17, 21)]
+    [InlineData(30, 7, 17, 21)]
+    [InlineData(30, -1, 17, 21)]
+    [InlineData(30, 1, 21, 17)]
+    public async Task InvalidGenerationNeverDeletesExistingPrices(int duration, int day, int peakStart, int peakEnd)
+    {
+        var schedule = await context.CourtSchedules.SingleAsync();
+        schedule.DayOfWeek = 1;
+        await context.SaveChangesAsync();
+        var result = await courts.AutoGenerateCourtPrices(1, new() { DurationMinutes = duration, DayOfWeek = day,
+            BasePrice = 50, PeakStartTime = TimeSpan.FromHours(peakStart), PeakEndTime = TimeSpan.FromHours(peakEnd) });
+        Assert.IsType<BadRequestObjectResult>(result);
+        Assert.Equal(100m, (await context.CourtPrices.SingleAsync()).Price);
+        Assert.Equal(2, await context.TimeSlots.CountAsync());
+    }
+
+    [Fact]
+    public async Task GenerationUsesSelectedDayAndPreservesZeroPrice()
+    {
+        (await context.CourtSchedules.SingleAsync()).DayOfWeek = 2;
+        context.CourtSchedules.Add(new CourtSchedule { CourtId = 1, DayOfWeek = 1,
+            OpenTime = TimeSpan.FromHours(17), CloseTime = TimeSpan.FromHours(18.5) });
+        await context.SaveChangesAsync();
+        var result = await courts.AutoGenerateCourtPrices(1, new() { DayOfWeek = 1, DurationMinutes = 90,
+            BasePrice = 100, PeakPrice = 0, PeakStartTime = TimeSpan.FromHours(17), PeakEndTime = TimeSpan.FromHours(21) });
+        Assert.IsType<OkObjectResult>(result);
+        var price = await context.CourtPrices.Include(price => price.TimeSlot).SingleAsync(price => price.DayOfWeek == 1);
+        Assert.Equal(0m, price.Price);
+        Assert.Equal(TimeSpan.FromHours(17), price.TimeSlot!.StartTime);
+        Assert.Equal(TimeSpan.FromMinutes(90), price.TimeSlot.EndTime - price.TimeSlot.StartTime);
+    }
+
+    [Fact]
+    public async Task OtherOwnerCannotGeneratePricesOrDeactivateCourtOrVenue()
+    {
+        Assert.IsType<ForbidResult>(await courts.AutoGenerateCourtPrices(2, new() { DurationMinutes = 60, BasePrice = 10 }));
+        Assert.IsType<ForbidResult>(await courts.ToggleCourtStatus(2, false));
+        Assert.IsType<ForbidResult>(await venues.ToggleVenueStatus(2, false));
+        Assert.NotEqual("INACTIVE", (await context.Courts.FindAsync(2))!.Status);
+    }
+
+    [Fact]
+    public async Task PricePeriodsAllowDisjointRangesAndRejectOverlapsWithoutMutation()
+    {
+        var rows = new List<SetCourtPriceDto> {
+            new() { TimeSlotId = 1, Price = 10, EffectiveFrom = date, EffectiveTo = date.AddDays(2) },
+            new() { TimeSlotId = 1, Price = 20, EffectiveFrom = date.AddDays(3), EffectiveTo = date.AddDays(5) }
+        };
+        Assert.IsType<NoContentResult>(await courts.UpdateCourtPrices(1, rows));
+        rows[1].EffectiveFrom = date.AddDays(2);
+        Assert.IsType<ConflictObjectResult>(await courts.UpdateCourtPrices(1, rows));
+        Assert.Equal(2, await context.CourtPrices.CountAsync());
+        rows[1].EffectiveFrom = date.AddDays(6);
+        Assert.IsType<BadRequestObjectResult>(await courts.UpdateCourtPrices(1, rows));
+    }
+
+    [Fact]
     public void OwnershipRequiresOwnerRoleAndMatchingIdentity()
     {
         Assert.True(VenueAccess.CanManage(courts.User, 1));
@@ -63,6 +286,9 @@ public sealed class Module2Tests : IDisposable
         Assert.IsType<ForbidResult>(await courts.UpdateCourt(2, new() { Name = "Changed" }));
         Assert.IsType<ForbidResult>(await courts.UpdateCourtSchedule(2, new()));
         Assert.IsType<ForbidResult>(await courts.UpdateCourtPrices(2, new()));
+        Assert.IsType<ForbidResult>(await courts.AutoGenerateCourtPrices(2, new() {
+            DurationMinutes = 30, BasePrice = 100, PeakPrice = 200,
+            PeakStartTime = TimeSpan.FromHours(18), PeakEndTime = TimeSpan.FromDays(1) }));
         Assert.IsType<ForbidResult>(await courts.ToggleCourtStatus(2, false));
         Assert.IsType<ForbidResult>(await courts.CreateCourt(new() { Name = "New", VenueId = 2, SportId = 1 }));
         Assert.Equal("Other court", (await context.Courts.FindAsync(2))!.Name);
@@ -123,9 +349,36 @@ public sealed class Module2Tests : IDisposable
         usage.Reservations = [new(date.AddHours(9), date.AddHours(10))];
         var slots = Assert.IsType<List<CourtBaseSlotDto>>(Assert.IsType<OkObjectResult>(await courts.GetAvailability(1, date)).Value);
         Assert.True(Assert.Single(slots).IsAvailable);
+        Assert.False(slots[0].IsPast);
+        Assert.False(slots[0].IsOccupied);
         usage.Reservations = [new(date.AddHours(8.5), date.AddHours(9.5))];
         slots = Assert.IsType<List<CourtBaseSlotDto>>(Assert.IsType<OkObjectResult>(await courts.GetAvailability(1, date)).Value);
         Assert.False(Assert.Single(slots).IsAvailable);
+        Assert.False(slots[0].IsPast);
+        Assert.True(slots[0].IsOccupied);
+    }
+
+    [Fact]
+    public async Task PastEmptySlotIsNotOccupied()
+    {
+        var pastDate = date.AddDays(-7);
+        var slots = Assert.IsType<List<CourtBaseSlotDto>>(Assert.IsType<OkObjectResult>(await courts.GetAvailability(1, pastDate)).Value);
+        var slot = Assert.Single(slots);
+        Assert.True(slot.IsPast);
+        Assert.False(slot.IsOccupied);
+        Assert.False(slot.IsAvailable);
+    }
+
+    [Fact]
+    public async Task PastOccupiedSlotRetainsOccupancy()
+    {
+        var pastDate = date.AddDays(-7);
+        usage.Reservations = [new(pastDate.AddHours(8), pastDate.AddHours(9))];
+        var slots = Assert.IsType<List<CourtBaseSlotDto>>(Assert.IsType<OkObjectResult>(await courts.GetAvailability(1, pastDate)).Value);
+        var slot = Assert.Single(slots);
+        Assert.True(slot.IsPast);
+        Assert.True(slot.IsOccupied);
+        Assert.False(slot.IsAvailable);
     }
 
     [Fact]
@@ -238,7 +491,13 @@ public sealed class Module2Tests : IDisposable
         var summary = Assert.Single(result.Items);
 
         Assert.Equal(300, summary.BasePrice);
-        Assert.Equal(300, summary.PeakPrice);
+        Assert.Null(summary.PeakPrice);
+        var configured = await context.CourtPrices.SingleAsync(price => price.Price == 300);
+        configured.IsPeak = true;
+        await context.SaveChangesAsync();
+        action = await courts.GetCourts(new() { Date = date, VenueId = 1 });
+        result = Assert.IsType<PagedResponse<CourtSummaryDto>>(Assert.IsType<OkObjectResult>(action.Result).Value);
+        Assert.Equal(300, Assert.Single(result.Items).PeakPrice);
     }
 
     [Fact]
@@ -277,7 +536,9 @@ public sealed class Module2Tests : IDisposable
     [Fact]
     public async Task InvalidDateAndPriceRangesReturnBadRequest()
     {
-        Assert.IsType<BadRequestObjectResult>(await courts.GetAvailability(1, date.AddYears(-50)));
+        Assert.IsType<BadRequestObjectResult>(await courts.GetAvailability(1, date.AddHours(1)));
+        Assert.IsType<BadRequestObjectResult>(await courts.GetAvailability(1, null));
+        Assert.IsType<BadRequestObjectResult>(await courts.GetAvailability(1, DateTime.MaxValue.Date));
         Assert.IsType<BadRequestObjectResult>(await courts.GetCourtBaseSlots(1, null));
         Assert.IsType<BadRequestObjectResult>((await courts.GetCourts(new() { OnlyAvailable = true })).Result);
         Assert.IsType<BadRequestObjectResult>((await courts.GetCourts(new() { MinPrice = 100, MaxPrice = 10 })).Result);
@@ -297,10 +558,10 @@ public sealed class Module2Tests : IDisposable
     [InlineData(nameof(TimeSlotsController.CreateTimeSlot))]
     [InlineData(nameof(TimeSlotsController.UpdateTimeSlot))]
     [InlineData(nameof(TimeSlotsController.DeactivateTimeSlot))]
-    public void SharedTimeSlotMutationsRequireAdmin(string method)
+    public void SharedTimeSlotManagementRequiresExplicitPermission(string method)
     {
         var attribute = Assert.Single(typeof(TimeSlotsController).GetMethod(method)!.GetCustomAttributes(typeof(AuthorizeAttribute), true).Cast<AuthorizeAttribute>());
-        Assert.Null(attribute.Roles);
+        Assert.Equal(Permissions.ManageOwnCourts, attribute.Policy);
     }
 
     [Fact]
