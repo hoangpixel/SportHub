@@ -37,6 +37,7 @@ export default function TournamentDetailPage() {
     const [scoreError, setScoreError] = useState('');
 
     const loadData = async () => {
+        setLoading(true);
         try {
             const [tData, bData, cData] = await Promise.all([
                 getTournament(tournamentId),
@@ -50,16 +51,15 @@ export default function TournamentDetailPage() {
             if (bData && bData.length > 0) {
                 setBracketRounds(bData);
             } else {
-                // If API returns no bracket, check mock
                 setBracketRounds([]);
             }
 
             if (cData && cData.length > 0) {
                 setCourts(cData);
             }
-        } catch {
-            const mock = mockTournaments.find(x => x.id === tournamentId);
-            setTournament(mock || null);
+        } catch (error) {
+            setTournament(null);
+            setLoadError(apiError(error));
         } finally {
             setLoading(false);
         }
