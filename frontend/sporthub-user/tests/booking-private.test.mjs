@@ -3,11 +3,13 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import { getSelectedBookingSlots } from '../src/services/bookingSelection.js';
+import { bookingPage } from './helpers/booking-page.mjs';
+import { loadComponent, render as renderDom, element, wrapper, icons } from './helpers/render-component.mjs';
 
-let server, Confirm, Payment, Picker, client, fixture;
+let server, Confirm, Payment, client, fixture;
 const actualSlots = [
-  { timeSlotId: 43, startTime: '08:00:00', endTime: '09:00:00', price: 140, isAvailable: true },
-  { timeSlotId: 57, startTime: '09:00:00', endTime: '10:00:00', price: 250, isAvailable: true },
+  { timeSlotId: 43, startTime: '08:00:00', endTime: '09:00:00', price: 140, isAvailable: true, isPast: false, isOccupied: false },
+  { timeSlotId: 57, startTime: '09:00:00', endTime: '10:00:00', price: 250, isAvailable: true, isPast: false, isOccupied: false },
 ];
 const court = { id: 8, name: 'Court 8', sportName: 'Badminton' };
 const selectedSlots = [{ id: 43, start: '08:00', end: '09:00', price: 140 }, { id: 57, start: '09:00', end: '10:00', price: 250 }];
@@ -47,7 +49,6 @@ before(async () => {
   }] });
   ({ default: Confirm } = await server.ssrLoadModule('/src/user/pages/booking-confirm.jsx'));
   ({ default: Payment } = await server.ssrLoadModule('/src/user/pages/payment.jsx'));
-  ({ default: Picker } = await server.ssrLoadModule('/src/user/pages/court-booking.jsx'));
   ({ default: client } = await server.ssrLoadModule('/src/config/axiosClient.js'));
 });
 after(async () => { await server?.close(); delete globalThis.__bookingTest; });
@@ -73,24 +74,60 @@ test('real slots are charged once even when a 60-minute slot spans two timeline 
   assert.equal(getSelectedBookingSlots([{ ...actualSlots[0], price: 0 }], timeline, [0])[0].price, 0);
 });
 
-test('picker passes an ISO day, actual slot IDs, whole-slot prices and a stable request ID', () => {
-  const today = new Date(); today.setDate(today.getDate() + 1);
-  fixture.state = { date: [today.getFullYear(), String(today.getMonth() + 1).padStart(2, '0'), String(today.getDate()).padStart(2, '0')].join('-') };
-  Object.assign(fixture.slots, { 2: court, 3: { name: 'Venue', openTime: '05:00', closeTime: '23:00' }, 4: [court],
-    5: { 8: actualSlots }, 6: false, 7: false, 9: court, 10: [6, 7, 8] });
-  const tree = render(Picker);
-  const next = button(tree, 'Tiếp tục đặt sân'); assert.ok(next);
-  next.props.onClick(); next.props.onClick();
-  const first = fixture.navigations[0][1].state;
-  assert.equal(first.date, fixture.state.date);
-  assert.deepEqual(first.selectedSlots.map(slot => slot.id), [43, 57]);
-  assert.equal(first.totalPrice, 390);
-  assert.equal(first.requestId, fixture.navigations[1][1].state.requestId);
-  fixture.slots[5] = { 8: [] };
-  const unavailable = button(render(Picker), 'Tiếp tục đặt sân');
-  assert.equal(unavailable.props.disabled, true);
-  unavailable.props.onClick();
-  assert.equal(fixture.navigations.length, 2);
+test('picker passes an ISO day, actual slot IDs, whole-slot prices and a stable request ID', async () => {
+  const data = actualSlots.map(item => ({ ...item, isPast: false, isOccupied: false }));
+  const view = await bookingPage(data, { now: '2026-11-18T17:01:00Z' });
+  try {
+    for (const id of [43, 57]) {
+      await view.event(view.container.querySelector('td[data-time-slot-id="' + id + '"] button'), 'mousedown', { button: 0 });
+      await view.event(view.window, 'mouseup', { button: 0 });
+    }
+    const next = [...view.container.querySelectorAll('button')].find(item => item.textContent.includes('Tiếp tục đặt sân'));
+    await view.event(next, 'click');
+    await view.event(next, 'click');
+    const first = view.navigations[0];
+    assert.equal(first[0], '/booking-confirm');
+    assert.equal(first[1].state.date, '2026-11-19');
+    assert.deepEqual(first[1].state.selectedSlots.map(item => ({ id: item.id, price: item.price })), [{ id: 43, price: 140 }, { id: 57, price: 250 }]);
+    assert.equal(first[1].state.totalPrice, 390);
+    assert.ok(first[1].state.requestId);
+    assert.equal(first[1].state.requestId, view.navigations[1][1].state.requestId);
+    for (const id of [43, 57]) {
+      await view.event(view.container.querySelector('td[data-time-slot-id="' + id + '"] button'), 'mousedown', { button: 0 });
+      await view.event(view.window, 'mouseup', { button: 0 });
+    }
+    assert.equal(next.disabled, true);
+    await view.event(next, 'click');
+    assert.equal(view.navigations.length, 2);
+  } finally { await view.cleanup(); }
+});
+
+test('invalid navigation state renders reselection without a quote or booking request', async () => {
+  for (const state of [null, { court, date: 'invalid', selectedSlots },
+    { court, date: '2026-11-19', selectedSlots: [null] },
+    { court, date: '2026-11-19', selectedSlots: { length: 1 } },
+    { court, date: '2026-11-19', selectedSlots: [{ id: 43, price: '140' }] }]) {
+    let writes = 0;
+    const { default: Page } = loadComponent('user/pages/booking-confirm.jsx', {
+      'react-router-dom': { useLocation: () => ({ state }), useNavigate: () => () => {},
+        Link: ({ children, to }) => element('a', { href: to }, children) },
+      'lucide-react': icons,
+      '@/services/bookingService': { createPrivateBooking: async () => { writes++; } },
+      '@/services/bookingQuote': { getPrivateBookingQuote: async () => { writes++; } },
+      '@/services/venueService': { getAvailability: async () => [] },
+      '@/services/authz': { getCurrentUser: () => null },
+      '@/components/ui/card': { Card: wrapper, CardContent: wrapper },
+      '@/components/ui/button': { Button: ({ children }) => element('div', null, children) },
+      '@/components/ui/input': { Input: wrapper },
+      '@/components/ui/label': { Label: wrapper },
+    });
+    const view = await renderDom(Page);
+    try {
+      await view.flush();
+      assert.match(view.container.textContent, /Chưa có thông tin đặt sân/);
+      assert.equal(writes, 0);
+    } finally { await view.cleanup(); }
+  }
 });
 
 test('confirm submits once while busy and navigates only after server receipt with server total', async () => {

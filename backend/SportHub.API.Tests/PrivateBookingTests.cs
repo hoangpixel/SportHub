@@ -50,6 +50,31 @@ public class PrivateBookingTests
         await CheckRaceAsync(fixture);
     }
 
+    [Theory]
+    [InlineData(false, 8, 9.5, "ACTIVE")]
+    [InlineData(true, 8, 9.5, "ACTIVE")]
+    [InlineData(false, 8, 9, "INACTIVE")]
+    [InlineData(true, 8, 9, "INACTIVE")]
+    [InlineData(false, 8, 8, "ACTIVE")]
+    [InlineData(true, 8, 8, "ACTIVE")]
+    [InlineData(false, -1, 9, "ACTIVE")]
+    [InlineData(true, -1, 9, "ACTIVE")]
+    [InlineData(false, 8, 25, "ACTIVE")]
+    [InlineData(true, 8, 25, "ACTIVE")]
+    public async Task BothApisRejectMalformedOrOverlappingConfiguredSlots(bool venueApi, double startHour, double endHour, string status)
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await using var context = fixture.Context();
+        var slot = await context.TimeSlots.SingleAsync(item => item.Id == fixture.SlotIds[0]);
+        slot.StartTime = TimeSpan.FromHours(startHour);
+        slot.EndTime = TimeSpan.FromHours(endHour);
+        slot.Status = status;
+        await context.SaveChangesAsync();
+        Assert.Equal(409, (await fixture.SubmitAsync(venueApi, fixture.FirstUserId, fixture.Request())).Status);
+        Assert.Empty(await context.Bookings.ToListAsync());
+        Assert.Empty(await context.BookingDetails.ToListAsync());
+    }
+
     [Fact]
     public async Task RepeatedConfirmationAcrossApisReturnsSamePersistedBooking()
     {

@@ -1,3 +1,5 @@
+import { VenueLocationPanel } from '@/components/shared/venue-location-panel';
+import { venueCoordinatePayload } from '@/services/venue-map.mjs';
 import { useState, useEffect, useRef } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { PageHeader } from '@/components/shared';
@@ -509,6 +511,7 @@ function VenueEditor({ initial, onCancel, onSaved }) {
     try {
       const payload = {
         ...form,
+        ...venueCoordinatePayload(form),
         imageUrl: (form.imageUrl || '').trim() || getDefaultVenueImage(form.name),
         ownerId: Number(form.ownerId || 0),
         openTime: form.openTime ? apiTime(form.openTime) : null,
@@ -563,6 +566,8 @@ function VenueEditor({ initial, onCancel, onSaved }) {
             required
             placeholder="VD: 123 Đường Cầu Giấy"
           />
+          <VenueLocationPanel latitude={form.latitude} longitude={form.longitude} address={form} disabled={saving}
+            onChange={coordinates => setForm(current => ({ ...current, ...coordinates }))} />
         </div>
 
         {/* Image upload field */}

@@ -1,10 +1,12 @@
+import { slotTime } from './court-contract.mjs';
+
 export function expandBookingCellGroups(availability, timeline, indices) {
   const expanded = new Set();
   for (const index of indices) {
     const [slot] = getSelectedBookingSlots(availability, timeline, [index]);
     if (!slot) return [];
     timeline.forEach((cell, cellIndex) => {
-      if (cell.start >= slot.start && cell.end <= slot.end) expanded.add(cellIndex);
+      if ((cell.id == null || cell.id === slot.id) && cell.start >= slot.start && cell.end <= slot.end) expanded.add(cellIndex);
     });
   }
   return [...expanded].sort((first, second) => first - second);
@@ -15,14 +17,15 @@ export function getSelectedBookingSlots(availability, timeline, selectedIndices)
   for (const index of selectedIndices) {
     const cell = timeline[index];
     if (!cell) return [];
-    const slot = availability.find(candidate => candidate.isAvailable
+    const slot = availability.find(candidate => candidate.isAvailable && !candidate.isPast && !candidate.isOccupied
       && Number.isInteger(candidate.timeSlotId) && candidate.timeSlotId > 0
-      && String(candidate.startTime).slice(0, 5) <= cell.start
-      && String(candidate.endTime).slice(0, 5) >= cell.end
+      && (cell.id == null || cell.id === candidate.timeSlotId)
+      && slotTime(candidate.startTime).slice(0, 5) <= cell.start
+      && slotTime(candidate.endTime).slice(0, 5) >= cell.end
       && Number.isFinite(Number(candidate.price)) && Number(candidate.price) >= 0);
     if (!slot) return [];
     selected.set(slot.timeSlotId, {
-      id: slot.timeSlotId, start: String(slot.startTime).slice(0, 5), end: String(slot.endTime).slice(0, 5),
+      id: slot.timeSlotId, start: slotTime(slot.startTime).slice(0, 5), end: slotTime(slot.endTime).slice(0, 5),
       price: Number(slot.price), status: 'available',
     });
   }

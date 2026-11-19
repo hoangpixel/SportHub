@@ -15,6 +15,10 @@ export default function UserBookingConfirmPage() {
   const location = useLocation();
 
   const bookingState = location.state;
+  const hasValidBookingState = Boolean(bookingState?.court && /^\d{4}-\d{2}-\d{2}$/.test(bookingState.date || '')
+    && Array.isArray(bookingState.selectedSlots) && bookingState.selectedSlots.length > 0
+    && bookingState.selectedSlots.every(slot => slot && Number.isInteger(slot.id) && slot.id > 0
+      && typeof slot.price === 'number' && Number.isFinite(slot.price) && slot.price >= 0));
 
   const [note, setNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -60,12 +64,12 @@ export default function UserBookingConfirmPage() {
   };
 
   useEffect(() => {
-    if (bookingState?.court && bookingState.selectedSlots?.length) loadQuote(null);
+    if (hasValidBookingState) loadQuote(null);
     return () => { quoteVersion.current += 1; };
-  }, [bookingState]);
+  }, [bookingState, hasValidBookingState]);
 
   // Nếu người dùng vào thẳng trang mà không chọn sân
-  if (!bookingState?.court || !/^\d{4}-\d{2}-\d{2}$/.test(bookingState.date || '') || !bookingState.selectedSlots?.length) {
+  if (!hasValidBookingState) {
     return (
       <div className="py-24 max-w-md mx-auto text-center space-y-4 px-4">
         <AlertCircle className="size-10 mx-auto text-muted-foreground/60" />

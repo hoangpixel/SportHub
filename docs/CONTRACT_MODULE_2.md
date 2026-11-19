@@ -5,7 +5,7 @@
 **Cập nhật 2026-11-03:** Phạm vi và trạng thái triển khai theo file đăng ký
 `BB_DoAn_QuanLySportHub_Nhom12.docx` được đối chiếu tại `MODULE_2_IMPLEMENTATION.md`.
 Giữ route `base-slots` và bổ sung alias `availability-base`; endpoint `availability`
-mới có kiểm tra Booking/Match. Danh mục khung giờ dùng chung chỉ Admin được sửa.
+mới có kiểm tra Booking/Match. Danh mục khung giờ dùng chung: Admin hoặc Owner có quyền `MANAGE_OWN_COURTS` được quản lý; không phải dữ liệu riêng của từng Owner.
 Đã kiểm thử MySQL, HTTP/JWT thật và bổ sung adapter đặt PRIVATE/PENDING,
 phân công Staff và vận hành sân. Phần bổ sung và giới hạn được ghi ở mục 3.
 Checklist hiện tại: `CHECKLIST_NGUOI_2.md`.
@@ -46,6 +46,8 @@ namespace SportHub.API.DTOs
         public TimeSpan EndTime { get; set; }
         public decimal Price { get; set; }
         public bool IsAvailable { get; set; } = true;
+        public bool IsPast { get; set; }
+        public bool IsOccupied { get; set; }
     }
 }
 ```
@@ -80,7 +82,7 @@ namespace SportHub.API.DTOs
 
 | Method | Route | Quyền và phạm vi |
 | --- | --- | --- |
-| GET | `/api/venue-people?role=OWNER\|STAFF&keyword=...` | UPDATE_OWN_VENUE, Owner/Admin; directory OWNER chỉ Admin; trả tối đa 30 tài khoản hoạt động, không trả email/mật khẩu. |
+| GET | `/api/venue-people?role=OWNER\|STAFF&keyword=...` | UPDATE_OWN_VENUE, Owner/Admin; directory OWNER chỉ Admin; trả tối đa 50 tài khoản hoạt động, không trả email/mật khẩu. |
 | GET | `/api/owner/venues/{venueId}/staff` | Owner của cơ sở hoặc Admin, UPDATE_OWN_VENUE. |
 | PUT | `/api/owner/venues/{venueId}/staff/{userId}` | Phân công hoặc kích hoạt lại STAFF đang hoạt động; cùng phạm vi Owner/Admin. |
 | DELETE | `/api/owner/venues/{venueId}/staff/{userId}` | Thu hồi phân công, không xóa tài khoản hay dòng lịch sử phân công. |
@@ -158,3 +160,41 @@ Backend startup bổ sung permission OPERATE_COURTS; đăng nhập lại để n
 Database chính vẫn `sporthub_db`; backup và kết quả xem
 `database/DATABASE_INTEGRATION.md`. Kết quả: 58 test và 34 yêu cầu HTTP thực;
 script chạy lại tại `scripts/verify-module2-http.ps1` trên database kiểm thử.
+
+## Quy ước sửa lỗi audit 2026-11-19
+
+- `Price` là VNĐ cho toàn bộ **một timeSlotId thực**, kể cả ca 30/60/90 phút. Không chia theo giờ, không suy giá từ `MinPrice`. Giá 0 hợp lệ; thiếu giá không được coi là miễn phí.
+- UI phải giữ nguyên ID, giờ bắt đầu/kết thúc và giá từ availability. Không tách ca thành ID giả. API lỗi/không rõ dữ liệu thì khóa đặt sân. Booking/Match conflict vẫn do lớp usage và endpoint đặt sân hiện có kiểm tra lại.
+- DTO court dùng trường phẳng `VenueId`, `VenueName`, `VenueAddress`, `City`, `District`, `Ward`. Trang quản lý đọc `/owner/venues`, `/owner/courts`, không fallback public/mock.
+- Admin duy nhất được vượt permission. Owner phải có permission và ownership. GET owner venues: `VIEW_VENUES`; GET owner courts: `VIEW_COURTS`; court/schedule/price/slot management: `MANAGE_OWN_COURTS`; venue create/update: `CREATE_VENUE`/`UPDATE_OWN_VENUE`.
+- Deactivate dùng PUT `/owner/venues/{id}/status?isActive=false` hoặc `/owner/courts/{id}/status?isActive=false`. Lỗi không được biến thành thành công trên UI.
+- Ngày trong DTO: 0=Chủ nhật, 1=Thứ hai,...,6=Thứ bảy; entity lưu 1..7. Khoảng hiệu lực giá tính cả hai đầu; cùng slot/ngày chỉ được có các khoảng active không giao nhau.
+- Auto-generate lấy lịch ngày được chọn; giá chung dùng giao khoảng giờ của các ngày đang mở. Không có ca hợp lệ phải trả 400 trước khi ghi/xóa. UI chỉ loại dòng giá giống hệt; xung đột khác giá/khoảng ngày cần người dùng xử lý.
+- Danh sách court trả `items`, `page`, `size`, `totalItems`, `totalPages`; client không được mặc định chỉ có 100 sân.
+
+## Bổ sung H1–M4 (2026-11-19)
+
+- End-user court-booking dùng cùng `venueDate`, `venueTime`, `gridCellState` UTC+7 với ScheduleGrid. Ca đang chạy không thể chọn; flags mâu thuẫn hoặc availability lỗi/không rõ phải hiển thị không có dữ liệu. `1.00:00:00` là 24:00 của ngày đang xem.
+- Reservation adapter đọc TimeSlot thực trong khóa/transaction hiện có, sắp tăng dần StartTime. ID trùng trả 400; inactive, khoảng giờ sai hoặc chồng lấn trả 409 trước khi ghi. Hai ca tiếp giáp được phép; vẫn kiểm tra lại giá và occupancy Booking/Match trên server.
+- `GET /api/venue-people` bắt buộc `UPDATE_OWN_VENUE`; chỉ Admin vượt permission. Đây là danh mục ứng viên STAFF hoạt động để Owner có thể phân công nhân viên mới, không phải danh sách nhân viên thuộc cơ sở khác. Directory OWNER chỉ Admin; list/assign/revoke theo venueId vẫn kiểm tra ownership riêng, không cho Owner truy cập phân công cơ sở khác.
+- `GET /api/staff/venues` giữ `VIEW_VENUES` và điều kiện assignment/STAFF active, trả `VenueDto` (bao gồm `totalCourts`, `imageUrl`, `isActive`, tọa độ) để Dashboard không cần đọc/fallback API public. Owner/Admin dùng owner venues.
+- UpdateCourt nhận BasePrice/PeakPrice nullable: null là giữ nguyên, 0 cập nhật miễn phí, âm bị validation từ chối. Giá là VNĐ/slot thực, không phải VNĐ/giờ.
+- FormModal địa chỉ giữ dữ liệu edit, reset district/ward khi đổi city và reset ward khi đổi district. Khi danh mục lỗi/loading phải retry hoặc chọn rõ nhập tay; trường bắt buộc rỗng/whitespace không được submit.
+
+## Persisted peak hours (2026-11-19)
+
+- Storage: nullable `CourtPrice.IsPeak`, `PeakStartTime`, `PeakEndTime`. This is slot-bound configuration, not a separate court configuration surviving deletion of all price rows. The existing list-shaped API stays compatible. A separate configuration entity is appropriate only if configuration must exist without prices.
+- Migration: `20261119082232_PersistCourtPricePeakHours` adds only `is_peak`, `peak_start_time`, `peak_end_time` to `court_prices`. Existing rows remain null/unknown; no price-based backfill. Apply the migration before deploying the new backend. No migration was applied to a running database during this change.
+- `GET /api/owner/courts/{id}/prices`, `GET /api/courts/{id}/base-slots?date=...` and `GET /api/courts/{id}/availability?date=...` return `isPeak`, `peakStartTime`, `peakEndTime` per real slot. `isPeak: null` means unknown legacy metadata, not normal or peak. Summary `peakPrice` is null when no effective explicitly peak row exists; maximum price is not proof of peak status.
+- Auto-generation persists the submitted duration's real slot IDs, prices, day, range, and explicit true/false flags. Peak classification uses the slot start in `[peakStartTime, peakEndTime)`, preserving existing 30/60/90/custom-duration pricing semantics. Equal normal/peak amounts do not change flags.
+- Start/end must be provided together, with `00:00 <= start < end <= 24:00`. JSON uses .NET TimeSpan: `21:00:00`, with next midnight represented as `1.00:00:00`; UI shows `24:00`. Invalid range returns 400 before replacing prices. A supplied flag inconsistent with its saved range also returns 400.
+- Manual PUT prices accepts optional `isPeak`, `peakStartTime`, `peakEndTime`. Omitted/null metadata preserves existing metadata for the same slot/day, preferring the identical effective period. A new row without metadata remains unknown. Flag-only manual classification is allowed when no range exists. Clearing a saved range requires regenerating that day without any peak fields; null on a manual price-only PUT is not a clear command.
+- Active rows for the same court/day with intersecting inclusive effective periods must agree on their saved peak range, even across different slots. Conflicting ranges or ambiguous preservation return 409 before any replacement. Disjoint effective periods and day-specific overrides of common-day prices remain supported.
+- Backward-compatible generation: supplying only `peakPrice` (neither boundary) retains the old 17:00-21:00 default and now persists it explicitly. Supplying neither range nor peak price generates explicit non-peak rows with null boundaries. The older UpdateCourt price shortcut uses saved flags first and retains its 17:00-21:00 rule only for unknown legacy rows; it does not fabricate saved metadata.
+- Owner endpoints retain `MANAGE_OWN_COURTS` plus ownership checks; Admin alone bypasses permission. Public base-slot/availability permissions and occupancy/conflict behavior are unchanged.
+- The editor loads saved ranges, supports all seven days, sends manual metadata and reloads after save/apply without closing. ScheduleGrid styles only `isPeak === true`; legacy rows are labeled unknown, never inferred from relative prices. No fallback grants booking availability.
+
+### Integrated Booking permission boundary
+
+- The authenticated Admin bypass applies only to the six Venue/Court policies: VIEW_VENUES, CREATE_VENUE, UPDATE_OWN_VENUE, VIEW_COURTS, MANAGE_OWN_COURTS, OPERATE_COURTS. Owner still needs the explicit permission and ownership where applicable.
+- Booking, Payment, Voucher, Review and other non-Venue policies still require the exact permission claim, including for Admin. Both booking creation routes use PrivateBookingWriter for active-account validation, real-slot validation, server pricing, occupancy, locking and request replay.

@@ -27,12 +27,14 @@ before(async () => {
     name: 'completion-hooks', enforce: 'pre',
     transform(code, id) {
       if (!['/components/shared/paid-cancellation.jsx', '/components/shared/court-reviews.jsx', '/admin/pages/vouchers.jsx', '/admin/pages/reviews.jsx'].some(path => id.endsWith(path))) return;
-      return code.replace("from 'react'", "from 'completion-hooks'").replace("from '@/services/authz'", "from 'completion-authz'");
+      return code.replace("from 'react'", "from 'completion-hooks'").replace("from '@/services/authz'", "from 'completion-authz'")
+        .replace("from '@/components/shared'", "from 'completion-shared'");
     },
-    resolveId(id) { if (id === 'completion-hooks' || id === 'completion-authz') return '\0' + id; },
+    resolveId(id) { if (id.startsWith('completion-')) return '\0' + id; },
     load(id) {
       if (id === '\0completion-hooks') return 'export const useState=value=>globalThis.__completion.useState(value); export const useRef=value=>globalThis.__completion.useRef(value); export const useEffect=(callback,deps)=>globalThis.__completion.useEffect(callback,deps);';
       if (id === '\0completion-authz') return 'export const hasPermission=()=>true;';
+      if (id === '\0completion-shared') return 'export const PageHeader=()=>null;';
     },
   }] });
   ({ PaidCancellation: Refund } = await server.ssrLoadModule('/src/components/shared/paid-cancellation.jsx'));

@@ -3,8 +3,8 @@ import { useState, useEffect } from 'react';
 import { MapPin, Clock, Phone, ChevronRight, AlertCircle } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { getVenue, getCourts, getSports, formatVND, getDefaultVenueImage, getDefaultCourtImage, getVenueActiveFacilityNames, cleanVenueDescription } from '@/services/venueService';
-import { facilities } from '@/services/mock-data';
+import { apiError, getVenue, getCourts, getSports, formatVND, getDefaultVenueImage, getDefaultCourtImage, getVenueActiveFacilityNames, cleanVenueDescription } from '@/services/venueService';
+
 
 export default function UserVenueDetailPage() {
   const { id } = useParams();
@@ -26,6 +26,8 @@ export default function UserVenueDetailPage() {
       getSports(),
     ])
       .then(([venueRes, courtsRes, sportsRes]) => {
+        const failure = [venueRes, courtsRes, sportsRes].find(result => result.status === 'rejected');
+        if (failure) throw failure.reason;
         if (!active) return;
 
         if (venueRes.status === 'fulfilled' && venueRes.value) {
@@ -39,9 +41,9 @@ export default function UserVenueDetailPage() {
             description: cleanDesc,
             rawDescription: v.description || '',
             address: [v.address, v.ward, v.district, v.city].filter(Boolean).join(', ') || 'Chưa cập nhật địa chỉ',
-            openTime: v.openTime ? String(v.openTime).slice(0, 5) : '06:00',
-            closeTime: v.closeTime ? String(v.closeTime).slice(0, 5) : '23:00',
-            phone: v.phoneNumber || '0901234567',
+            openTime: v.openTime ? String(v.openTime).slice(0, 5) : '—',
+            closeTime: v.closeTime ? String(v.closeTime).slice(0, 5) : '—',
+            phone: v.phoneNumber || 'Chưa cập nhật',
             facilityList: getVenueActiveFacilityNames(v.id, v.description),
           });
         } else {
@@ -59,8 +61,8 @@ export default function UserVenueDetailPage() {
               name: c.name,
               image: c.imageUrl || getDefaultCourtImage(c.sportId, sportsRes.status === 'fulfilled' ? sportsRes.value : [], c.name),
               indoor: (c.courtType || '').toLowerCase().includes('trong nhà'),
-              capacity: `${c.capacity || 10} người`,
-              minPrice: c.minPrice || 150000,
+              capacity: c.capacity ? `${c.capacity} người` : 'Chưa cập nhật',
+              minPrice: c.minPrice,
             }))
           );
         } else {
@@ -110,8 +112,8 @@ export default function UserVenueDetailPage() {
             facilityList: latestFacilities,
           };
         });
-      } catch {
-        // ignore network error on background poll
+      } catch (error) {
+        if (active) setError(apiError(error));
       }
     };
 
@@ -267,7 +269,7 @@ export default function UserVenueDetailPage() {
                       </div>
 
                       <div className="flex items-center justify-between border-t border-border pt-3">
-                        <span className="text-xs text-muted-foreground">Từ <strong className="text-foreground font-mono text-sm">{formatVND(court.minPrice)}/giờ</strong></span>
+                        <span className="text-xs text-muted-foreground">Từ <strong className="text-foreground font-mono text-sm">{court.minPrice == null ? 'Chưa có bảng giá' : `${formatVND(court.minPrice)}/khung giờ`}</strong></span>
                         <Button asChild size="sm" className="font-bold px-4 rounded-full bg-foreground text-background hover:bg-foreground/90">
                           <Link to={`/court-booking/${court.id}`}>Xem lịch trống</Link>
                         </Button>

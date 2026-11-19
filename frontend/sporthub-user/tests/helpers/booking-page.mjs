@@ -1,0 +1,44 @@
+import * as contract from '../../src/services/court-contract.mjs';
+import * as bookingSelection from '../../src/services/bookingSelection.js';
+import { loadComponent, render, element, wrapper, icons } from './render-component.mjs';
+
+export const slot = (id, startTime, endTime, flags = {}) => ({ timeSlotId: id, startTime, endTime,
+  price: 100000, isPast: false, isOccupied: false, isAvailable: true, ...flags });
+export const court = { id: 1, venueId: 2, name: 'Sân kiểm thử', sportId: 2,
+  schedules: [{ dayOfWeek: 4, openTime: '00:00:00', closeTime: '1.00:00:00', isClosed: false }] };
+
+export async function bookingPage(slots, { now = '2026-11-19T05:31:00Z', availability = slots, courts = [court] } = {}) {
+  const oldNow = Date.now;
+  Date.now = () => Date.parse(now);
+  const calls = [];
+  const navigations = [];
+  const { default: Page } = loadComponent('user/pages/court-booking.jsx', {
+    '@/services/court-contract.mjs': contract,
+    '@/services/bookingSelection': bookingSelection,
+    './court-booking.css': {},
+    '@/components/shared/court-reviews': { CourtReviews: () => null },
+    '@/components/shared/recurring-booking-preview': () => null,
+    'react-router-dom': { useParams: () => ({ courtId: '1' }), useNavigate: () => (...args) => navigations.push(args),
+      useLocation: () => ({ state: null }),
+      Link: ({ children, to }) => element('a', { href: to }, children) },
+    'lucide-react': new Proxy({}, { get: (_, name) => name === 'Check' ? () => element('span', null, '✓') : icons[name] }),
+    '@/components/ui/card': { Card: wrapper, CardContent: wrapper },
+    '@/components/ui/button': { Button: ({ children, ...props }) => element('button', props, children) },
+    '@/services/venueService': {
+      getCourt: async id => courts.find(item => item.id === Number(id)), getCourts: async () => courts,
+      getVenue: async () => ({ id: 2, name: 'Real Madrid' }),
+      getCourtBaseSlots: async (id, date) => { calls.push(['base', id, date]); return typeof slots === 'function' ? slots(id, date) : slots; },
+      getAvailability: async (id, date) => { calls.push(['availability', id, date]);
+        if (availability instanceof Error) throw availability;
+        return typeof availability === 'function' ? availability(id, date) : availability; },
+      apiError: error => error.message,
+    },
+    '@/services/utils': { cn: (...values) => values.filter(Boolean).join(' ') },
+    '@/services/toast': { showToast: () => {} },
+  });
+  try {
+    const view = await render(Page);
+    await view.flush();
+    return { ...view, calls, navigations, async cleanup() { await view.cleanup(); Date.now = oldNow; } };
+  } catch (error) { Date.now = oldNow; throw error; }
+}

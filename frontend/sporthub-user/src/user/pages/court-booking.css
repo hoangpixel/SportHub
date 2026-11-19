@@ -43,6 +43,10 @@
   border-style: dashed;
 }
 
+.booking-timeline-cell[data-peak='true'] {
+  box-shadow: inset 0 3px var(--schedule-peak-color, #f59e0b);
+}
+
 .booking-timeline-cell[data-state='unavailable'],
 .booking-timeline-cell:disabled {
   background: var(--cell-disabled-bg);

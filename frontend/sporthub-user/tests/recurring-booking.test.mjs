@@ -50,7 +50,8 @@ beforeEach(() => {
   client.defaults.adapter = async config => {
     fixture.calls.push(config);
     return { status: 200, statusText: 'OK', config, headers: {}, data: [{ timeSlotId: 51, startTime: '18:00:00', endTime: '19:00:00',
-      price: config.params.date === expectedDates[0] ? 150000 : 175000, isAvailable: config.params.date !== fixture.conflict }] };
+      price: config.params.date === expectedDates[0] ? 150000 : 175000, isPast: false,
+      isOccupied: config.params.date === fixture.conflict, isAvailable: config.params.date !== fixture.conflict }] };
   };
 });
 test('weekly dates use calendar days across month/year boundaries and reject invalid dates', () => {

@@ -39,11 +39,16 @@ public class PrivateBookingWriter(AppDbContext context, CourtUsageReader usage, 
     {
         var baseSlots = await CourtPricing.GetSlotsAsync(context, request.CourtId, request.Date);
         if (baseSlots == null) throw new BookingRequestException(404, "Khong tim thay san hoat dong.");
-        var slots = baseSlots.Where(slot => request.TimeSlotIds.Contains(slot.TimeSlotId)).ToList();
+        var configuredSlots = await context.TimeSlots.Where(slot => request.TimeSlotIds.Contains(slot.Id))
+            .OrderBy(slot => slot.StartTime).ThenBy(slot => slot.EndTime).ToListAsync();
+        if (configuredSlots.Count != request.TimeSlotIds.Count || configuredSlots.Any(slot => slot.Status != "ACTIVE"
+            || slot.StartTime < TimeSpan.Zero || slot.StartTime >= slot.EndTime || slot.EndTime > TimeSpan.FromDays(1)))
+            throw new BookingRequestException(409, "Khung gio khong hoat dong hoac co khoang thoi gian khong hop le.");
+        if (configuredSlots.Skip(1).Where((slot, index) => slot.StartTime < configuredSlots[index].EndTime).Any())
+            throw new BookingRequestException(409, "Cac khung gio duoc chon khong duoc chong lan. Co the chon cac khung gio lien nhau.");
+        var slots = baseSlots.Where(slot => request.TimeSlotIds.Contains(slot.TimeSlotId)).OrderBy(slot => slot.StartTime).ToList();
         if (slots.Count != request.TimeSlotIds.Count || slots.Any(slot => request.Date + slot.StartTime <= CourtUsageReader.LocalNow))
             throw new BookingRequestException(409, "Khung gio khong con hop le hoac da qua.");
-        if (slots.Any(slot => slots.Any(other => other.TimeSlotId != slot.TimeSlotId && slot.StartTime < other.EndTime && slot.EndTime > other.StartTime)))
-            throw new BookingRequestException(400, "Cac khung gio duoc chon bi chong lan.");
         var occupancy = await usage.ReadAsync(request.CourtId, request.Date, request.Date.AddDays(1));
         if (!occupancy.IsKnown) throw new BookingRequestException(503, CourtUsageReader.UnavailableMessage);
         if (slots.Any(slot => occupancy.Reservations.Any(reservation => request.Date + slot.StartTime < reservation.End && request.Date + slot.EndTime > reservation.Start)))

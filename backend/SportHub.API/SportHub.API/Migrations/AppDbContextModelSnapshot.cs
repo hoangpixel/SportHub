@@ -313,6 +313,18 @@ namespace SportHub.API.Migrations
                         .HasColumnType("date")
                         .HasColumnName("effective_to");
 
+                    b.Property<bool?>("IsPeak")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("is_peak");
+
+                    b.Property<TimeSpan?>("PeakEndTime")
+                        .HasColumnType("time(6)")
+                        .HasColumnName("peak_end_time");
+
+                    b.Property<TimeSpan?>("PeakStartTime")
+                        .HasColumnType("time(6)")
+                        .HasColumnName("peak_start_time");
+
                     b.Property<decimal>("Price")
                         .HasColumnType("decimal(12,2)")
                         .HasColumnName("price");
@@ -662,8 +674,8 @@ namespace SportHub.API.Migrations
 
                     b.Property<string>("Status")
                         .IsRequired()
-                        .ValueGeneratedOnAdd()
                         .HasMaxLength(30)
+                        .ValueGeneratedOnAdd()
                         .HasColumnType("varchar(30)")
                         .HasDefaultValueSql("('ACTIVE')");
 
