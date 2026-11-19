@@ -192,11 +192,6 @@ export default function UserVenuesPage() {
   return (
     <div className="py-8 bg-background">
       {loadError && <p role="alert" className="p-4">{loadError} <Button onClick={() => setRevision(value => value + 1)}>Thử lại</Button></p>}
-      {!isLoading && !loadError && <div className="flex justify-center gap-3">
-        <Button disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Trước</Button>
-        <span>Trang {currentPage} / {totalPages}</span>
-        <Button disabled={currentPage >= totalPages} onClick={() => setPage(currentPage + 1)}>Sau</Button>
-      </div>}
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-6">
         {/* Title Header with ScrollReveal */}
         <ScrollReveal animation="fade-down" duration={600}>
@@ -447,6 +442,13 @@ export default function UserVenuesPage() {
                   );
                 })}
               </div>
+            )}
+            {!isLoading && !loadError && (
+              <nav aria-label="Phân trang danh sách sân và cơ sở" className="flex items-center justify-center gap-3 pt-4">
+                <Button disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Trước</Button>
+                <span>Trang {currentPage} / {totalPages}</span>
+                <Button disabled={currentPage >= totalPages} onClick={() => setPage(currentPage + 1)}>Sau</Button>
+              </nav>
             )}
           </div>
         </div>
