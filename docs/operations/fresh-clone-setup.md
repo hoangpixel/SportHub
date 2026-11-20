@@ -20,7 +20,7 @@ node --version
 npm.cmd --version
 ```
 
-**Điểm dừng Git:** current working tree chứa nhiều file chưa track, gồm migration 18, helpers và 10 PNG rank. Owner phải review và đưa đủ các file hợp lệ vào commit/PR trước khi người khác clone. Audit không commit/push và không chứng minh remote branch đã có chúng.
+**Điểm dừng Git:** kiểm tra commit/PR bàn giao có đủ migration peak-hour/supplemental + Designer, helpers và 10 PNG rank. Local commit hoặc source trên máy owner không chứng minh remote đã có chúng; chỉ clone commit đã được owner duyệt và publish đầy đủ.
 
 ## 2. Restore/build trước database
 
@@ -106,7 +106,7 @@ Phân tách hai identity:
 
 Sau deployment review DEFINER, SQL_MODE, trigger body/side effects và FK inbound/outbound, kể cả cross-schema metadata. Định nghĩa không ghi DEFINER sử dụng identity tạo trigger; không mặc nhiên approve DBA definer vì body match source. Giữ private metadata local.
 
-**Một chiến lược cho database mới:** EF migrations 1–18, trong đó 18 embed đúng V003 → V004 → V005 và pin hash. Không chạy SQL bổ sung riêng, không dùng legacy manual ExportSchema (chỉ xuất 17). Không xóa 4 historical migrations bị csproj loại khỏi compile, không tự add migration mới khi clone.
+**Một chiến lược cho database mới:** EF migrations 1–19, gồm `PersistCourtPricePeakHours` và migration cuối `20261119120000_ManageSupplementalRankedSchema` embed đúng V003 → V004 → V005, pin hash. Supplemental migration từng là thứ 18 trước integration; dùng exact ID thay vì suy từ số thứ tự. Không chạy SQL bổ sung riêng, không dùng legacy manual ExportSchema (chỉ xuất 17). Không xóa 4 historical migrations bị csproj loại khỏi compile, không tự add migration mới khi clone.
 
 Owner có thể cho DBA dùng EF CLI trong process riêng với deployment connection nhập kín; không lưu deployment credential thành runtime User Secret:
 
@@ -127,7 +127,7 @@ Audit **không chạy lệnh trên**. Không dùng root connection làm API runt
 
 MySQL DDL không atomic: mất kết nối/lỗi giữa migration phải review durable state, không reset/drop/retry mù. Migration 18 từ chối supplemental tables đã tồn tại và Down bị chặn. Database manual đã có 17 + SQL riêng **không có adoption được duyệt**, không insert EF history giả để né guard.
 
-Post-deployment expected inventory từ source: **18 history entries, 33 application tables + history = 34, 23 triggers**; kiểm tra exact indexes/FK/body/engine/collation, không chỉ counts. Source có 69 FK declarations; actual dependencies cần DBA xác minh, không lấy kết quả E2E cũ làm PASS cho fresh DB.
+Post-deployment expected inventory từ source: **19 history entries, 33 application tables + history = 34, 23 triggers**; kiểm tra exact indexes/FK/body/engine/collation, không chỉ counts. Source có 69 FK declarations; actual dependencies cần DBA xác minh, không lấy kết quả E2E cũ làm PASS cho fresh DB.
 
 ## 5. Start API + React — startup có ghi bootstrap
 

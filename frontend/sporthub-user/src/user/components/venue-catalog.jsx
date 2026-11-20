@@ -7,6 +7,7 @@ import { Field, RemoteState, selectClass, useRemote } from '@/components/shared/
 import { getAvailability, getCourt, getCourts, getSports, getVenue, getVenues, localDate, money, timeText } from '@/services/venueService';
 import { apiError, reserveCourt } from '@/services/venueService';
 import { isAuthenticated } from '@/services/authz';
+import { VenueAreaMap } from './venue-area-map';
 
 const emptyFilters = { keyword: '', sportId: '', city: '', district: '', ward: '', courtType: '', minCapacity: '', minPrice: '', maxPrice: '', date: '', startTime: '', endTime: '', onlyAvailable: false, sortBy: 'name' };
 const pageSize = 12;
@@ -26,6 +27,7 @@ export function VenueCatalog() {
   const [view, setView] = useState('court');
   const [page, setPage] = useState(1);
   const sports = useRemote(getSports);
+  const mapVenues = useRemote(getVenues);
   const resource = useRemote(async () => {
     const params = Object.fromEntries(Object.entries(filters).filter(([, value]) => value !== '' && value !== false));
     if (view === 'court') return getCourts({ ...params, pageNumber: page, pageSize });
@@ -35,6 +37,8 @@ export function VenueCatalog() {
   const change = (key, value) => setDraft(current => ({ ...current, [key]: value }));
   return <main className="mx-auto max-w-7xl px-4 py-8 space-y-6">
     <header className="flex flex-wrap items-end justify-between gap-4 border-b pb-6"><div><p className="text-xs uppercase tracking-widest text-muted-foreground">Khám phá SportHub</p><h1 className="text-3xl font-bold mt-2">Tìm sân cho trận đấu tiếp theo</h1><p className="text-muted-foreground mt-2">Tra cứu địa chỉ, lịch hoạt động và giá từ hệ thống.</p></div><div className="flex gap-2">{[['court', 'Sân thể thao'], ['venue', 'Cơ sở']].map(([key, label]) => <Button key={key} variant={view === key ? 'default' : 'outline'} onClick={() => { setView(key); setPage(1); }}>{label}</Button>)}</div></header>
+    <VenueAreaMap venues={mapVenues.data || []} loading={mapVenues.loading} error={mapVenues.error}
+      area={{ city: filters.city, district: filters.district }} />
     <Card><CardContent className="p-5"><form onSubmit={event => { event.preventDefault(); setPage(1); setFilters({ ...draft }); }} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
       <Field label="Tên hoặc địa chỉ" value={draft.keyword} onChange={value => change('keyword', value)} />
       <Field label="Tỉnh / thành phố" value={draft.city} onChange={value => change('city', value)} />

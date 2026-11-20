@@ -2,15 +2,29 @@ import test, {before, after, beforeEach} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createServer} from 'vite';
+import {JSDOM} from 'jsdom';
 
 let server, api, client, storage, requests, fetches;
+let importDom;
+const previousGlobals = new Map();
 before(async()=>{
+  // The merged venue page imports Leaflet through FormModal. Supply a local DOM
+  // for its browser-only module initialization; JSDOM does not load map tiles.
+  importDom=new JSDOM('<!doctype html><html><body></body></html>');
+  for(const [key,value] of Object.entries({window:importDom.window,document:importDom.window.document,navigator:importDom.window.navigator})){
+    previousGlobals.set(key,Object.getOwnPropertyDescriptor(globalThis,key));
+    Object.defineProperty(globalThis,key,{value,configurable:true,writable:true});
+  }
   server=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom'});
   api=await server.ssrLoadModule('/src/services/venueService.js');
   ({default:client}=await server.ssrLoadModule('/src/config/axiosClient.js'));
   await server.ssrLoadModule('/src/admin/pages/venue-detail.jsx');
 });
-after(async()=>{await server?.close();delete globalThis.window;delete globalThis.localStorage;delete globalThis.fetch;});
+after(async()=>{
+  await server?.close();importDom?.window.close();
+  for(const [key,descriptor] of previousGlobals){if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key];}
+  delete globalThis.localStorage;delete globalThis.fetch;
+});
 beforeEach(()=>{
   storage=new Map([['accessToken','synthetic-current-session'],['user','synthetic-current-user']]);
   globalThis.localStorage={getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)};

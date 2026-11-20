@@ -5,11 +5,12 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { getVenues, getCourts, getSports, formatVND, getDefaultVenueImage, getDefaultCourtImage, getVenueActiveFacilityNames, cleanVenueDescription } from '@/services/venueService';
+import { apiError, getVenues, getCourts, getSports, formatVND, getDefaultVenueImage, getDefaultCourtImage, getVenueActiveFacilityNames, cleanVenueDescription } from '@/services/venueService';
 import { cn } from '@/services/utils';
 import AddressFilters from '@/components/shared/AddressFilters';
 import { getDistrict, getWard, sameLocation } from '@/services/venue-location';
 import { ScrollReveal } from '@/components/shared/ScrollReveal';
+import { VenueAreaMap } from '../components/venue-area-map';
 
 const normalizeSearch = (value = '') =>
   value
@@ -37,14 +38,20 @@ export default function UserVenuesPage() {
   const [courtsList, setCourtsList] = useState([]);
   const [sportsList, setSportsList] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [page, setPage] = useState(1);
+  const [revision, setRevision] = useState(0);
 
   useEffect(() => {
     let active = true;
     setIsLoading(true);
+    setLoadError('');
 
     Promise.allSettled([getVenues(), getCourts(), getSports()])
       .then(([vRes, cRes, sRes]) => {
         if (!active) return;
+        const failed = [vRes, cRes, sRes].find(result => result.status === 'rejected');
+        if (failed) throw failed.reason;
 
         // Dữ liệu thực: Cơ sở thể thao
         if (vRes.status === 'fulfilled' && Array.isArray(vRes.value)) {
@@ -57,13 +64,13 @@ export default function UserVenuesPage() {
             city: v.city || '',
             ward: v.ward || '',
             address: [v.address, v.ward, v.district, v.city].filter(Boolean).join(', ') || 'Chưa cập nhật địa chỉ',
-            phone: v.phoneNumber || '0901234567',
-            openTime: v.openTime ? String(v.openTime).slice(0, 5) : '06:00',
-            closeTime: v.closeTime ? String(v.closeTime).slice(0, 5) : '23:00',
+            phone: v.phoneNumber || 'Chưa cập nhật',
+            openTime: v.openTime ? String(v.openTime).slice(0, 5) : '—',
+            closeTime: v.closeTime ? String(v.closeTime).slice(0, 5) : '—',
             courtCount: v.totalCourts ?? 0,
             description: cleanVenueDescription(v.description),
             facilityList: getVenueActiveFacilityNames(v.id, v.description),
-            rating: 5.0,
+            rating: null,
             reviewCount: 0,
           }));
           setVenuesList(apiVenues);
@@ -82,9 +89,9 @@ export default function UserVenuesPage() {
             name: c.name,
             image: c.imageUrl || getDefaultCourtImage(c.sportId, sRes.status === 'fulfilled' ? sRes.value : [], c.name),
             courtType: c.courtType || 'Sân tiêu chuẩn',
-            capacity: `${c.capacity || 10} người`,
-            minPrice: c.minPrice || 150000,
-            rating: 5.0,
+            capacity: c.capacity ? `${c.capacity} người` : 'Chưa cập nhật',
+            minPrice: c.minPrice,
+            rating: null,
             reviewCount: 0,
           }));
           setCourtsList(apiCourts);
@@ -105,6 +112,7 @@ export default function UserVenuesPage() {
           setSportsList([]);
         }
       })
+      .catch(error => { if (active) setLoadError(apiError(error)); })
       .finally(() => {
         if (active) setIsLoading(false);
       });
@@ -112,7 +120,7 @@ export default function UserVenuesPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [revision]);
 
   const matchesLocation = (venue) =>
     venue &&
@@ -160,6 +168,19 @@ export default function UserVenuesPage() {
     return true;
   });
 
+  const compare = (left, right) => sortBy === 'price'
+    ? (left.minPrice ?? Infinity) - (right.minPrice ?? Infinity)
+    : sortBy === 'name_desc' ? right.name.localeCompare(left.name, 'vi') : left.name.localeCompare(right.name, 'vi');
+  filteredVenues.forEach(venue => {
+    const prices = courtsList.filter(court => court.venueId === venue.id && court.minPrice != null).map(court => court.minPrice);
+    venue.minPrice = prices.length ? Math.min(...prices) : null;
+  });
+  filteredVenues.sort(compare);
+  filteredCourts.sort(compare);
+  const totalPages = Math.max(1, Math.ceil((viewMode === 'venue' ? filteredVenues.length : filteredCourts.length) / 12));
+  const currentPage = Math.min(page, totalPages);
+  useEffect(() => setPage(1), [search, selectedSport, selectedCity, selectedDistrict, selectedWard, sortBy, viewMode]);
+
   const resetFilters = () => {
     setSearch('');
     setSelectedSport('all');
@@ -170,6 +191,7 @@ export default function UserVenuesPage() {
 
   return (
     <div className="py-8 bg-background">
+      {loadError && <p role="alert" className="p-4">{loadError} <Button onClick={() => setRevision(value => value + 1)}>Thử lại</Button></p>}
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-6">
         {/* Title Header with ScrollReveal */}
         <ScrollReveal animation="fade-down" duration={600}>
@@ -294,6 +316,8 @@ export default function UserVenuesPage() {
 
           {/* Right Content */}
           <div className="lg:col-span-3 space-y-6">
+            <VenueAreaMap venues={venuesList} loading={isLoading} error={loadError}
+              area={{ city: selectedCity, district: selectedDistrict, ward: selectedWard }} />
             <ScrollReveal animation="fade-up" duration={500}>
               <div className="flex items-center justify-between text-xs text-muted-foreground">
                 <span className="font-semibold text-foreground">
@@ -307,7 +331,7 @@ export default function UserVenuesPage() {
                     </SelectTrigger>
                     <SelectContent className="rounded-xl border-border">
                       <SelectItem value="name">Tên A - Z</SelectItem>
-                      <SelectItem value="rating">Đánh giá cao</SelectItem>
+                      <SelectItem value="name_desc">Tên Z - A</SelectItem>
                       <SelectItem value="price">Giá tăng dần</SelectItem>
                     </SelectContent>
                   </Select>
@@ -323,22 +347,22 @@ export default function UserVenuesPage() {
             )}
 
             {/* Empty state */}
-            {!isLoading && viewMode === 'venue' && filteredVenues.length === 0 && (
+            {!isLoading && !loadError && viewMode === 'venue' && filteredVenues.length === 0 && (
               <div className="text-center py-16 text-muted-foreground text-sm">
                 Không tìm thấy cơ sở nào phù hợp với bộ lọc hiện tại.
               </div>
             )}
 
-            {!isLoading && viewMode === 'court' && filteredCourts.length === 0 && (
+            {!isLoading && !loadError && viewMode === 'court' && filteredCourts.length === 0 && (
               <div className="text-center py-16 text-muted-foreground text-sm">
                 Không tìm thấy sân nào phù hợp với bộ lọc hiện tại.
               </div>
             )}
 
             {/* VIEW MODE: DANH SÁCH CƠ SỞ */}
-            {!isLoading && viewMode === 'venue' && (
+            {!isLoading && !loadError && viewMode === 'venue' && (
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                {filteredVenues.map((venue, idx) => (
+                {filteredVenues.slice((currentPage - 1) * 12, currentPage * 12).map((venue, idx) => (
                   <ScrollReveal key={venue.id} animation="fade-up" delay={idx * 60} duration={550}>
                     <Card className="group overflow-hidden rounded-2xl border-border bg-card shadow-xs hover:shadow-md hover:border-foreground/30 transition-all duration-300 hover:-translate-y-1">
                       <Link to={`/venues/${venue.id}`} className="relative block aspect-[16/10] overflow-hidden bg-muted">
@@ -371,9 +395,9 @@ export default function UserVenuesPage() {
             )}
 
             {/* VIEW MODE: DANH SÁCH SÂN */}
-            {!isLoading && viewMode === 'court' && (
+            {!isLoading && !loadError && viewMode === 'court' && (
               <div className="space-y-4">
-                {filteredCourts.map((court, idx) => {
+                {filteredCourts.slice((currentPage - 1) * 12, currentPage * 12).map((court, idx) => {
                   const venue = venuesList.find((v) => v.id === court.venueId);
                   const sport = sportsList.find((s) => s.id === court.sportId);
                   return (
@@ -406,7 +430,7 @@ export default function UserVenuesPage() {
                           <div className="flex items-center justify-between sm:justify-end gap-4 w-full sm:w-auto border-t sm:border-t-0 pt-3 sm:pt-0">
                             <div className="text-left sm:text-right">
                               <span className="text-[10px] text-muted-foreground block uppercase font-bold">Giá thuê</span>
-                              <span className="font-mono text-sm font-extrabold text-foreground">{formatVND(court.minPrice)}/h</span>
+                              <span className="font-mono text-sm font-extrabold text-foreground">{court.minPrice == null ? 'Chưa có bảng giá' : `${formatVND(court.minPrice)}/khung giờ`}</span>
                             </div>
                             <Button asChild size="sm" className="font-bold rounded-full bg-foreground text-background hover:bg-foreground/90">
                               <Link to={`/court-booking/${court.id}`}>Đặt sân ngay →</Link>
@@ -418,6 +442,13 @@ export default function UserVenuesPage() {
                   );
                 })}
               </div>
+            )}
+            {!isLoading && !loadError && (
+              <nav aria-label="Phân trang danh sách sân và cơ sở" className="flex items-center justify-center gap-3 pt-4">
+                <Button disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Trước</Button>
+                <span>Trang {currentPage} / {totalPages}</span>
+                <Button disabled={currentPage >= totalPages} onClick={() => setPage(currentPage + 1)}>Sau</Button>
+              </nav>
             )}
           </div>
         </div>

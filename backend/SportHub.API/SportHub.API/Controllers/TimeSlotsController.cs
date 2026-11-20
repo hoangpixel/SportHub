@@ -36,7 +36,7 @@ namespace SportHub.API.Controllers
         }
 
         // GET: /api/owner/timeslots & /api/admin/timeslots
-        [Authorize]
+        [Authorize(Policy = Permissions.ManageOwnCourts)]
         [HttpGet("/api/owner/timeslots")]
         [HttpGet("/api/admin/timeslots")]
         public async Task<ActionResult<IEnumerable<TimeSlotDto>>> GetManagedTimeSlots()
@@ -58,7 +58,7 @@ namespace SportHub.API.Controllers
         }
 
         // POST: /api/owner/timeslots & /api/admin/timeslots
-        [Authorize]
+        [Authorize(Policy = Permissions.ManageOwnCourts)]
         [HttpPost("/api/owner/timeslots")]
         [HttpPost("/api/admin/timeslots")]
         public async Task<ActionResult<TimeSlotDto>> CreateTimeSlot([FromBody] CreateTimeSlotDto dto)
@@ -96,7 +96,7 @@ namespace SportHub.API.Controllers
         }
 
         // POST: /api/owner/timeslots/generate-standards
-        [Authorize]
+        [Authorize(Policy = Permissions.ManageOwnCourts)]
         [HttpPost("/api/owner/timeslots/generate-standards")]
         [HttpPost("/api/admin/timeslots/generate-standards")]
         public async Task<IActionResult> GenerateStandardSlots()
@@ -147,7 +147,7 @@ namespace SportHub.API.Controllers
         }
 
         // PUT: /api/owner/timeslots/{id} & /api/admin/timeslots/{id}
-        [Authorize]
+        [Authorize(Policy = Permissions.ManageOwnCourts)]
         [HttpPut("/api/owner/timeslots/{id:int}")]
         [HttpPut("/api/admin/timeslots/{id:int}")]
         public async Task<ActionResult<TimeSlotDto>> UpdateTimeSlot(
@@ -194,7 +194,7 @@ namespace SportHub.API.Controllers
         }
 
         // DELETE: /api/owner/timeslots/{id} & /api/admin/timeslots/{id}
-        [Authorize]
+        [Authorize(Policy = Permissions.ManageOwnCourts)]
         [HttpDelete("/api/owner/timeslots/{id:int}")]
         [HttpDelete("/api/admin/timeslots/{id:int}")]
         public async Task<IActionResult> DeactivateTimeSlot(int id)

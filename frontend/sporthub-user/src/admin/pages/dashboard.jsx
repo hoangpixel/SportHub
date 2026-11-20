@@ -1,7 +1,11 @@
+import { VenueLocationsMap } from '@/components/shared/venue-map';
+import { RemoteState, useRemote } from '@/components/shared/venue-api';
+import { getOwnerVenues, getAssignedVenues, timeText } from '@/services/venueService';
+import { hasRole } from '@/services/authz';
 import { Link } from 'react-router-dom';
 import { useState } from 'react';
 import { ArrowLeft, ArrowRight, BarChart3, CalendarDays, ChevronDown, Flame, Filter, Goal, MoreHorizontal, Play, Trophy, Zap, MapPin, Clock, Users, MessageSquare } from 'lucide-react';
-import { bookings, bookingsBySport, courts, findTeam, matches, teams, venues, tournaments, sports } from '@/services/mock-data';
+import { bookings, bookingsBySport, courts, findTeam, matches, teams, tournaments, sports } from '@/services/mock-data';
 import { cn } from '@/services/utils';
 import { AnalyticsView } from '@/admin/components/dashboard/analytics-view';
 
@@ -15,6 +19,14 @@ const upcomingBookings = [
 ];
 
 export default function DashboardPage() {
+    const venueResource = useRemote(async () => {
+        let data;
+        if (hasRole(['ADMIN', 'OWNER'])) data = await getOwnerVenues();
+        else data = await getAssignedVenues();
+        if (!Array.isArray(data)) throw new Error('Dữ liệu cơ sở không hợp lệ.');
+        return data.filter(venue => venue.isActive === true);
+    });
+    const venues = venueResource.data || [];
     const [tab, setTab] = useState('Tất cả');
     const [workspaceTab, setWorkspaceTab] = useState('bookings'); // 'bookings' | 'analytics' | 'messages' | 'tournaments' | 'venues'
     const [followed, setFollowed] = useState(false);
@@ -23,7 +35,7 @@ export default function DashboardPage() {
     const live = matches.find((match) => match.status === 'live');
     const liveHome = live ? findTeam(live.homeTeamId) : teams[0];
     const liveAway = live ? findTeam(live.awayTeamId) : teams[1];
-    const featured = venues.filter((venue) => venue.status === 'active').slice(0, 3);
+    const featured = venues.filter((venue) => venue.isActive === true).slice(0, 3);
     const ongoingTournaments = tournaments.filter((t) => t.status === 'ongoing' || t.status === 'registration');
 
     // Lọc đặt sân theo tab
@@ -48,8 +60,10 @@ export default function DashboardPage() {
         <div className="hero-match-grid motion-reveal motion-delay-2">
           <LiveMatchCard home={liveHome?.name ?? 'FC Sài Gòn Xanh'} away={liveAway?.name ?? 'Thủ Đức United'} homeScore={live?.homeScore ?? 2} awayScore={live?.awayScore ?? 0} live/>
           <LiveMatchCard home="Bình Thạnh Warriors" away="Gò Vấp Rangers" homeScore={0} awayScore={1} live/>
-          <LiveMatchCard home={featured[0]?.name ?? 'Sân Thống Nhất'} away={`${featured[0]?.courtCount ?? 6} sân`} image={featured[0]?.image} time="Đang mở"/>
-          <LiveMatchCard home={featured[1]?.name ?? 'CLB Phú Thọ'} away={`${featured[1]?.courtCount ?? 8} sân`} image={featured[1]?.image} time="Đang mở"/>
+          <RemoteState resource={venueResource} />
+          {featured.slice(0, 2).map(venue => <LiveMatchCard key={venue.id} home={venue.name}
+            away={`${venue.totalCourts} sân`} image={venue.imageUrl} time="Đang hoạt động" />)}
+          {!venueResource.loading && !venueResource.error && featured.length === 0 && <p role="status">Chưa có cơ sở đang hoạt động.</p>}
         </div>
       </section>
 
@@ -203,14 +217,17 @@ export default function DashboardPage() {
                   Quản lý cơ sở →
                 </Link>
               </div>
+              <RemoteState resource={venueResource} />
+              {venueResource.data && <VenueLocationsMap venues={venues} />}
+              {!venueResource.loading && !venueResource.error && venues.length === 0 && <p role="status">Chưa có cơ sở đang hoạt động.</p>}
               <div className="grid gap-3 sm:grid-cols-2">
                 {venues.map((v) => (
                   <div key={v.id} className="flex items-center gap-3 rounded-xl border bg-card p-3">
-                    <img src={v.image} alt={v.name} className="size-14 rounded-lg object-cover"/>
+                    <img src={v.imageUrl} alt={v.name} className="size-14 rounded-lg object-cover"/>
                     <div className="flex flex-col gap-0.5">
                       <span className="font-semibold text-sm">{v.name}</span>
                       <span className="text-xs text-muted-foreground">{v.district}</span>
-                      <span className="text-[11px] font-medium text-primary">{v.courtCount} sân · Mở {v.openTime} - {v.closeTime}</span>
+                      <span className="text-[11px] font-medium text-primary">{v.totalCourts} sân · Mở {timeText(v.openTime) || '—'} - {timeText(v.closeTime) || '—'}</span>
                     </div>
                   </div>
                 ))}
@@ -258,7 +275,7 @@ export default function DashboardPage() {
           <div className="gallery-strip">
             <span><Flame className="size-4 text-primary"/> CƠ SỞ NỔI BẬT</span>
             {featured.map((venue) => (
-              <img key={venue.id} src={venue.image} alt={venue.name}/>
+              <img key={venue.id} src={venue.imageUrl} alt={venue.name}/>
             ))}
             <ArrowRight className="ml-auto size-4"/>
           </div>

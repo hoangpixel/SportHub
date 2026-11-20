@@ -1,3 +1,5 @@
+> Current full chain after controlled develop integration: **19 compiled migrations**. The peak-hours migration adds 3 nullable CourtPrice fields and precedes ManageSupplementalRankedSchema. References to supplemental migration 18 below describe its historical ordinal; identify migrations by ID, never renumber applied history. Legacy manual export still stops at the same 17-entry endpoint.
+
 # Development: cấu hình một lần, chạy .NET + React
 
 > Hướng dẫn fresh clone hiện hành: [fresh-clone-setup.md](fresh-clone-setup.md). Tài liệu này ghi lại source preparation trước đây; phần recovery manual sandbox là lịch sử, không mô tả durable state hiện tại của Season 1. Không chạy lại recovery/seed/migration từ tài liệu cũ trên manual sandbox đã nghiệm thu.
@@ -7,7 +9,7 @@
 ## Schema: EF quản lý phiên bản
 
 - Giữ nguyên 17 migration đã có. Migration thứ **18**, `20261119120000_ManageSupplementalRankedSchema`, embed đúng V003 → V004 → V005, pin SHA-256 theo text LF. Không đổi nội dung ba SQL gốc hoặc Fluent API model. Designer mới giữ frozen EF target model; không tạo thêm EF entities/table mapping trùng supplemental tables.
-- **DB mới**: triển khai toàn bộ 18 migrations bằng EF, **không chạy V003–V005 riêng nữa**. EF history quản lý việc chạy một lần. Migration 18 dùng temporary primary-key admission (duplicate key nếu supplemental objects tồn tại), chặn cả trạng thái partial; không tự nhận schema chỉ vì đủ tên bảng. Cần CREATE TEMPORARY TABLES cho deployment identity, không runtime.
+- **DB mới**: triển khai toàn bộ 19 migrations bằng EF, **không chạy V003–V005 riêng nữa**. EF history quản lý việc chạy một lần. Migration 18 dùng temporary primary-key admission (duplicate key nếu supplemental objects tồn tại), chặn cả trạng thái partial; không tự nhận schema chỉ vì đủ tên bảng. Cần CREATE TEMPORARY TABLES cho deployment identity, không runtime.
 - **DB đã triển khai SQL riêng**: không apply migration 18 mù. Guard chặn trước supplemental DDL; chưa có automatic baseline/adoption path. Cần DBA xác minh đầy đủ schema/triggers/definitions rồi thiết kế baseline adoption riêng qua migration tooling có review. Không INSERT migration history thủ công/fake applied, không DROP/replay để ép qua.
 - MySQL DDL không atomic; lỗi hoặc lost response phải review durable state, không tự retry/reset. Down của migration 18 bị chặn để bảo vệ ranked evidence. Future thay đổi dùng migration mới, không sửa V003–V005/18.
 - Binary logging policy giữ nguyên. Nếu `log_bin=1/trust=0`, one-time DBA deployment bằng existing approved capability; runtime không DDL/ADMIN, không tự cấp SUPER hoặc đổi server settings. EF script compound-trigger boundaries cần deployment-client review như manual quickstart.
@@ -16,7 +18,7 @@ Offline export cho DBA review (không kết nối DB), từ repo root:
 
 ```powershell
 dotnet build backend/SportHub.API/SportHub.API/SportHub.API.csproj -c Release --no-restore
-dotnet ef migrations script 0 20261119120000_ManageSupplementalRankedSchema --no-build --configuration Release --context AppDbContext --project backend/SportHub.API/SportHub.API/SportHub.API.csproj --startup-project backend/SportHub.API/SportHub.API/SportHub.API.csproj --output .local-database/development-18-review.sql -- --offline-schema
+dotnet ef migrations script 0 20261119120000_ManageSupplementalRankedSchema --no-build --configuration Release --context AppDbContext --project backend/SportHub.API/SportHub.API/SportHub.API.csproj --startup-project backend/SportHub.API/SportHub.API/SportHub.API.csproj --output .local-database/development-19-review.sql -- --offline-schema
 ```
 
 Chỉ export vào path mới, giữ evidence cũ. **Không execute SQL trong coding task.** Helper manual ExportSchema cũ vẫn xuất legacy chain 17 phục vụ workflow manual hiện có; không dùng nó để setup fresh Development 18.

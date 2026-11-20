@@ -1,4 +1,6 @@
-import { useState, useMemo } from 'react';
+import { getActiveManagedTimeSlots } from '@/services/timeSlotService';
+import { deduplicatePrices, configuredPriceDefaults, slotTime } from '@/services/court-contract.mjs';
+import { useState, useMemo, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -12,7 +14,7 @@ import {
 } from '@/components/ui/dialog';
 import { TimeSlotManager } from '@/admin/components/schedule/time-slot-manager';
 import { RemoteState, useRemote } from '@/components/shared/venue-api';
-import { apiError, apiTime, timeText, getCourtPrices, getCourtSchedule, getTimeSlots, setCourtPrices, setCourtSchedule, getCourt, autoGenerateCourtPrices } from '@/services/venueService';
+import { apiError, apiTime, timeText, getCourtPrices, getCourtSchedule, setCourtPrices, setCourtSchedule, getManagedCourt, autoGenerateCourtPrices } from '@/services/venueService';
 import { showToast } from '@/services/toast';
 import { Clock, DollarSign, Plus, Trash2, CheckCircle2, AlertTriangle, Info, Zap, Flame, Search } from 'lucide-react';
 import { cn } from '@/services/utils';
@@ -26,17 +28,40 @@ function slotDurationMinutes(slot) {
   const [sh, sm] = s.split(':').map(Number);
   const [eh, em] = e.split(':').map(Number);
   if (Number.isNaN(sh) || Number.isNaN(eh)) return 60;
-  return Math.max(30, (eh * 60 + (em || 0)) - (sh * 60 + (sm || 0)));
+  const duration = (eh * 60 + (em || 0)) - (sh * 60 + (sm || 0));
+  return duration > 0 ? duration : 60;
 }
 
-function isPeakTimeSlot(slot) {
-  if (!slot) return false;
-  const s = timeText(slot.startTime);
-  return s >= '17:00' && s < '21:00';
+function isPeakTimeSlot(slot, peakStartTime, peakEndTime) {
+  if (!slot || !peakStartTime || !peakEndTime) return false;
+  const s = slotTime(slot.startTime).slice(0, 5);
+  return s >= peakStartTime && s < peakEndTime;
+}
+
+function normalizeSchedule(savedSchedule) {
+  return [1, 2, 3, 4, 5, 6, 0].map(dayOfWeek => {
+    const saved = savedSchedule?.find(item => item.dayOfWeek === dayOfWeek);
+    return {
+      dayOfWeek,
+      openTime: timeText(saved?.openTime) || '06:00',
+      closeTime: timeText(saved?.closeTime) || '23:00',
+      isClosed: saved?.isClosed ?? true
+    };
+  });
+}
+
+function normalizePrices(savedPrices) {
+  return (savedPrices || []).map(price => ({
+    ...price,
+    dayOfWeek: price.dayOfWeek ?? '',
+    effectiveFrom: price.effectiveFrom?.slice(0, 10) || '',
+    effectiveTo: price.effectiveTo?.slice(0, 10) || '',
+    isActive: price.isActive ?? true
+  }));
 }
 
 export function CourtConfiguration({ courtId, onSaved }) {
-  const resource = useRemote(() => Promise.all([getCourtSchedule(courtId), getCourtPrices(courtId), getTimeSlots(), getCourt(courtId)]), [courtId]);
+  const resource = useRemote(() => Promise.all([getCourtSchedule(courtId), getCourtPrices(courtId), getActiveManagedTimeSlots(), getManagedCourt(courtId)]), [courtId]);
   if (!resource.data) return <RemoteState resource={resource} />;
   return <ConfigurationForm key={courtId} courtId={courtId} data={resource.data} onSaved={onSaved} />;
 }
@@ -48,143 +73,106 @@ function ConfigurationForm({ courtId, data: [savedSchedule, savedPrices, initial
   }, [slots]);
   const [isTimeSlotModalOpen, setIsTimeSlotModalOpen] = useState(false);
 
-  const isFootball = courtInfo?.sportId === 1 || courtInfo?.sportName?.toLowerCase().includes('bóng') || courtInfo?.sportName?.toLowerCase().includes('foot');
 
   const detectedDuration = useMemo(() => {
+    const savedSlot = savedPrices.find(price => price.isActive !== false);
+    if (savedSlot) return slotDurationMinutes(savedSlot);
     if (!sortedSlots.length) return 30;
     if (sortedSlots.some(s => slotDurationMinutes(s) === 30)) return 30;
     if (sortedSlots.some(s => slotDurationMinutes(s) === 60)) return 60;
     return slotDurationMinutes(sortedSlots[0]);
-  }, [sortedSlots]);
+  }, [sortedSlots, savedPrices]);
 
   const [autoGenForm, setAutoGenForm] = useState(() => {
-    const activeSaved = (savedPrices || []).filter(p => p.isActive !== false);
-    const normalSaved = activeSaved.find(p => {
-      const st = timeText(p.startTime);
-      return !(st >= '17:00' && st < '21:00');
-    });
-    const peakSaved = activeSaved.find(p => {
-      const st = timeText(p.startTime);
-      return st >= '17:00' && st < '21:00';
-    });
-
-    const initialNormal = normalSaved?.price ?? courtInfo?.basePrice ?? courtInfo?.minPrice ?? (detectedDuration === 30 ? (isFootball ? 100000 : 75000) : (isFootball ? 200000 : 150000));
-    const initialPeak = peakSaved?.price ?? courtInfo?.peakPrice ?? (detectedDuration === 30 ? (isFootball ? 130000 : 100000) : (isFootball ? 260000 : 200000));
-
+    const activePrices = savedPrices.filter(price => price.isActive !== false);
+    const dayOfWeek = activePrices.some(price => price.dayOfWeek == null) ? '' : String(activePrices[0]?.dayOfWeek ?? '');
     return {
       durationMinutes: detectedDuration,
-      basePrice: String(initialNormal),
-      peakPrice: String(initialPeak),
-      dayOfWeek: ''
+      ...configuredPriceDefaults(savedPrices, detectedDuration, undefined, dayOfWeek),
+      dayOfWeek
     };
   });
   const [isAutoGenerating, setIsAutoGenerating] = useState(false);
 
   const reloadSlots = async () => {
     try {
-      const fresh = await getTimeSlots();
+      const fresh = await getActiveManagedTimeSlots();
       if (Array.isArray(fresh)) {
         setSlots(fresh);
         return fresh;
       }
-    } catch (e) {
-      console.error(e);
+    } catch (failure) {
+      setError(apiError(failure));
+      showToast(apiError(failure), 'error');
     }
-    return slots;
   };
 
-  const [schedule, setSchedule] = useState(() => [1, 2, 3, 4, 5, 6, 0].map(dayOfWeek => {
-    const saved = savedSchedule?.find(item => item.dayOfWeek === dayOfWeek);
-    return {
-      dayOfWeek,
-      openTime: timeText(saved?.openTime) || '06:00',
-      closeTime: timeText(saved?.closeTime) || '23:00',
-      isClosed: saved?.isClosed ?? false
-    };
-  }));
-
-  const [prices, setPrices] = useState(() => (savedPrices || []).map(price => ({
-    ...price,
-    dayOfWeek: price.dayOfWeek ?? '',
-    effectiveFrom: price.effectiveFrom?.slice(0, 10) || '',
-    effectiveTo: price.effectiveTo?.slice(0, 10) || '',
-    isActive: price.isActive ?? true
-  })));
+  const [schedule, setSchedule] = useState(() => normalizeSchedule(savedSchedule));
+  const [prices, setPrices] = useState(() => normalizePrices(savedPrices));
 
   const [saving, setSaving] = useState(false);
   const [priceFilter, setPriceFilter] = useState({ text: '', day: '', active: '' });
   const [error, setError] = useState('');
+  const pendingSave = useRef(false);
+  const isBusy = saving || isAutoGenerating;
+
+  const refreshAfterSave = async (kind, successMessage) => {
+    try {
+      if (kind === 'schedule') {
+        setSchedule(normalizeSchedule(await getCourtSchedule(courtId)));
+      } else {
+        const [freshPrices, freshSlots] = await Promise.all([getCourtPrices(courtId), getActiveManagedTimeSlots()]);
+        setPrices(normalizePrices(freshPrices));
+        setSlots(freshSlots);
+        setAutoGenForm(current => ({ ...current,
+          ...configuredPriceDefaults(freshPrices, current.durationMinutes, undefined, current.dayOfWeek) }));
+      }
+      await onSaved?.();
+      showToast(successMessage, 'success');
+    } catch (failure) {
+      const message = `Dữ liệu đã được lưu, nhưng không thể tải lại dữ liệu mới nhất: ${apiError(failure)}`;
+      setError(message);
+      showToast(message, 'warning');
+    }
+  };
 
   const handleRunAutoGenerate = async () => {
+    if (pendingSave.current) return;
+    const hasPeak = autoGenForm.peakPrice !== '' || autoGenForm.peakStartTime || autoGenForm.peakEndTime;
+    if (hasPeak && (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(autoGenForm.peakStartTime)
+      || !/^(?:(?:[01]\d|2[0-3]):[0-5]\d|24:00)$/.test(autoGenForm.peakEndTime)
+      || autoGenForm.peakStartTime >= autoGenForm.peakEndTime)) {
+      const message = 'Giờ kết thúc cao điểm phải sau giờ bắt đầu.';
+      setError(message);
+      showToast(message, 'error');
+      return;
+    }
+    pendingSave.current = true;
     setIsAutoGenerating(true);
     setError('');
     try {
-      const targetDuration = Number(autoGenForm.durationMinutes) || 30;
-      const normalPrice = Number(autoGenForm.basePrice) || 0;
-      const peakPrice = Number(autoGenForm.peakPrice) || normalPrice;
-      const targetDay = autoGenForm.dayOfWeek === '' ? '' : String(autoGenForm.dayOfWeek);
-
-      try {
-        await autoGenerateCourtPrices(courtId, {
-          durationMinutes: targetDuration,
-          basePrice: normalPrice,
-          peakPrice,
-          dayOfWeek: targetDay === '' ? null : Number(targetDay)
-        });
-        await reloadSlots();
-        const freshPrices = await getCourtPrices(courtId);
-        if (Array.isArray(freshPrices)) {
-          setPrices(freshPrices.map(price => ({
-            ...price,
-            dayOfWeek: price.dayOfWeek ?? '',
-            effectiveFrom: price.effectiveFrom?.slice(0, 10) || '',
-            effectiveTo: price.effectiveTo?.slice(0, 10) || '',
-            isActive: price.isActive ?? true
-          })));
-        }
-        showToast('Đã áp dụng nhanh bảng giá theo ca cho toàn bộ khung giờ!', 'success');
-        if (onSaved) onSaved();
-        return;
-      } catch {
-        // Fallback trực tiếp trên danh sách khung giờ hiện có
+      const normalPrice = Number(autoGenForm.basePrice);
+      if (!autoGenForm.basePrice || !Number.isFinite(normalPrice) || normalPrice < 0
+        || !Number.isInteger(Number(autoGenForm.durationMinutes)) || Number(autoGenForm.durationMinutes) < 1
+        || Number(autoGenForm.durationMinutes) > 1440
+        || (autoGenForm.peakPrice !== '' && (!Number.isFinite(Number(autoGenForm.peakPrice)) || Number(autoGenForm.peakPrice) < 0))) {
+        throw new Error('Thời lượng hoặc giá không hợp lệ.');
       }
-
-      const currentSlots = await reloadSlots();
-      const matchingSlots = currentSlots.filter(s => slotDurationMinutes(s) === targetDuration);
-      const slotsToUse = matchingSlots.length > 0 ? matchingSlots : currentSlots;
-
-      if (!slotsToUse.length) {
-        showToast('Chưa có khung giờ nào trong hệ thống. Hãy bấm "Quản lý danh mục khung giờ" để tạo trước.', 'error');
-        return;
-      }
-
-      const remainingRows = prices.filter(p => String(p.dayOfWeek ?? '') !== targetDay);
-      const generatedRows = slotsToUse.map(slot => ({
-        timeSlotId: slot.id,
-        dayOfWeek: targetDay,
-        price: String(isPeakTimeSlot(slot) ? peakPrice : normalPrice),
-        effectiveFrom: '',
-        effectiveTo: '',
-        isActive: true
-      }));
-
-      const nextPrices = [...remainingRows, ...generatedRows];
-      setPrices(nextPrices);
-
-      await setCourtPrices(courtId, nextPrices.map(row => ({
-        timeSlotId: Number(row.timeSlotId),
-        dayOfWeek: row.dayOfWeek === '' ? null : Number(row.dayOfWeek),
-        price: Number(row.price),
-        effectiveFrom: row.effectiveFrom || null,
-        effectiveTo: row.effectiveTo || null,
-        isActive: row.isActive
-      })));
-
-      showToast(`Đã tạo và lưu ${generatedRows.length} khung giờ theo mức giá Ca thường / Cao điểm!`, 'success');
-      if (onSaved) onSaved();
-    } catch (err) {
-      showToast(apiError(err) || 'Không thể áp dụng bảng giá nhanh', 'error');
+      await autoGenerateCourtPrices(courtId, {
+        durationMinutes: Number(autoGenForm.durationMinutes),
+        basePrice: normalPrice,
+        peakPrice: autoGenForm.peakPrice === '' ? null : Number(autoGenForm.peakPrice),
+        peakStartTime: autoGenForm.peakStartTime ? apiTime(autoGenForm.peakStartTime) : null,
+        peakEndTime: autoGenForm.peakEndTime ? apiTime(autoGenForm.peakEndTime) : null,
+        dayOfWeek: autoGenForm.dayOfWeek === '' ? null : Number(autoGenForm.dayOfWeek)
+      });
+      await refreshAfterSave('prices', 'Đã áp dụng bảng giá thành công');
+    } catch (failure) {
+      const message = apiError(failure) || 'Không thể áp dụng bảng giá';
+      setError(message);
+      showToast(message, 'error');
     } finally {
+      pendingSave.current = false;
       setIsAutoGenerating(false);
     }
   };
@@ -224,8 +212,20 @@ function ConfigurationForm({ courtId, data: [savedSchedule, savedPrices, initial
     });
 
   const filterPrices = (key, value) => setPriceFilter(current => ({ ...current, [key]: value }));
+  const changeGenerationScope = (key, value) => setAutoGenForm(current => {
+    const next = { ...current, [key]: value };
+    return { ...next, ...configuredPriceDefaults(prices, Number(next.durationMinutes), undefined, next.dayOfWeek) };
+  });
   const changeSchedule = (index, key, value) => setSchedule(rows => rows.map((row, position) => position === index ? { ...row, [key]: value } : row));
-  const changePrice = (index, key, value) => setPrices(rows => rows.map((row, position) => position === index ? { ...row, [key]: value } : row));
+  const changePrice = (index, key, value) => setPrices(rows => rows.map((row, position) => {
+    if (position !== index) return row;
+    const next = { ...row, [key]: value };
+    if (key === 'timeSlotId' && row.peakStartTime && row.peakEndTime) {
+      next.isPeak = isPeakTimeSlot(slots.find(slot => slot.id === Number(value)),
+        slotTime(row.peakStartTime).slice(0, 5), slotTime(row.peakEndTime).slice(0, 5));
+    }
+    return next;
+  }));
 
   const handleAddNewPriceRow = () => {
     if (!sortedSlots.length) return;
@@ -252,14 +252,18 @@ function ConfigurationForm({ courtId, data: [savedSchedule, savedPrices, initial
     }
 
     const chosenSlot = sortedSlots.find(s => s.id === Number(chosenSlotId));
-    const defaultRowPrice = isPeakTimeSlot(chosenSlot) ? autoGenForm.peakPrice : autoGenForm.basePrice;
+    const defaultRowPrice = isPeakTimeSlot(chosenSlot, autoGenForm.peakStartTime, autoGenForm.peakEndTime) ? autoGenForm.peakPrice : autoGenForm.basePrice;
 
     setPrices(rows => [
       ...rows,
       {
         timeSlotId: chosenSlotId,
         dayOfWeek: chosenDayOfWeek,
-        price: defaultRowPrice || '150000',
+        price: defaultRowPrice ?? '',
+        isPeak: autoGenForm.peakStartTime && autoGenForm.peakEndTime
+          ? isPeakTimeSlot(chosenSlot, autoGenForm.peakStartTime, autoGenForm.peakEndTime) : null,
+        peakStartTime: autoGenForm.peakStartTime ? apiTime(autoGenForm.peakStartTime) : null,
+        peakEndTime: autoGenForm.peakEndTime ? apiTime(autoGenForm.peakEndTime) : null,
         effectiveFrom: '',
         effectiveTo: '',
         isActive: true
@@ -268,26 +272,22 @@ function ConfigurationForm({ courtId, data: [savedSchedule, savedPrices, initial
   };
 
   const handleRemoveDuplicates = () => {
-    const seen = new Map();
-    const cleaned = [];
-    for (let i = prices.length - 1; i >= 0; i--) {
-      const p = prices[i];
-      const key = `${p.timeSlotId}_${p.dayOfWeek ?? ''}`;
-      if (!seen.has(key)) {
-        seen.set(key, true);
-        cleaned.unshift(p);
-      }
-    }
-    setPrices(cleaned);
-    showToast('Đã lọc bỏ các dòng khung giờ bị trùng lặp.', 'info');
+    setPrices(deduplicatePrices(prices));
+    showToast('Đã bỏ các dòng giống hệt nhau. Các khoảng hiệu lực khác nhau được giữ nguyên.', 'info');
   };
 
   const save = async (event, kind) => {
     event.preventDefault();
+    if (pendingSave.current) return;
+    pendingSave.current = true;
     setSaving(true);
     setError('');
     try {
       if (kind === 'prices') {
+        if (prices.some(row => (row.dayOfWeek !== '' && (!Number.isInteger(Number(row.dayOfWeek)) || Number(row.dayOfWeek) < 0 || Number(row.dayOfWeek) > 6))
+          || (row.effectiveFrom && row.effectiveTo && row.effectiveFrom > row.effectiveTo))) {
+          throw new Error('Thứ hoặc khoảng ngày hiệu lực không hợp lệ.');
+        }
         if (prices.some(row => !row.timeSlotId || row.price === '' || !Number.isFinite(Number(row.price)) || Number(row.price) < 0)) {
           throw { response: { data: { message: 'Mọi dòng giá phải có khung giờ và đơn giá không được âm.' } } };
         }
@@ -306,6 +306,9 @@ function ConfigurationForm({ courtId, data: [savedSchedule, savedPrices, initial
           timeSlotId: Number(row.timeSlotId),
           dayOfWeek: row.dayOfWeek === '' ? null : Number(row.dayOfWeek),
           price: Number(row.price),
+          isPeak: row.isPeak ?? null,
+          peakStartTime: row.peakStartTime || null,
+          peakEndTime: row.peakEndTime || null,
           effectiveFrom: row.effectiveFrom || null,
           effectiveTo: row.effectiveTo || null,
           isActive: row.isActive
@@ -318,13 +321,15 @@ function ConfigurationForm({ courtId, data: [savedSchedule, savedPrices, initial
           isClosed: row.isClosed
         })));
       }
-      showToast('Đã lưu cấu hình sân thành công!', 'success');
-      if (onSaved) onSaved();
+      await refreshAfterSave(kind, kind === 'prices'
+        ? 'Đã lưu bảng giá thành công'
+        : 'Đã lưu lịch hoạt động thành công');
     } catch (failure) {
       const errMsg = apiError(failure);
       setError(errMsg);
       showToast(errMsg, 'error');
     } finally {
+      pendingSave.current = false;
       setSaving(false);
     }
   };
@@ -350,7 +355,7 @@ function ConfigurationForm({ courtId, data: [savedSchedule, savedPrices, initial
         </CardHeader>
         <CardContent>
           <form onSubmit={event => save(event, 'schedule')} className="space-y-4">
-            <fieldset disabled={saving} className="space-y-4">
+            <fieldset disabled={isBusy} className="space-y-4">
               <div className="overflow-x-auto rounded-xl border border-border">
                 <table className="w-full min-w-[560px] text-xs">
                   <thead className="bg-muted/50 border-b border-border text-muted-foreground">
@@ -439,6 +444,7 @@ function ConfigurationForm({ courtId, data: [savedSchedule, savedPrices, initial
             type="button"
             variant="outline"
             size="sm"
+            disabled={isBusy}
             onClick={() => setIsTimeSlotModalOpen(true)}
             className="flex items-center gap-1.5 text-xs font-semibold cursor-pointer border-border hover:bg-muted shrink-0 w-fit"
           >
@@ -448,7 +454,7 @@ function ConfigurationForm({ courtId, data: [savedSchedule, savedPrices, initial
 
         <CardContent className="space-y-5">
           {/* KHỐI 1: THIẾT LẬP NHANH THEO CA (GIỜ THƯỜNG & GIỜ CAO ĐIỂM) */}
-          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 space-y-3">
+          <fieldset disabled={isBusy} className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Zap className="size-4 text-emerald-600" />
@@ -465,24 +471,19 @@ function ConfigurationForm({ courtId, data: [savedSchedule, savedPrices, initial
                 <select
                   className="h-9 w-full rounded-md border border-border bg-background px-2.5 text-xs font-medium"
                   value={autoGenForm.durationMinutes}
-                  onChange={(e) => {
-                    const dur = Number(e.target.value);
-                    setAutoGenForm(prev => ({
-                      ...prev,
-                      durationMinutes: dur,
-                      basePrice: dur === 30 ? '75000' : dur === 90 ? '250000' : '150000',
-                      peakPrice: dur === 30 ? '100000' : dur === 90 ? '320000' : '200000',
-                    }));
-                  }}
+                  onChange={event => changeGenerationScope('durationMinutes', Number(event.target.value))}
                 >
                   <option value={30}>30 phút / ô (Chuẩn lưới đặt sân)</option>
                   <option value={60}>60 phút / ca (1 giờ)</option>
                   <option value={90}>90 phút / ca (1h30)</option>
+                  {![30, 60, 90].includes(autoGenForm.durationMinutes) && (
+                    <option value={autoGenForm.durationMinutes}>{autoGenForm.durationMinutes} phút / ca (Đã lưu)</option>
+                  )}
                 </select>
               </div>
 
               <div className="space-y-1">
-                <Label className="text-[11px] font-semibold text-muted-foreground">Giá Giờ thường (05h–17h, 21h–23h)</Label>
+                <Label className="text-[11px] font-semibold text-muted-foreground">Giá thường (VNĐ / toàn bộ khung giờ)</Label>
                 <div className="relative">
                   <Input
                     type="number"
@@ -498,7 +499,7 @@ function ConfigurationForm({ courtId, data: [savedSchedule, savedPrices, initial
 
               <div className="space-y-1">
                 <Label className="text-[11px] font-semibold text-amber-700 dark:text-amber-400 flex items-center gap-1">
-                  <Flame className="size-3 text-amber-500" /> Giá Cao điểm (17h–21h)
+                  <Flame className="size-3 text-amber-500" /> Giá cao điểm (VNĐ / khung giờ)
                 </Label>
                 <div className="relative">
                   <Input
@@ -518,17 +519,33 @@ function ConfigurationForm({ courtId, data: [savedSchedule, savedPrices, initial
                 <select
                   className="h-9 w-full rounded-md border border-border bg-background px-2.5 text-xs font-medium"
                   value={autoGenForm.dayOfWeek}
-                  onChange={(e) => setAutoGenForm(prev => ({ ...prev, dayOfWeek: e.target.value }))}
+                  onChange={event => changeGenerationScope('dayOfWeek', event.target.value)}
                 >
                   <option value="">Mọi ngày (Mặc định)</option>
-                  <option value="6">Thứ bảy (Cuối tuần)</option>
-                  <option value="0">Chủ nhật (Cuối tuần)</option>
+                  {days.map((day, index) => <option key={index} value={index}>{day}</option>)}
                 </select>
               </div>
 
+              <div className="space-y-1">
+                <Label htmlFor={`peak-start-${courtId}`}>Bắt đầu cao điểm</Label>
+                <Input id={`peak-start-${courtId}`} type="time" value={autoGenForm.peakStartTime}
+                  disabled={isBusy}
+                  onChange={event => setAutoGenForm(prev => ({ ...prev, peakStartTime: event.target.value }))}
+                  className="h-9 bg-background font-mono text-xs" />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor={`peak-end-${courtId}`}>Kết thúc cao điểm</Label>
+                <Input id={`peak-end-${courtId}`} type="time" value={autoGenForm.peakEndTime === '24:00' ? '00:00' : autoGenForm.peakEndTime}
+                  disabled={isBusy}
+                  onChange={event => setAutoGenForm(prev => ({ ...prev, peakEndTime: event.target.value === '00:00' ? '24:00' : event.target.value }))}
+                  className="h-9 bg-background font-mono text-xs" />
+                {autoGenForm.peakEndTime === '24:00' && (
+                  <p className="text-[10px] text-muted-foreground">00:00 ngày hôm sau (24:00)</p>
+                )}
+              </div>
               <Button
                 type="button"
-                disabled={isAutoGenerating}
+                disabled={isBusy}
                 onClick={handleRunAutoGenerate}
                 className="h-9 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs cursor-pointer shadow-xs w-full"
               >
@@ -536,11 +553,11 @@ function ConfigurationForm({ courtId, data: [savedSchedule, savedPrices, initial
                 {isAutoGenerating ? 'Đang áp dụng...' : 'Áp dụng bảng giá'}
               </Button>
             </div>
-          </div>
+          </fieldset>
 
           {/* KHỐI 2: DANH SÁCH CHI TIẾT CÁC KHUNG GIỜ */}
           <form onSubmit={event => save(event, 'prices')} className="space-y-3">
-            <fieldset disabled={saving} className="space-y-3">
+            <fieldset disabled={isBusy} className="space-y-3">
               {conflictingIndices.size > 0 && (
                 <div className="p-3 rounded-xl border border-amber-300 bg-amber-50 dark:bg-amber-950/40 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-300 flex flex-wrap items-center justify-between gap-2 shadow-xs">
                   <div className="flex items-center gap-2">
@@ -625,8 +642,7 @@ function ConfigurationForm({ courtId, data: [savedSchedule, savedPrices, initial
                   <tbody className="divide-y divide-border/50">
                     {visiblePrices.map(({ row, index }) => {
                       const isConflict = conflictingIndices.has(index);
-                      const slotObj = slots.find(item => item.id === Number(row.timeSlotId));
-                      const isPeak = isPeakTimeSlot(slotObj);
+                      const isPeak = row.isPeak === true;
 
                       return (
                         <tr
@@ -666,11 +682,18 @@ function ConfigurationForm({ courtId, data: [savedSchedule, savedPrices, initial
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30">
                                 <Flame className="size-3 text-amber-500" /> Giờ cao điểm
                               </span>
-                            ) : (
+                            ) : row.isPeak === false ? (
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-muted text-muted-foreground border border-border">
                                 Giờ thường
                               </span>
+                            ) : (
+                              <span className="text-xs text-muted-foreground">Chưa xác định (dữ liệu cũ)</span>
                             )}
+                            {!row.peakStartTime && <select aria-label={`Cao điểm dòng ${index + 1}`}
+                              className="mt-1 h-7 rounded border bg-background text-xs" value={row.isPeak == null ? '' : String(row.isPeak)}
+                              onChange={event => changePrice(index, 'isPeak', event.target.value === '' ? null : event.target.value === 'true')}>
+                              <option value="">Chưa xác định</option><option value="false">Giờ thường</option><option value="true">Cao điểm</option>
+                            </select>}
                           </td>
 
                           <td className="py-2 px-4">

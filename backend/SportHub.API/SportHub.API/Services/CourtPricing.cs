@@ -24,6 +24,7 @@ public static class CourtPricing
             .Select(group => group.OrderByDescending(price => price.DayOfWeek.HasValue).ThenByDescending(price => price.EffectiveFrom).ThenByDescending(price => price.Id).First())
             .OrderBy(price => price.TimeSlot!.StartTime)
             .Select(price => new CourtBaseSlotDto { TimeSlotId = price.TimeSlotId, StartTime = price.TimeSlot!.StartTime,
-                EndTime = price.TimeSlot.EndTime, Price = price.Price, IsAvailable = true }).ToList();
+                EndTime = price.TimeSlot.EndTime, Price = price.Price, IsAvailable = true,
+                IsPeak = price.IsPeak, PeakStartTime = price.PeakStartTime, PeakEndTime = price.PeakEndTime }).ToList();
     }
 }

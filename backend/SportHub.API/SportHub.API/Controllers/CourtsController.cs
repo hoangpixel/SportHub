@@ -34,7 +34,7 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
                 && (!specific.EffectiveFrom.HasValue || specific.EffectiveFrom <= date)
                 && (!specific.EffectiveTo.HasValue || specific.EffectiveTo >= date))))
             .Min(price => (decimal?)price.Price),
-        PeakPrice = court.CourtPrices.Where(price => price.Status == "ACTIVE" && price.TimeSlot!.Status == "ACTIVE"
+        PeakPrice = court.CourtPrices.Where(price => price.IsPeak == true && price.Status == "ACTIVE" && price.TimeSlot!.Status == "ACTIVE"
             && (!price.EffectiveFrom.HasValue || price.EffectiveFrom <= date)
             && (!price.EffectiveTo.HasValue || price.EffectiveTo >= date)
             && (price.DayOfWeek == null || price.DayOfWeek == (date.DayOfWeek == DayOfWeek.Sunday ? 7 : (int)date.DayOfWeek))
@@ -59,12 +59,12 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
     public async Task<ActionResult<PagedResponse<CourtSummaryDto>>> GetCourts([FromQuery] CourtQueryParameters filters)
     {
         if (filters.MinPrice > filters.MaxPrice)
-            return BadRequest(new { message = "Gi� t?i thi?u ph?i nh? hon ho?c b?ng gi� t?i da." });
+            return BadRequest(new { message = "Giá tối thiểu phải nhỏ hơn hoặc bằng giá tối đa." });
         if ((filters.OnlyAvailable || filters.StartTime.HasValue || filters.EndTime.HasValue) && !filters.Date.HasValue
             || filters.Date.HasValue && (filters.Date.Value.Date < CourtUsageReader.LocalNow.Date || filters.Date.Value.TimeOfDay != TimeSpan.Zero || filters.Date.Value.Year >= 9999)
             || filters.StartTime.HasValue != filters.EndTime.HasValue
             || filters.StartTime.HasValue && !ValidRange(filters.StartTime.Value, filters.EndTime!.Value))
-            return BadRequest(new { message = "C?n ng�y t? h�m nay v� kho?ng gi? h?p l? d? l?c l?ch s�n." });
+            return BadRequest(new { message = "Cần ngày từ hôm nay và khoảng giờ hợp lệ để lọc lịch sân." });
         var query = context.Courts.Where(court => court.Status != "INACTIVE" && court.Venue!.Status == "ACTIVE");
         if (!string.IsNullOrWhiteSpace(filters.Keyword))
         {
@@ -157,7 +157,7 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
         });
     }
 
-    [Authorize]
+    [Authorize(Policy = Permissions.ViewCourts)]
     [HttpGet("/api/owner/courts")]
     public async Task<IActionResult> GetManagedCourts([FromQuery] int? venueId)
     {
@@ -169,7 +169,7 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
         return Ok(await query.OrderBy(court => court.Name).Select(Summary(CourtUsageReader.LocalNow.Date)).ToListAsync());
     }
 
-    [Authorize]
+    [Authorize(Policy = Permissions.ManageOwnCourts)]
     [HttpPost("/api/owner/courts")]
     public async Task<IActionResult> CreateCourt(CreateCourtDto dto)
     {
@@ -195,10 +195,16 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
         };
         context.Courts.Add(court);
         await context.SaveChangesAsync();
+        if (!venue.OpenTime.HasValue || !venue.CloseTime.HasValue || !ValidRange(venue.OpenTime.Value, venue.CloseTime.Value))
+        {
+            if (transaction != null) await transaction.CommitAsync();
+            return CreatedAtAction(nameof(GetCourt), new { id = court.Id },
+                await context.Courts.Where(item => item.Id == court.Id).Select(Summary(CourtUsageReader.LocalNow.Date)).SingleAsync());
+        }
 
         // 1. Tự động sinh CourtSchedules 7 ngày trong tuần theo giờ mở/đóng cửa cơ sở
-        var openTime = venue.OpenTime ?? new TimeSpan(6, 0, 0);
-        var closeTime = (venue.CloseTime.HasValue && venue.CloseTime.Value > openTime) ? venue.CloseTime.Value : new TimeSpan(23, 0, 0);
+        var openTime = venue.OpenTime.Value;
+        var closeTime = venue.CloseTime.Value;
         for (int day = 1; day <= 7; day++)
         {
             context.CourtSchedules.Add(new CourtSchedule
@@ -241,9 +247,10 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
         }
 
         // 3. Tự động sinh CourtPrices cho sân này theo đúng giá người dùng nhập
-        decimal basePrice = dto.BasePrice is > 0 ? dto.BasePrice.Value : (matchDuration >= 90 ? 250000m : 150000m);
-        decimal peakPrice = dto.PeakPrice is > 0 ? dto.PeakPrice.Value : Math.Round(basePrice * 1.3m, 0);
-        foreach (var slot in durationSlots)
+        decimal basePrice = dto.BasePrice ?? 0m;
+        decimal peakPrice = dto.PeakPrice ?? basePrice;
+        foreach (var slot in durationSlots.Where(slot => dto.BasePrice.HasValue && slot.Status == "ACTIVE"
+            && slot.StartTime >= openTime && slot.EndTime <= closeTime))
         {
             decimal slotPrice = (slot.StartTime >= new TimeSpan(17, 0, 0) && slot.StartTime < new TimeSpan(21, 0, 0))
                 ? peakPrice
@@ -255,6 +262,9 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
                 TimeSlotId = slot.Id,
                 DayOfWeek = null,
                 Price = slotPrice,
+                IsPeak = slot.StartTime >= new TimeSpan(17, 0, 0) && slot.StartTime < new TimeSpan(21, 0, 0),
+                PeakStartTime = new TimeSpan(17, 0, 0),
+                PeakEndTime = new TimeSpan(21, 0, 0),
                 Status = "ACTIVE",
                 CreatedAt = DateTime.UtcNow
             });
@@ -266,7 +276,7 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
         return CreatedAtAction(nameof(GetCourt), new { id = court.Id }, await context.Courts.Where(item => item.Id == court.Id).Select(Summary(CourtUsageReader.LocalNow.Date)).SingleAsync());
     }
 
-    [Authorize]
+    [Authorize(Policy = Permissions.ManageOwnCourts)]
     [HttpPut("/api/owner/courts/{id:int}")]
     public async Task<IActionResult> UpdateCourt(int id, UpdateCourtDto dto)
     {
@@ -293,14 +303,14 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
         court.Name = dto.Name.Trim(); court.Description = dto.Description; court.ImageUrl = string.IsNullOrWhiteSpace(dto.ImageUrl) ? DefaultCourtImage(sportNameForImg, dto.Name) : dto.ImageUrl.Trim();
         court.CourtType = dto.CourtType; court.Capacity = dto.Capacity; court.Status = status;
         court.UpdatedAt = DateTime.UtcNow;
-        if (dto.BasePrice is > 0 || dto.PeakPrice is > 0)
+        if (dto.BasePrice.HasValue || dto.PeakPrice.HasValue)
         {
             var existingPrices = await context.CourtPrices.Include(p => p.TimeSlot).Where(p => p.CourtId == id && p.Status == "ACTIVE").ToListAsync();
             foreach (var p in existingPrices)
             {
-                bool isPeak = p.TimeSlot != null && p.TimeSlot.StartTime >= new TimeSpan(17, 0, 0) && p.TimeSlot.StartTime < new TimeSpan(21, 0, 0);
-                if (isPeak && dto.PeakPrice is > 0) p.Price = dto.PeakPrice.Value;
-                else if (!isPeak && dto.BasePrice is > 0) p.Price = dto.BasePrice.Value;
+                bool isPeak = p.IsPeak ?? (p.TimeSlot != null && p.TimeSlot.StartTime >= new TimeSpan(17, 0, 0) && p.TimeSlot.StartTime < new TimeSpan(21, 0, 0));
+                if (isPeak && dto.PeakPrice.HasValue) p.Price = dto.PeakPrice.Value;
+                else if (!isPeak && dto.BasePrice.HasValue) p.Price = dto.BasePrice.Value;
             }
         }
         await context.SaveChangesAsync();
@@ -308,7 +318,7 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
         return NoContent();
     }
 
-    [Authorize]
+    [Authorize(Policy = Permissions.ManageOwnCourts)]
     [HttpPut("/api/owner/courts/{id:int}/status")]
     public async Task<IActionResult> ToggleCourtStatus(int id, [FromQuery] bool isActive)
     {
@@ -328,7 +338,7 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
         return NoContent();
     }
 
-    [Authorize]
+    [Authorize(Policy = Permissions.ManageOwnCourts)]
     [HttpGet("/api/owner/courts/{id:int}/schedule")]
     public async Task<IActionResult> GetCourtSchedule(int id)
     {
@@ -337,7 +347,7 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
         return Ok((await context.CourtSchedules.Where(schedule => schedule.CourtId == id).OrderBy(schedule => schedule.DayOfWeek).ToListAsync()).Select(ToSchedule));
     }
 
-    [Authorize]
+    [Authorize(Policy = Permissions.ManageOwnCourts)]
     [HttpPut("/api/owner/courts/{id:int}/schedule")]
     public async Task<IActionResult> UpdateCourtSchedule(int id, List<SetCourtScheduleDto> schedules)
     {
@@ -346,7 +356,7 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
         if (access != null) return access;
         if (schedules.Count > 7 || schedules.GroupBy(schedule => schedule.DayOfWeek).Any(group => group.Count() > 1)
             || schedules.Any(schedule => !Enum.IsDefined(schedule.DayOfWeek) || !ValidRange(schedule.OpenTime, schedule.CloseTime)))
-            return BadRequest(new { message = "M?i th? ch? c� m?t l?ch, gi? ph?i h?p l? trong kho?ng 00:00 d?n 24:00." });
+            return BadRequest(new { message = "Mỗi thứ chỉ có một lịch, giờ phải hợp lệ trong khoảng 00:00 đến 24:00." });
         var existing = await context.CourtSchedules.Where(schedule => schedule.CourtId == id).ToListAsync();
         var reducesAvailability = existing.Any(old => old.IsActive && !schedules.Any(next =>
             !next.IsClosed && ToDay(next.DayOfWeek) == old.DayOfWeek && next.OpenTime <= old.OpenTime && next.CloseTime >= old.CloseTime));
@@ -358,7 +368,7 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
                 && schedule.DayOfWeek == reservation.Start.DayOfWeek
                 && reservation.Start >= reservation.Start.Date + schedule.OpenTime
                 && reservation.End <= reservation.Start.Date + schedule.CloseTime)))
-                return Conflict(new { message = "L?ch m?i ?nh hu?ng booking ho?c tr?n d?u d� du?c ghi nh?n." });
+                return Conflict(new { message = "Lịch mới ảnh hưởng booking hoặc trận đấu đã được ghi nhận." });
         }
         context.CourtSchedules.RemoveRange(existing.Where(old => !schedules.Any(next => ToDay(next.DayOfWeek) == old.DayOfWeek)));
         foreach (var schedule in schedules)
@@ -379,7 +389,7 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
         return NoContent();
     }
 
-    [Authorize]
+    [Authorize(Policy = Permissions.ManageOwnCourts)]
     [HttpGet("/api/owner/courts/{id:int}/prices")]
     public async Task<IActionResult> GetCourtPrices(int id)
     {
@@ -389,40 +399,70 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
             .OrderBy(price => price.TimeSlot!.StartTime).ToListAsync()).Select(ToPrice));
     }
 
-    [Authorize]
+    [Authorize(Policy = Permissions.ManageOwnCourts)]
     [HttpPut("/api/owner/courts/{id:int}/prices")]
     public async Task<IActionResult> UpdateCourtPrices(int id, List<SetCourtPriceDto> prices)
     {
         await using var transaction = await CourtWriteLock.BeginAsync(context, id);
         var access = await CheckAccess(id);
         if (access != null) return access;
-        if (prices.Any(price => price.DayOfWeek.HasValue && !Enum.IsDefined(price.DayOfWeek.Value)
+        if (prices.Any(price => price.Price < 0 || price.Price > 9999999999m || price.TimeSlotId <= 0
+            || price.DayOfWeek.HasValue && !Enum.IsDefined(price.DayOfWeek.Value)
             || price.EffectiveFrom > price.EffectiveTo
             || price.EffectiveFrom?.TimeOfDay > TimeSpan.Zero || price.EffectiveTo?.TimeOfDay > TimeSpan.Zero))
-            return BadRequest(new { message = "Th? ho?c ng�y hi?u l?c kh�ng h?p l?." });
+            return BadRequest(new { message = "Thứ, giá hoặc ngày hiệu lực không hợp lệ." });
         var slotIds = prices.Select(price => price.TimeSlotId).Distinct().ToList();
         if (await context.TimeSlots.CountAsync(slot => slotIds.Contains(slot.Id) && slot.Status == "ACTIVE") != slotIds.Count)
-            return BadRequest(new { message = "B?ng gi� ch? du?c tham chi?u khung gi? dang ho?t d?ng." });
+            return BadRequest(new { message = "Bảng giá chỉ được tham chiếu khung giờ đang hoạt động." });
         var activePrices = prices.Where(price => price.IsActive).ToList();
         if (activePrices.Any(price => activePrices.Any(other => !ReferenceEquals(price, other)
             && price.TimeSlotId == other.TimeSlotId && price.DayOfWeek == other.DayOfWeek
             && (price.EffectiveFrom ?? DateTime.MinValue) <= (other.EffectiveTo ?? DateTime.MaxValue)
             && (other.EffectiveFrom ?? DateTime.MinValue) <= (price.EffectiveTo ?? DateTime.MaxValue))))
-            return Conflict(new { message = "C�c b?ng gi� c�ng khung gi? v� th? kh�ng du?c ch?ng ng�y hi?u l?c." });
+            return Conflict(new { message = "Các bảng giá cùng khung giờ và thứ không được chồng ngày hiệu lực." });
         var existing = await context.CourtPrices.Where(price => price.CourtId == id).ToListAsync();
-        context.CourtPrices.RemoveRange(existing);
-        context.CourtPrices.AddRange(prices.Select(price => new CourtPrice
+        var timeSlots = await context.TimeSlots.Where(slot => slotIds.Contains(slot.Id)).ToDictionaryAsync(slot => slot.Id);
+        var replacements = new List<CourtPrice>();
+        foreach (var price in prices)
         {
-            CourtId = id, TimeSlotId = price.TimeSlotId, DayOfWeek = price.DayOfWeek.HasValue ? ToDay(price.DayOfWeek.Value) : null,
-            Price = price.Price, EffectiveFrom = price.EffectiveFrom, EffectiveTo = price.EffectiveTo,
-            Status = price.IsActive ? "ACTIVE" : "INACTIVE"
-        }));
+            var day = price.DayOfWeek.HasValue ? (int?)ToDay(price.DayOfWeek.Value) : null;
+            var candidates = existing.Where(old => old.TimeSlotId == price.TimeSlotId && old.DayOfWeek == day).ToList();
+            var exact = candidates.Where(old => old.EffectiveFrom == price.EffectiveFrom && old.EffectiveTo == price.EffectiveTo).ToList();
+            if (exact.Count > 0) candidates = exact;
+            if (!price.PeakStartTime.HasValue && !price.PeakEndTime.HasValue
+                && candidates.Select(old => new { old.IsPeak, old.PeakStartTime, old.PeakEndTime }).Distinct().Count() > 1)
+                return Conflict(new { message = "Có nhiều cấu hình cao điểm cũ. Cần chỉ định rõ cấu hình cho khoảng hiệu lực mới." });
+            var previous = candidates.FirstOrDefault();
+            var start = price.PeakStartTime ?? previous?.PeakStartTime;
+            var end = price.PeakEndTime ?? previous?.PeakEndTime;
+            if (price.PeakStartTime.HasValue != price.PeakEndTime.HasValue || start.HasValue != end.HasValue
+                || start.HasValue && !ValidRange(start.Value, end!.Value))
+                return BadRequest(new { message = "Cần đủ giờ bắt đầu/kết thúc cao điểm hợp lệ, tối đa 24:00." });
+            var slot = timeSlots[price.TimeSlotId];
+            var expectedPeak = start.HasValue ? (bool?)(slot.StartTime >= start && slot.StartTime < end) : null;
+            if (price.IsPeak.HasValue && expectedPeak.HasValue && price.IsPeak != expectedPeak)
+                return BadRequest(new { message = "Cờ cao điểm không khớp khoảng giờ đã cấu hình." });
+            replacements.Add(new CourtPrice {
+                CourtId = id, TimeSlotId = price.TimeSlotId, DayOfWeek = day,
+                Price = price.Price, EffectiveFrom = price.EffectiveFrom, EffectiveTo = price.EffectiveTo,
+                IsPeak = price.IsPeak ?? expectedPeak ?? previous?.IsPeak, PeakStartTime = start, PeakEndTime = end,
+                Status = price.IsActive ? "ACTIVE" : "INACTIVE"
+            });
+        }
+        var configured = replacements.Where(price => price.Status == "ACTIVE" && price.PeakStartTime.HasValue).ToList();
+        if (configured.Any(price => configured.Any(other => price.DayOfWeek == other.DayOfWeek
+            && (price.PeakStartTime != other.PeakStartTime || price.PeakEndTime != other.PeakEndTime)
+            && (price.EffectiveFrom ?? DateTime.MinValue) <= (other.EffectiveTo ?? DateTime.MaxValue)
+            && (other.EffectiveFrom ?? DateTime.MinValue) <= (price.EffectiveTo ?? DateTime.MaxValue))))
+            return Conflict(new { message = "Cấu hình cao điểm cùng thứ không được mâu thuẫn trong khoảng hiệu lực chồng nhau." });
+        context.CourtPrices.RemoveRange(existing);
+        context.CourtPrices.AddRange(replacements);
         await context.SaveChangesAsync();
         if (transaction != null) await transaction.CommitAsync();
         return NoContent();
     }
 
-    [Authorize]
+    [Authorize(Policy = Permissions.ManageOwnCourts)]
     [HttpPost("/api/owner/courts/{id:int}/auto-generate-prices")]
     public async Task<IActionResult> AutoGenerateCourtPrices(int id, [FromBody] AutoGenerateCourtPricesDto dto)
     {
@@ -438,20 +478,25 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
 
         if (court == null) return NotFound();
 
-        var openTime = court.CourtSchedules.FirstOrDefault(s => s.IsActive)?.OpenTime
-            ?? court.Venue?.OpenTime
-            ?? new TimeSpan(6, 0, 0);
-
-        var closeTime = court.CourtSchedules.FirstOrDefault(s => s.IsActive)?.CloseTime
-            ?? (court.Venue?.CloseTime.HasValue == true && court.Venue.CloseTime.Value > openTime ? court.Venue.CloseTime.Value : new TimeSpan(23, 0, 0));
-
-        int duration = dto.DurationMinutes.GetValueOrDefault();
-        if (duration <= 0)
-        {
-            duration = court.Sport?.DefaultMatchDurationMinutes > 0
-                ? court.Sport.DefaultMatchDurationMinutes
-                : (court.SportId == 1 ? 90 : 60);
-        }
+        if (dto.DayOfWeek is < 0 or > 6 || dto.DurationMinutes is <= 0 or > 1440
+            || dto.BasePrice < 0 || dto.BasePrice > 9999999999m || dto.PeakPrice < 0 || dto.PeakPrice > 9999999999m)
+            return BadRequest(new { message = "Thứ, thời lượng hoặc giá không hợp lệ." });
+        var peakStart = dto.PeakStartTime ?? new TimeSpan(17, 0, 0);
+        var peakEnd = dto.PeakEndTime ?? new TimeSpan(21, 0, 0);
+        var hasPeakConfiguration = dto.PeakStartTime.HasValue || dto.PeakPrice.HasValue;
+        if (dto.PeakStartTime.HasValue != dto.PeakEndTime.HasValue || !ValidRange(peakStart, peakEnd))
+            return BadRequest(new { message = "Khoảng giờ cao điểm không hợp lệ." });
+        var targetDay = dto.DayOfWeek.HasValue ? (int?)ToDay((DayOfWeek)dto.DayOfWeek.Value) : null;
+        var schedules = court.CourtSchedules
+            .Where(schedule => targetDay == null ? schedule.IsActive : schedule.DayOfWeek == targetDay).ToList();
+        if (schedules.Count == 0 || schedules.Any(schedule => !schedule.IsActive))
+            return BadRequest(new { message = "Cần lịch hoạt động hợp lệ cho ngày áp dụng." });
+        var openTime = schedules.Max(schedule => schedule.OpenTime);
+        var closeTime = schedules.Min(schedule => schedule.CloseTime);
+        var duration = dto.DurationMinutes ?? court.Sport?.DefaultMatchDurationMinutes ?? 60;
+        if (duration <= 0 || duration > 1440 || !ValidRange(openTime, closeTime)
+            || TimeSpan.FromMinutes(duration) > closeTime - openTime)
+            return BadRequest(new { message = "Không có khung giờ hợp lệ; bảng giá hiện tại được giữ nguyên." });
         var durationSpan = TimeSpan.FromMinutes(duration);
 
         var slots = new List<TimeSlot>();
@@ -475,10 +520,9 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
             cur = next;
         }
 
-        var peakStart = dto.PeakStartTime ?? new TimeSpan(17, 0, 0);
-        var peakEnd = dto.PeakEndTime ?? new TimeSpan(21, 0, 0);
+        if (slots.Count == 0)
+            return BadRequest(new { message = "Không có khung giờ hợp lệ; bảng giá hiện tại được giữ nguyên." });
 
-        var targetDay = dto.DayOfWeek.HasValue ? (int?)ToDay((DayOfWeek)dto.DayOfWeek.Value) : null;
         var oldPrices = await context.CourtPrices
             .Where(p => p.CourtId == id && (targetDay == null ? p.DayOfWeek == null : p.DayOfWeek == targetDay))
             .ToListAsync();
@@ -487,8 +531,8 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
         var newPrices = new List<CourtPrice>();
         foreach (var slot in slots)
         {
-            bool isPeak = slot.StartTime >= peakStart && slot.StartTime < peakEnd;
-            decimal price = (isPeak && dto.PeakPrice.HasValue && dto.PeakPrice.Value > 0) ? dto.PeakPrice.Value : dto.BasePrice;
+            bool isPeak = hasPeakConfiguration && slot.StartTime >= peakStart && slot.StartTime < peakEnd;
+            decimal price = (isPeak && dto.PeakPrice.HasValue) ? dto.PeakPrice.Value : dto.BasePrice;
 
             var cp = new CourtPrice
             {
@@ -496,6 +540,9 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
                 TimeSlotId = slot.Id,
                 DayOfWeek = targetDay,
                 Price = price,
+                IsPeak = isPeak,
+                PeakStartTime = hasPeakConfiguration ? peakStart : null,
+                PeakEndTime = hasPeakConfiguration ? peakEnd : null,
                 Status = "ACTIVE",
                 CreatedAt = DateTime.UtcNow
             };
@@ -514,7 +561,7 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
     [HttpGet("{id:int}/availability-base")]
     public async Task<IActionResult> GetCourtBaseSlots(int id, [FromQuery] DateTime? date)
     {
-        if (!date.HasValue || date.Value.TimeOfDay != TimeSpan.Zero) return BadRequest(new { message = "C?n ng�y h?p l? d?ng YYYY-MM-DD." });
+        if (!date.HasValue || date.Value.TimeOfDay != TimeSpan.Zero) return BadRequest(new { message = "Cần ngày hợp lệ dạng YYYY-MM-DD." });
         var slots = await BaseSlots(id, date.Value);
         return slots == null ? NotFound() : Ok(slots);
     }
@@ -523,18 +570,21 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
     [HttpGet("{id:int}/availability")]
     public async Task<IActionResult> GetAvailability(int id, [FromQuery] DateTime? date)
     {
-        if (!date.HasValue || date.Value.TimeOfDay != TimeSpan.Zero || date.Value.Date < CourtUsageReader.LocalNow.Date || date.Value.Year >= 9999)
-            return BadRequest(new { message = "Ng�y tra c?u ph?i t? h�m nay tr? di." });
+        if (!date.HasValue || date.Value.TimeOfDay != TimeSpan.Zero || date.Value.Year >= 9999)
+            return BadRequest(new { message = "Ngày tra cứu phải hợp lệ, dạng YYYY-MM-DD và năm nhỏ hơn 9999." });
         var slots = await BaseSlots(id, date.Value);
         if (slots == null) return NotFound();
         if (slots.Count == 0) return Ok(slots);
         var reservations = await usage.ReadAsync(id, date.Value, date.Value.AddDays(1));
         if (!reservations.IsKnown) return StatusCode(503, new { message = CourtUsageReader.UnavailableMessage });
+        var now = CourtUsageReader.LocalNow;
         foreach (var slot in slots)
         {
             var start = date.Value + slot.StartTime;
             var end = date.Value + slot.EndTime;
-            slot.IsAvailable = start > CourtUsageReader.LocalNow && !reservations.Reservations.Any(reservation => start < reservation.End && end > reservation.Start);
+            slot.IsPast = start <= now;
+            slot.IsOccupied = reservations.Reservations.Any(reservation => start < reservation.End && end > reservation.Start);
+            slot.IsAvailable = !slot.IsPast && !slot.IsOccupied;
         }
         return Ok(slots);
     }
@@ -552,7 +602,7 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
     {
         var reservations = await usage.ReadAsync(id, CourtUsageReader.LocalNow);
         if (!reservations.IsKnown) return StatusCode(503, new { message = CourtUsageReader.UnavailableMessage });
-        return reservations.Reservations.Count > 0 ? Conflict(new { message = "S�n c�n booking ho?c l?ch thi d?u chua k?t th�c." }) : null;
+        return reservations.Reservations.Count > 0 ? Conflict(new { message = "Sân còn booking hoặc lịch thi đấu chưa kết thúc." }) : null;
     }
 
     private static string DefaultCourtImage(string? sportName, string? courtName)
@@ -577,6 +627,7 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
         Id = price.Id, CourtId = price.CourtId, TimeSlotId = price.TimeSlotId,
         StartTime = price.TimeSlot!.StartTime, EndTime = price.TimeSlot.EndTime,
         DayOfWeek = price.DayOfWeek.HasValue ? (DayOfWeek?)(price.DayOfWeek.Value % 7) : null,
-        Price = price.Price, EffectiveFrom = price.EffectiveFrom, EffectiveTo = price.EffectiveTo, IsActive = price.Status == "ACTIVE"
+        Price = price.Price, EffectiveFrom = price.EffectiveFrom, EffectiveTo = price.EffectiveTo, IsActive = price.Status == "ACTIVE",
+        IsPeak = price.IsPeak, PeakStartTime = price.PeakStartTime, PeakEndTime = price.PeakEndTime
     };
 }

@@ -12,6 +12,7 @@ namespace SportHub.API.Controllers;
 [Authorize]
 public class VenueStaffController(AppDbContext context) : ControllerBase
 {
+    [Authorize(Policy = Permissions.UpdateOwnVenue)]
     [HttpGet("/api/venue-people")]
     public async Task<IActionResult> FindPeople([FromQuery] string role = "STAFF", [FromQuery] string? keyword = null)
     {
@@ -100,7 +101,7 @@ public class VenueStaffController(AppDbContext context) : ControllerBase
         var userId = VenueAccess.UserId(User);
         return Ok(await context.VenueStaffAssignments.Where(assignment => assignment.UserId == userId && assignment.IsActive
                 && assignment.User.Status == UserStatus.Active && assignment.User.UserRoles.Any(link => link.Role.Name == "STAFF"))
-            .OrderBy(assignment => assignment.Venue.Name)
-            .Select(assignment => new { assignment.Venue.Id, assignment.Venue.Name, assignment.Venue.Address, assignment.Venue.Status }).ToListAsync());
+            .Select(assignment => assignment.Venue).OrderBy(venue => venue.Name)
+            .Select(VenuesController.Summary).ToListAsync());
     }
 }

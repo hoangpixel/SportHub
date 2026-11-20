@@ -32,8 +32,10 @@ public class CourtReservationsController(AppDbContext context, CourtUsageReader 
         var userId = VenueAccess.UserId(User);
         if (!userId.HasValue || !await context.Users.AnyAsync(user => user.Id == userId && user.Status == UserStatus.Active)) return Forbid();
         if (dto.Date.TimeOfDay != TimeSpan.Zero || dto.Date == DateTime.MaxValue.Date || dto.RequestId == Guid.Empty || dto.TimeSlotIds.Count is < 1 or > 24
-            || dto.TimeSlotIds.Any(id => id <= 0) || dto.TimeSlotIds.Distinct().Count() != dto.TimeSlotIds.Count)
+            || dto.TimeSlotIds.Any(id => id <= 0))
             return BadRequest(new { message = "Ngay, khung gio hoac ma yeu cau khong hop le." });
+        if (dto.TimeSlotIds.Distinct().Count() != dto.TimeSlotIds.Count)
+            return BadRequest(new { message = "Không được chọn trùng khung giờ." });
         await using var transaction = await CourtWriteLock.BeginAsync(context, courtId);
         var code = "SH" + dto.RequestId.ToString("N");
         var existing = await store.FindAsync(code);
@@ -47,7 +49,14 @@ public class CourtReservationsController(AppDbContext context, CourtUsageReader 
         }
         var baseSlots = await CourtPricing.GetSlotsAsync(context, courtId, dto.Date);
         if (baseSlots == null) return NotFound();
-        var slots = baseSlots.Where(slot => dto.TimeSlotIds.Contains(slot.TimeSlotId)).ToList();
+        var configuredSlots = await context.TimeSlots.Where(slot => dto.TimeSlotIds.Contains(slot.Id))
+            .OrderBy(slot => slot.StartTime).ThenBy(slot => slot.EndTime).ToListAsync();
+        if (configuredSlots.Count != dto.TimeSlotIds.Count || configuredSlots.Any(slot => slot.Status != "ACTIVE"
+            || slot.StartTime < TimeSpan.Zero || slot.StartTime >= slot.EndTime || slot.EndTime > TimeSpan.FromDays(1)))
+            return Conflict(new { message = "Khung giờ không hoạt động hoặc có khoảng thời gian không hợp lệ." });
+        if (configuredSlots.Skip(1).Where((slot, index) => slot.StartTime < configuredSlots[index].EndTime).Any())
+            return Conflict(new { message = "Các khung giờ được chọn không được chồng lấn. Có thể chọn các khung giờ liền nhau." });
+        var slots = baseSlots.Where(slot => dto.TimeSlotIds.Contains(slot.TimeSlotId)).OrderBy(slot => slot.StartTime).ToList();
         if (slots.Count != dto.TimeSlotIds.Count || slots.Any(slot => dto.Date + slot.StartTime <= CourtUsageReader.LocalNow))
             return Conflict(new { message = "Khung gio khong con hop le hoac da qua." });
         var occupancy = await usage.ReadAsync(courtId, dto.Date, dto.Date.AddDays(1));

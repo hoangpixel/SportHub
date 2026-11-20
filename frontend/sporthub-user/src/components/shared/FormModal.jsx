@@ -1,3 +1,5 @@
+import { VenueLocationPanel } from '@/components/shared/venue-location-panel';
+import { showToast } from '@/services/toast';
 import React, { useState, useEffect } from 'react';
 import {
   Dialog,
@@ -18,7 +20,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { getVietnamProvinces } from '@/services/vietnam-address';
-import { uploadImage, getDefaultSportImage } from '@/services/venueService';
+import { uploadImage, apiError, getDefaultSportImage } from '@/services/venueService';
 
 /**
  * Reusable Form Modal for Add and Edit operations across all entities (Venue, Court, User, Sport...)
@@ -37,7 +39,12 @@ export const FormModal = ({
   const [errors, setErrors] = useState({});
   const [provinces, setProvinces] = useState([]);
   const [loadingAddress, setLoadingAddress] = useState(false);
+  const [addressError, setAddressError] = useState('');
+  const [addressRevision, setAddressRevision] = useState(0);
+  const [manualAddress, setManualAddress] = useState(false);
   const [uploadingField, setUploadingField] = useState(null);
+  const hasAddressFields = fields.some(field => ['province', 'district'].includes(field.name)
+    || ['province', 'district'].includes(field.type));
 
   const isEditMode = Boolean(initialValues && initialValues.id);
   const modalHeading = isEditMode ? (title.startsWith('Chỉnh sửa') || title.startsWith('Sửa') ? title : `Chỉnh sửa ${title}`) : (title.startsWith('Thêm') ? title : `Thêm mới ${title}`);
@@ -45,12 +52,9 @@ export const FormModal = ({
   // Load Vietnam Administrative API data if form contains province/district or address fields
   useEffect(() => {
     let isMounted = true;
-    const hasAddressField = fields.some(
-      (f) => f.name === 'province' || f.name === 'district' || f.type === 'province' || f.type === 'district'
-    );
-
-    if (isOpen && hasAddressField && provinces.length === 0) {
+    if (isOpen && hasAddressFields && provinces.length === 0) {
       setLoadingAddress(true);
+      setAddressError('');
       getVietnamProvinces()
         .then((data) => {
           if (isMounted) {
@@ -58,7 +62,10 @@ export const FormModal = ({
             setLoadingAddress(false);
           }
         })
-        .catch(() => {
+        .catch(error => {
+          if (isMounted) setAddressError(apiError(error));
+        })
+        .finally(() => {
           if (isMounted) setLoadingAddress(false);
         });
     }
@@ -66,7 +73,7 @@ export const FormModal = ({
     return () => {
       isMounted = false;
     };
-  }, [isOpen, fields, provinces.length]);
+  }, [isOpen, hasAddressFields, provinces.length, addressRevision]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -80,14 +87,19 @@ export const FormModal = ({
       setFormData(defaultState);
     }
     setErrors({});
+    setManualAddress(false);
   }, [initialValues, isOpen]);
 
   const handleChange = (name, value) => {
     setFormData((prev) => {
       const nextData = { ...prev, [name]: value };
-      if (name === 'province' || name === 'provinceCode') {
+      if ((name === 'province' || name === 'provinceCode') && prev[name] !== value) {
         nextData.district = '';
         nextData.districtCode = '';
+      }
+      if (['province', 'provinceCode', 'district', 'districtCode'].includes(name) && prev[name] !== value) {
+        nextData.ward = '';
+        nextData.wardCode = '';
       }
       return nextData;
     });
@@ -104,13 +116,21 @@ export const FormModal = ({
         newErrors[field.name] = `${field.label} không được để trống`;
       }
     });
+    if (hasAddressFields && !manualAddress) {
+      const province = provinces.find(item => item.name === formData.province);
+      if (loadingAddress || addressError || !province) newErrors.province = 'Chọn tỉnh/thành hợp lệ hoặc chuyển sang nhập tay.';
+      if (fields.some(field => field.name === 'district' && field.required)
+        && !province?.districts?.some(item => item.name === formData.district)) {
+        newErrors.district = 'Quận/huyện phải thuộc tỉnh/thành đã chọn.';
+      }
+    }
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (!validate()) return;
+    if (uploadingField || !validate()) return;
     onSubmit(formData, isEditMode);
   };
 
@@ -120,20 +140,24 @@ export const FormModal = ({
     }
 
     if (field.name === 'province' || field.type === 'province') {
-      return provinces.map((p) => ({ value: p.name, label: p.name, code: p.code }));
+      const options = provinces.map((p) => ({ value: p.name, label: p.name, code: p.code }));
+      return valueOptions(options, formData[field.name]);
     }
 
     if (field.name === 'district' || field.type === 'district') {
       const selectedProvinceName = formData.province;
       const currentProv = provinces.find((p) => p.name === selectedProvinceName);
       if (!currentProv) {
-        return [{ value: '', label: selectedProvinceName ? 'Đang tải quận/huyện...' : 'Chọn Tỉnh/Thành trước' }];
+        return valueOptions([{ value: '', label: selectedProvinceName ? 'Chưa có danh mục quận/huyện' : 'Chọn Tỉnh/Thành trước' }], formData[field.name]);
       }
-      return currentProv.districts.map((d) => ({ value: d.name, label: d.name }));
+      return valueOptions(currentProv.districts.map((d) => ({ value: d.name, label: d.name })), formData[field.name]);
     }
 
     return field.options || [];
   };
+
+  const valueOptions = (options, value) => value && !options.some(option => option.value === value)
+    ? [{ value, label: value }, ...options] : options;
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
@@ -147,10 +171,22 @@ export const FormModal = ({
         </div>
         <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
           <div className="space-y-4 px-6 py-2 overflow-y-auto flex-1 pr-4 mr-2">
+          {hasAddressFields && <div className="space-y-2 text-xs">
+            {loadingAddress && <p role="status">Đang tải danh mục địa chỉ...</p>}
+            {addressError && <div role="alert" className="space-y-2 text-red-600">
+              <p>Không tải được danh mục địa chỉ: {addressError}</p>
+              <Button type="button" variant="outline" disabled={loadingAddress} onClick={() => setAddressRevision(value => value + 1)}>Thử tải lại địa chỉ</Button>
+            </div>}
+            <Button type="button" variant="outline" onClick={() => setManualAddress(value => !value)}>
+              {manualAddress ? 'Dùng danh mục địa chỉ' : 'Nhập địa chỉ thủ công'}
+            </Button>
+            {manualAddress && <p role="status">Đang nhập tay. Vui lòng kiểm tra đầy đủ tỉnh/thành, quận/huyện và phường/xã.</p>}
+          </div>}
           {fields.map((field) => {
             const value = formData[field.name] !== undefined && formData[field.name] !== null ? String(formData[field.name]) : '';
             const errorMsg = errors[field.name];
-            const isSelectType = field.type === 'select' || field.type === 'province' || field.type === 'district' || field.name === 'province' || field.name === 'district';
+            const addressField = ['province', 'district'].includes(field.name) || ['province', 'district'].includes(field.type);
+            const isSelectType = !(manualAddress && addressField) && (field.type === 'select' || addressField);
             const currentOptions = isSelectType ? getFieldOptions(field) : [];
             const selectedOpt = currentOptions.find((opt) => String(opt.value) === String(value));
             const defaultImageUrl =
@@ -160,11 +196,14 @@ export const FormModal = ({
 
             return (
               <div key={field.name} className="space-y-1.5">
-                <Label htmlFor={field.name} className="text-sm font-semibold text-foreground">
+                {field.type !== 'venue-location' && <Label htmlFor={field.name} className="text-sm font-semibold text-foreground">
                   {field.label} {field.required && <span className="text-red-500">*</span>}
-                </Label>
+                </Label>}
 
-                {field.type === 'textarea' ? (
+                {field.type === 'venue-location' ? (
+                  <VenueLocationPanel latitude={formData.latitude} longitude={formData.longitude} address={formData}
+                    onChange={coordinates => setFormData(current => ({ ...current, ...coordinates }))} />
+                ) : field.type === 'textarea' ? (
                   <Textarea
                     id={field.name}
                     value={value}
@@ -245,10 +284,10 @@ export const FormModal = ({
                                 if (uploaded?.url) {
                                   handleChange(field.name, uploaded.url);
                                 } else {
-                                  handleChange(field.name, URL.createObjectURL(file));
+                                  throw new Error('Tải ảnh thất bại. Vui lòng thử lại.');
                                 }
-                              } catch {
-                                handleChange(field.name, URL.createObjectURL(file));
+                              } catch (error) {
+                                showToast(apiError(error), 'error');
                               } finally {
                                 setUploadingField(null);
                                 e.target.value = '';
@@ -268,7 +307,7 @@ export const FormModal = ({
                 ) : (
                   <Input
                     id={field.name}
-                    type={field.type || 'text'}
+                    type={addressField ? 'text' : field.type || 'text'}
                     value={value}
                     onChange={(e) => handleChange(field.name, e.target.value)}
                     placeholder={field.placeholder || `Nhập ${field.label.toLowerCase()}...`}
@@ -285,7 +324,7 @@ export const FormModal = ({
             <Button type="button" variant="outline" onClick={onClose} disabled={isLoading}>
               Hủy
             </Button>
-            <Button type="submit" disabled={isLoading} className="bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer font-bold">
+            <Button type="submit" disabled={isLoading || Boolean(uploadingField)} className="bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer font-bold">
               {isLoading ? 'Đang lưu...' : isEditMode ? 'Cập nhật' : 'Tạo mới'}
             </Button>
           </DialogFooter>

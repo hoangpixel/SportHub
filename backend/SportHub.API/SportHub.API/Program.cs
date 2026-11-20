@@ -42,6 +42,11 @@ JwtConfiguration.Configure(builder.Configuration, builder.Environment);
 // ==============================
 
 builder.Services.AddControllers();
+builder.Services.AddHttpClient("VenueGeocoding", client => {
+    client.Timeout = TimeSpan.FromSeconds(8);
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("SportHub/1.0 (venue-location)");
+});
+builder.Services.AddSingleton<IVenueGeocoder, VenueGeocoder>();
 builder.Services.AddScoped<ApiExceptionFilter>();
 builder.Services.AddScoped<CurrentAccountJwtEvents>();
 builder.Services.AddScoped<TeamExceptionFilter>();

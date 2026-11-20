@@ -2,6 +2,29 @@
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
 
+:root {
+  --schedule-peak-color: #b45309;
+  --schedule-peak-bg: color-mix(in srgb, #f59e0b 20%, var(--card));
+}
+
+.schedule-peak-swatch {
+  border: 1px solid var(--schedule-peak-color);
+  background: var(--schedule-peak-bg);
+}
+
+.schedule-matrix .schedule-peak-header,
+.schedule-matrix .schedule-peak-cell {
+  background: var(--schedule-peak-bg);
+}
+
+.schedule-matrix .schedule-peak-header {
+  color: var(--foreground);
+}
+
+.schedule-matrix [data-peak-unknown="true"] {
+  border-bottom-style: dashed;
+}
+
 @custom-variant dark (&:where([data-theme=dark], .dark, .dark *));
 
 @theme inline {

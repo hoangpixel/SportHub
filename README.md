@@ -90,7 +90,7 @@ $api = 'backend/SportHub.API/SportHub.API/SportHub.API.csproj'
 
 Từ đây, **repository root** là thư mục có `SportHub.sln` và `README.md`, không phải thư mục `backend` hoặc `frontend`.
 
-Trước khi nhóm clone, owner cần đưa đủ source mới vào commit/PR: migration 18 + Designer, demo command, helpers, tests và **10 PNG** ở `frontend/sporthub-user/src/assets/ranks/`. Hiện còn working-tree changes chưa commit; clone remote chưa chắc có đầy đủ như máy đang phát triển. Thiếu file → dừng kiểm tra commit, không tự viết lại implementation hoặc lấy ảnh từ đường dẫn máy cá nhân. `Rank.zip` không cần cho build khi PNG/mapping đã được commit đầy đủ.
+Trước khi nhóm clone, kiểm tra commit/PR được bàn giao chứa đủ hai migration peak-hour/supplemental + Designer, demo command, helpers, tests và **10 PNG** ở `frontend/sporthub-user/src/assets/ranks/`. Source trên máy phát triển không chứng minh remote đã có đủ. Thiếu file → dừng kiểm tra commit, không tự viết lại implementation hoặc lấy ảnh từ đường dẫn máy cá nhân. `Rank.zip` không cần cho build khi PNG/mapping đã được commit đầy đủ.
 
 <a id="d-mysql"></a>
 ## D. Chuẩn bị MySQL — owner/DBA thực hiện riêng
@@ -219,14 +219,16 @@ Azure không bắt buộc để login: chuỗi rỗng dùng LocalStorageService;
 <a id="g-schema"></a>
 ## G. Triển khai schema — STOP nếu chưa có approval
 
-Source có **18 compiled EF migrations**. Bốn historical venue migration files bị csproj loại khỏi compile, không đếm toàn bộ file trên disk thành active chain và không xóa chúng. Migration cuối: `20261119120000_ManageSupplementalRankedSchema`.
+Source có **19 compiled EF migrations**. Bốn historical venue migration files bị csproj loại khỏi compile, không đếm toàn bộ file trên disk thành active chain và không xóa chúng. Migration cuối: `20261119120000_ManageSupplementalRankedSchema`.
+
+Integration bổ sung `20261119082232_PersistCourtPricePeakHours` trước migration supplemental: 3 trường nullable của CourtPrice, không suy diễn dữ liệu peak cũ. Giữ cả hai migration và review đủ 19 entries; không replay trên manual database. Các hướng dẫn cũ gọi supplemental là “migration 18”; sau integration luôn nhận diện bằng exact ID `20261119120000_ManageSupplementalRankedSchema`.
 
 | Database | Chiến lược |
 |---|---|
-| Development mới, chưa có schema | Owner/DBA deploy migrations **1–18** một lần |
+| Development mới, chưa có schema | Owner/DBA deploy migrations **1–19** một lần |
 | Database cũ có 17 migrations + V003–V005 chạy riêng | **Không apply 18**. Chưa có adoption path được duyệt; review riêng, không giả history/drop/replay |
 
-Migration 18 embed/hash-pin **V003 → V004 → V005**, nên **không chạy lại ba SQL riêng sau migration 18**. Admission từ chối supplemental tables đã tồn tại/partial; Down bị chặn. Model snapshot không mô tả hết supplemental tables; không tạo migration mới chỉ để clone chạy được. MySQL DDL không atomic: lỗi/lost response → STOP review durable state, không retry mù.
+Migration supplemental embed/hash-pin **V003 → V004 → V005**, nên **không chạy lại ba SQL riêng sau migration này**. Admission từ chối supplemental tables đã tồn tại/partial; Down bị chặn. Model snapshot không mô tả hết supplemental tables; không tạo migration mới chỉ để clone chạy được. MySQL DDL không atomic: lỗi/lost response → STOP review durable state, không retry mù.
 
 **PowerShell tại root — restore/build không kết nối DB:**
 
@@ -255,7 +257,7 @@ try {
 
 Đóng terminal deployment sau hoàn tất; API/seed dùng runtime User Secrets ở mục F. DBA có thể chọn tooling đã duyệt khác; SQL export đưa vào Workbench cần review compound-trigger delimiter boundaries, không execute generic export mù. Legacy manual `ExportSchema` chỉ xuất 17, không thay workflow fresh 18.
 
-**Expected từ source, CHƯA XÁC MINH TRÊN MYSQL THẬT:** 18 migration history entries, 33 application tables + history = 34, 23 triggers. DBA kiểm exact tables/indexes/FKs, InnoDB, SQL_MODE, DEFINER, trigger side effects và dependencies trước khi runtime chạy. Match counts không đủ tự approve privileged DEFINER. Xem [fresh database audit](docs/audits/fresh-clone-fresh-database-readiness-report.md).
+**Expected từ source, CHƯA XÁC MINH TRÊN MYSQL THẬT:** 19 migration history entries, 33 application tables + history = 34, 23 triggers. DBA kiểm exact tables/indexes/FKs, InnoDB, SQL_MODE, DEFINER, trigger side effects và dependencies trước khi runtime chạy. Match counts không đủ tự approve privileged DEFINER. Xem [fresh database audit](docs/audits/fresh-clone-fresh-database-readiness-report.md).
 
 <a id="h-demo"></a>
 <a id="khởi-tạo-23-demo-accounts--chỉ-sau-ownerdba-phê-duyệt"></a>

@@ -14,9 +14,10 @@ namespace SportHub.API.Controllers;
 [Route("api/venues")]
 public class VenuesController(AppDbContext context, CourtUsageReader usage) : ControllerBase
 {
-    private static readonly Expression<Func<Venue, VenueDto>> Summary = venue => new VenueDto
+    internal static readonly Expression<Func<Venue, VenueDto>> Summary = venue => new VenueDto
     {
         Id = venue.Id, OwnerId = venue.OwnerId, Name = venue.Name, Address = venue.Address,
+        Latitude = venue.Latitude, Longitude = venue.Longitude,
         City = venue.City, District = venue.District, Ward = venue.Ward, Description = venue.Description,
         ImageUrl = venue.ImageUrl, PhoneNumber = venue.PhoneNumber, OpenTime = venue.OpenTime,
         CloseTime = venue.CloseTime, IsActive = venue.Status == "ACTIVE",
@@ -44,7 +45,7 @@ public class VenuesController(AppDbContext context, CourtUsageReader usage) : Co
         return venue == null ? NotFound() : Ok(venue);
     }
 
-    [Authorize(Policy = Permissions.UpdateOwnVenue)]
+    [Authorize(Policy = Permissions.ViewVenues)]
     [HttpGet("/api/owner/venues")]
     public async Task<IActionResult> GetOwnerVenues([FromQuery] int? ownerId, [FromQuery] string? ownerSearch = null)
     {
@@ -88,7 +89,8 @@ public class VenuesController(AppDbContext context, CourtUsageReader usage) : Co
         {
             OwnerId = ownerId, Name = dto.Name.Trim(), Address = dto.Address.Trim(), City = dto.City,
             District = dto.District, Ward = dto.Ward, Description = dto.Description, ImageUrl = string.IsNullOrWhiteSpace(dto.ImageUrl) ? DefaultVenueImage(dto.Name) : dto.ImageUrl.Trim(),
-            PhoneNumber = dto.PhoneNumber, OpenTime = dto.OpenTime, CloseTime = dto.CloseTime, Status = "ACTIVE"
+            PhoneNumber = dto.PhoneNumber, OpenTime = dto.OpenTime, CloseTime = dto.CloseTime, Status = "ACTIVE",
+            Latitude = dto.Latitude, Longitude = dto.Longitude
         };
         context.Venues.Add(venue);
         await context.SaveChangesAsync();
@@ -114,6 +116,11 @@ public class VenuesController(AppDbContext context, CourtUsageReader usage) : Co
         venue.District = dto.District; venue.Ward = dto.Ward; venue.Description = dto.Description;
         venue.ImageUrl = string.IsNullOrWhiteSpace(dto.ImageUrl) ? DefaultVenueImage(dto.Name) : dto.ImageUrl.Trim(); venue.PhoneNumber = dto.PhoneNumber;
         venue.OpenTime = dto.OpenTime; venue.CloseTime = dto.CloseTime;
+        if (dto.Latitude.HasValue && dto.Longitude.HasValue)
+        {
+            venue.Latitude = dto.Latitude;
+            venue.Longitude = dto.Longitude;
+        }
         venue.Status = dto.IsActive ? "ACTIVE" : "INACTIVE"; venue.UpdatedAt = DateTime.UtcNow;
         await context.SaveChangesAsync();
         if (transaction != null) await transaction.CommitAsync();

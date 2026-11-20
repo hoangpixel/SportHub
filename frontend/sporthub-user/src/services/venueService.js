@@ -1,28 +1,61 @@
 export const formatVND = (n) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(n || 0);
+import { validateAvailability } from './court-contract.mjs';
 import axiosClient from '@/config/axiosClient';
 
-export const getVenues = async (params = {}) => (await axiosClient.get('/venues', { params })).data;
+export const getVenues = async (params = {}) => {
+  const data = (await axiosClient.get('/venues', { params })).data;
+  if (!Array.isArray(data)) throw new Error('Dữ liệu cơ sở không hợp lệ.');
+  return data;
+};
 export const getVenue = async (id) => (await axiosClient.get(`/venues/${id}`)).data;
 export const getCourts = async (params = {}) => {
-  const res = (await axiosClient.get('/courts', { params: { pageSize: 100, ...params } })).data;
-  if (Array.isArray(res)) return res;
-  if (res && Array.isArray(res.items)) return res.items;
-  if (res && Array.isArray(res.Items)) return res.Items;
-  return [];
+  const first = await getCourtsPage({ pageSize: 100, ...params });
+  if (!first || !Array.isArray(first.items) || !Number.isInteger(first.totalPages)) {
+    throw new Error('Dữ liệu phân trang sân không hợp lệ.');
+  }
+  if (params.pageNumber != null) return first.items;
+  const items = [...first.items];
+  for (let pageNumber = first.page + 1; pageNumber <= first.totalPages; pageNumber++) {
+    const next = await getCourtsPage({ ...params, pageSize: first.size, pageNumber });
+    if (!Array.isArray(next.items)) throw new Error('Dữ liệu phân trang sân không hợp lệ.');
+    items.push(...next.items);
+  }
+  return items;
 };
+export const getCourtsPage = async (params = {}) => (await axiosClient.get('/courts', { params })).data;
+export const getManagedVenue = async (id) => {
+  const venues = await getOwnerVenues();
+  const venue = venues.find(item => item.id === Number(id));
+  if (!venue) throw new Error('Không tìm thấy cơ sở thuộc quyền quản lý.');
+  return venue;
+};
+export const getManagedCourt = async (id) => {
+  const courts = await getOwnerCourts();
+  const court = courts.find(item => item.id === Number(id));
+  if (!court) throw new Error('Không tìm thấy sân thuộc quyền quản lý.');
+  return court;
+};
+export const deactivateVenue = (id) => axiosClient.put(`/owner/venues/${id}/status`, null, { params: { isActive: false } });
+export const deactivateCourt = (id) => axiosClient.put(`/owner/courts/${id}/status`, null, { params: { isActive: false } });
 export const getCourt = async (id) => (await axiosClient.get(`/courts/${id}`)).data;
 export const getSports = async () => (await axiosClient.get('/sports')).data;
 export const getTimeSlots = async () => (await axiosClient.get('/timeslots')).data;
-export const getAvailability = async (id, date) => (await axiosClient.get(`/courts/${id}/availability`, { params: { date } })).data;
+export const getCourtBaseSlots = async (id, date) => validateAvailability((await axiosClient.get(`/courts/${id}/base-slots`, { params: { date } })).data);
+export const getAvailability = async (id, date) => validateAvailability((await axiosClient.get(`/courts/${id}/availability`, { params: { date } })).data);
 export const getOwnerVenues = async (params = {}) => (await axiosClient.get('/owner/venues', { params })).data;
 export const getOwnerCourts = async (venueId) => {
   const res = (await axiosClient.get('/owner/courts', { params: { venueId } })).data;
   if (Array.isArray(res)) return res;
   if (res && Array.isArray(res.items)) return res.items;
   if (res && Array.isArray(res.Items)) return res.Items;
-  return [];
+  throw new Error('Dữ liệu danh sách sân không hợp lệ.');
 };
 export const createVenue = async (data) => (await axiosClient.post('/owner/venues', data)).data;
+export const geocodeVenueAddress = async (address, { signal } = {}) => {
+  const response = await axiosClient.post('/owner/venues/geocode', address, { signal });
+  if (!response.data || !Object.hasOwn(response.data, 'location')) throw new Error('Dữ liệu tìm địa chỉ không hợp lệ.');
+  return response.data.location;
+};
 export const updateVenue = (id, data) => axiosClient.put(`/owner/venues/${id}`, data);
 export const createCourt = async (data) => (await axiosClient.post('/owner/courts', data)).data;
 export const updateCourt = (id, data) => axiosClient.put(`/owner/courts/${id}`, data);
@@ -46,24 +79,9 @@ export const decideCourtReservation = (id, bookingCode, status) => axiosClient.p
 export const uploadImage = async (file, folder = 'venues') => {
   const formData = new FormData();
   formData.append('file', file);
-  try {
-    const response = await axiosClient.post(`/upload/image?folder=${folder}`, formData, {
-      headers: { 'Content-Type': 'multipart/form-data' }
-    });
-    return response.data;
-  } catch (err) {
-    if (err.response?.status === 404) {
-      try {
-        const fallback = await axiosClient.post(`/upload?folder=${folder}`, formData, {
-          headers: { 'Content-Type': 'multipart/form-data' }
-        });
-        return fallback.data;
-      } catch {
-        return null;
-      }
-    }
-    return null;
-  }
+  const response = await axiosClient.post(`/upload/image?folder=${folder}`, formData);
+  if (!response.data?.url) throw new Error('Máy chủ không trả về đường dẫn ảnh.');
+  return response.data;
 };
 
 export function apiError(error) {
@@ -191,7 +209,7 @@ export function getVenueFacilityTimestamp(venueId) {
   }
 }
 
-export function getVenueFacilityIds(venueId, defaultIds = [1, 2, 3, 4]) {
+export function getVenueFacilityIds(venueId, defaultIds = []) {
   try {
     const raw = localStorage.getItem(VENUE_FACILITIES_KEY);
     const map = raw ? JSON.parse(raw) : {};
@@ -259,68 +277,13 @@ export function extractFacilityNamesFromDescription(rawDescription = "") {
   return meta ? meta.items : null;
 }
 
-export function syncVenueFacilitiesFromDescription(venueId, rawDescription = "") {
-  const meta = extractFacilityMetaFromDescription(rawDescription);
-  const localTs = getVenueFacilityTimestamp(venueId);
-
-  let hasLocalEntry = false;
-  try {
-    const raw = localStorage.getItem(VENUE_FACILITIES_KEY);
-    const map = raw ? JSON.parse(raw) : {};
-    hasLocalEntry = Boolean(map && Array.isArray(map[String(venueId)]));
-  } catch {
-    hasLocalEntry = false;
-  }
-
-  // Nếu trên trình duyệt Admin đã có dữ liệu vừa chỉnh mà DB chưa có (hoặc DB cũ hơn), ưu tiên giữ bản của Admin để đẩy lên DB
-  if (!meta) {
-    return getVenueFacilityIds(venueId, [1, 2, 3, 4]);
-  }
-  if (hasLocalEntry && localTs > meta.ts) {
-    return getVenueFacilityIds(venueId, [1, 2, 3, 4]);
-  }
-
-  let catalog = getAllFacilitiesCatalog();
-  const resolvedIds = [];
-  meta.items.forEach((name) => {
-    const found = catalog.find(f => f.name.toLowerCase() === String(name).trim().toLowerCase());
-    if (found) {
-      resolvedIds.push(found.id);
-    } else {
-      const res = addCustomFacilityToCatalog(name);
-      catalog = res.catalog;
-      if (res.added) resolvedIds.push(res.added.id);
-    }
-  });
-  saveVenueFacilityIds(venueId, resolvedIds, meta.ts);
-  return resolvedIds;
+export function syncVenueFacilitiesFromDescription(venueId, rawDescription = '') {
+  const names = extractFacilityMetaFromDescription(rawDescription)?.items || [];
+  return getAllFacilitiesCatalog().filter(item => names.includes(item.name)).map(item => item.id);
 }
 
-export function getVenueActiveFacilityNames(venueId, rawDescription = "") {
-  const meta = extractFacilityMetaFromDescription(rawDescription);
-  const localTs = getVenueFacilityTimestamp(venueId);
-
-  // Nếu DB có dữ liệu tiện ích mới hơn hoặc bằng localStorage hiện tại -> Lấy chuẩn từ DB (giúp mọi trình duyệt / tab khách đồng bộ 100%)
-  if (meta && meta.ts >= localTs) {
-    return meta.items;
-  }
-
-  try {
-    const raw = localStorage.getItem(VENUE_FACILITIES_KEY);
-    const map = raw ? JSON.parse(raw) : {};
-    if (map && Array.isArray(map[String(venueId)])) {
-      const catalog = getAllFacilitiesCatalog();
-      const activeIds = map[String(venueId)];
-      return catalog.filter(f => activeIds.includes(Number(f.id))).map(f => f.name);
-    }
-  } catch {
-    // ignore
-  }
-
-  if (meta) return meta.items;
-  const catalog = getAllFacilitiesCatalog();
-  const activeIds = getVenueFacilityIds(venueId, [1, 2, 3, 4]);
-  return catalog.filter(f => activeIds.includes(Number(f.id))).map(f => f.name);
+export function getVenueActiveFacilityNames(venueId, rawDescription = '') {
+  return extractFacilityMetaFromDescription(rawDescription)?.items || [];
 }
 
 // Explicit user actions only. Never log in, change identity or replay local data on import.
