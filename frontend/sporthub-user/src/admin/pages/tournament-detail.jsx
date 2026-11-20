@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, Link, Navigate } from 'react-router-dom';
 import { ArrowLeft, CalendarDays, MapPin, Pencil, Share2, Trophy, Users, RefreshCw, Clock, CheckCircle2, AlertTriangle, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -7,9 +7,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { StatusBadge, tournamentStatusMeta } from '@/components/shared';
 import { Bracket } from '@/admin/components/tournaments/bracket';
-import { findSport, findUser, findVenue, formatVND, tournaments as mockTournaments, tournamentRounds as mockRounds, matches as mockMatches, tournamentTeams as mockTeams, findTeam, findCourt } from '@/services/mock-data';
+import { formatVND } from '@/services/mock-data';
 import { getTournament, getTournamentBracket, generateTournamentBracket, scheduleMatch, recordMatchResult, getCourts, apiError } from '@/services/venueService';
 import { showToast } from '@/services/toast';
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { TournamentMatchWorkflow, TournamentRegistrationWorkflow } from '@/admin/components/tournament-workflow';
+import { hasPermission } from '@/services/authz';
 
 export default function TournamentDetailPage() {
     const { id } = useParams();
@@ -30,50 +33,28 @@ export default function TournamentDetailPage() {
     const [schedError, setSchedError] = useState('');
     const [schedSaving, setSchedSaving] = useState(false);
 
-    const [team1Score, setTeam1Score] = useState(0);
-    const [team2Score, setTeam2Score] = useState(0);
-    const [scoreSaving, setScoreSaving] = useState(false);
-    const [scoreError, setScoreError] = useState('');
+    const [loadError,setLoadError] = useState(null);
+    const [matchBusy,setMatchBusy] = useState(false);
+    const generation=useRef(0), scheduleLock=useRef(false), generateLock=useRef(false), currentScope=useRef(tournamentId);
+    currentScope.current=tournamentId;
+    const canManageMatches=hasPermission(['MANAGE_MATCHES']);
+    const canManageTournaments=hasPermission(['MANAGE_TOURNAMENTS']);
 
     const loadData = async () => {
+        if(currentScope.current!==tournamentId)return;
+        const request=++generation.current;setLoadError(null);
         try {
-            const [tData, bData, cData] = await Promise.all([
-                getTournament(tournamentId).catch(() => null),
-                getTournamentBracket(tournamentId).catch(() => []),
-                getCourts().catch(() => [])
-            ]);
-
-            if (tData) {
-                setTournament(tData);
-            } else {
-                const mock = mockTournaments.find(x => x.id === tournamentId);
-                setTournament(mock || null);
-            }
-
-            if (bData && bData.length > 0) {
-                setBracketRounds(bData);
-            } else {
-                // If API returns no bracket, check mock
-                setBracketRounds([]);
-            }
-
-            if (cData && cData.length > 0) {
-                setCourts(cData);
-            }
-        } catch {
-            const mock = mockTournaments.find(x => x.id === tournamentId);
-            setTournament(mock || null);
-        } finally {
-            setLoading(false);
-        }
+            const [tData,bData,cData]=await Promise.all([getTournament(tournamentId),getTournamentBracket(tournamentId),getCourts().catch(()=>[])]);
+            if(request!==generation.current||currentScope.current!==tournamentId)return;
+            setTournament(tData);setBracketRounds(bData);setCourts(cData);
+            setSelectedMatch(current=>current?bData.flatMap(r=>r.matches).find(m=>m.id===current.id)||null:null);
+        }catch(error){if(request===generation.current&&currentScope.current===tournamentId){setLoadError(error);setTournament(null);setBracketRounds([]);setSelectedMatch(null);}throw error;}
+        finally{if(request===generation.current&&currentScope.current===tournamentId)setLoading(false);}
     };
-
-    useEffect(() => {
-        loadData();
-    }, [tournamentId]);
+    useEffect(()=>{setLoading(true);setTournament(null);setSelectedMatch(null);loadData().catch(()=>{});return()=>{generation.current++;};},[tournamentId]);
 
     const handleGenerateBracket = async () => {
-        setGenerating(true);
+        if(generateLock.current||!canManageTournaments)return;generateLock.current=true;setGenerating(true);
         try {
             await generateTournamentBracket(tournamentId);
             showToast('Sinh nhánh đấu Single Elimination 8 đội thành công!', 'success');
@@ -81,7 +62,7 @@ export default function TournamentDetailPage() {
         } catch (err) {
             showToast(apiError(err), 'error');
         } finally {
-            setGenerating(false);
+            generateLock.current=false;setGenerating(false);
         }
     };
 
@@ -105,13 +86,11 @@ export default function TournamentDetailPage() {
         }
 
         setSchedError('');
-        setTeam1Score(m.team1Score ?? 0);
-        setTeam2Score(m.team2Score ?? 0);
-        setScoreError('');
     };
 
     const handleSaveSchedule = async (e) => {
         e.preventDefault();
+        if(scheduleLock.current||matchBusy||!canManageMatches||selectedMatch?.status!=='SCHEDULED')return;
         if (!selectedMatch || !schedCourtId) {
             setSchedError('Vui lòng chọn sân thi đấu.');
             return;
@@ -120,7 +99,7 @@ export default function TournamentDetailPage() {
         const startAt = `${schedDate}T${schedStartTime}:00`;
         const endAt = `${schedDate}T${schedEndTime}:00`;
 
-        setSchedSaving(true);
+        scheduleLock.current=true;setSchedSaving(true);
         setSchedError('');
         try {
             await scheduleMatch(selectedMatch.id, {
@@ -132,30 +111,9 @@ export default function TournamentDetailPage() {
             setSelectedMatch(null);
             await loadData();
         } catch (err) {
-            setSchedError(apiError(err));
+            setSchedError(apiError(err));await loadData().catch(()=>{});
         } finally {
-            setSchedSaving(false);
-        }
-    };
-
-    const handleSaveScore = async (e) => {
-        e.preventDefault();
-        if (!selectedMatch) return;
-
-        setScoreSaving(true);
-        setScoreError('');
-        try {
-            await recordMatchResult(selectedMatch.id, {
-                team1Score: Number(team1Score),
-                team2Score: Number(team2Score)
-            });
-            showToast('Cập nhật tỉ số & đẩy đội thắng sang vòng sau thành công!', 'success');
-            setSelectedMatch(null);
-            await loadData();
-        } catch (err) {
-            setScoreError(apiError(err));
-        } finally {
-            setScoreSaving(false);
+            scheduleLock.current=false;setSchedSaving(false);
         }
     };
 
@@ -163,13 +121,14 @@ export default function TournamentDetailPage() {
         return <div className="py-20 text-center text-muted-foreground">Đang tải dữ liệu giải đấu...</div>;
     }
 
+    if(loadError)return <div role="alert" className="space-y-3 p-6"><p>{apiError(loadError)}</p><Button onClick={()=>loadData().catch(()=>{})}>Đọc lại giải đấu</Button></div>;
     if (!tournament) {
         return <Navigate to="/admin/tournaments" replace />;
     }
 
     const t = tournament;
     const meta = tournamentStatusMeta[t.status?.toLowerCase()] || { tone: 'info', label: t.status || 'Đang diễn ra' };
-    const hasBracket = bracketRounds.length > 0 || mockRounds.some(r => r.tournamentId === t.id);
+    const hasBracket = bracketRounds.length > 0;
 
     // Extract all matches for table view
     const allMatches = bracketRounds.flatMap(r => r.matches) || [];
@@ -200,22 +159,22 @@ export default function TournamentDetailPage() {
                   <MapPin className="size-4"/> {t.venueName || findVenue(t.venueId)?.name || 'SportHub Arena'}
                 </span>
                 <span className="flex items-center gap-1">
-                  <Users className="size-4"/> {t.registeredTeamsCount ?? t.registeredTeams ?? 8}/{t.maxTeams || 8} đội · {t.sportName || findSport(t.sportId)?.name || 'Bóng đá'} · {t.bracketType || 'Single Elimination'}
+                  <Users className="size-4"/> {t.registeredTeamsCount ?? t.registeredTeams ?? 8}/{t.maxTeams || 8} đội · {t.sportName || ('Môn #'+t.sportId)} · {t.bracketType || 'Single Elimination'}
                 </span>
               </div>
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" className="bg-card" onClick={loadData}>
+            <Button variant="outline" className="bg-card" onClick={()=>loadData().catch(()=>{})}>
               <RefreshCw className="size-4 mr-1"/> Làm mới
             </Button>
             <Button 
                 onClick={handleGenerateBracket} 
-                disabled={generating}
+                disabled={generating||hasBracket||!canManageTournaments||t.status!=='REGISTRATION_CLOSED'}
                 className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
             >
               <Trophy className="size-4 mr-1"/>
-              {generating ? 'Đang khởi tạo...' : hasBracket ? 'Tạo lại nhánh đấu (8 đội)' : 'Sinh nhánh đấu tự động'}
+              {generating ? 'Đang khởi tạo...' : hasBracket ? 'Nhánh đấu đã được tạo' : 'Sinh nhánh đấu tự động'}
             </Button>
           </div>
         </div>
@@ -247,6 +206,7 @@ export default function TournamentDetailPage() {
         </Card>
       </section>
 
+      <TournamentRegistrationWorkflow key={t.id} tournament={t} canManage={canManageTournaments} onChanged={loadData}/>
       <Tabs defaultValue="bracket" className="gap-4">
         <TabsList>
           <TabsTrigger value="bracket">Sơ đồ nhánh đấu (UC10)</TabsTrigger>
@@ -267,6 +227,7 @@ export default function TournamentDetailPage() {
             <CardContent>
               {hasBracket ? (
                 <Bracket 
+                    allowMock={false}
                     tournamentId={t.id} 
                     bracketRounds={bracketRounds} 
                     onSelectMatch={openMatchDialog} 
@@ -275,7 +236,7 @@ export default function TournamentDetailPage() {
                 <div className="py-16 text-center flex flex-col items-center gap-3">
                   <Trophy className="size-12 text-muted-foreground/40"/>
                   <p className="text-muted-foreground text-sm font-medium">Chưa có nhánh đấu cho giải này.</p>
-                  <Button onClick={handleGenerateBracket} disabled={generating}>
+                  <Button onClick={handleGenerateBracket} disabled={generating||hasBracket||!canManageTournaments||t.status!=='REGISTRATION_CLOSED'}>
                     Sinh nhánh đấu Single Elimination 8 đội ngay
                   </Button>
                 </div>
@@ -362,152 +323,21 @@ export default function TournamentDetailPage() {
         </TabsContent>
       </Tabs>
 
-      {/* MODAL DIALOG: XẾP LỊCH SÂN & CẬP NHẬT TỈ SỐ */}
-      {selectedMatch && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-          <div className="bg-card border border-border shadow-2xl rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto flex flex-col animate-in fade-in zoom-in-95 duration-200">
-            {/* Modal Header */}
-            <div className="bg-muted px-6 py-4 flex items-center justify-between border-b border-border">
-              <div className="flex flex-col">
-                <span className="text-xs font-semibold text-primary uppercase tracking-wider">
-                  {selectedMatch.roundName || 'Trận đấu'} · Trận #{selectedMatch.matchNumber}
-                </span>
-                <h3 className="text-lg font-bold text-foreground">
-                  {selectedMatch.team1Name || 'Đội 1'} vs {selectedMatch.team2Name || 'Đội 2'}
-                </h3>
-              </div>
-              <button 
-                onClick={() => setSelectedMatch(null)}
-                className="size-8 rounded-full hover:bg-background flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
-              >
-                <X className="size-5"/>
-              </button>
-            </div>
-
-            <div className="p-6 flex flex-col gap-6">
-              {/* PHẦN 1: XẾP LỊCH SÂN THI ĐẤU */}
-              <div className="flex flex-col gap-3 p-4 bg-muted/40 rounded-xl border border-border">
-                <div className="flex items-center gap-2 text-sm font-bold text-foreground">
-                  <MapPin className="size-4 text-primary"/>
-                  <span>1. Xếp lịch sân thi đấu (Kiểm tra Conflict)</span>
-                </div>
-
-                {schedError && (
-                  <div className="bg-destructive/10 text-destructive text-xs p-3 rounded-lg flex items-start gap-2 border border-destructive/20">
-                    <AlertTriangle className="size-4 shrink-0 mt-0.5"/>
-                    <span>{schedError}</span>
-                  </div>
-                )}
-
-                <div className="grid grid-cols-2 gap-3 text-xs">
-                  <div className="col-span-2 flex flex-col gap-1">
-                    <label className="font-semibold text-muted-foreground">Chọn Sân thi đấu:</label>
-                    <select
-                      value={schedCourtId}
-                      onChange={(e) => setSchedCourtId(e.target.value)}
-                      className="h-9 px-3 rounded-lg border border-border bg-background text-foreground text-xs"
-                    >
-                      <option value="">-- Chọn sân --</option>
-                      {courts.map(c => (
-                        <option key={c.id} value={c.id}>
-                          {c.name} ({c.courtType || 'Sân tiêu chuẩn'})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="flex flex-col gap-1">
-                    <label className="font-semibold text-muted-foreground">Ngày thi đấu:</label>
-                    <input
-                      type="date"
-                      value={schedDate}
-                      onChange={(e) => setSchedDate(e.target.value)}
-                      className="h-9 px-3 rounded-lg border border-border bg-background text-foreground text-xs"
-                    />
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <div className="flex-1 flex flex-col gap-1">
-                      <label className="font-semibold text-muted-foreground">Bắt đầu:</label>
-                      <input
-                        type="time"
-                        value={schedStartTime}
-                        onChange={(e) => setSchedStartTime(e.target.value)}
-                        className="h-9 px-2 rounded-lg border border-border bg-background text-foreground text-xs font-mono"
-                      />
-                    </div>
-                    <div className="flex-1 flex flex-col gap-1">
-                      <label className="font-semibold text-muted-foreground">Kết thúc:</label>
-                      <input
-                        type="time"
-                        value={schedEndTime}
-                        onChange={(e) => setSchedEndTime(e.target.value)}
-                        className="h-9 px-2 rounded-lg border border-border bg-background text-foreground text-xs font-mono"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <Button 
-                  size="sm" 
-                  onClick={handleSaveSchedule} 
-                  disabled={schedSaving}
-                  className="mt-1 w-full"
-                >
-                  {schedSaving ? 'Đang kiểm tra & Lưu...' : 'Xác nhận xếp lịch sân'}
-                </Button>
-              </div>
-
-              {/* PHẦN 2: CẬP NHẬT TỈ SỐ & ĐẨY ĐỘI THẮNG */}
-              <div className="flex flex-col gap-3 p-4 bg-muted/40 rounded-xl border border-border">
-                <div className="flex items-center gap-2 text-sm font-bold text-foreground">
-                  <Trophy className="size-4 text-amber-500"/>
-                  <span>2. Cập nhật tỉ số & Đẩy nhánh đấu</span>
-                </div>
-
-                {scoreError && (
-                  <div className="bg-destructive/10 text-destructive text-xs p-3 rounded-lg flex items-start gap-2 border border-destructive/20">
-                    <AlertTriangle className="size-4 shrink-0 mt-0.5"/>
-                    <span>{scoreError}</span>
-                  </div>
-                )}
-
-                <div className="grid grid-cols-2 gap-4 items-center py-2">
-                  <div className="flex flex-col items-center gap-1 text-center">
-                    <span className="text-xs font-semibold truncate max-w-[150px]">{selectedMatch.team1Name || 'Đội 1'}</span>
-                    <input
-                      type="number"
-                      min="0"
-                      value={team1Score}
-                      onChange={(e) => setTeam1Score(e.target.value)}
-                      className="size-14 text-center text-2xl font-bold font-mono rounded-xl border-2 border-border bg-background text-foreground"
-                    />
-                  </div>
-                  <div className="flex flex-col items-center gap-1 text-center">
-                    <span className="text-xs font-semibold truncate max-w-[150px]">{selectedMatch.team2Name || 'Đội 2'}</span>
-                    <input
-                      type="number"
-                      min="0"
-                      value={team2Score}
-                      onChange={(e) => setTeam2Score(e.target.value)}
-                      className="size-14 text-center text-2xl font-bold font-mono rounded-xl border-2 border-border bg-background text-foreground"
-                    />
-                  </div>
-                </div>
-
-                <Button 
-                  size="sm" 
-                  variant="secondary"
-                  onClick={handleSaveScore} 
-                  disabled={scoreSaving}
-                  className="w-full bg-amber-500 hover:bg-amber-600 text-white font-semibold"
-                >
-                  {scoreSaving ? 'Đang cập nhật...' : 'Lưu kết quả & Đẩy đội thắng sang vòng sau'}
-                </Button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      <Dialog open={!!selectedMatch} onOpenChange={open=>{if(!open&&!schedSaving&&!matchBusy)setSelectedMatch(null);}}>
+        <DialogContent className="sm:max-w-3xl" showCloseButton={!schedSaving&&!matchBusy}>
+          <DialogTitle>Quản lý trận #{selectedMatch?.id}</DialogTitle>
+          <DialogDescription>{selectedMatch?.team1Name||'Đội 1'} và {selectedMatch?.team2Name||'Đội 2'}. Trạng thái và điều kiện thi đấu được đọc lại từ máy chủ.</DialogDescription>
+          {selectedMatch&&<>
+            <fieldset disabled={schedSaving||matchBusy||!canManageMatches||selectedMatch.status!=='SCHEDULED'} className="space-y-3 rounded-lg border p-3">
+              <legend className="font-semibold">Xếp lịch cho trận chưa bắt đầu</legend>
+              {schedError&&<p role="alert">{schedError}</p>}
+              <label className="block space-y-1"><span>Sân thi đấu</span><select className="h-10 w-full rounded-lg border bg-background px-3" value={schedCourtId} onChange={e=>setSchedCourtId(e.target.value)}><option value="">Chọn sân</option>{courts.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3"><label><span>Ngày thi đấu</span><input className="h-10 w-full rounded-lg border bg-background px-2" type="date" value={schedDate} onChange={e=>setSchedDate(e.target.value)}/></label><label><span>Bắt đầu</span><input className="h-10 w-full rounded-lg border bg-background px-2" type="time" value={schedStartTime} onChange={e=>setSchedStartTime(e.target.value)}/></label><label><span>Kết thúc</span><input className="h-10 w-full rounded-lg border bg-background px-2" type="time" value={schedEndTime} onChange={e=>setSchedEndTime(e.target.value)}/></label></div>
+              <Button disabled={schedSaving||matchBusy||!schedCourtId||!canManageMatches||selectedMatch.status!=='SCHEDULED'} onClick={handleSaveSchedule}>Xác nhận xếp lịch sân</Button>
+            </fieldset>
+            <TournamentMatchWorkflow key={selectedMatch.id} matchId={selectedMatch.id} canManage={canManageMatches} externalBusy={schedSaving} onBusy={setMatchBusy} onChanged={loadData}/>
+          </>}
+        </DialogContent>
+      </Dialog>
     </>);
 }

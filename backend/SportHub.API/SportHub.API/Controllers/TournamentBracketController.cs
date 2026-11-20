@@ -9,6 +9,7 @@ namespace SportHub.API.Controllers;
 
 [ApiController]
 [Route("api")]
+[ServiceFilter(typeof(ApiExceptionFilter))]
 public class TournamentBracketController(TournamentBracketStore store) : ControllerBase
 {
     private int GetCurrentUserId()
@@ -82,6 +83,10 @@ public class TournamentBracketController(TournamentBracketStore store) : Control
         }
         return Ok(new { message = "Cập nhật kết quả trận đấu và đẩy nhánh đấu thành công." });
     }
+
+    [Authorize(Policy = Permissions.ManageMatches)]
+    [HttpGet("matches/{id:int}/start-roster")]
+    public async Task<IActionResult> StartRoster(int id,CancellationToken token)=>Ok(await store.ReadStartRosterAsync(id,GetCurrentUserId(),token));
 
     [Authorize(Policy = Permissions.ManageMatches)]
     [HttpPost("matches/{id:int}/start")]

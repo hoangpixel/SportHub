@@ -69,8 +69,8 @@ test('revoked grant 403 removes mutation controls and does not report success',a
 test('create actual form handler validates and blocks double click during pending request',async()=>{
   const props={open:true,close:()=>{},sports:[{id:3,name:'Cầu lông'}],onCreated:()=>fixture.refreshes++,onError:()=>{}};
   let tree=render(pages.CreateSeasonDialog,props);
-  nodes(tree,n=>n.type?.name==='SeasonFilters')[0].props.onSport('3');
-  for(const [id,value] of Object.entries({name:'Mùa mới',seasonNumber:'2',startAt:'2027-01-01T09:00',endAt:'2027-02-01T09:00'})) {tree=render(pages.CreateSeasonDialog,props);nodes(tree,n=>n.props?.id===id)[0].props.onChange({target:{value}});}
+  nodes(tree,n=>n.props?.id==='create-sportId')[0].props.onChange({target:{value:'3'}});
+  for(const [id,value] of Object.entries({name:'Mùa mới',seasonNumber:'2',startAt:'2027-01-01T09:00',endAt:'2027-02-01T09:00'})) {tree=render(pages.CreateSeasonDialog,props);nodes(tree,n=>n.props?.id===`create-${id}`)[0].props.onChange({target:{value}});}
   tree=render(pages.CreateSeasonDialog,props);const submit=nodes(tree,n=>n.type==='form')[0].props.onSubmit;await Promise.all([submit({preventDefault(){}}),submit({preventDefault(){}})]);
   assert.equal(fixture.calls.length,1);assert.equal(fixture.refreshes,1);assert.ok(JSON.parse(fixture.calls[0].data).startAt.endsWith('Z'));
 });

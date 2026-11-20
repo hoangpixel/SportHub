@@ -66,9 +66,10 @@ export const deactivateAdminUser = (id) => {
   return axiosClient.put(`/admin/users/${id}/status`, { status: 'INACTIVE' });
 };
 
-export const updateAdminUserRoles = (id, roles) => {
+export const updateAdminUserRoles = (id, roles, expectedRoles) => {
   return axiosClient.put(`/admin/users/${id}/roles`, {
     roles: Array.isArray(roles) ? roles : [roles],
+    ...(expectedRoles ? { expectedRoles } : {}),
   });
 };
 

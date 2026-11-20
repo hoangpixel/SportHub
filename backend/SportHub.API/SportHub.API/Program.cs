@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -13,7 +13,24 @@ using SportHub.API.Services;
 using SportHub.API.Services.Interfaces;
 using System.Text;
 
-var builder = WebApplication.CreateBuilder(args);
+// Strip the standalone command before ASP.NET command-line configuration parsing.
+var builder = WebApplication.CreateBuilder(args.Where(a => a != DevelopmentDemo2026Command.Flag && a != DevelopmentDemoAccountsCommand.Flag).ToArray());
+LocalDotEnvConfiguration.AddDefaults(builder.Configuration, builder.Environment.ContentRootPath);
+// Explicit accounts-only workflow always exits; never an ordinary startup/hosted seeder.
+if (args.Contains(DevelopmentDemoAccountsCommand.Flag))
+{
+    Environment.ExitCode = await DevelopmentDemoAccountsCommand.RunAsync(builder.Configuration, builder.Environment, args);
+    return;
+}
+var explicitDemoCommand = args.Contains(DevelopmentDemo2026Command.Flag);
+var approvedAutoDemo = builder.Environment.IsDevelopment()
+    && builder.Configuration.GetValue<bool>("DemoSeed2026:AutoSeedOnStartup");
+if (explicitDemoCommand || approvedAutoDemo)
+{
+    var seedArgs = explicitDemoCommand ? args : args.Append(DevelopmentDemo2026Command.Flag).ToArray();
+    Environment.ExitCode = await DevelopmentDemo2026Command.RunAsync(builder.Configuration, builder.Environment, seedArgs);
+    if (explicitDemoCommand || Environment.ExitCode != 0) return;
+}
 builder.Services.AddScoped<SportHub.API.Services.CourtUsageReader>();
 builder.Services.AddScoped<CourtBookingStore>();
 builder.Services.AddScoped<TournamentBracketStore>();
@@ -113,10 +130,10 @@ builder.Services.AddSwaggerGen(options =>
 // 2. DATABASE
 // ==============================
 
-var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
-    ?? (builder.Environment.IsDevelopment()
-        ? "Server=localhost;Port=3306;Database=sporthub_db;User=root;Password=;"
-        : throw new InvalidOperationException("ConnectionStrings:DefaultConnection chưa được cấu hình."));
+var connectionString = DatabaseConfiguration.Require(builder.Configuration);
+
+// Refuse unsafe activation before startup seeders or hosted workers can write.
+RankSeasonRuntimePolicy.ValidateStartup(builder.Configuration, builder.Environment);
 
 builder.Services.AddDbContext<AppDbContext>(options =>
 {
@@ -154,22 +171,7 @@ builder.Services
         };
     });
 
-builder.Services.AddAuthorization(options =>
-{
-    options.AddPolicy(TournamentRegistrationService.RegistrationPolicy, policy => policy.RequireAuthenticatedUser()
-        .RequireAssertion(context => context.User.HasClaim("permission", Permissions.RegisterTournament)
-            || context.User.HasClaim("permission", Permissions.ManageTournaments)));
-    foreach (var permission in Permissions.All.Where(p => p != Permissions.ManageRankSeasons && p != Permissions.FinalizeRankSeasons))
-    {
-        options.AddPolicy(permission, policy =>
-        {
-            policy.RequireAuthenticatedUser().RequireAssertion(ctx =>
-                ctx.User.HasClaim("permission", permission)
-                || SportHub.API.Helpers.VenueAccess.IsAdmin(ctx.User)
-                || SportHub.API.Helpers.VenueAccess.HasRole(ctx.User, "OWNER"));
-        });
-    }
-});
+builder.Services.AddPermissionPolicies();
 
 // ==================================================
 // BUILD APP
@@ -192,7 +194,6 @@ try
 {
     using var scope = app.Services.CreateScope();
     var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    var passwordHasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher<User>>();
 
     // Dữ liệu nền bắt buộc
     // One transaction: a failed permission seed must not leave new roles without defaults.
@@ -201,13 +202,8 @@ try
     await PermissionSeeder.SeedAsync(dbContext, newRoleIds);
     await seedTransaction.CommitAsync();
 
-    // Dữ liệu dummy chỉ dùng khi Development
-    if (app.Environment.IsDevelopment())
-    {
-        await DevelopmentSeeder.SeedAsync(dbContext, passwordHasher);
-        if (builder.Configuration.GetValue<bool>("SeedDemoVenues"))
-            await DataSeeder.SeedAsync(dbContext);
-    }
+    // Demo accounts/history/venues require a separate approved sandbox command.
+    // Normal startup never runs DevelopmentSeeder or DataSeeder.
 }
 catch (Exception ex)
 {

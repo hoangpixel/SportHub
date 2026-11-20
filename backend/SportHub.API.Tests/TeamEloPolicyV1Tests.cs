@@ -17,7 +17,7 @@ public sealed class TeamEloPolicyV1Tests
     {
         var services=new ServiceCollection();services.AddRankSeasonFinalization();
         Assert.Equal(typeof(TeamEloPolicyV1),services.Single(s=>s.ServiceType==typeof(IRankedMatchRatingPolicy)).ImplementationType);
-        Assert.Equal(typeof(UnavailableSeasonMatchCompletionGate),services.Single(s=>s.ServiceType==typeof(ISeasonMatchCompletionGate)).ImplementationType);
+        using(var provider=services.BuildServiceProvider()) Assert.IsType<UnavailableSeasonMatchCompletionGate>(provider.GetRequiredService<ISeasonMatchCompletionGate>());
     }
     [Theory]
     [InlineData(2)]

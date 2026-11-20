@@ -14,9 +14,10 @@ public sealed class SeasonLifecycleSchedulerOptions
     public bool Enabled {get;set;}=false;
     public int PollIntervalSeconds {get;set;}=60;
     public int BatchSize {get;set;}=50;
+    public int[]? SeasonIds {get;set;}
     public bool IsValid()=>PollIntervalSeconds is >=10 and <=3600 && BatchSize is >=1 and <=100;
 }
-public sealed record SeasonTickItem(int SeasonId,int SportId,string Action,string Outcome,bool Changed);
+public sealed record SeasonTickItem(int SeasonId,int SportId,string Action,string Outcome,bool Changed,int? AuditId=null,int? Version=null);
 public sealed record SeasonTickReport(string InstanceId,DateTime StartedAtUtc,DateTime CompletedAtUtc,bool Enabled,bool Cancelled,IReadOnlyList<SeasonTickItem> Items);
 public sealed class SeasonLifecycleMonitor:IDisposable
 {
@@ -50,6 +51,7 @@ public sealed class SeasonLifecycleTickService(IServiceScopeFactory scopes,IOpti
                 var now=SeasonEnrollmentService.UtcNow(clock);
                 using var readScope=scopes.CreateScope();var db=readScope.ServiceProvider.GetRequiredService<AppDbContext>();
                 var due=db.RankSeasons.AsNoTracking().Where(s=>s.Status==RankSeasonStatus.UPCOMING && s.StartAt<=now || s.Status==RankSeasonStatus.ACTIVE && s.EndAt<=now);
+                if(settings.SeasonIds is not null)due=due.Where(s=>settings.SeasonIds.Contains(s.Id));
                 if(sportIds is not null)due=due.Where(s=>sportIds.Contains(s.SportId));
                 var position=Volatile.Read(ref cursor);
                 var candidates=await due.Where(s=>s.Id>position).OrderBy(s=>s.Id).Select(s=>new{s.Id,s.SportId,s.Status,s.EndAt,s.Version}).Take(settings.BatchSize).ToListAsync(token);
@@ -64,7 +66,7 @@ public sealed class SeasonLifecycleTickService(IServiceScopeFactory scopes,IOpti
                     {
                         using var commandScope=scopes.CreateScope();var commands=commandScope.ServiceProvider.GetRequiredService<SeasonLifecycleService>();
                         var result=await commands.AdvanceAsync(candidate.Id,action=="ACTIVATE"?RankSeasonStatus.ACTIVE:RankSeasonStatus.CLOSING,SeasonLifecycleActor.Scheduler,candidate.Version,token);
-                        items.Add(new(candidate.Id,candidate.SportId,action,result.Code,result.Changed));
+                        items.Add(new(candidate.Id,candidate.SportId,action,result.Code,result.Changed,result.AuditId,result.Version));
                     }
                     catch(OperationCanceledException)when(token.IsCancellationRequested){throw;}
                     catch(ConflictException e)

@@ -6,6 +6,7 @@ namespace SportHub.API.DTOs.Role
     {
         [Required]
         public List<string> Permissions { get; set; } = new();
+        public List<string>? ExpectedPermissions { get; set; }
     }
 
     public class CreateRoleRequest

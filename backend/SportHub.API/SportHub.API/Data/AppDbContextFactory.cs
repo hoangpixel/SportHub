@@ -7,6 +7,12 @@ public sealed class AppDbContextFactory : IDesignTimeDbContextFactory<AppDbConte
 {
     public AppDbContext CreateDbContext(string[] args)
     {
+        // SQL-generation path: no config files, user secrets, .env, host or credentials.
+        // UseMySQL with an explicit string does not auto-detect/open a server.
+        if (args.SequenceEqual(new[] { "--offline-schema" }))
+            return new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+                .UseMySQL("Server=offline.invalid;Database=sporthub_manual_test;User ID=offline_export;Pooling=false")
+                .Options);
         var environment = Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT")
             ?? Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT")
             ?? "Development";
@@ -24,12 +30,10 @@ public sealed class AppDbContextFactory : IDesignTimeDbContextFactory<AppDbConte
         if (environment == "Development")
             configuration.AddUserSecrets<AppDbContextFactory>(optional: true);
 
-        var connectionString = configuration
+        var connectionString = Helpers.DatabaseConfiguration.Require(configuration
             .AddEnvironmentVariables()
             .AddCommandLine(args)
-            .Build()
-            .GetConnectionString("DefaultConnection")
-            ?? throw new InvalidOperationException("Configure ConnectionStrings:DefaultConnection before running EF tools.");
+            .Build());
 
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseMySQL(connectionString)

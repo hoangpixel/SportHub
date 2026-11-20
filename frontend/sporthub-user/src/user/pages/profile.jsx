@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { User, KeyRound, CalendarDays, Users, LogOut, Camera, Loader2, RotateCcw } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { User, KeyRound, CalendarDays, Users, LogOut, Camera, Loader2, Swords, Trophy } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -10,19 +10,18 @@ import { userService } from '@/services/userService';
 import { authService } from '@/services/authService';
 import { showToast, showErrorAlert } from '@/services/toast';
 import { cn } from '@/services/utils';
-import ProfileSeasonHistory from '@/user/components/profile-season-history';
+import ProfileRankSummary from '@/user/components/profile-rank-summary';
 
 export function ProfileSidebar({ activeTab }) {
-  const navigate = useNavigate();
-
   const handleLogout = () => {
     authService.logout();
   };
 
   return (
-    <div className="flex flex-col gap-1 w-full md:w-64 shrink-0">
+    <nav aria-label="Quản lý tài khoản" className="grid grid-cols-2 gap-1 w-full md:flex md:flex-col md:w-64 shrink-0">
       <Link
         to="/profile"
+        aria-current={activeTab === 'profile' ? 'page' : undefined}
         className={cn(
           'flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors',
           activeTab === 'profile'
@@ -33,8 +32,10 @@ export function ProfileSidebar({ activeTab }) {
         <User className="size-4" />
         Hồ sơ cá nhân
       </Link>
+      {[['matches','/profile/matches','Lịch sử thi đấu',Swords],['seasons','/profile/seasons','Lịch sử mùa giải',Trophy]].map(([key,to,label,Icon])=><Link key={key} to={to} aria-current={activeTab===key?'page':undefined} className={cn('flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-ring',activeTab===key?'bg-primary/10 text-primary':'text-muted-foreground hover:bg-muted hover:text-foreground')}><Icon className="size-4" aria-hidden="true"/>{label}</Link>)}
       <Link
         to="/change-password"
+        aria-current={activeTab === 'password' ? 'page' : undefined}
         className={cn(
           'flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors',
           activeTab === 'password'
@@ -47,6 +48,7 @@ export function ProfileSidebar({ activeTab }) {
       </Link>
       <Link
         to="/my-bookings"
+        aria-current={activeTab === 'bookings' ? 'page' : undefined}
         className={cn(
           'flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors',
           activeTab === 'bookings'
@@ -59,6 +61,7 @@ export function ProfileSidebar({ activeTab }) {
       </Link>
       <Link
         to="/my-teams"
+        aria-current={activeTab === 'teams' ? 'page' : undefined}
         className={cn(
           'flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors',
           activeTab === 'teams'
@@ -76,7 +79,7 @@ export function ProfileSidebar({ activeTab }) {
         <LogOut className="size-4" />
         Đăng xuất
       </button>
-    </div>
+    </nav>
   );
 }
 
@@ -245,9 +248,9 @@ export default function UserProfilePage() {
         <div className="flex flex-col md:flex-row gap-8">
           <ProfileSidebar activeTab="profile" />
 
-          <div className="flex-1 min-w-0">
+          <div className="flex-1 min-w-0 space-y-6">
             <div className="mb-6">
-              <h1 className="text-2xl font-bold tracking-tight text-foreground">Hồ sơ cá nhân</h1>
+              <h1 className="text-2xl font-bold tracking-tight text-foreground">Tài khoản của tôi</h1>
               <p className="text-xs text-muted-foreground mt-1">
                 Cập nhật thông tin cá nhân để hoàn thiện trải nghiệm SportHub.
               </p>
@@ -255,6 +258,7 @@ export default function UserProfilePage() {
 
             <Card className="rounded-2xl border-border shadow-sm">
               <CardContent className="p-6 sm:p-8">
+                <h2 className="mb-5 text-xl font-bold">Hồ sơ cá nhân</h2>
                 {isLoading ? (
                   <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-3">
                     <Loader2 className="size-8 animate-spin text-primary" />
@@ -263,7 +267,8 @@ export default function UserProfilePage() {
                 ) : (
                   <>
                     {/* User Avatar Header */}
-                    <div className="flex items-center gap-4 mb-8 pb-6 border-b border-border">
+                    <div className="mb-8 grid min-w-0 items-center gap-6 border-b border-border pb-6 xl:grid-cols-[minmax(0,1fr)_auto]">
+                    <div className="flex min-w-0 items-center gap-4">
                       <div className="relative">
                         {displayAvatar ? (
                           <img
@@ -297,7 +302,7 @@ export default function UserProfilePage() {
                           <Camera className="size-3.5" />
                         </button>
                       </div>
-                      <div>
+                      <div className="min-w-0 break-words [overflow-wrap:anywhere]">
                         <h3 className="text-lg font-bold flex items-center gap-2">
                           {displayName}
                           {selectedAvatarFile && (
@@ -311,6 +316,8 @@ export default function UserProfilePage() {
                           {roleDisplay}
                         </span>
                       </div>
+                    </div>
+                    <ProfileRankSummary/>
                     </div>
 
                     <form onSubmit={handleSave} className="space-y-4">
@@ -453,7 +460,6 @@ export default function UserProfilePage() {
                 )}
               </CardContent>
             </Card>
-            <ProfileSeasonHistory />
           </div>
         </div>
       </div>

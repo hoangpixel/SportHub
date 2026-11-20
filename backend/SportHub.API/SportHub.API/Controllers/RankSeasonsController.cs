@@ -17,7 +17,7 @@ public sealed record RankSeasonTransitionRequest([Range(1,int.MaxValue)]int? Exp
 [Route("api/rank-seasons")]
 [Authorize(Policy = Permissions.ManageRankSeasons)]
 [ServiceFilter(typeof(ApiExceptionFilter))]
-public sealed class RankSeasonsController(RankSeasonVoidService service,SeasonLifecycleService lifecycle,RankSeasonAdminReader reader,SeasonLifecycleMonitor monitor,Microsoft.Extensions.Options.IOptions<SeasonLifecycleSchedulerOptions> schedulerOptions) : ControllerBase
+public sealed class RankSeasonsController(RankSeasonVoidService service,SeasonLifecycleService lifecycle,RankSeasonAdminReader reader,SeasonLifecycleMonitor monitor,Microsoft.Extensions.Options.IOptions<SeasonLifecycleSchedulerOptions> schedulerOptions,RankSeasonRuntimePolicy? runtime=null) : ControllerBase
 {
     private int? Actor => int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) && id > 0 ? id : null;
 
@@ -63,5 +63,5 @@ public sealed class RankSeasonsController(RankSeasonVoidService service,SeasonLi
 
     [HttpGet("scheduler")]
     public async Task<IActionResult> Scheduler(CancellationToken token)
-    {if(Actor is not int actor)return Unauthorized();if(!await service.CanManageAsync(actor,token))return Forbid();return Ok(new{schedulerOptions.Value.Enabled,schedulerOptions.Value.PollIntervalSeconds,schedulerOptions.Value.BatchSize,monitor.InstanceId,monitor.LastTick,ProductionFinalizeEnabled=false});}
+    {if(Actor is not int actor)return Unauthorized();if(!await service.CanManageAsync(actor,token))return Forbid();return Ok(new{schedulerOptions.Value.Enabled,schedulerOptions.Value.PollIntervalSeconds,schedulerOptions.Value.BatchSize,ScopeSeasonIds=schedulerOptions.Value.SeasonIds,monitor.InstanceId,monitor.LastTick,ControlledFinalizeEnabled=runtime?.ControlledEnabled==true,ProductionFinalizeEnabled=false});}
 }

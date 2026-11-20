@@ -25,10 +25,11 @@ namespace SportHub.API.Services
             return rank is null ? null : MapRankToDto(rank);
         }
 
-        public async Task CreateUserSportRankAsync(
+        public async Task<bool> CreateUserSportRankAsync(
             int userId,
             int sportId)
         {
+            var created=false;
             await _repository.WithSeasonBarrierAsync(sportId, false, async () =>
             {
                 if (await _repository.GetByUserAndSportAsync(userId, sportId) is { } existing)
@@ -41,7 +42,9 @@ namespace SportHub.API.Services
 
                 await _repository.AddAsync(rank);
                 await _repository.SaveChangesAsync();
+                created=true;
             });
+            return created;
         }
 
         public async Task ApplyEloChangeAsync(

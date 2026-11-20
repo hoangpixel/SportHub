@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, Link, Navigate } from 'react-router-dom';
 import { ArrowLeft, Check, Clock, MapPin, Pencil, Plus, Trash2, Edit, CalendarDays, Sliders, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -13,7 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { CourtConfiguration } from '@/admin/components/schedule/court-configuration';
 import { VenueStaffManager, CourtOperations } from '@/admin/components/venue-operations';
 import { courts as initialCourts, facilities, findSport, findUser, formatVND, initials, reviews, sports as initialSports, timeSlots as defaultTimeSlots, venues as initialVenues } from '@/services/mock-data';
-import { getVenue, updateVenue, getOwnerCourts, getCourts, createCourt, updateCourt, getSports, getTimeSlots, getCourtPrices, setCourtPrices, apiError, getDefaultVenueImage, getDefaultCourtImage, getAllFacilitiesCatalog, addCustomFacilityToCatalog, removeCustomFacilityFromCatalog, getVenueFacilityIds, saveVenueFacilityIds, syncVenueFacilitiesFromDescription, packVenueDescriptionWithFacilities, cleanVenueDescription, extractFacilityMetaFromDescription, updateVenueSafe } from '@/services/venueService';
+import { getVenue, updateVenue, getOwnerCourts, getCourts, createCourt, updateCourt, getSports, getTimeSlots, getCourtPrices, setCourtPrices, apiError, getDefaultVenueImage, getDefaultCourtImage, getAllFacilitiesCatalog, addCustomFacilityToCatalog, removeCustomFacilityFromCatalog, getVenueFacilityIds, saveVenueFacilityIds, syncVenueFacilitiesFromDescription, packVenueDescriptionWithFacilities, cleanVenueDescription, updateVenueSafe } from '@/services/venueService';
 import { cn } from '@/services/utils';
 import { showToast, confirmDeleteAlert } from '@/services/toast';
 
@@ -33,6 +33,9 @@ export default function VenueDetailPage() {
     const [configuringCourt, setConfiguringCourt] = useState(null);
     const [facilitiesList, setFacilitiesList] = useState(() => getAllFacilitiesCatalog());
     const [newFacilityName, setNewFacilityName] = useState('');
+    const facilityLock = useRef(false);
+    const [facilitySaving, setFacilitySaving] = useState(false);
+    const [facilityError, setFacilityError] = useState('');
 
     const reloadData = () => {
         setIsLoading(true);
@@ -74,12 +77,7 @@ export default function VenueDetailPage() {
                 };
                 setVenue(mappedVenue);
 
-                // Nếu DB chưa có metadata tiện ích hoặc lệch với bản trên máy Admin hiện tại, tự động đồng bộ ngay lên Backend
-                const dbMeta = extractFacilityMetaFromDescription(v.description);
-                const localActiveNames = latestCatalog.filter(f => resolvedFacilityIds.includes(Number(f.id))).map(f => f.name);
-                if (!dbMeta || JSON.stringify(dbMeta.items) !== JSON.stringify(localActiveNames)) {
-                    persistFacilitiesToBackend(mappedVenue, resolvedFacilityIds, latestCatalog);
-                }
+
             } else {
                 const fallback = initialVenues.find((item) => item.id === venueIdNum) || initialVenues[0];
                 setVenue(fallback);
@@ -265,7 +263,7 @@ export default function VenueDetailPage() {
         }
     };
 
-    const persistFacilitiesToBackend = (venueObj, nextIds, catalogList = facilitiesList, ts = Date.now()) => {
+    const persistFacilitiesToBackend = async (venueObj, nextIds, catalogList = facilitiesList, ts = Date.now()) => {
         if (!venueObj) return;
         const activeNames = catalogList.filter(f => nextIds.map(Number).includes(Number(f.id))).map(f => f.name);
         const packedDescription = packVenueDescriptionWithFacilities(venueObj.description, activeNames, ts);
@@ -276,7 +274,7 @@ export default function VenueDetailPage() {
             const hhmm = String(val).trim().slice(0, 5);
             return /^\d{2}:\d{2}$/.test(hhmm) ? hhmm + ':00' : fallback;
         };
-        updateVenueSafe(venueObj.id, {
+        return updateVenueSafe(venueObj.id, {
             name: venueObj.name || 'Cơ sở thể thao',
             phoneNumber: venueObj.phone || venueObj.phoneNumber || '0901234567',
             city: venueObj.province || venueObj.city || '',
@@ -291,64 +289,68 @@ export default function VenueDetailPage() {
         });
     };
 
-    const handleToggleFacility = (facility, nextChecked) => {
-        if (!venue) return;
+    // No background persistence. Only explicit actions write with the current session.
+    const saveFacilities = async (nextIds, catalog = facilitiesList) => {
+        if (!venue || facilityLock.current) return false;
+        facilityLock.current = true;
+        setFacilitySaving(true);
+        setFacilityError('');
+        const ts = Date.now();
+        try {
+            await persistFacilitiesToBackend(venue, nextIds, catalog, ts);
+            saveVenueFacilityIds(venue.id, nextIds, ts);
+            setVenue(prev => prev?.id === venue.id ? { ...prev, facilityIds: nextIds } : prev);
+            return true;
+        } catch (err) {
+            const message = err.response?.status === 403
+                ? 'Bạn không có quyền cập nhật cơ sở này. Thay đổi chưa được lưu.'
+                : err.response?.status === 401
+                    ? 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'
+                    : 'Chưa xác nhận được thay đổi tiện ích. Hãy tải lại dữ liệu trước khi thử lưu lại.';
+            setFacilityError(message);
+            return false;
+        } finally {
+            facilityLock.current = false;
+            setFacilitySaving(false);
+        }
+    };
+
+    const handleToggleFacility = async (facility, nextChecked) => {
+        if (!venue || facilityLock.current) return;
         const currentIds = Array.isArray(venue.facilityIds) ? venue.facilityIds : [];
-        const isCurrentlyOn = currentIds.includes(facility.id);
-        const shouldEnable = typeof nextChecked === 'boolean' ? nextChecked : !isCurrentlyOn;
-        const nextIds = shouldEnable
-            ? Array.from(new Set([...currentIds, facility.id]))
-            : currentIds.filter(id => id !== facility.id);
-
-        const ts = Date.now();
-        saveVenueFacilityIds(venue.id, nextIds, ts);
-        setVenue(prev => prev ? { ...prev, facilityIds: nextIds } : prev);
-        persistFacilitiesToBackend(venue, nextIds, facilitiesList, ts);
-        showToast(
-            shouldEnable ? `Đã bật tiện ích "${facility.name}"` : `Đã tắt tiện ích "${facility.name}"`,
-            shouldEnable ? 'success' : 'info'
-        );
+        const shouldEnable = typeof nextChecked === 'boolean' ? nextChecked : !currentIds.includes(facility.id);
+        if (shouldEnable === currentIds.includes(facility.id)) return;
+        const nextIds = shouldEnable ? [...currentIds, facility.id] : currentIds.filter(id => id !== facility.id);
+        if (await saveFacilities(nextIds)) showToast('Đã lưu tiện ích cơ sở.', 'success');
     };
 
-    const handleToggleAllFacilities = (enableAll) => {
-        if (!venue) return;
+    const handleToggleAllFacilities = async (enableAll) => {
+        if (!venue || facilityLock.current) return;
         const nextIds = enableAll ? facilitiesList.map(f => f.id) : [];
-        const ts = Date.now();
-        saveVenueFacilityIds(venue.id, nextIds, ts);
-        setVenue(prev => ({ ...prev, facilityIds: nextIds }));
-        persistFacilitiesToBackend(venue, nextIds, facilitiesList, ts);
-        showToast(enableAll ? 'Đã bật toàn bộ tiện ích cho cơ sở!' : 'Đã tắt toàn bộ tiện ích.', 'info');
+        if (await saveFacilities(nextIds)) showToast('Đã lưu tiện ích cơ sở.', 'success');
     };
 
-    const handleAddCustomFacility = (e) => {
+    const handleAddCustomFacility = async (e) => {
         e.preventDefault();
+        if (facilityLock.current) return;
         const trimmed = newFacilityName.trim();
         if (!trimmed) return;
         const { catalog, added } = addCustomFacilityToCatalog(trimmed);
         setFacilitiesList(catalog);
         setNewFacilityName('');
-        if (added && venue) {
-            const nextIds = Array.from(new Set([...(venue.facilityIds || []), added.id]));
-            const ts = Date.now();
-            saveVenueFacilityIds(venue.id, nextIds, ts);
-            setVenue(prev => ({ ...prev, facilityIds: nextIds }));
-            persistFacilitiesToBackend(venue, nextIds, catalog, ts);
-            showToast(`Đã thêm và bật tiện ích "${added.name}"!`, 'success');
+        if (added && venue && await saveFacilities([...new Set([...(venue.facilityIds || []), added.id])], catalog)) {
+            showToast('Đã thêm và lưu tiện ích cơ sở.', 'success');
         }
     };
 
-    const handleRemoveCustomFacility = (facility, e) => {
+    const handleRemoveCustomFacility = async (facility, e) => {
         e.stopPropagation();
-        const nextCatalog = removeCustomFacilityFromCatalog(facility.id);
+        if (facilityLock.current) return;
+        const nextCatalog = facilitiesList.filter(f => f.id !== facility.id);
+        if (venue && !await saveFacilities((venue.facilityIds || []).filter(id => id !== facility.id), nextCatalog)) return;
+        removeCustomFacilityFromCatalog(facility.id);
         setFacilitiesList(nextCatalog);
-        if (venue) {
-            const nextIds = (venue.facilityIds || []).filter(id => id !== facility.id);
-            const ts = Date.now();
-            saveVenueFacilityIds(venue.id, nextIds, ts);
-            setVenue(prev => ({ ...prev, facilityIds: nextIds }));
-            persistFacilitiesToBackend(venue, nextIds, nextCatalog, ts);
-        }
-        showToast(`Đã xóa tiện ích "${facility.name}".`, 'info');
+        showToast('Đã xóa tiện ích.', 'info');
     };
 
     const handleAddCourt = () => {
@@ -685,6 +687,8 @@ export default function VenueDetailPage() {
 
                     {/* Tab: Tiện ích */}
                     <TabsContent value="facilities">
+                        {facilityError && <p role="alert" className="mb-3 text-destructive">{facilityError}</p>}
+                        <fieldset disabled={facilitySaving} aria-busy={facilitySaving} className="min-w-0">
                         <Card>
                             <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                                 <div>
@@ -771,6 +775,7 @@ export default function VenueDetailPage() {
                                 </form>
                             </CardContent>
                         </Card>
+                        </fieldset>
                     </TabsContent>
 
                     {/* Tab: Đánh giá */}

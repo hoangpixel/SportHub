@@ -5,7 +5,7 @@ using SportHub.API.Enums;
 
 namespace SportHub.API.Services;
 
-public sealed class RankSeasonAdminReader(AppDbContext context,TimeProvider clock)
+public sealed class RankSeasonAdminReader(AppDbContext context,TimeProvider clock,RankSeasonRuntimePolicy? runtime=null)
 {
     public static void Page(int page,int size){if(page<1||size is <1 or >100||page>1_000_000)throw new ArgumentException("Page must be positive and size must be 1 to 100.");}
     public async Task<object> ListAsync(int? sport,string? status,string? category,int page,int size,CancellationToken token)
@@ -25,7 +25,8 @@ public sealed class RankSeasonAdminReader(AppDbContext context,TimeProvider cloc
         if(s is null)return null;var audit=await context.RankSeasonVoidAudits.AsNoTracking().SingleOrDefaultAsync(a=>a.SeasonId==id,token);
         var history=context.RankSeasonLifecycleAudits.AsNoTracking().Where(a=>a.SeasonId==id);var total=await history.CountAsync(token);
         var entries=await history.OrderBy(a=>a.NewVersion).ThenBy(a=>a.Id).Skip((auditPage-1)*auditSize).Take(auditSize).ToListAsync(token);
-        return new{Season=s,VoidAudit=audit,LifecycleAudits=new{Total=total,Page=auditPage,Size=auditSize,Items=entries}};
+        var finalization=await context.RankSeasonFinalizationAudits.AsNoTracking().SingleOrDefaultAsync(a=>a.SeasonId==id,token);
+        return new{Season=s,VoidAudit=audit,FinalizationAudit=finalization,LifecycleAudits=new{Total=total,Page=auditPage,Size=auditSize,Items=entries}};
     }
     public async Task<object?> ReadinessAsync(int? season,int? sport,int page,int size,CancellationToken token)
     {
@@ -37,13 +38,13 @@ public sealed class RankSeasonAdminReader(AppDbContext context,TimeProvider cloc
         {
             var row=report.Sports.Single().Seasons.Single(s=>s.Id==season);var interval=await context.RankSeasons.AsNoTracking().Where(s=>s.Id==season).Select(s=>new{s.StartAt,s.EndAt}).SingleAsync(token);
             var matches=report.Sports.Single().Matches.Where(m=>m.SeasonId==season || m.IsRanked && m.SeasonId is null).OrderBy(m=>m.Id).ToArray();
-            return new{report.CapturedAtUtc,report.ReadConsistency,report.DataReadiness,report.EmptySeasonPolicyApproved,report.ProductionFinalizeEnabled,SeasonId=season,
+            return new{report.CapturedAtUtc,report.ReadConsistency,report.DataReadiness,report.EmptySeasonPolicyApproved,report.ProductionFinalizeEnabled,ControlledFinalizeEnabled=runtime?.ControlledEnabled==true&&runtime.SeasonIds.Contains(season.Value),SeasonId=season,
                 Lifecycle=Lifecycle(row.Status,interval.StartAt,interval.EndAt),row.Status,row.Version,row.ActivationProof,row.Activity,row.CandidateGateEligible,row.EvidenceConsistent,row.EnrollmentCount,row.BoundMatchCount,row.ObservedUnboundWalkovers,
                 PendingMatchCount=matches.Count(m=>m.Findings.Any(f=>f.Code==DiagnosticCode.PENDING_MATCH)),CompletedMatchCount=matches.Count(m=>m.SeasonId==season && m.Status=="COMPLETED"),
                 EmptyVoidReviewEligible=row.Status=="CLOSING" && now>=interval.EndAt && row.ActivationProof is not null && EmptySeasonSafety.RequiresAdministrativePolicy(row.Activity) && row.Findings.All(f=>!f.BlocksEvidence || f.Code==DiagnosticCode.EMPTY_SEASON) && row.Ranks.All(r=>r.Findings.All(f=>!f.BlocksEvidence)),
                 FindingCount=row.Findings.Count,Findings=row.Findings.Take(100),Ranks=new{Total=row.Ranks.Count,Page=page,Size=size,Items=row.Ranks.Skip((page-1)*size).Take(size)},Matches=new{Total=matches.Length,Page=page,Size=size,Items=matches.Skip((page-1)*size).Take(size)}};
         }
-        return new{report.CapturedAtUtc,report.ReadConsistency,report.EntireDatabaseScope,report.DataReadiness,report.EmptySeasonPolicyApproved,report.ProductionFinalizeEnabled,Total=report.Sports.Count,Page=page,Size=size,
+        return new{report.CapturedAtUtc,report.ReadConsistency,report.EntireDatabaseScope,report.DataReadiness,report.EmptySeasonPolicyApproved,report.ProductionFinalizeEnabled,ControlledFinalizeEnabled=runtime?.ControlledEnabled==true,Total=report.Sports.Count,Page=page,Size=size,
             Items=report.Sports.Skip((page-1)*size).Take(size).Select(s=>new{s.Id,s.InstallationProfile,s.DataReadiness,FindingCount=s.Findings.Count,Findings=s.Findings.Take(100),SeasonCount=s.Seasons.Count,MatchCount=s.Matches.Count})};
     }
 }

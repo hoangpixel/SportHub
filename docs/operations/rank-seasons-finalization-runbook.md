@@ -2,7 +2,7 @@
 
 ## Trạng thái áp dụng
 
-Phase 11 giữ **Production Finalize Unavailable**, **Scheduler Disabled**. Candidate evidence hợp lệ trên fixture không cho phép reset dữ liệu thật. Không có config, header hay query để mở finalize. Bật production cần một đợt review/thay đổi DI riêng, sau các điều kiện bên dưới; tài liệu này không cấp quyền triển khai đó.
+Production giữ **Finalize Unavailable**, **Scheduler Disabled**. Phase 15 bổ sung activation chỉ cho Development trên database E2E đã được phê duyệt, với danh sách Season ID tường minh. Candidate evidence hợp lệ không cấp quyền bật production. Không có header hoặc query để mở finalize. Bật production cần một đợt review/thay đổi policy riêng, sau các điều kiện bên dưới; tài liệu này không cấp quyền triển khai đó.
 
 Engine dùng chung `RankSeasonFinalizeService`; preview dùng `SeasonFinalizationInspector` và candidate gate thật. Không chạy một engine phụ hoặc sửa Elo bằng SQL. Team Elo V1, enrollment/baseline, immutable CLOSED snapshots và VOID giữ nguyên.
 
@@ -29,7 +29,25 @@ Body duy nhất dùng để thực thi:
 
 Preview dùng transaction MySQL REPEATABLE READ READ ONLY; không SaveChanges, approval, tăng version, reset hay snapshot INSERT. Page 1.., size 1..100. Phân trang chỉ giới hạn response, evidence/projection tổng hợp toàn bộ population. Fingerprint không phụ thuộc page hoặc capture time. Notice: “Đây là bản xem trước. Điều kiện chốt mùa sẽ được kiểm tra lại khi thực hiện.”
 
-`CandidateGatePassed` khác với `ProductionFinalizeEnabled` (luôn false trong Phase 11). Preview không phải approval; operational blockers không được bỏ qua.
+`CandidateGatePassed` khác với `ProductionFinalizeEnabled` (vẫn luôn false). `ControlledFinalizeEnabled` chỉ mô tả scope E2E; `CanFinalize` còn yêu cầu candidate hợp lệ và current grant. Preview không phải approval; operational blockers production không được bỏ qua.
+
+## Activation E2E Phase 15
+
+Chỉ `Development`, loopback port 3306, database **sporthub_rs_e2e_phase143b**. Không bật trên `sporthub`, `sporthub_rs_e2e`, production hoặc clone Phase 7. Không sửa appsettings/.env để giữ activation lâu dài.
+
+Process harness đặt `RankSeasons__Finalization__Mode=ControlledE2E` và `RankSeasons__Finalization__SeasonIds__0=<owned ID>` (thêm index cho các owned Season khác). Mode mặc định `Disabled`; giá trị không hợp lệ làm startup thất bại. Startup kiểm target trước seeders; gate kiểm lại SELECT DATABASE() trong transaction. Không bypass candidate, current grant, version, fingerprint hoặc confirmation.
+
+Scheduler độc lập: `RankSeasons__LifecycleScheduler__Enabled=true` kèm `RankSeasons__LifecycleScheduler__SeasonIds__0=<owned ID>`, cùng guard environment/connection. Worker chỉ UPCOMING → ACTIVE → CLOSING. Không có Admin toggle; không finalize/VOID/reset. Dừng process và khởi động với Enabled=false để tắt; transition đã commit không bị đảo ngược.
+
+JWT expiry test dùng `Jwt__E2ETtlSeconds=7` chỉ trong process E2E. Chấp nhận 5..300 giây, cùng guard Development/exact DB; mặc định vẫn 2 giờ. Signature/lifetime validation và ClockSkew=0 giữ nguyên. `.env` loader không đọc các activation/TTL keys này.
+
+Quy trình lặp lại: đọc ownership/baseline/17 migrations/schema/protected hashes → tạo exact-ID registry → chạy real API/Vite workflow → lưu audit/snapshot/hash và ảnh → cleanup đúng registry → đối chiếu protected hashes và baseline. Không chạy lại provisioning/create/migrations. Harness không cấp DB least privilege và không thay thế staging/restore rehearsal.
+
+```powershell
+dotnet run --project tests/SportHub.RankSeasons.Phase11.Verify -c Release -- --phase15-run '<owned creation registry directory>'
+```
+
+UI giữ nguyên command khi timeout/mất response; đọc lại trạng thái rồi gửi lại đúng version/fingerprint/confirmation đã xác nhận. Không tự tạo intent mới. 409/403/503 phải được xử lý theo trạng thái/quyền runtime mới. Với CLOSED, kiểm audit/snapshots trước khi trả AlreadyFinalized; không reset lần hai. Sau COMMIT không sửa Elo bằng SQL để “rollback”.
 
 ## Đánh giá evidence
 
@@ -53,6 +71,8 @@ Controlled CLOSED retry recheck current authorization, durable audit, version/ti
 Nếu mất response sau COMMIT, không tự reset bù: đọc status/audit/snapshots, retry cùng command trong controlled/reviewed host để nhận `AlreadyFinalized`. Nếu hash/count/audit lệch, dừng mutation và điều tra. Nếu rollback trước COMMIT, snapshots/reset/CLOSED/audit đều phải vắng hoặc trở lại trước transaction. EF tracker được clear; lấy scope mới khi điều tra/retry. Không bắt lỗi rồi SaveChanges lại các entity cũ.
 
 ## MySQL local verifier
+
+**Lịch sử Phase 11:** các lệnh source-write/prepare-schema bên dưới không được phép chạy trong Phase 15. Hiện source `sporthub` và `sporthub_rs_e2e` chỉ đọc; chỉ harness E2E bên trên được ghi vào database đã phê duyệt.
 
 Chỉ target `localhost:3306/sporthub` (loopback tương đương được guard). Không chạm clone Phase 7. Không DROP/TRUNCATE, replay migrations, reset Elo thật hoặc cấp quyền tài khoản thật.
 

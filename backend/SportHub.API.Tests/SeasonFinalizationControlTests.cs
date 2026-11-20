@@ -26,7 +26,7 @@ public sealed class SeasonFinalizationControlTests
         var services=new ServiceCollection();services.AddLogging();
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>{{"EnableFinalize","true"},{"RankSeasons:EnableFinalize","true"}}).Build());
         services.AddRankSeasonFinalization();
-        Assert.Equal(typeof(UnavailableSeasonMatchCompletionGate),Assert.Single(services,s=>s.ServiceType==typeof(ISeasonMatchCompletionGate)).ImplementationType);
+        using(var gateProvider=services.BuildServiceProvider()) Assert.IsType<UnavailableSeasonMatchCompletionGate>(gateProvider.GetRequiredService<ISeasonMatchCompletionGate>());
         using var provider=services.BuildServiceProvider();var options=provider.GetRequiredService<IOptions<AuthorizationOptions>>().Value;
         foreach(var name in new[]{Permissions.ManageRankSeasons,Permissions.FinalizeRankSeasons})
         {

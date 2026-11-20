@@ -38,4 +38,23 @@ public sealed class RankSeasonFinalizationController(SeasonFinalizationInspector
             SeasonFinalizeOutcome.ProductionUnavailable=>StatusCode(StatusCodes.Status503ServiceUnavailable,response),
             SeasonFinalizeOutcome.Finalized or SeasonFinalizeOutcome.AlreadyFinalized=>Ok(response),_=>Conflict(response)};
     }
+    [HttpGet("{seasonId:int}/completion-preview")]
+    [Authorize(Policy=Permissions.ManageRankSeasons)]
+    public async Task<IActionResult> CompletionPreview(int seasonId,CancellationToken token,int page=1,int size=20)
+    {
+        if(Actor is not int actor)return Unauthorized();
+        return Ok(await inspector.PreviewAsync(seasonId,actor,page,size,token,complete:true));
+    }
+    [HttpPost("{seasonId:int}/complete")]
+    [Authorize(Policy=Permissions.FinalizeRankSeasons)]
+    public async Task<IActionResult> Complete(int seasonId,[FromBody]FinalizeRankSeasonRequest request,CancellationToken token)
+    {
+        if(Actor is not int actor)return Unauthorized();
+        var result=await engine.CompleteControlledAsync(seasonId,new(actor,request.ExpectedVersion,request.ExpectedEvidenceFingerprint,request.Confirmation),token);
+        var response=new {Code=result.Outcome==SeasonFinalizeOutcome.ProductionUnavailable?"PRODUCTION_FINALIZE_UNAVAILABLE":result.Outcome.ToString(),result.SeasonId,result.SportId,result.AuditId,result.SnapshotCount,result.ClosedAt,result.EvidenceFingerprint};
+        return result.Outcome switch {
+            SeasonFinalizeOutcome.Forbidden=>Forbid(),SeasonFinalizeOutcome.NotFound=>NotFound(response),
+            SeasonFinalizeOutcome.ProductionUnavailable=>StatusCode(503,response),
+            SeasonFinalizeOutcome.Finalized or SeasonFinalizeOutcome.AlreadyFinalized=>Ok(response),_=>Conflict(response)};
+    }
 }

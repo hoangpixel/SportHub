@@ -1,0 +1,15 @@
+.rank-emblem-preview {
+  /* 2.25x the previous 2x preview; reserve room for padding, title and screen edges. */
+  --rank-preview-size: min(var(--rank-preview-target), calc(100vw - 64px), calc(100dvh - 104px));
+  max-height: calc(100dvh - 24px);
+  transform-origin: var(--transform-origin);
+  transition: opacity 200ms ease, transform 200ms ease;
+}
+.rank-emblem-preview[data-starting-style],
+.rank-emblem-preview[data-ending-style] {
+  opacity: 0;
+  transform: scale(.95);
+}
+@media (prefers-reduced-motion: reduce) {
+  .rank-emblem-preview { transition: none; }
+}

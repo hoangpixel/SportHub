@@ -1,5 +1,5 @@
 import {AdminReadState} from '@/admin/components/admin-read-state';
-import { finalizeNotice, technicalView } from '@/services/season-admin-copy';
+import { finalizeNotice, technicalView, runtimeModeText } from '@/services/season-admin-copy';
 import './season-admin.css';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -11,7 +11,6 @@ import {
   CircleHelp,
   Clock3,
   ListChecks,
-  LockKeyhole,
   RefreshCw,
   Server,
   ShieldCheck,
@@ -61,12 +60,16 @@ function Technical({ value }) {
   );
 }
 
-function Notice({ children, title = 'Chốt mùa hiện chưa khả dụng' }) {
-  return <div className='flex items-start gap-3 rounded-xl border bg-muted/40 p-4 text-sm leading-relaxed'><LockKeyhole className='mt-0.5 shrink-0 text-muted-foreground' size={18} aria-hidden='true' /><div><h3 className='font-semibold'>{title}</h3><p className='mt-1 text-muted-foreground'>{children}</p></div></div>;
+function Notice({ children, title = 'Hoàn tất mùa giải' }) {
+  return <div className='flex items-start gap-3 rounded-xl border bg-muted/40 p-4 text-sm leading-relaxed'><CircleHelp className='mt-0.5 shrink-0 text-muted-foreground' size={18} aria-hidden='true' /><div><h3 className='font-semibold'>{title}</h3><p className='mt-1 text-muted-foreground'>{children}</p></div></div>;
+}
+
+export function RuntimeNotice({mode}) {
+  return <Notice>{finalNotice}{typeof mode==='string'&&mode.length>0&&<span className="mt-2 block">Chế độ từ máy chủ: {runtimeModeText(mode)} ({mode}).</span>}<span className="mt-2 block">Thông tin giám sát không xác nhận quyền hoàn tất của từng mùa.</span></Notice>;
 }
 
 function MonitoringHeader({ scheduler = false, children }) {
-  return <header className='space-y-4'><Link to='/admin/rank-seasons' className={`${linkClass} text-sm`}><ArrowLeft size={16} aria-hidden='true' />Quản lý mùa giải</Link><div className='flex flex-wrap items-start justify-between gap-4'><div className='max-w-2xl space-y-2'><p className='text-sm font-semibold text-primary'>QUẢN TRỊ XẾP HẠNG</p><h1 className='text-2xl font-bold tracking-tight sm:text-3xl'>{scheduler ? 'Theo dõi lịch tự động' : 'Kiểm tra điều kiện mùa giải'}</h1><p className='text-sm leading-relaxed text-muted-foreground sm:text-base'>{scheduler ? 'Theo dõi quá trình tự động chuyển trạng thái mùa giải theo thời gian đã thiết lập.' : 'Xem tình trạng dữ liệu và các điều kiện cần đáp ứng trước khi hoàn tất mùa giải.'}</p>{scheduler && <p className='text-sm text-muted-foreground'>Lịch tự động chỉ hỗ trợ chuyển mùa từ Sắp diễn ra sang Đang diễn ra và từ Đang diễn ra sang Đang đối soát. Hệ thống không tự chốt mùa hoặc giảm điểm Elo.</p>}</div>{children}</div></header>;
+  return <header className='space-y-4'><Link to='/admin/rank-seasons' className={`${linkClass} text-sm`}><ArrowLeft size={16} aria-hidden='true' />Quản lý mùa giải</Link><div className='flex flex-wrap items-start justify-between gap-4'><div className='max-w-2xl space-y-2'><p className='text-sm font-semibold text-primary'>CÔNG CỤ QUẢN TRỊ NÂNG CAO</p><h1 className='text-2xl font-bold tracking-tight sm:text-3xl'>{scheduler ? 'Theo dõi lịch tự động' : 'Kiểm tra điều kiện mùa giải'}</h1><p className='text-sm leading-relaxed text-muted-foreground sm:text-base'>{scheduler ? 'Theo dõi quá trình tự động chuyển trạng thái mùa giải theo thời gian đã thiết lập.' : 'Xem tình trạng dữ liệu và các điều kiện cần đáp ứng trước khi hoàn tất mùa giải.'}</p>{scheduler && <p className='text-sm text-muted-foreground'>Lịch tự động chỉ hỗ trợ chuyển mùa từ Sắp diễn ra sang Đang diễn ra và từ Đang diễn ra sang Đang đối soát. Hệ thống không tự chốt mùa hoặc giảm điểm Elo.</p>}</div>{children}</div></header>;
 }
 
 export function Findings({ findings = [] }) {
@@ -123,7 +126,7 @@ function SeasonReadiness({ data }) {
       'Điều kiện dữ liệu',
       data.candidateGateEligible === true ? 'Đã đạt' : 'Chưa đạt'
     ],
-    ['Quyền thực hiện chốt mùa trên hệ thống', 'Chưa kích hoạt'],
+    ['Xác nhận hoàn tất mùa', 'Xem tại trang chi tiết mùa'],
     ['Người chơi có dữ liệu đầu mùa', data.enrollmentCount ?? '—'],
     ['Trận đã gắn mùa', data.boundMatchCount ?? '—'],
     ['Trận đã hoàn tất', data.completedMatchCount ?? '—'],
@@ -152,7 +155,7 @@ function SeasonReadiness({ data }) {
 export function ReadinessView({ data, sports = [] }) {
   const isSeason = !!data.seasonId;
   const empty = !isSeason && (data.total === 0 || data.dataReadiness === 'NOT_ESTABLISHED_NO_DATA' || (data.items?.length > 0 && data.total === data.items.length && data.items.every(s => s.seasonCount === 0)));
-  return <div className='space-y-5 [overflow-wrap:anywhere]'>{!isSeason && <ReadinessOverview data={data} />}<Notice>{finalNotice}</Notice><div className='space-y-2'><p className='text-xs text-muted-foreground'>Đánh giá lúc {localDate(data.capturedAtUtc)}</p>{!empty && <><h2 className='text-lg font-semibold'>{readinessText(data.dataReadiness)[0]}</h2><p className='text-sm leading-relaxed text-muted-foreground'>{needsReview(data.dataReadiness) ? 'Mùa giải chưa đủ điều kiện để chốt kết quả. Vui lòng xem các vấn đề bên dưới.' : readinessText(data.dataReadiness)[1]}</p></>}</div>{empty && <Card><CardContent className='space-y-2 py-5'><CircleHelp className='text-muted-foreground' aria-hidden='true' /><h2 className='font-semibold'>Chưa có dữ liệu mùa giải để kiểm tra.</h2><p className='text-sm text-muted-foreground'>Chưa thể kết luận điều kiện dữ liệu. Bạn có thể xem danh sách mùa giải để kiểm tra lịch đã tạo.</p></CardContent></Card>}{isSeason ? <SeasonReadiness data={data} /> : <section aria-label='Kết quả theo môn' className='space-y-4'>{data.items?.map(s => <SportResult key={s.id} sport={s} sports={sports} />)}</section>}</div>;
+  return <div className='space-y-5 [overflow-wrap:anywhere]'>{!isSeason && <ReadinessOverview data={data} />}<RuntimeNotice mode={data.runtimeMode}/><div className='space-y-2'><p className='text-xs text-muted-foreground'>Đánh giá lúc {localDate(data.capturedAtUtc)}</p>{!empty && <><h2 className='text-lg font-semibold'>{readinessText(data.dataReadiness)[0]}</h2><p className='text-sm leading-relaxed text-muted-foreground'>{needsReview(data.dataReadiness) ? 'Dữ liệu có mục cần đối soát. Xem các ghi nhận bên dưới; quyền hoàn tất được xác minh riêng tại trang chi tiết mùa.' : readinessText(data.dataReadiness)[1]}</p></>}</div>{empty && <Card><CardContent className='space-y-2 py-5'><CircleHelp className='text-muted-foreground' aria-hidden='true' /><h2 className='font-semibold'>Chưa có dữ liệu mùa giải để kiểm tra.</h2><p className='text-sm text-muted-foreground'>Chưa thể kết luận điều kiện dữ liệu. Bạn có thể xem danh sách mùa giải để kiểm tra lịch đã tạo.</p></CardContent></Card>}{isSeason ? <SeasonReadiness data={data} /> : <section aria-label='Kết quả theo môn' className='space-y-4'>{data.items?.map(s => <SportResult key={s.id} sport={s} sports={sports} />)}</section>}</div>;
 }
 
 export function ReadinessPanel({ id, revision, onData, onForbidden }) {
@@ -214,12 +217,12 @@ export function SchedulerView({ data }) {
           value={tick ? localDate(tick.completedAtUtc || tick.startedAtUtc) : 'Chưa có lần kiểm tra nào được ghi nhận'} /></div>
       <Card><CardContent className='space-y-5'><div><h2 className='text-lg font-semibold'>Lịch tự động làm gì?</h2><p className='mt-1 text-sm text-muted-foreground'>Sơ đồ mô tả quy trình, không phải trạng thái thực tế của các mùa.</p></div><ol className='grid gap-4 md:grid-cols-3'>{steps.map(([title, description], i) => <li key={title} className='relative rounded-xl border bg-muted/20 p-4'><span
                 className='mb-3 flex size-8 items-center justify-center rounded-full bg-primary/10 font-bold text-primary'
-                aria-hidden='true'>{i + 1}</span><h3 className='font-semibold'>{title}</h3><p className='mt-2 text-sm leading-relaxed text-muted-foreground'>{description}</p></li>)}</ol><Notice title="Các thao tác ngoài lịch tự động">Lịch chỉ chuyển trạng thái Sắp diễn ra → Đang diễn ra → Đang đối soát khi được bật. Chốt mùa là quy trình riêng và hiện chưa được kích hoạt. Lịch không chốt mùa, giảm 50% điểm Elo hoặc hủy mùa rỗng. Quản trị viên có quyền vẫn có thể hủy mùa rỗng thủ công sau khi kiểm tra bằng chứng; thao tác được ghi nhật ký kiểm toán.</Notice></CardContent></Card>
+                aria-hidden='true'>{i + 1}</span><h3 className='font-semibold'>{title}</h3><p className='mt-2 text-sm leading-relaxed text-muted-foreground'>{description}</p></li>)}</ol><Notice title="Các thao tác ngoài lịch tự động">Lịch chỉ chuyển trạng thái Sắp diễn ra → Đang diễn ra → Đang đối soát khi được bật. Hoàn tất mùa là thao tác riêng tại trang chi tiết, không thuộc lịch tự động. Lịch không chốt mùa, giảm 50% điểm Elo hoặc hủy mùa rỗng. Quản trị viên có quyền vẫn có thể hủy mùa rỗng thủ công sau khi kiểm tra bằng chứng; thao tác được ghi nhật ký kiểm toán.</Notice></CardContent></Card>
       <section className='space-y-4' aria-label='Lịch sử hoạt động'><div className='space-y-1'><h2 className='text-lg font-semibold'>Hoạt động trong lần kiểm tra gần nhất</h2><p className='text-sm leading-relaxed text-muted-foreground'>Chỉ hiển thị lượt gần nhất trên máy chủ đang phản hồi, không phải lịch sử của toàn bộ hệ thống.</p></div>{!tick ? <Card><CardContent className='py-4 text-sm text-muted-foreground'>Chưa ghi nhận lần kiểm tra tự động nào.</CardContent></Card> : <><div className='flex flex-wrap gap-2'><StatusBadge>{tick.cancelled ? 'Lần kiểm tra đã dừng' : tick.completedAtUtc ? 'Đã kết thúc lượt kiểm tra' : 'Chưa ghi nhận thời gian kết thúc'}</StatusBadge><StatusBadge>{tick.items?.filter(i => i.changed).length ?? 0} lượt chuyển trạng thái</StatusBadge></div>{!tick.items?.length && <p className='rounded-xl border p-4 text-sm text-muted-foreground'>Chưa có thông tin hoạt động để hiển thị.</p>}<ul className='space-y-3'>{tick.items?.map((item, i) => {
               const [title, description] = outcomeText(item.outcome);
               return <li key={i}><Card><CardContent className='space-y-3'><div className='flex flex-wrap items-start justify-between gap-2'><div><Link className={`${linkClass} font-semibold`} to={`/admin/rank-seasons/${item.seasonId}`}>Mùa #{item.seasonId}<ArrowUpRight size={15} aria-hidden='true' /></Link><p className='mt-1 text-xs text-muted-foreground'>{actionText(item.action)}{item.sportId != null ? ` · Môn #${item.sportId}` : ''}</p></div><p className='text-xs text-muted-foreground'>Lượt kiểm tra: {localDate(tick.startedAtUtc)}</p></div><div><h3 className='text-sm font-semibold'>{title}</h3><p className='mt-1 text-sm leading-relaxed text-muted-foreground'>{description}</p></div><Technical value={item} /></CardContent></Card></li>;
             })}</ul></>}</section>
-      <Card><CardContent className='space-y-4'><h2 className='flex items-center gap-2 text-lg font-semibold'><CircleHelp size={19} aria-hidden='true' />Lưu ý khi sử dụng</h2><ul className='list-disc space-y-2 pl-5 text-sm leading-relaxed text-muted-foreground'><li>Trang chỉ xem trạng thái, không bật hoặc tắt lịch. Muốn kích hoạt lịch tự động, cần cấu hình máy chủ theo quy trình vận hành.</li><li>Khi một mùa bị chặn, xem <Link className={linkClass} to='/admin/rank-seasons/readiness'>Kiểm tra điều kiện mùa giải</Link>.</li><li>Hủy mùa rỗng vẫn là quyết định thủ công của quản trị viên. Lịch tự động không giảm điểm Elo.</li></ul><Notice>{finalNotice}</Notice><Technical
+      <Card><CardContent className='space-y-4'><h2 className='flex items-center gap-2 text-lg font-semibold'><CircleHelp size={19} aria-hidden='true' />Lưu ý khi sử dụng</h2><ul className='list-disc space-y-2 pl-5 text-sm leading-relaxed text-muted-foreground'><li>Trang chỉ xem trạng thái, không bật hoặc tắt lịch. Muốn kích hoạt lịch tự động, cần cấu hình máy chủ theo quy trình vận hành.</li><li>Khi một mùa bị chặn, xem <Link className={linkClass} to='/admin/rank-seasons/readiness'>Kiểm tra điều kiện mùa giải</Link>.</li><li>Hủy mùa rỗng vẫn là quyết định thủ công của quản trị viên. Lịch tự động không giảm điểm Elo.</li></ul><RuntimeNotice mode={data.runtimeMode}/><Technical
             value={{
               instanceId: data.instanceId,
               lastTickInstanceId: tick?.instanceId,

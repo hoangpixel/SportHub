@@ -33,6 +33,32 @@ namespace SportHub.RankSeasons.Phase11.Verify;
 
 internal static class Phase11HttpChecks
 {
+    // Explicit test-host scope; never substitutes for a login-issued expired application token.
+    public static async Task ExpiredOnly(string cs,string folder,int ownedActor)
+    {
+        var target=new MySql.Data.MySqlClient.MySqlConnectionStringBuilder(cs);
+        if(target.Database!=ApplicationE2E.Phase143bDatabase||target.Port!=3306||!new[]{"localhost","127.0.0.1","::1"}.Contains(target.Server))throw new InvalidOperationException("Wrong expiration host target.");
+        var key=RandomNumberGenerator.GetBytes(64);var signing=new SigningCredentials(new SymmetricSecurityKey(key),SecurityAlgorithms.HmacSha256);
+        var builder=WebApplication.CreateBuilder(new WebApplicationOptions{EnvironmentName="Production"});builder.Logging.ClearProviders();builder.WebHost.ConfigureKestrel(o=>o.Listen(IPAddress.Loopback,0));
+        builder.Services.AddDbContext<AppDbContext>(o=>o.UseMySQL(cs));builder.Services.AddScoped<IUserRepository,UserRepository>();builder.Services.AddScoped<JwtHelper>();builder.Services.AddScoped<CurrentAccountJwtEvents>();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string,string?>{{"Jwt:Key",Convert.ToBase64String(key)}});
+        builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o=>{o.EventsType=typeof(CurrentAccountJwtEvents);o.TokenValidationParameters=new(){ValidateIssuer=true,ValidateAudience=true,ValidateLifetime=true,ValidateIssuerSigningKey=true,ValidIssuer="ExpirationTestHost",ValidAudience="ExpirationTestClient",IssuerSigningKey=new SymmetricSecurityKey(key),ValidAlgorithms=[SecurityAlgorithms.HmacSha256],ClockSkew=TimeSpan.Zero};});builder.Services.AddAuthorization();
+        await using var app=builder.Build();app.UseAuthentication();app.UseAuthorization();app.MapGet("/expired-check",()=>Microsoft.AspNetCore.Http.Results.Ok()).RequireAuthorization();await app.StartAsync();
+        try
+        {
+            using var scope=app.Services.CreateScope();var helper=scope.ServiceProvider.GetRequiredService<JwtHelper>();var user=await scope.ServiceProvider.GetRequiredService<IUserRepository>().GetByIdAsync(ownedActor)??throw new InvalidOperationException("Owned actor missing.");
+            var claims=new[]{new Claim(ClaimTypes.NameIdentifier,user.Id.ToString()),new Claim("credential_version",helper.CredentialVersion(user))};
+            string Token(bool expired)=>new JwtSecurityTokenHandler().WriteToken(new JwtSecurityToken("ExpirationTestHost","ExpirationTestClient",claims,DateTime.UtcNow.AddHours(-1),expired?DateTime.UtcNow.AddMinutes(-1):DateTime.UtcNow.AddMinutes(5),signing));
+            var expired=Token(true);var parts=expired.Split('.');var signature=HMACSHA256.HashData(key,Encoding.ASCII.GetBytes(parts[0]+"."+parts[1]));
+            if(!CryptographicOperations.FixedTimeEquals(signature,Base64UrlEncoder.DecodeBytes(parts[2])))throw new InvalidOperationException("Expired token signature invalid.");
+            using var client=new HttpClient{BaseAddress=new Uri(app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single())};
+            async Task<int> Status(string token){using var request=new HttpRequestMessage(HttpMethod.Get,"/expired-check");request.Headers.Authorization=new("Bearer",token);using var response=await client.SendAsync(request);return(int)response.StatusCode;}
+            var valid=await Status(Token(false));var rejected=await Status(expired);
+            await File.WriteAllTextAsync(Path.Combine(folder,"jwt-expiration-test-host.json"),JsonSerializer.Serialize(new{Scope="TEST_HOST_ONLY",SignatureVerified=true,ValidateLifetime=true,ClockSkewSeconds=0,ValidStatus=valid,ExpiredStatus=rejected,RealApplicationExpiration="NOT_EXECUTED_FIXED_2H"},FixtureRegistry.Json));
+            if(valid!=200||rejected!=401)throw new InvalidOperationException("Expiration host failed.");
+        }
+        finally{await app.StopAsync();}
+    }
     public static async Task Run(string cs,string folder,MatchFixtures journal,Phase11Suite suite)
     {
         var timings=new List<object>();

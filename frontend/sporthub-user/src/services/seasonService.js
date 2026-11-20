@@ -9,6 +9,9 @@ export const seasonService = {
   list: params => get('/rank-seasons',params),
   detail: (id, params) => get(`/rank-seasons/${id}`,params),
   preview: (id, params) => get(`/rank-seasons/${id}/finalize-preview`,params,60000),
+  completionPreview: (id, params) => get(`/rank-seasons/${id}/completion-preview`,params,60000),
+  complete: (id, intent) => client.post(`/rank-seasons/${id}/complete`, intent, {timeout:60000}).then(data),
+  finalize: (id, intent) => client.post(`/rank-seasons/${id}/finalize`, intent, {timeout:60000}).then(data),
   create: body => client.post('/rank-seasons', body,request).then(response => ({ ...response.data, httpStatus: response.status })),
   transition: (id, action, expectedVersion) => {
     if (!['activate','close'].includes(action)) throw new Error('Thao tác không được hỗ trợ.');
@@ -21,4 +24,5 @@ export const seasonService = {
   current: (sportId, params) => get(`/season-rankings/sports/${sportId}/current`,params),
   leaderboard: (id, params) => get(`/season-rankings/seasons/${id}/leaderboard`,params),
   mine: params => get('/season-rankings/me',params),
+  matches: params => get('/ranked-matches/me',params),
 };

@@ -2,6 +2,8 @@
 
 Phase 13 chỉ tối ưu evidence reads và kiểm chứng trên localhost:3306/sporthub. **Production Finalize Unavailable; Scheduler Disabled.** Tài liệu này không phê duyệt promotion DI, cấp quyền, staging database mới hoặc restore. Clone Phase 7 lịch sử nằm ngoài phạm vi.
 
+Phase 15 bổ sung controlled runtime chỉ trên `sporthub_rs_e2e_phase143b`; xem [activation runbook](rank-seasons-finalization-runbook.md) và [báo cáo](../audits/rank-seasons-phase15-controlled-activation-report.md). Các lệnh source-write bên dưới là bằng chứng lịch sử Phase 13, **không chạy trong Phase 15**, khi `sporthub` và `sporthub_rs_e2e` chỉ được đọc. Bounded measurements Phase 15 không thay matrix Phase 13 hoặc production SLO approval.
+
 ## Kiểm tra kỹ thuật hiện có
 
 - [x] Graph operation-local trong transaction của caller; batch Match/receipt tối đa 256 IDs/command, parameterized, không cache qua request/transaction.

@@ -3,7 +3,8 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { seasonLabels, seasonError, dataLabels } from '@/services/season-contract';
-import { EloValue, RankTierBadge } from './rank-tier';
+import { EloValue } from './rank-tier';
+import { RankBadge } from './rank-emblem';
 export { rankTierLabel } from '@/services/rank-appearance';
 
 export function useSeasonRead(read, dependencies = []) {
@@ -38,7 +39,7 @@ export function SeasonPager({ total, page, size, onPage, disabled = false, label
 export function Standings({ items = [], historical = false }) {
   return <><p className="text-xs text-muted-foreground sm:hidden">Cuộn ngang để xem đủ thống kê.</p><div tabIndex={0} role="region" aria-label="Bảng xếp hạng, có thể cuộn ngang" className="overflow-x-auto rounded-lg focus-visible:outline-2 focus-visible:outline-ring"><table className="w-full text-sm text-left"><caption className="sr-only">Bảng xếp hạng theo mùa</caption>
     <thead><tr className="border-b text-muted-foreground">{['Hạng','Người chơi',historical ? 'Elo cuối mùa' : 'Elo','Bậc','Trận','Thắng','Thua','Hòa'].map(t => <th key={t} scope="col" className="p-3 whitespace-nowrap">{t}</th>)}</tr></thead>
-    <tbody>{items.map(r => <tr key={r.userId} className="border-b hover:bg-muted/40 transition-colors duration-200 motion-reduce:transition-none"><td className="p-3 font-bold tabular-nums">#{r.position}</td><td className="p-3 whitespace-nowrap">Người chơi #{r.userId}</td><td className="p-3"><EloValue value={r.ratingPoints} tier={r.rankTier}/></td><td className="p-3 whitespace-nowrap"><RankTierBadge tier={r.rankTier}/></td><td className="p-3 tabular-nums">{r.rankedMatches}</td><td className="p-3 tabular-nums">{r.wins}</td><td className="p-3 tabular-nums">{r.losses}</td><td className="p-3 tabular-nums">{r.draws}</td></tr>)}</tbody>
+    <tbody>{items.map(r => <tr key={r.userId} className="border-b hover:bg-muted/40 transition-colors duration-200 motion-reduce:transition-none"><td className="p-3 font-bold tabular-nums">#{r.position}</td><td className="p-3 whitespace-nowrap">Người chơi #{r.userId}</td><td className="p-3"><EloValue value={r.ratingPoints} tier={r.rankTier}/></td><td className="p-3 whitespace-nowrap"><RankBadge tier={r.rankTier} size="sm"/></td><td className="p-3 tabular-nums">{r.rankedMatches}</td><td className="p-3 tabular-nums">{r.wins}</td><td className="p-3 tabular-nums">{r.losses}</td><td className="p-3 tabular-nums">{r.draws}</td></tr>)}</tbody>
   </table></div></>;
 }
 export function SeasonSummary({ season }) {

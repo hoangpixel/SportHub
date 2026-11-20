@@ -2,6 +2,8 @@
 
 DEVELOPMENT COMPLETE khác STAGING READY và PRODUCTION READY. Source/fixtures đạt không cấp phép deploy hoặc reset Elo thật. Scheduler Disabled và Production Finalize Unavailable tiếp tục là default.
 
+Phase 15 có [guarded controlled runtime và real application E2E](../audits/rank-seasons-phase15-controlled-activation-report.md) chỉ trên `sporthub_rs_e2e_phase143b`. Kết quả đó không đánh dấu các prerequisites staging/production bên dưới là hoàn tất. Activation policy hiện tại từ chối production và source database; production vẫn cần review/release riêng. Azure rotation được owner xác nhận, còn credential history/secret-store deployment và least privilege phải được xác minh riêng.
+
 ## A. Development candidate
 
 - Đối chiếu baseline Git, feature inventory A–R và findings trong [audit Phase 14](../audits/rank-seasons-phase14-release-audit.md).

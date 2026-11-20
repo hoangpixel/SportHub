@@ -100,7 +100,7 @@ test('readiness/scheduler endpoints are GET only',async()=>{
 });
 test('readiness renders proof, empty classification and blockers',()=>{
   const html=render(admin.ReadinessView,{data:{seasonId:9,dataReadiness:'BLOCKED',activity:'B_NO_ENROLLMENT_NO_STARTED_MATCH',evidenceConsistent:false,candidateGateEligible:false,findings:[{code:'MISSING_ENROLLMENT',detail:'Missing baseline',blocksEvidence:true}],ranks:{items:[]},matches:{items:[]}}});
-  assert.ok(html.includes('Thiếu dữ liệu xếp hạng đầu mùa'));assert.ok(html.includes('Chưa có dữ liệu đầu mùa và chưa có trận bắt đầu'));assert.ok(html.includes('Việc kiểm tra dữ liệu và xem trước kết quả đã khả dụng'));assert.ok(html.includes('Chức năng thực hiện chốt mùa chưa được kích hoạt trên hệ thống này'));
+  assert.ok(html.includes('Thiếu dữ liệu xếp hạng đầu mùa'));assert.ok(html.includes('Chưa có dữ liệu đầu mùa và chưa có trận bắt đầu'));assert.ok(html.includes('Việc kết thúc mùa được thực hiện tại trang chi tiết từng mùa giải'));assert.ok(html.includes('Thông tin giám sát không xác nhận quyền hoàn tất'));
   assert.ok(html.includes('MISSING_ENROLLMENT'));assert.ok(html.includes('Thông tin kỹ thuật'));assert.ok(!html.includes('<details open'));
 });
 test('Vietnamese presentation covers actual diagnostics, activity, readiness, lifecycle and tick codes',()=>{
@@ -123,15 +123,15 @@ test('unknown and missing codes stay unverified, including inherited property na
 test('readiness summary counts sports on current page and never fabricates season totals',()=>{
   const html=render(admin.ReadinessView,{sports:[{id:3,name:'Cầu lông'}],data:{total:31,dataReadiness:'BLOCKED_OR_UNPROVEN',items:[{id:3,seasonCount:7,matchCount:21,dataReadiness:'BLOCKED_PENDING_MATCH',findingCount:1,findings:[{code:'PENDING_MATCH',blocksEvidence:true,detail:'Raw English reason'}]},{id:4,seasonCount:4,dataReadiness:'EVIDENCE_CONSISTENT',findings:[]}]}});
   assert.ok(html.includes('Cầu lông'));assert.ok(html.includes('Tổng số môn được đánh giá'));assert.ok(html.includes('>31</dd>'));assert.ok(html.includes('Chỉ tính các môn trên trang này'));
-  assert.ok(html.includes('Mùa giải chưa đủ điều kiện để chốt kết quả'));assert.ok(html.includes('Có trận đấu chưa hoàn tất'));
+  assert.ok(html.includes('Dữ liệu có mục cần đối soát'));assert.ok(html.includes('Có trận đấu chưa hoàn tất'));
   assert.ok(!html.includes('Mùa giải đã kiểm tra'));assert.ok(!html.includes('<button'));assert.ok(!html.includes('<details open'));
   const visible=html.replace(/<details[\s\S]*?<\/details>/g,'');assert.ok(!visible.includes('Raw English reason'));assert.ok(!visible.includes('BLOCKED_PENDING_MATCH'));
 });
-test('readiness no-data and verified states both keep production closing locked',()=>{
+test('readiness no-data and verified states both defer completion authorization to season detail',()=>{
   for(const data of [{total:0,items:[],dataReadiness:'NOT_ESTABLISHED_NO_DATA'},{total:1,items:[{id:3,seasonCount:0,findings:[]}],dataReadiness:'NOT_ESTABLISHED_NO_DATA'}]) {
-    const html=render(admin.ReadinessView,{data});assert.ok(html.includes('Chưa có dữ liệu mùa giải để kiểm tra.'));assert.ok(html.includes('chưa được kích hoạt'));assert.ok(!html.includes('All checks passed'));
+    const html=render(admin.ReadinessView,{data});assert.ok(html.includes('Chưa có dữ liệu mùa giải để kiểm tra.'));assert.ok(html.includes('không xác nhận quyền hoàn tất'));assert.ok(!html.includes('All checks passed'));
   }
-  const html=render(admin.ReadinessView,{data:{total:1,dataReadiness:'EVIDENCE_CONSISTENT',items:[]}});assert.ok(html.includes('Dữ liệu xác minh nhất quán'));assert.ok(html.includes('chưa được kích hoạt'));
+  const html=render(admin.ReadinessView,{data:{total:1,dataReadiness:'EVIDENCE_CONSISTENT',items:[]}});assert.ok(html.includes('Dữ liệu xác minh nhất quán'));assert.ok(html.includes('không xác nhận quyền hoàn tất'));
   const pageOnly=render(admin.ReadinessView,{data:{total:11,dataReadiness:'BLOCKED_OR_UNPROVEN',items:[{id:3,seasonCount:0,dataReadiness:'NOT_ESTABLISHED_NO_DATA',findings:[]}]}});
   assert.ok(!pageOnly.includes('Chưa có dữ liệu mùa giải để kiểm tra.'));
 });

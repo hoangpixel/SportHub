@@ -16,6 +16,19 @@ public sealed class RankedMatchService(AppDbContext context, MatchIntegrationRep
 {
     public const string AdministrativePolicy = "ADMIN_NO_RATING_V1";
 
+    // Narrow read contract for the existing Start UI; it grants no mutation eligibility.
+    public async Task<object> ReadStartRosterAsync(int id,int actor,CancellationToken token=default)
+    {
+        await using var read=await ReadOnlyInspectionTransaction.BeginAsync(context,token);
+        if(!await SeasonFinalizationAuthorization.HasAsync(context,actor,Permissions.ManageMatches,token))throw new SeasonAdminForbiddenException();
+        var match=await store.FindAsync(id,false,token)??throw new KeyNotFoundException("Match not found.");
+        var roster=await store.RosterAsync(match,token,lockEligibility:false);var selected=await store.HistoryAsync(id,token);
+        return new{MatchId=match.Id,match.TournamentId,match.Status,match.TournamentStatus,match.Ranked,match.BracketType,
+            Team1Id=match.Team1,Team2Id=match.Team2,match.Kind,match.Outcome,match.Score1,match.Score2,match.Winner,
+            SelectedUserIds=selected.Select(p=>p.UserId).ToArray(),
+            Players=roster.Select(p=>new{p.UserId,p.TournamentTeamId,p.Eligible}).ToArray()};
+    }
+
     public Task<MatchIntegrationResult> StartAsync(int id, IReadOnlyCollection<int> users, int actor, CancellationToken token = default) =>
         RunAsync(id, actor, true, async (m, season) =>
         {
@@ -23,7 +36,7 @@ public sealed class RankedMatchService(AppDbContext context, MatchIntegrationRep
             if (m.Team1 is null || m.Team2 is null || m.Team1 == m.Team2) return Fail("InvalidTeams");
             var now = UtcNow();
             if (m.Ranked && (season is null || season.Status != RankSeasonStatus.ACTIVE || season.EnrollmentActivatedAt is null || now < season.StartAt || now >= season.EndAt)) return Fail("ActiveSeasonRequired");
-            var roster = await store.RosterAsync(m, token);
+            var roster = await store.RosterAsync(m, token, lockEligibility:true);
             var selected = roster.Where(p => users.Contains(p.UserId)).ToArray();
             if (users.Count == 0 || users.Count != users.Distinct().Count() || selected.Length != users.Count || selected.Any(p => !p.Eligible) ||
                 !selected.Any(p => p.TournamentTeamId == m.Team1) || !selected.Any(p => p.TournamentTeamId == m.Team2)) return Fail("InvalidRoster");

@@ -10,10 +10,12 @@ namespace SportHub.API.Helpers
     public class JwtHelper
     {
         private readonly IConfiguration _configuration;
+        private readonly IHostEnvironment? _environment;
 
-        public JwtHelper(IConfiguration configuration)
+        public JwtHelper(IConfiguration configuration,IHostEnvironment? environment=null)
         {
             _configuration = configuration;
+            _environment = environment;
         }
 
         public string GenerateToken(User user)
@@ -93,7 +95,7 @@ namespace SportHub.API.Helpers
                 issuer: issuer,
                 audience: audience,
                 claims: claims,
-                expires: DateTime.UtcNow.AddHours(2),
+                expires: DateTime.UtcNow.Add(JwtConfiguration.TokenLifetime(_configuration,_environment)),
                 signingCredentials: credentials
             );
 

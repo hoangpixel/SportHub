@@ -7,20 +7,22 @@ import { cn } from '@/services/utils';
 export const sportSearchText = text => String(text ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLocaleLowerCase('vi').trim();
 
 // /sports returns the complete public list, so local search covers every API result.
-export function SportPicker({ sports = [], value, onChange, loading = false, error, retry, triggerRef }) {
+const allSports={id:'',name:'Tất cả môn thể thao'};
+export function SportPicker({ sports = [], value, onChange, loading = false, error, retry, triggerRef, includeAll=false, label='Môn thể thao', showHint=true }) {
   const labelId = useId(), valueId = useId();
   const trigger = useRef(null), input = useRef(null);
   const [open, setOpen] = useState(false), [query, setQuery] = useState('');
-  const options = loading || error ? [] : sports.filter(s => sportSearchText(s.name).includes(sportSearchText(query)));
+  const options = loading || error ? [] : (includeAll?[allSports,...sports]:sports).filter(s => sportSearchText(s.name).includes(sportSearchText(query)));
+  const selected=value??(includeAll?allSports:null);
   return <div className="min-w-0 space-y-2">
-    <span id={labelId} className="text-sm font-semibold">Môn thể thao</span>
-    <Combobox.Root items={options} value={value ?? null} filter={null} inputValue={query}
+    <span id={labelId} className="text-sm font-semibold">{label}</span>
+    <Combobox.Root items={options} value={selected} filter={null} inputValue={query}
       onInputValueChange={(text, event) => { if (['input-change', 'input-clear'].includes(event.reason)) setQuery(text); }}
       open={open} onOpenChange={next => { setOpen(next); if (next) setQuery(''); }}
       itemToStringLabel={sport => sport.name} isItemEqualToValue={(a, b) => a.id === b.id}
-      onValueChange={sport => { if (sport) { onChange(sport); setOpen(false); } }}>
+      onValueChange={sport => { if (sport) { onChange(includeAll&&sport.id===''?null:sport); setOpen(false); } }}>
       <Combobox.Trigger ref={node => { trigger.current = node; if (triggerRef) triggerRef.current = node; }} aria-labelledby={`${labelId} ${valueId}`} className={cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'h-12 w-full justify-between gap-3 px-3 text-left')}>
-        <span id={valueId} className="min-w-0 truncate">{value?.name || 'Chọn môn thể thao'}</span>
+        <span id={valueId} className="min-w-0 truncate">{selected?.name || 'Chọn môn thể thao'}</span>
         <ChevronDown size={18} className="shrink-0 text-muted-foreground" aria-hidden="true" />
       </Combobox.Trigger>
       <Combobox.Portal><Combobox.Positioner align="start" sideOffset={8} collisionPadding={16} positionMethod="fixed" className="z-50 w-[var(--anchor-width)] max-w-[calc(100vw-2rem)]">
@@ -42,6 +44,6 @@ export function SportPicker({ sports = [], value, onChange, loading = false, err
         </Combobox.Popup>
       </Combobox.Positioner></Combobox.Portal>
     </Combobox.Root>
-    <p className="text-xs leading-relaxed text-muted-foreground">Tìm theo tên có dấu hoặc không dấu trong tất cả môn thể thao.</p>
+    {showHint&&<p className="text-xs leading-relaxed text-muted-foreground">Tìm theo tên có dấu hoặc không dấu trong tất cả môn thể thao.</p>}
   </div>;
 }

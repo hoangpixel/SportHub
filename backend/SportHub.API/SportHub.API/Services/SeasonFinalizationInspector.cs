@@ -16,30 +16,42 @@ public sealed record FinalizationPreview(int SeasonId,int SportId,string Name,st
     string PolicyId,string EvidenceFingerprint,DateTime CapturedAtUtc,int Total,int Page,int Size,IReadOnlyList<FinalizationPlayer> Items)
 {
     public bool ProductionFinalizeEnabled=>false;
+    public bool ControlledFinalizeEnabled { get; init; }
+    public bool CanFinalize { get; init; }
+    public bool HasFinalizePermission { get; init; }
+    public string RuntimeMode { get; init; } = "Disabled";
     public string Notice=>"Đây là bản xem trước. Điều kiện chốt mùa sẽ được kiểm tra lại khi thực hiện.";
     public string[] OperationalBlockers=>["PRODUCTION_GATE_UNAVAILABLE","DEPLOYMENT_AND_LEGACY_REVIEW_REQUIRED","BACKUP_RESTORE_AND_STAGING_APPROVAL_REQUIRED"];
 }
 
-public sealed class SeasonFinalizationInspector(AppDbContext context,MatchEvidenceCompletionGate candidate,TimeProvider clock)
+public sealed class SeasonFinalizationInspector(AppDbContext context,MatchEvidenceCompletionGate candidate,TimeProvider clock,RankSeasonRuntimePolicy? runtime=null)
 {
     internal static string Hash(object value)=>Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)));
     internal static string SnapshotHash(IEnumerable<UserSeasonRankResult> rows)=>Hash(rows.OrderBy(r=>r.FinalPosition).Select(r=>new{
         r.SeasonId,r.UserId,r.FinalRating,r.FinalTier,r.FinalPosition,r.RankedMatches,r.Wins,r.Losses,r.Draws,r.NextSeasonInitialRating,r.ArchivedAt}).ToArray());
 
-    public async Task<FinalizationPreview> PreviewAsync(int id,int actor,int page,int size,CancellationToken token=default)
+    public async Task<FinalizationPreview> PreviewAsync(int id,int actor,int page,int size,CancellationToken token=default,bool complete=false)
     {
         RankSeasonAdminReader.Page(page,size);
         if(!await SeasonFinalizationAuthorization.HasAsync(context,actor,Permissions.ManageRankSeasons,token))throw new SeasonAdminForbiddenException();
         await using var snapshot=await ReadOnlyInspectionTransaction.BeginAsync(context,token);
         var season=await context.RankSeasons.AsNoTracking().SingleOrDefaultAsync(s=>s.Id==id,token)??throw new KeyNotFoundException("Season does not exist.");
-        return await CaptureAsync(season,page,size,token);
+        var captured=await CaptureAsync(season,page,size,token,closeIfActive:complete);
+        var enabled=runtime?.ControlledEnabled==true && runtime.SeasonIds.Contains(season.Id)
+            && (runtime.ManualSportId is null || runtime.ManualSportId==season.SportId);
+        var authorized=await SeasonFinalizationAuthorization.HasAsync(context,actor,Permissions.FinalizeRankSeasons,token);
+        return captured with {
+            ControlledFinalizeEnabled=enabled,RuntimeMode=enabled?runtime!.Mode:"Disabled",
+            HasFinalizePermission=authorized,CanFinalize=enabled && captured.CandidateGatePassed && authorized
+        };
     }
 
     // Preview calls this within a read-only snapshot. The command calls it again under write barriers.
-    internal async Task<FinalizationPreview> CaptureAsync(RankSeason season,int page,int size,CancellationToken token,bool reference=false)
+    internal async Task<FinalizationPreview> CaptureAsync(RankSeason season,int page,int size,CancellationToken token,bool reference=false,bool closeIfActive=false)
     {
         if(context.Database.CurrentTransaction is null)throw new InvalidOperationException("A consistent transaction is required.");
         var now=SeasonEnrollmentService.UtcNow(clock);
+        var observed=season;
         var ranks=await context.UserSportRanks.AsNoTracking().Where(r=>r.SportId==season.SportId).OrderBy(r=>r.UserId).ToListAsync(token);
         var enrolled=await context.UserSeasonEnrollments.AsNoTracking().Where(e=>e.SeasonId==season.Id).OrderBy(e=>e.UserId).ToListAsync(token);
         var store=new MatchIntegrationRepository(context);var ids=new List<int>();
@@ -63,6 +75,8 @@ public sealed class SeasonFinalizationInspector(AppDbContext context,MatchEviden
             Ranks=ranks.Select(r=>new{r.Id,r.UserId,r.SportId,r.RatingPoints,r.RankTier,r.RankedMatches,r.Wins,r.Losses,r.Draws,r.UpdatedAt}),
             Enrollments=enrolled.Select(e=>new{e.Id,e.UserId,e.SportId,e.SeasonId,e.UserSportRankId,e.ActivationVersion,e.InitialRating,e.InitialRankTier,e.BaselineRankedMatches,e.BaselineWins,e.BaselineLosses,e.BaselineDraws,e.EnrollmentSource,e.EnrolledAt,e.CreatedAt}),Matches=evidence});
         var bound=records.Where(m=>m.SeasonId==season.Id).ToArray();
+        if(closeIfActive && season.Status==RankSeasonStatus.ACTIVE && now>=season.EndAt && season.EnrollmentActivatedAt is not null)
+            season=season.ProjectClosing(now);
         var blockers=new List<string>();
         if(season.Status!=RankSeasonStatus.CLOSING)blockers.Add("NOT_CLOSING");
         if(now<season.EndAt)blockers.Add("END_NOT_REACHED");
@@ -78,7 +92,7 @@ public sealed class SeasonFinalizationInspector(AppDbContext context,MatchEviden
             catch(Exception ex)when(ex is ArgumentException or OverflowException){blockers.Add("SNAPSHOT_PLAN_INVALID");}
         }
         var rows=plan?.Snapshots.Select(r=>new FinalizationPlayer(r.UserId,r.FinalRating,r.FinalTier.ToString(),r.FinalPosition,r.RankedMatches,r.Wins,r.Losses,r.Draws,r.NextSeasonInitialRating)).ToArray()??[];
-        return new(season.Id,season.SportId,season.Name,season.Status.ToString(),season.Version,ranks.Count,bound.Count(m=>m.Status=="COMPLETED"),bound.Count(m=>m.Status!="COMPLETED"),blockers.Count==0,
+        return new(season.Id,season.SportId,season.Name,observed.Status.ToString(),observed.Version,ranks.Count,bound.Count(m=>m.Status=="COMPLETED"),bound.Count(m=>m.Status!="COMPLETED"),blockers.Count==0,
             blockers,plan?.Snapshots.Count,plan is null?null:rows.Sum(r=>(long)r.FinalRating),plan is null?null:rows.Sum(r=>(long)r.NextSeasonInitialRating),RankSeasonFinalizationAudit.Policy,fingerprint,now,rows.Length,page,size,rows.Skip((page-1)*size).Take(size).ToArray());
     }
 }

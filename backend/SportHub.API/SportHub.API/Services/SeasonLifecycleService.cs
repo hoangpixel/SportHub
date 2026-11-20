@@ -93,14 +93,7 @@ public sealed class SeasonLifecycleService(AppDbContext context,SeasonEnrollment
                 if(previous==RankSeasonStatus.ACTIVE)
                 {
                     if(prior is not null)throw new ConflictException("Lifecycle audit conflicts with ACTIVE state.");
-                    var now=SeasonEnrollmentService.UtcNow(clock);if(now<season.EndAt)throw new ConflictException("Season has not reached EndAt.");
-                    var ranks=new List<UserSportRank>();
-                    foreach(var user in await context.UserSportRanks.AsNoTracking().Where(r=>r.SportId==sport).OrderBy(r=>r.UserId).Select(r=>r.UserId).ToListAsync(token))
-                        ranks.Add((await context.UserSportRanks.FromSqlInterpolated($"SELECT * FROM UserSportRanks WHERE SportId={sport} AND UserId={user} FOR UPDATE").AsNoTracking().ToListAsync(token)).Single());
-                    var enrolled=await context.UserSeasonEnrollments.AsNoTracking().Where(e=>e.SeasonId==id).ToListAsync(token);
-                    if(enrolled.Count!=ranks.Count || ranks.Any(r=>enrolled.Count(e=>e.Matches(season,r))!=1))throw new ConflictException("Enrollment baseline is incomplete or inconsistent.");
-                    await SeasonActivationEvidence.RequireNoUnboundConflictAsync(context,sport,token);
-                    season.TransitionTo(RankSeasonStatus.CLOSING,now);await context.SaveChangesAsync(token);
+                    await CloseLockedCoreAsync(context,season,clock,token);
                 }
             }
             await Authorize(actor,true,token);
@@ -114,6 +107,26 @@ public sealed class SeasonLifecycleService(AppDbContext context,SeasonEnrollment
         }
         catch{await tx.RollbackAsync(CancellationToken.None);throw;}
         finally{context.ChangeTracker.Clear();}
+    }
+    // Shared by the standalone Close command and atomic Close+Finalize. Caller holds
+    // Sport -> Season locks, owns authorization/audit, and commits or rolls back the whole unit.
+    internal static async Task CloseLockedCoreAsync(AppDbContext context,RankSeason season,TimeProvider clock,CancellationToken token)
+    {
+        if(context.Database.CurrentTransaction is null)throw new InvalidOperationException("Close requires caller transaction.");
+        var now=SeasonEnrollmentService.UtcNow(clock);
+        if(season.Status!=RankSeasonStatus.ACTIVE || now<season.EndAt || season.EnrollmentActivatedAt is null)
+            throw new ConflictException("Season has not reached EndAt or has no valid activation proof.");
+        _=season.ProjectClosing(now); // same status/time/activation rules for preview and mutation
+        if(await context.RankSeasonLifecycleAudits.AnyAsync(a=>a.SeasonId==season.Id && a.NewStatus=="CLOSING",token))
+            throw new ConflictException("Lifecycle audit conflicts with ACTIVE state.");
+        var sport=season.SportId;
+        var ranks=new List<UserSportRank>();
+        foreach(var user in await context.UserSportRanks.AsNoTracking().Where(r=>r.SportId==sport).OrderBy(r=>r.UserId).Select(r=>r.UserId).ToListAsync(token))
+            ranks.Add((await context.UserSportRanks.FromSqlInterpolated($"SELECT * FROM UserSportRanks WHERE SportId={sport} AND UserId={user} FOR UPDATE").AsNoTracking().ToListAsync(token)).Single());
+        var enrolled=await context.UserSeasonEnrollments.AsNoTracking().Where(e=>e.SeasonId==season.Id).ToListAsync(token);
+        if(enrolled.Count!=ranks.Count || ranks.Any(r=>enrolled.Count(e=>e.Matches(season,r))!=1))throw new ConflictException("Enrollment baseline is incomplete or inconsistent.");
+        await SeasonActivationEvidence.RequireNoUnboundConflictAsync(context,sport,token);
+        season.TransitionTo(RankSeasonStatus.CLOSING,now);await context.SaveChangesAsync(token);
     }
     private static SeasonCommandResult Result(RankSeason s,string code,bool changed,int? audit)=>new(code,s.Id,s.SportId,s.Status.ToString(),s.Version,audit,changed);
     private void Log(RankSeason s,SeasonLifecycleActor actor,string outcome)=>logger.LogInformation("RankSeasonLifecycle SeasonId={SeasonId} SportId={SportId} Status={Status} Version={Version} Source={Source} ActorUserId={ActorUserId} Outcome={Outcome}",s.Id,s.SportId,s.Status,s.Version,actor.Source,actor.UserId,outcome);

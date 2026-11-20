@@ -5,8 +5,18 @@ namespace SportHub.API.Helpers;
 
 public static class JwtConfiguration
 {
+    public static TimeSpan TokenLifetime(IConfiguration configuration,IHostEnvironment? environment)
+    {
+        var overrideValue=configuration["Jwt:E2ETtlSeconds"];
+        if(overrideValue is null)return TimeSpan.FromHours(2);
+        Services.RankSeasonRuntimePolicy.RequireIsolatedConnection(configuration,environment);
+        if(!int.TryParse(overrideValue,System.Globalization.NumberStyles.None,System.Globalization.CultureInfo.InvariantCulture,out var seconds)||seconds is <5 or >300)
+            throw new InvalidOperationException("E2E JWT lifetime must be 5..300 seconds on the isolated Development target.");
+        return TimeSpan.FromSeconds(seconds);
+    }
     public static void Configure(IConfiguration configuration, IHostEnvironment environment)
     {
+        _=TokenLifetime(configuration,environment);
         var key = configuration["Jwt:Key"];
         if (string.IsNullOrWhiteSpace(key) && environment.IsDevelopment())
         {

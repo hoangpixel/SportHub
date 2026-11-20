@@ -418,6 +418,8 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
     private RankedMatchService MatchService => matchService ?? new RankedMatchService(context,
         new SportHub.API.Repositories.MatchIntegrationRepository(context), new TeamEloPolicyV1(new EloRatingService()), TimeProvider.System);
 
+    public Task<object> ReadStartRosterAsync(int id,int actor,CancellationToken token=default)=>MatchService.ReadStartRosterAsync(id,actor,token);
+
     public Task<SportHub.API.DTOs.Rank.MatchIntegrationResult> StartMatchAsync(int matchId, IReadOnlyCollection<int> users, int actor,
         CancellationToken token = default) => MatchService.StartAsync(matchId, users, actor, token);
 

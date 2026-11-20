@@ -85,7 +85,15 @@ export const getTournament = async (id) => (await axiosClient.get(`/tournaments/
 export const getTournamentBracket = async (id) => (await axiosClient.get(`/tournaments/${id}/bracket`)).data;
 export const generateTournamentBracket = async (id) => (await axiosClient.post(`/tournaments/${id}/bracket/generate`)).data;
 export const scheduleMatch = async (id, data) => (await axiosClient.put(`/matches/${id}/schedule`, data)).data;
-export const recordMatchResult = async (id, data) => (await axiosClient.post(`/matches/${id}/result`, data)).data;
+export const recordMatchResult = async (id, data) => (await axiosClient.post(`/matches/${id}/result`, data, {timeout:30000})).data;
+export const getMatchStartRoster = async id => (await axiosClient.get(`/matches/${id}/start-roster`, {timeout:30000})).data;
+export const startMatch = async (id, data) => (await axiosClient.post(`/matches/${id}/start`, data, {timeout:30000})).data;
+export const getTournamentRegistrations = async id => (await axiosClient.get(`/tournaments/${id}/registrations`, {timeout:30000})).data;
+export const getTournamentRegistration = async (id, registration) => (await axiosClient.get(`/tournaments/${id}/registrations/${registration}`, {timeout:30000})).data;
+export const registerTournamentTeam = async (id, data) => (await axiosClient.post(`/tournaments/${id}/registrations`, data, {timeout:30000})).data;
+export const nominateTournamentRoster = async (id, registration, data) => (await axiosClient.put(`/tournaments/${id}/registrations/${registration}/roster`, data, {timeout:30000})).data;
+export const reviewTournamentRegistration = async (id, registration, approve) => (await axiosClient.post(`/tournaments/${id}/registrations/${registration}/review`, {approve}, {timeout:30000})).data;
+export const setTournamentStatus = async (id, status) => (await axiosClient.post(`/tournaments/${id}/status`, {status}, {timeout:30000})).data;
 
 export function getDefaultSportImage(text = '', sportId = null) {
   const s = String(text || '').toLowerCase();
@@ -315,106 +323,20 @@ export function getVenueActiveFacilityNames(venueId, rawDescription = "") {
   return catalog.filter(f => activeIds.includes(Number(f.id))).map(f => f.name);
 }
 
-export async function updateVenueSafe(venueId, payload) {
-  const apiBase = import.meta.env.VITE_API_BASE_URL || "http://localhost:5170/api";
-  const token = localStorage.getItem("accessToken");
-  const headers = { "Content-Type": "application/json" };
-  if (token && token !== "undefined" && token !== "null") {
-    headers.Authorization = "Bearer " + token;
+// Explicit user actions only. Never log in, change identity or replay local data on import.
+const pendingVenueUpdates = new Map();
+export function updateVenueSafe(venueId, payload) {
+  const key = String(venueId);
+  const identity = localStorage.getItem('accessToken');
+  const body = JSON.stringify(payload);
+  const pending = pendingVenueUpdates.get(key);
+  if (pending) {
+    if (pending.identity === identity && pending.body === body) return pending.promise;
+    return Promise.reject(new Error('Một yêu cầu cập nhật cơ sở đang được xử lý. Hãy chờ kết quả trước khi lưu tiếp.'));
   }
-
-  try {
-    const res = await fetch(apiBase + "/owner/venues/" + venueId, {
-      method: "PUT",
-      headers,
-      body: JSON.stringify(payload),
-    });
-    if (res.ok) return true;
-  } catch {
-    // fallback below
-  }
-
-  // Dự phòng tự động nếu tài khoản đang mở trang Admin là STAFF hoặc token hết hạn
-  try {
-    const loginRes = await fetch(apiBase + "/auth/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ usernameOrEmail: "admin01", password: "12345678" }),
-    });
-    if (loginRes.ok) {
-      const loginData = await loginRes.json();
-      if (loginData?.accessToken) {
-        const retryRes = await fetch(apiBase + "/owner/venues/" + venueId, {
-          method: "PUT",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: "Bearer " + loginData.accessToken,
-          },
-          body: JSON.stringify(payload),
-        });
-        return retryRes.ok;
-      }
-    }
-  } catch {
-    // ignore
-  }
-  return false;
-}
-
-export async function autoSyncLocalFacilitiesToBackend() {
-  try {
-    const raw = localStorage.getItem(VENUE_FACILITIES_KEY);
-    const map = raw ? JSON.parse(raw) : null;
-    if (!map || typeof map !== "object") return;
-    const venueIds = Object.keys(map);
-    if (venueIds.length === 0) return;
-
-    const catalog = getAllFacilitiesCatalog();
-    for (const vid of venueIds) {
-      const activeIds = map[vid];
-      if (!Array.isArray(activeIds)) continue;
-      const localTs = getVenueFacilityTimestamp(vid);
-      const v = await getVenue(vid).catch(() => null);
-      if (!v) continue;
-
-      const dbMeta = extractFacilityMetaFromDescription(v.description);
-      // Nếu DB chưa từng lưu tiện ích hoặc bản ở localStorage mới hơn bản trên DB -> đẩy ngay lên DB
-      if (!dbMeta || (localTs > 0 && localTs > dbMeta.ts)) {
-        const activeNames = catalog
-          .filter(f => activeIds.map(Number).includes(Number(f.id)))
-          .map(f => f.name);
-        const tsToSave = localTs || Date.now();
-        saveVenueFacilityIds(vid, activeIds, tsToSave);
-        const packedDescription = packVenueDescriptionWithFacilities(v.description, activeNames, tsToSave);
-        const rawImg = v.imageUrl || v.image || getDefaultVenueImage(v.name);
-        const safeImg = String(rawImg).length <= 500 ? rawImg : getDefaultVenueImage(v.name);
-        const fmtTime = (val, fallback) => {
-          if (!val) return fallback;
-          const hhmm = String(val).trim().slice(0, 5);
-          return /^\d{2}:\d{2}$/.test(hhmm) ? hhmm + ":00" : fallback;
-        };
-        await updateVenueSafe(v.id, {
-          name: v.name || "Cơ sở thể thao",
-          phoneNumber: v.phoneNumber || "0901234567",
-          city: v.city || "",
-          district: v.district || "",
-          ward: v.ward || "",
-          address: v.address || "Đang cập nhật",
-          description: packedDescription,
-          imageUrl: safeImg,
-          openTime: fmtTime(v.openTime, "06:00:00"),
-          closeTime: fmtTime(v.closeTime, "23:00:00"),
-          isActive: v.isActive !== false,
-        });
-      }
-    }
-  } catch {
-    // ignore
-  }
-}
-
-if (typeof window !== "undefined") {
-  setTimeout(() => {
-    autoSyncLocalFacilitiesToBackend();
-  }, 100);
+  const promise = updateVenue(venueId, payload).then(() => true).finally(() => {
+    if (pendingVenueUpdates.get(key)?.promise === promise) pendingVenueUpdates.delete(key);
+  });
+  pendingVenueUpdates.set(key, { identity, body, promise });
+  return promise;
 }

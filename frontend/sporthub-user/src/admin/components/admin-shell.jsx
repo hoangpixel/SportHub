@@ -48,7 +48,7 @@ const operations = [
   { title: 'Thanh toán', href: '/admin/payments', icon: CircleDollarSign, permissions: ['VIEW_PAYMENTS'] },
   { title: 'Mã giảm giá', href: '/admin/vouchers', icon: Ticket, permissions: ['VIEW_VOUCHERS'] },
   { title: 'Người dùng', href: '/admin/users', icon: Shield, permissions: ['VIEW_USERS'] },
-  { title: 'Phân quyền', href: '/admin/permissions', icon: KeyRound, permissions: ['VIEW_ROLES', 'VIEW_PERMISSIONS', 'MANAGE_ROLE_PERMISSIONS'] },
+  { title: 'Phân quyền', href: '/admin/permissions', icon: KeyRound, permissions: ['VIEW_ROLES', 'VIEW_PERMISSIONS'], requireAllPermissions: true },
   { title: 'Đánh giá', href: '/admin/reviews', icon: Star, permissions: ['MODERATE_REVIEWS'] },
 ];
 
@@ -89,8 +89,7 @@ export function AdminShell({ children }) {
 
   const visibleOperations = operations.filter((item) => {
     if (!item.permissions || item.permissions.length === 0) return true;
-    if (isAdmin && !item.strictPermission) return true;
-    return hasPermission(item.permissions);
+    return hasPermission(item.permissions, item.requireAllPermissions === true);
   });
 
   const getRoleLabel = () => {

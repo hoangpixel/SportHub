@@ -48,6 +48,15 @@ public sealed class RankSeason
         EnrollmentActivatedAt = now;
     }
     public long AllocateResultSequence() => ResultSequence = checked(ResultSequence + 1);
+    // Read-only completion preview: clone, never track/persist this projection.
+    public RankSeason ProjectClosing(DateTime now)
+    {
+        if (Status != RankSeasonStatus.ACTIVE || now < EndAt || EnrollmentActivatedAt is null)
+            throw new InvalidOperationException("Season cannot close yet or has no activation proof.");
+        var copy = (RankSeason)MemberwiseClone();
+        copy.TransitionTo(RankSeasonStatus.CLOSING, now);
+        return copy;
+    }
     public Sport? Sport { get; private set; }
     public ICollection<UserSeasonRankResult> Results { get; private set; } = new List<UserSeasonRankResult>();
 
