@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
+using Microsoft.Extensions.Configuration.EnvironmentVariables;
 
 namespace SportHub.API.Data;
 
@@ -22,22 +23,35 @@ public sealed class AppDbContextFactory : IDesignTimeDbContextFactory<AppDbConte
             var projectRoot = Path.Combine(contentRoot, "backend", "SportHub.API", "SportHub.API");
             contentRoot = File.Exists(Path.Combine(projectRoot, "appsettings.json")) ? projectRoot : AppContext.BaseDirectory;
         }
-        var configuration = new ConfigurationBuilder()
-            .SetBasePath(contentRoot)
-            .AddJsonFile("appsettings.json", optional: true)
-            .AddJsonFile($"appsettings.{environment}.json", optional: true);
-
-        if (environment == "Development")
-            configuration.AddUserSecrets<AppDbContextFactory>(optional: true);
-
-        var connectionString = Helpers.DatabaseConfiguration.Require(configuration
-            .AddEnvironmentVariables()
-            .AddCommandLine(args)
-            .Build());
+        using var configuration = BuildConfiguration(contentRoot, environment, args);
+        var connectionString = Helpers.DatabaseConfiguration.Require(configuration);
 
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseMySQL(connectionString)
             .Options;
         return new AppDbContext(options);
+    }
+
+    // Source overrides let offline verification supply synthetic private providers;
+    // normal EF execution uses the standard User Secrets/process providers.
+    public static ConfigurationManager BuildConfiguration(string contentRoot, string environment,
+        string[] args, IConfigurationSource? developmentSecrets = null, IConfigurationSource? processEnvironment = null)
+    {
+        using var commandLine = new ConfigurationManager();
+        commandLine.AddCommandLine(args);
+        environment = commandLine[HostDefaults.EnvironmentKey] ?? environment;
+        var configuration = new ConfigurationManager();
+        configuration.SetBasePath(contentRoot);
+        configuration.AddJsonFile("appsettings.json", optional: true);
+        configuration.AddJsonFile($"appsettings.{environment}.json", optional: true);
+        if (string.Equals(environment, Environments.Development, StringComparison.OrdinalIgnoreCase))
+        {
+            if (developmentSecrets is null) configuration.AddUserSecrets<AppDbContextFactory>(optional: true);
+            else configuration.Sources.Add(developmentSecrets);
+        }
+        configuration.Sources.Add(processEnvironment ?? new EnvironmentVariablesConfigurationSource());
+        configuration.AddCommandLine(args);
+        Helpers.LocalDotEnvConfiguration.AddDefaults(configuration, contentRoot, environment);
+        return configuration;
     }
 }

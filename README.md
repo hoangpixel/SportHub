@@ -6,6 +6,7 @@ Tài liệu dành cho thành viên nhóm mới dùng **Windows + PowerShell**. T
 
 ## Mục lục
 
+- [Chạy nhanh Development bằng .env](#development-dotenv)
 - [A. Giới thiệu](#a-gioi-thieu)
 - [B. Công cụ cần cài](#b-cong-cu)
 - [C. Clone và thư mục làm việc](#c-clone)
@@ -21,6 +22,55 @@ Tài liệu dành cho thành viên nhóm mới dùng **Windows + PowerShell**. T
 - [M. Build](#m-build)
 - [N. Xử lý lỗi](#n-loi)
 - [Phụ lục: kiến trúc, API, Git và tài liệu](#o-tham-khao)
+
+<a id="development-dotenv"></a>
+## Chạy nhanh Development bằng .env
+
+Sau khi clone/cài dependencies, dùng **database Development mới, rỗng đã được owner/DBA cho phép**, không dùng database đã có 17 migrations + supplemental SQL hoặc dữ liệu nghiệm thu. Từ repository root:
+
+```powershell
+Set-Location .\backend\SportHub.API\SportHub.API
+# Chỉ tạo mẫu khi chưa có file riêng; không ghi đè .env đang dùng.
+if (-not (Test-Path -LiteralPath .env)) {
+    Copy-Item -LiteralPath .env.example -Destination .env
+}
+$env:DOTNET_ENVIRONMENT = 'Development'
+$env:ASPNETCORE_ENVIRONMENT = 'Development'
+```
+
+Mở `.env` bằng editor, điền `ConnectionStrings__DefaultConnection` với tên database/account được duyệt và password riêng. Không lưu secret vào `.env.example`, Git hoặc command history. Nếu muốn JWT ổn định qua các lần restart, điền `Jwt__Key` riêng ít nhất 32 byte; để trống thì Development sinh key tạm. Chạy tiếp **sau khi được duyệt DB write**:
+
+```powershell
+dotnet ef database update
+dotnet run
+```
+
+Hai lệnh dùng cùng loader và connection string trong `.env`. Nếu chỉ sửa tên database trong file này, User Secrets cũ không ghi đè nó. Precedence Development: **CLI > process environment > .env > User Secrets > appsettings**; process/CLI overrides còn tồn tại vẫn thắng, kể cả giá trị rỗng. Sửa `.env` cần khởi động lại process/lệnh EF. Có thể dùng User Secrets thay `.env` bằng cách bỏ key tương ứng khỏi `.env`.
+
+Migration cần quyền triển khai schema/trigger đã được DBA chuẩn bị; lỗi quyền hoặc binary logging phải dừng để DBA review, code không tự cấp quyền/đổi server settings. `dotnet run` không tự migrate; startup mặc định chỉ seed Role/Permission. Workflow legacy vẫn cần opt-in riêng; auto-bootstrap 23 accounts là tùy chọn riêng bên dưới. Giữ Finalization/Scheduler mặc định tắt. Production không đọc database credential từ `.env`. Các mục chi tiết bên dưới vẫn là hướng dẫn thay thế bằng User Secrets/deployment riêng, không cần thực hiện cả hai cách.
+
+### Tự tạo 23 demo accounts trên database Development mới
+
+Sau khi owner/DBA duyệt **database local mới riêng**, cấu hình account MySQL **root hoặc account khác trên Development local**, migrate đầy đủ rồi đặt hai key sau trong `.env` riêng:
+
+```ini
+DemoAccounts__AutoSeedOnFreshDatabase=true
+DemoAccounts__SharedPassword=<DEVELOPMENT_DEMO_PASSWORD>
+```
+
+Thay placeholder password bằng mật khẩu demo nhóm chọn (ví dụ public Development fixture `12345678`); không có fallback trong source và không ghi password vào `.env.example`. Không cần User Secrets, tên database có thể tùy chọn trong `ConnectionStrings__DefaultConnection` (ASCII chữ/số/gạch dưới), không giới hạn `sporthub_development`; `sporthub_dotnet` được hỗ trợ nếu đáp ứng mọi guard. Chỉ dùng localhost/127.0.0.1/::1 qua TCP, account có password, local infile tắt. MySQL root được phép cho workflow local này; không làm thay đổi quyền của tài khoản SportHub.
+
+Lần `dotnet run` đầu kiểm tra actual database/principal/server, exact applied migrations, 34 InnoDB tables, visibility 23 triggers và không trigger trên bảng sẽ ghi; **mọi bảng nghiệp vụ phải rỗng**, kể cả User/Rank/Season/Team/Tournament/Match/Sport/chat/booking và supplemental data. Chỉ Roles/Permissions/RolePermissions/EF history được coi là catalog. Trước lần seed cần direct grant TRIGGER trên toàn database target hoặc global TRIGGER/ALL PRIVILEGES hiện có (ví dụ root), không dựa vào username hoặc quyền qua role/revoke chưa giải được, để không bỏ sót trigger bị ẩn. Không cần cấp global grants cho account khác chỉ để bootstrap. Thiếu metadata privilege hoặc schema sai phải dừng nhờ DBA, không nới guard hay tự cấp quyền để chạy. COMPLETE verification không yêu cầu giữ quyền TRIGGER nếu DBA đã thu hẹp quyền sau bootstrap.
+
+MySQL root không tạo ADMIN/OWNER bypass trong SportHub. `MANAGE_RANK_SEASONS` và `FINALIZE_RANK_SEASONS` vẫn cần grant nghiệp vụ riêng; Finalization/Scheduler mặc định Disabled và mọi scope/lifecycle/evidence/concurrency guard giữ nguyên. Auto-seed yêu cầu season automation Disabled; nếu sau này owner phê duyệt runtime finalization riêng thì tắt auto-seed trước, không dùng root để vượt gate.
+
+Trong một transaction SERIALIZABLE, seeder tái sử dụng RoleSeeder/PermissionSeeder và PasswordHasher để tạo `user01`–`user20` USER, `admin01` ADMIN, `owner01` OWNER, `staff01` STAFF. Không tạo Sport/Rank/Season/đội/giải/trận; không cấp mặc định MANAGE_RANK_SEASONS/FINALIZE_RANK_SEASONS. Sau đó nhóm tự tạo dữ liệu nghiệp vụ qua UI/API. Không tự sửa user đã tồn tại.
+
+Journal riêng lưu ở `<API content root>/.local-database/fresh-demo-accounts/<endpoint-hash>/`, không chứa password và bị Git ignore. Khóa file + cùng MySQL named lock với workflow cũ chống bootstrap đồng thời; journal lưu IN_PROGRESS/exact IDs trước COMMIT rồi COMPLETE. Các lần chạy sau chỉ kiểm tra COMPLETE và đúng 23 IDs/usernames; cho phép dữ liệu nghiệp vụ mới sau bootstrap, không đổi password/role/profile hoặc repair catalog.
+
+**FAIL CLOSED:** protected DB `sporthub`, `sporthub_manual_test`, các E2E DB và tên nhận diện production/acceptance/staging/UAT bị từ chối; database có dữ liệu nhưng không có journal COMPLETE phù hợp cũng bị từ chối. Partial/UNKNOWN/pending/mismatched journal, mất identities hoặc đổi server/principal đều dừng API để owner reconcile. Không xóa/đổi folder journal, đổi tên database hoặc rerun legacy seeder để bypass. Tên DB không chứng minh deployment là Development: owner phải chọn DB mới riêng, không đặt lại tên database nghiệm thu. Nếu dùng lại tên `sporthub_development` có legacy journal authority đã cấu hình thì cần owner review riêng.
+
+Không khai báo hoặc đặt `AutoSeedOnFreshDatabase=false` giữ startup cũ. Hai lệnh `--seed-demo-accounts`/`--seed-demo-2026` giữ nguyên admission; không bật auto mode cùng chúng hoặc cùng các seed opt-ins cũ. Production không load hai key này từ `.env`; explicit process opt-in ngoài Development bị từ chối. Không tự chạy migration, Finalization hoặc Scheduler. Thực thi MySQL thực tế vẫn cần kiểm chứng riêng trên database fresh được duyệt.
 
 <a id="a-gioi-thieu"></a>
 ## A. Giới thiệu
@@ -124,7 +174,7 @@ DBA chuẩn bị hai identity/phạm vi khác nhau, dùng giao diện quản lý
 | Runtime account, bootstrap/login 23 accounts | SELECT/INSERT trên Roles, Permissions, RolePermissions, Users, UserProfiles, UserRoles; quyền UPDATE trên Roles phục vụ `FOR UPDATE` lock. Không DDL/ADMIN/GRANT |
 | Runtime sử dụng các chức năng khác | DBA bổ sung DML đúng bảng/flow được duyệt: ví dụ UPDATE Users/UserProfiles để sửa hồ sơ/password; quản lý memberships/policy và tables sân/giải tương ứng. Locking read Sports cần quyền phù hợp (workflow hiện dùng UPDATE Sports). Không suy từ quyền login sang quyền chạy mọi chức năng |
 
-Không dùng root trong runtime connection string và không cấp `ALL ON *.*`. Nếu MySQL có `log_bin=1`, `log_bin_trust_function_creators=0`, trigger creation có thể cần DBA capability đặc biệt; DBA triển khai một lần theo policy hiện có. **Không** cấp SUPER cho API hoặc tắt binary logging/trust guards. Grants end-to-end cho mọi flow vẫn cần kiểm chứng MySQL riêng; bảng trên không phải script grant tự động.
+Workflow auto-bootstrap Development local ở đầu README cho phép root hiện có; workflow command legacy ở mục H vẫn yêu cầu principal riêng như mục D. Ngoài Development local dùng runtime account giới hạn quyền; không tự cấp `ALL ON *.*`. Nếu MySQL có `log_bin=1`, `log_bin_trust_function_creators=0`, trigger creation có thể cần DBA capability đặc biệt; DBA triển khai theo policy hiện có. Không đổi global server settings để vượt lỗi. Grants end-to-end cho mọi flow vẫn cần kiểm chứng MySQL riêng; bảng trên không phải script grant tự động.
 
 <a id="e-jwt"></a>
 ## E. Tạo JWT Secret ngẫu nhiên, không in ra terminal
@@ -207,12 +257,12 @@ Có thể dùng Visual Studio → project SportHub.API → **Manage User Secrets
 | Nguồn | Hành vi thực tế |
 |---|---|
 | `appsettings.json`, `appsettings.Development.json` | Public/nonsecret defaults; không nội suy `${...}` từ .env |
-| User Secrets | Được ASP.NET Core/EF factory đọc trong Development; ưu tiên cho DB/JWT/demo config local |
-| Process environment | Tên dạng `ConnectionStrings__DefaultConnection`, `Jwt__Key`; override User Secrets/JSON. Không đặt secret thật vào command history |
+| User Secrets | Được API/EF factory đọc trong Development; fallback sau `.env`, dùng riêng cho demo opt-ins |
+| Process environment | Tên dạng `ConnectionStrings__DefaultConnection`, `Jwt__Key`; override `.env`/User Secrets/JSON. Không đặt secret thật vào command history |
 | CLI configuration | Ưu tiên cao; không truyền password/connection bằng argv |
-| Backend `.env` | Optional defaults, ưu tiên thấp hơn JSON/secrets/env/CLI; **chỉ** đọc AzureStorage ConnectionString/ContainerName và Jwt Key/Issuer/Audience |
+| Backend `.env` | Development: ConnectionStrings DefaultConnection, AzureStorage/Jwt, DemoAccounts AutoSeedOnFreshDatabase/SharedPassword; sau CLI/process và trước User Secrets/JSON. Ngoài Development: bỏ qua DB/demo keys, giữ Azure/JWT fallback ưu tiên thấp như cũ |
 
-`.env` **không load** ConnectionStrings, DemoAccounts, Google/OTP/Mail. EF design-time factory không load `.env`. [.env.example](backend/SportHub.API/SportHub.API/.env.example) chỉ là mẫu; không copy secret thật vào file này. Google Login, Forgot Password OTP, Gmail SMTP và email notifications **CHƯA TRIỂN KHAI / PLANNED**, dù có keys dự phòng. Audit/setup docs không đọc hay chỉnh `.env` riêng của owner.
+API và EF design-time factory dùng chung loader `.env`; không nội suy `${...}` trong JSON. Ngoài hai key auto-accounts trên, `.env` **không load** legacy demo opt-ins, DemoSeed2026 hoặc Google/OTP/Mail. EF factory không chạy seeder, dù có auto flag trong config. [.env.example](backend/SportHub.API/SportHub.API/.env.example) chỉ là mẫu; không copy secret thật vào file này. Google Login, Forgot Password OTP, Gmail SMTP và email notifications **CHƯA TRIỂN KHAI / PLANNED**, dù có keys dự phòng. Offline export `--offline-schema` vẫn không đọc bất kỳ config/secret file nào. Audit/setup docs không đọc hay chỉnh `.env` riêng của owner.
 
 Azure không bắt buộc để login: chuỗi rỗng dùng LocalStorageService; upload local lưu `wwwroot/uploads`, cần quyền filesystem và không commit user data. Trước seed/start, review local process overrides cũ, đặc biệt connection, demo flags, runtime mode và E2E TTL; không dump toàn bộ environment/secrets ra logs.
 
@@ -444,7 +494,7 @@ API-only build: `dotnet build backend/SportHub.API/SportHub.API/SportHub.API.csp
 | Node/npm không có hoặc engine mismatch | `node --version`, `npm.cmd --version`; cài version đáp ứng bảng B, mở terminal mới; không bỏ engine checks hoặc tùy tiện đổi lockfile |
 | Thiếu class/ảnh sau clone | Kiểm tra commit/branch có đủ new files, migration Designer và 10 PNG. Không tạo implementation trùng hoặc trỏ tới máy owner |
 | MySQL connection refused | Owner kiểm tra Windows service, TCP localhost:3306 và tên target trong cấu hình private. Không thử protected database để tìm connection hoạt động |
-| Access denied / thiếu quyền locking read | DBA kiểm effective principal/grants trên exact Development schema. SELECT đơn thuần không đủ cho mọi FOR UPDATE; không đổi API sang root hoặc GRANT ALL |
+| Access denied / thiếu quyền locking read | DBA kiểm effective principal/grants trên exact Development schema. SELECT đơn thuần không đủ cho mọi FOR UPDATE; root chỉ là lựa chọn Development local đã được owner cho phép, không tự GRANT ALL |
 | Trigger/binlog lỗi 1419/1227 hoặc DEFINER không hợp lệ | STOP deployment, DBA review capability/DEFINER và durable state. Không SET GLOBAL trust/logging, replay DDL hoặc drop objects để ép qua |
 | Migration 18 báo supplemental objects đã tồn tại | Sai fresh/adoption workflow hoặc partial deployment. STOP metadata review; không fake EF history, DROP/TRUNCATE hoặc replay V003–V005 |
 | Table not found do hoa/thường | Kiểm tra `lower_case_table_names` với DBA; mixed-case source chưa được chứng minh trên case-sensitive server. Không reinitialize server có dữ liệu |

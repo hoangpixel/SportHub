@@ -9,7 +9,7 @@ Không dùng quy trình này cho `sporthub_manual_test`, `sporthub`, `sporthub_r
 - Windows PowerShell 5.1 hoặc PowerShell 7, Git, .NET SDK **10.x**.
 - Node **20.19+ thuộc nhánh 20, hoặc 22.12+** theo engines của Vite/plugin trong lockfile; môi trường audit dùng Node 24.20.0, npm 11.19.0. Dùng npm và `frontend/sporthub-user/package-lock.json`, không trộn npm/pnpm.
 - MySQL **8.0** với InnoDB; tham chiếu môi trường owner 8.0.46. Source supplemental dùng tên bảng hoa/thường lẫn nhau, nên yêu cầu **`lower_case_table_names=1`**. Nếu server không đáp ứng, STOP để review compatibility; không đổi setting toàn server hay tái tạo database khác để ép chạy.
-- MySQL Workbench cho DBA là tùy chọn. API runtime không dùng root.
+- MySQL Workbench cho DBA là tùy chọn. Development local cho phép root hoặc account riêng; ngoài phạm vi này dùng runtime account giới hạn quyền.
 
 ```powershell
 git clone --branch feat/rank-seasons '<REPOSITORY_URL>' SportHub
@@ -73,7 +73,7 @@ Set-SportHubPrivateSetting 'ConnectionStrings:DefaultConnection'
 Set-SportHubPrivateSetting 'Jwt:Key'
 ```
 
-Connection string nhập ở prompt phải là **database Development mới đã được DBA duyệt**, account runtime riêng không root. Ví dụ cấu trúc, không phải credential dùng được: `Server=localhost;Port=3306;Database=<APPROVED_NEW_DB>;User ID=<RUNTIME_ACCOUNT>;Password=<PRIVATE>;Pooling=false;AllowLoadLocalInfile=false;`. JWT key riêng ít nhất 32 byte. User Secrets là local plaintext store được bảo vệ bằng quyền filesystem, không phải vault mã hóa; không chép file này vào repository/evidence.
+Connection string nhập ở prompt phải là **database Development mới đã được DBA duyệt**, account root hoặc account riêng cho Development local (command demo legacy vẫn yêu cầu principal riêng). Ví dụ cấu trúc, không phải credential dùng được: `Server=localhost;Port=3306;Database=<APPROVED_NEW_DB>;User ID=<RUNTIME_ACCOUNT>;Password=<PRIVATE>;Pooling=false;AllowLoadLocalInfile=false;`. JWT key riêng ít nhất 32 byte. User Secrets là local plaintext store được bảo vệ bằng quyền filesystem, không phải vault mã hóa; không chép file này vào repository/evidence.
 
 Thiết lập an toàn trong terminal API (chỉ override process hiện tại):
 
@@ -93,9 +93,11 @@ Trước chạy, kiểm tra private cấu hình không còn `Jwt:E2ETtlSeconds`,
 
 Database/JWT là cấu hình cần cho auth/backend. Development thiếu Jwt:Key có thể sinh key tạm, token mất hiệu lực sau restart; key ổn định local phù hợp hơn. Azure không bắt buộc: connection string rỗng dùng `LocalStorageService`, upload lưu vào `wwwroot/uploads` và cần quyền ghi thư mục. GoogleAuth/Mail/PasswordReset/SupportEmail keys hiện chưa có implementation đọc trong source C#, không cần Gmail để login/password thường hoạt động. Không hiểu các keys dự phòng là tính năng đã triển khai.
 
-`.env` backend chỉ đọc **AzureStorage/Jwt**, ưu tiên thấp hơn appsettings/User Secrets/environment/CLI; không load ConnectionStrings hay Google/OTP/Mail. Design-time factory không load `.env`; cấu hình DB phải dùng User Secrets/environment. `.env.example` giữ section Google Login, Password Reset OTP và Gmail SMTP với placeholder rỗng, ghi rõ **PLANNED / NOT IMPLEMENTED**. Owner có thể giữ các keys chuẩn bị tương lai trong `.env` riêng; audit không đọc, xóa hoặc sửa file đó. Sự hiện diện của key không làm tính năng tự hoạt động.
+Development có thể dùng [quickstart `.env`](../../README.md#development-dotenv): API và EF factory cùng đọc `ConnectionStrings__DefaultConnection`, AzureStorage/Jwt với ưu tiên **CLI > process environment > .env > User Secrets > appsettings**. Key có mặt trong `.env` thắng User Secrets cũ, kể cả khi khai báo rỗng. Production bỏ qua DB key từ `.env`; Azure/JWT ngoài Development giữ fallback thấp như trước. Factory `--offline-schema` vẫn không đọc config/secret files. `.env` chỉ load hai key auto-seed Development `DemoAccounts__AutoSeedOnFreshDatabase` và `DemoAccounts__SharedPassword`, không load opt-in của hai lệnh Seeder cũ hoặc Google/OTP/Mail; `.env.example` giữ các phần planned với placeholder, **PLANNED / NOT IMPLEMENTED**. Không copy đè `.env` riêng hoặc in secret để kiểm tra. Hướng dẫn User Secrets phía trên là lựa chọn thay thế; nếu dùng nó, bỏ key trùng khỏi `.env` hoặc chủ động dùng process/CLI override.
 
 ## 4. Schema mới — chỉ sau owner phê duyệt
+
+Auto-bootstrap 23 accounts là tùy chọn Development riêng: xem [hướng dẫn `.env`](../../README.md#development-dotenv). Đặt `DemoAccounts__AutoSeedOnFreshDatabase=true` và password riêng sau khi migrations đã hoàn tất trên DB local fresh được duyệt, dùng root hoặc account khác. Metadata visibility phải được chứng minh qua grants trực tiếp trên target hoặc global TRIGGER/ALL PRIVILEGES hiện có, không suy từ username; unresolved roles/revokes vẫn bị từ chối. Loader chỉ nhận hai auto key đó trong Development; không bật legacy commands hoặc tạo business data. Partial/UNKNOWN/pending journal hay DB đã có dữ liệu không được tự adopt; giữ evidence để owner review. Default thiếu/false vẫn chỉ startup Role/Permission như trước. EF factory không seed accounts.
 
 **STOP trước mọi DB write nếu chưa có approval.** Owner/DBA xác nhận database mới riêng, 0 objects, không phải protected database; effective principal, MySQL version, case setting, InnoDB, binary logging và dependency scope. Không sao chép dữ liệu cũ.
 
@@ -123,7 +125,7 @@ try {
 } finally { Remove-Item Env:ConnectionStrings__DefaultConnection -ErrorAction SilentlyContinue }
 ```
 
-Audit **không chạy lệnh trên**. Không dùng root connection làm API runtime; DBA có thể chọn deployment tooling được duyệt thay CLI. Nếu xuất SQL cho Workbench, compound triggers cần review delimiter/client boundaries trước execution. Không chạy thẳng generic SQL export chỉ vì file sinh được.
+Audit **không chạy lệnh trên**. Root connection chỉ được dùng cho Development local được owner cho phép; DBA có thể chọn deployment tooling được duyệt thay CLI. Nếu xuất SQL cho Workbench, compound triggers cần review delimiter/client boundaries trước execution. Không chạy thẳng generic SQL export chỉ vì file sinh được.
 
 MySQL DDL không atomic: mất kết nối/lỗi giữa migration phải review durable state, không reset/drop/retry mù. Migration 18 từ chối supplemental tables đã tồn tại và Down bị chặn. Database manual đã có 17 + SQL riêng **không có adoption được duyệt**, không insert EF history giả để né guard.
 

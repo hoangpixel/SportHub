@@ -5,7 +5,7 @@ using SportHub.API.Enums;
 
 namespace SportHub.API.Data.Seed;
 
-// Builders for separately guarded sandbox commands. Never called by normal startup.
+// Builders for guarded Development workflows; opt-out startup never creates demo users.
 public static class DevelopmentSeeder
 {
     public sealed record DemoAccount(string Username, string Email, string FullName, string Role = "USER");
@@ -32,7 +32,7 @@ public static class DevelopmentSeeder
         int userRoleId, Func<string, string?> passwordFor, IPasswordHasher<User> hasher, DateTime now)
         => BuildMissing(existing, Accounts, new Dictionary<string,int> { ["USER"] = userRoleId }, passwordFor, hasher, now, 12);
 
-    // Accounts-only command validates Development/target/explicit privileged approval before calling.
+    // Accounts-only workflows validate Development/target/explicit opt-in before calling.
     // Legacy season command still uses the 20-USER builder and its original password rules.
     public static IReadOnlyList<User> BuildMissingDemoAccounts(IReadOnlyCollection<User> existing,
         IReadOnlyDictionary<string,int> roleIds, Func<string,string?> passwordFor, IPasswordHasher<User> hasher, DateTime now)

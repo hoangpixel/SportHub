@@ -15,7 +15,10 @@ using System.Text;
 
 // Strip the standalone command before ASP.NET command-line configuration parsing.
 var builder = WebApplication.CreateBuilder(args.Where(a => a != DevelopmentDemo2026Command.Flag && a != DevelopmentDemoAccountsCommand.Flag).ToArray());
-LocalDotEnvConfiguration.AddDefaults(builder.Configuration, builder.Environment.ContentRootPath);
+LocalDotEnvConfiguration.AddDefaults(builder.Configuration, builder.Environment.ContentRootPath,
+    builder.Environment.EnvironmentName);
+// Pure validation before either legacy command or any startup database work.
+var autoFreshDemoAccounts = FreshDevelopmentAccountsInitializer.ValidateStartup(builder.Configuration, builder.Environment, args);
 // Explicit accounts-only workflow always exits; never an ordinary startup/hosted seeder.
 if (args.Contains(DevelopmentDemoAccountsCommand.Flag))
 {
@@ -195,25 +198,33 @@ if (app.Environment.IsDevelopment())
 // 4. SEED DATA
 // ==============================
 
-try
+if (autoFreshDemoAccounts)
 {
-    using var scope = app.Services.CreateScope();
-    var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-
-    // Dữ liệu nền bắt buộc
-    // One transaction: a failed permission seed must not leave new roles without defaults.
-    await using var seedTransaction = await dbContext.Database.BeginTransactionAsync();
-    var newRoleIds = await RoleSeeder.SeedAsync(dbContext);
-    await PermissionSeeder.SeedAsync(dbContext, newRoleIds);
-    await seedTransaction.CommitAsync();
-
-    // Demo accounts/history/venues require a separate approved sandbox command.
-    // Normal startup never runs DevelopmentSeeder or DataSeeder.
+    // Refusal/UNKNOWN is fatal even in Development; never continue startup after partial bootstrap.
+    await FreshDevelopmentAccountsInitializer.InitializeAsync(builder.Configuration, builder.Environment);
 }
-catch (Exception ex)
+else
 {
-    app.Logger.LogError(ex, "Không thể khởi tạo dữ liệu nền Auth/Role/Permission.");
-    if (!app.Environment.IsDevelopment()) throw;
+    try
+    {
+        using var scope = app.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        // Dữ liệu nền bắt buộc
+        // One transaction: a failed permission seed must not leave new roles without defaults.
+        await using var seedTransaction = await dbContext.Database.BeginTransactionAsync();
+        var newRoleIds = await RoleSeeder.SeedAsync(dbContext);
+        await PermissionSeeder.SeedAsync(dbContext, newRoleIds);
+        await seedTransaction.CommitAsync();
+
+        // Demo accounts/history/venues require a separate approved sandbox command.
+        // Normal startup never runs DevelopmentSeeder or DataSeeder.
+    }
+    catch (Exception ex)
+    {
+        app.Logger.LogError(ex, "Không thể khởi tạo dữ liệu nền Auth/Role/Permission.");
+        if (!app.Environment.IsDevelopment()) throw;
+    }
 }
 
 // ==============================
