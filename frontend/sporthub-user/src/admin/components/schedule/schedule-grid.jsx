@@ -17,7 +17,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { StatusBadge, bookingStatusMeta } from '@/components/shared';
-import { apiError, getOwnerVenues, getOwnerCourts, getAvailability, getCourtBaseSlots, getCourtSchedule, reserveCourt, formatVND } from '@/services/venueService';
+import { apiError, getAssignedVenues, getOperationalCourts, getOwnerVenues, getOwnerCourts, getAvailability, getCourtBaseSlots, getCourtSchedule, reserveCourt, formatVND } from '@/services/venueService';
 import { showToast } from '@/services/toast';
 import { cn } from '@/services/utils';
 
@@ -29,7 +29,7 @@ function formatDateDisplay(date) {
   return `${dayNames[weekday]}, ${day}/${month}/${year}`;
 }
 
-export function ScheduleGrid() {
+export function ScheduleGrid({ staffOnly = false }) {
   const [venuesList, setVenuesList] = useState([]);
   const [searchParams, setSearchParams] = useSearchParams();
   const venueId = searchParams.get('venueId') || '';
@@ -124,7 +124,7 @@ export function ScheduleGrid() {
     let active = true;
     setIsLoadingVenues(true);
     setVenueLoadError(false);
-    getOwnerVenues()
+    (staffOnly ? getAssignedVenues() : getOwnerVenues())
       .then((data) => {
         if (!active) return;
         if (!Array.isArray(data)) throw new Error('Invalid venue list');
@@ -140,7 +140,7 @@ export function ScheduleGrid() {
     return () => {
       active = false;
     };
-  }, [revision]);
+  }, [revision, staffOnly]);
 
   useEffect(() => {
     if (isLoadingVenues || venueId || venuesList.length === 0) return;
@@ -168,7 +168,7 @@ export function ScheduleGrid() {
 
     setLoadingCourts(true);
     setGridErrors(errors => ({ ...errors, courts: '' }));
-    getOwnerCourts(Number(venueId))
+    (staffOnly ? getOperationalCourts({ venueId: Number(venueId) }) : getOwnerCourts(Number(venueId)))
       .then((courts) => {
         if (!active || !Array.isArray(courts)) return;
         courts.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
@@ -182,7 +182,7 @@ export function ScheduleGrid() {
     return () => {
       active = false;
     };
-  }, [venueId, isLoadingVenues, venuesList, revision]);
+  }, [venueId, isLoadingVenues, venuesList, revision, staffOnly]);
 
   // 4. Khi courtsList hoặc currentDate thay đổi, load trạng thái phòng trống từng sân từ API
   useEffect(() => {
@@ -215,7 +215,7 @@ export function ScheduleGrid() {
       const [baseSlots, slots, schedule] = await Promise.all([
         read(() => getCourtBaseSlots(court.id, dateIso)),
         read(() => getAvailability(court.id, dateIso)),
-        read(async () => {
+        staffOnly ? null : read(async () => {
           const data = await getCourtSchedule(court.id);
           if (!Array.isArray(data)) throw new Error('Dữ liệu lịch hoạt động không hợp lệ.');
           return data;
@@ -253,7 +253,7 @@ export function ScheduleGrid() {
     return () => {
       active = false;
     };
-  }, [courtsList, dateIso, revision]);
+  }, [courtsList, dateIso, revision, staffOnly]);
 
   const venue = venuesList.find((item) => String(item.id) === venueId);
   const venueLabel = isLoadingVenues
@@ -296,6 +296,7 @@ export function ScheduleGrid() {
 
   // Click vào 1 ô: Cho phép chọn dải khung giờ liên tiếp sát nhau
   const handleCellClick = (court, slotIndex) => {
+    if (staffOnly) return;
     const slot = timeSlotsList[slotIndex];
     if (!slot) return;
     const booking = cellFor(court, slot);
@@ -348,6 +349,7 @@ export function ScheduleGrid() {
 
   // Kéo thả chuột chọn dải liên tiếp
   const handleMouseDown = (court, slotIndex, e) => {
+    if (staffOnly) return;
     if (e.button !== 0) return;
     const slot = timeSlotsList[slotIndex];
     if (!slot || cellFor(court, slot)) return;
@@ -554,15 +556,14 @@ export function ScheduleGrid() {
             </Button>
           )}
 
-          {/* Nút Quản lý khung giờ linh hoạt */}
-          <Button
+          {!staffOnly && <Button
             variant="outline"
             size="sm"
             onClick={() => setIsTimeSlotModalOpen(true)}
             className="flex items-center gap-1.5 cursor-pointer bg-card border-border hover:bg-muted"
           >
             <Clock className="size-3.5 text-emerald-600" /> Quản lý khung giờ
-          </Button>
+          </Button>}
 
           {/* Phóng to / Thu nhỏ ô lịch để không bị chi chít */}
           <div className="flex items-center gap-1 border border-border rounded-xl p-0.5 bg-card text-xs">
@@ -629,7 +630,7 @@ export function ScheduleGrid() {
           <span className="flex items-center gap-1.5">
             <span className="size-2.5 rounded-full bg-emerald-600" /> Đang chọn
           </span>
-          <span className="flex items-center gap-1.5" title="Cờ isPeak do API trả về. Tiêu đề được đánh dấu nếu ít nhất một sân có ca cao điểm.">
+          <span className="flex items-center gap-1.5" title="Tiêu đề được đánh dấu khi ít nhất một sân có ca cao điểm.">
             <span className="schedule-peak-swatch size-2.5 rounded-full" /> Cao điểm (đã lưu)
           </span>
           <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-full border border-dashed" /> Cao điểm chưa xác định (dữ liệu cũ)</span>

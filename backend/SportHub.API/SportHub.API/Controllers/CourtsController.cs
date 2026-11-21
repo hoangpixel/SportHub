@@ -169,6 +169,34 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
         return Ok(await query.OrderBy(court => court.Name).Select(Summary(CourtUsageReader.LocalNow.Date)).ToListAsync());
     }
 
+    private IQueryable<Court> AssignedStaffCourts()
+    {
+        var userId = VenueAccess.UserId(User);
+        return context.Courts.Where(court => context.VenueStaffAssignments.Any(assignment =>
+            assignment.VenueId == court.VenueId && assignment.UserId == userId && assignment.IsActive
+            && assignment.User.Status == SportHub.API.Enums.UserStatus.Active
+            && assignment.User.UserRoles.Any(link => link.Role.Name == "STAFF")));
+    }
+
+    [Authorize(Policy = Permissions.ViewCourts)]
+    [HttpGet("/api/staff/courts")]
+    public async Task<IActionResult> GetAssignedCourts([FromQuery] int? venueId)
+    {
+        if (!VenueAccess.HasRole(User, "STAFF")) return Forbid();
+        var query = AssignedStaffCourts();
+        if (venueId.HasValue) query = query.Where(court => court.VenueId == venueId);
+        return Ok(await query.OrderBy(court => court.Name).Select(Summary(CourtUsageReader.LocalNow.Date)).ToListAsync());
+    }
+
+    [Authorize(Policy = Permissions.ViewCourts)]
+    [HttpGet("/api/staff/courts/{id:int}/prices")]
+    public async Task<IActionResult> GetAssignedCourtPrices(int id)
+    {
+        if (!VenueAccess.HasRole(User, "STAFF") || !await AssignedStaffCourts().AnyAsync(court => court.Id == id))
+            return Forbid();
+        return await ReadCourtPrices(id);
+    }
+
     [Authorize(Policy = Permissions.ManageOwnCourts)]
     [HttpPost("/api/owner/courts")]
     public async Task<IActionResult> CreateCourt(CreateCourtDto dto)
@@ -395,6 +423,11 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
     {
         var access = await CheckAccess(id);
         if (access != null) return access;
+        return await ReadCourtPrices(id);
+    }
+
+    private async Task<IActionResult> ReadCourtPrices(int id)
+    {
         return Ok((await context.CourtPrices.Include(price => price.TimeSlot).Where(price => price.CourtId == id)
             .OrderBy(price => price.TimeSlot!.StartTime).ToListAsync()).Select(ToPrice));
     }

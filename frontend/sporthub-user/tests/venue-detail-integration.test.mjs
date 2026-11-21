@@ -15,7 +15,7 @@ async function page(allowed, update) {
   const {default:Page}=loadComponent('admin/pages/venue-detail.jsx', {
     'react-router-dom':{useParams:()=>({id:'7'}),Link:({children})=>element('a',null,children)},
     'lucide-react':icons,
-    '@/services/authz':{hasPermission:()=>allowed},
+    '@/services/authz':{hasPermission:()=>allowed,hasRole:roles=>roles.includes('OWNER')},
     '@/services/venue-map.mjs':{venueCoordinatePayload:()=>({})},
     '@/services/timeSlotService':{getActiveManagedTimeSlots:async()=>[]},
     '@/services/venueService':service,

@@ -1,6 +1,6 @@
 import { venueCoordinatePayload } from '@/services/venue-map.mjs';
 import { getActiveManagedTimeSlots } from '@/services/timeSlotService';
-import { hasPermission } from '@/services/authz';
+import { hasPermission, hasRole } from '@/services/authz';
 import { useState, useEffect, useRef } from 'react';
 import { useParams, Link, } from 'react-router-dom';
 import { ArrowLeft, Check, Clock, MapPin, Pencil, Plus, Trash2, Edit, CalendarDays, } from 'lucide-react';
@@ -15,16 +15,17 @@ import { StatusBadge, Stars, courtStatusMeta, venueStatusMeta, FormModal } from 
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { CourtConfiguration } from '@/admin/components/schedule/court-configuration';
 import { VenueStaffManager, CourtOperations } from '@/admin/components/venue-operations';
-import { apiTime, timeText, formatVND, getManagedVenue, deactivateCourt, updateVenue, getOwnerCourts, createCourt, updateCourt, getSports, getCourtPrices, apiError, getDefaultVenueImage, getDefaultCourtImage, getAllFacilitiesCatalog, addCustomFacilityToCatalog, removeCustomFacilityFromCatalog, syncVenueFacilitiesFromDescription, packVenueDescriptionWithFacilities, cleanVenueDescription, updateVenueSafe } from '@/services/venueService';
+import { apiTime, timeText, formatVND, getManagedVenue, getAssignedVenues, getAssignedCourts, getAssignedCourtPrices, getTimeSlots, deactivateCourt, updateVenue, getOwnerCourts, createCourt, updateCourt, getSports, getCourtPrices, apiError, getDefaultVenueImage, getDefaultCourtImage, getAllFacilitiesCatalog, addCustomFacilityToCatalog, removeCustomFacilityFromCatalog, syncVenueFacilitiesFromDescription, packVenueDescriptionWithFacilities, cleanVenueDescription, updateVenueSafe } from '@/services/venueService';
 import { cn } from '@/services/utils';
 import { showToast, confirmDeleteAlert } from '@/services/toast';
 import './venue-detail.css';
 
 export default function VenueDetailPage() {
     const { id } = useParams();
+    const staffOnly = hasRole(['STAFF']) && !hasRole(['OWNER', 'ADMIN']);
     const venueIdNum = Number(id);
-    const canUpdateVenue = hasPermission('UPDATE_OWN_VENUE');
-    const canManageCourts = hasPermission('MANAGE_OWN_COURTS');
+    const canUpdateVenue = !staffOnly && hasPermission('UPDATE_OWN_VENUE');
+    const canManageCourts = !staffOnly && hasPermission('MANAGE_OWN_COURTS');
 
     const [venue, setVenue] = useState(null);
     const [loadError, setLoadError] = useState('');
@@ -48,14 +49,21 @@ export default function VenueDetailPage() {
         setLoadError('');
         try {
             const [venueData, courts, sports, slots] = await Promise.all([
-                getManagedVenue(venueIdNum), getOwnerCourts(venueIdNum), getSports(), getActiveManagedTimeSlots()
+                staffOnly ? getAssignedVenues().then(venues => {
+                    const assigned = venues.find(item => item.id === venueIdNum);
+                    if (!assigned) throw new Error('Cơ sở này chưa được phân công cho bạn.');
+                    return assigned;
+                }) : getManagedVenue(venueIdNum),
+                staffOnly ? getAssignedCourts(venueIdNum) : getOwnerCourts(venueIdNum),
+                getSports(),
+                staffOnly ? getTimeSlots() : getActiveManagedTimeSlots()
             ]);
             setVenue({ ...venueData, phone: venueData.phoneNumber || '', province: venueData.city || '',
                 image: venueData.imageUrl || '', openTime: timeText(venueData.openTime),
                 closeTime: timeText(venueData.closeTime), status: venueData.isActive ? 'active' : 'inactive',
                 rawDescription: venueData.description, description: cleanVenueDescription(venueData.description),
                 facilityIds: syncVenueFacilitiesFromDescription(venueData.id, venueData.description) });
-            const priceLists = await Promise.all(courts.map(court => getCourtPrices(court.id)));
+            const priceLists = await Promise.all(courts.map(court => staffOnly ? getAssignedCourtPrices(court.id) : getCourtPrices(court.id)));
             setCourtList(courts.map((court, index) => ({ ...court, image: court.imageUrl || '',
                 priceRows: priceLists[index], status: court.status.toLowerCase(), basePrice: court.basePrice ?? '', peakPrice: court.peakPrice ?? '' })));
             setSportsList(sports);
@@ -91,7 +99,7 @@ export default function VenueDetailPage() {
             label: 'Hình ảnh cơ sở',
             type: 'image',
             folder: 'venues',
-            placeholder: 'Nhập link ảnh cơ sở hoặc tải lên (để trống dùng ảnh mặc định)...',
+            placeholder: 'Nhập đường dẫn ảnh cơ sở hoặc tải lên (để trống dùng ảnh mặc định)...',
             defaultImage: (fd) => getDefaultVenueImage(fd.name || venue.name)
         },
         { name: 'openTime', label: 'Giờ mở cửa', required: true },
@@ -123,7 +131,7 @@ export default function VenueDetailPage() {
             label: 'Hình ảnh sân',
             type: 'image',
             folder: 'courts',
-            placeholder: 'Nhập link ảnh sân hoặc tải lên (để trống dùng ảnh mặc định)...',
+            placeholder: 'Nhập đường dẫn ảnh sân hoặc tải lên (để trống dùng ảnh mặc định)...',
             defaultImage: (fd) => getDefaultCourtImage(fd.sportId, sportsList, fd.name)
         },
         { name: 'basePrice', label: 'Giá tạo ban đầu (VNĐ/khung giờ)', type: 'number', required: true, placeholder: '150000' },
@@ -357,8 +365,8 @@ export default function VenueDetailPage() {
                     <TabsList className="venue-detail-tab-list" aria-label="Quản lý cơ sở">
                         <TabsTrigger value="courts">Sân ({venueCourts.length})</TabsTrigger>
                         <TabsTrigger value="prices">Bảng giá</TabsTrigger>
-                        <TabsTrigger value="staff">Nhân viên phụ trách</TabsTrigger>
-                        <TabsTrigger value="operations">Vận hành sân & Check-in</TabsTrigger>
+                        {!staffOnly && <TabsTrigger value="staff">Nhân viên phụ trách</TabsTrigger>}
+                        <TabsTrigger value="operations">Vận hành sân và đón khách</TabsTrigger>
                         <TabsTrigger value="facilities">Tiện ích ({(venue.facilityIds || []).length})</TabsTrigger>
                         <TabsTrigger value="reviews">Đánh giá ({venueReviews.length})</TabsTrigger>
                     </TabsList>
@@ -523,11 +531,11 @@ export default function VenueDetailPage() {
                     </TabsContent>
 
                     {/* Tab: Nhân viên phân công (Staff) */}
-                    <TabsContent value="staff" className="venue-detail-panel venue-detail-staff">
+                    {!staffOnly && <TabsContent value="staff" className="venue-detail-panel venue-detail-staff">
                         <VenueStaffManager venueId={venue.id} />
-                    </TabsContent>
+                    </TabsContent>}
 
-                    {/* Tab: Vận hành sân & Check-in */}
+                    {/* Tab: Vận hành sân và đón khách */}
                     <TabsContent value="operations" className="venue-detail-panel venue-detail-operations">
                         <CourtOperations initialVenueId={String(venue.id)} />
                     </TabsContent>

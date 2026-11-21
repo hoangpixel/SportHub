@@ -1,5 +1,6 @@
 import { venueCoordinatePayload } from '@/services/venue-map.mjs';
-import { getAuthClaims } from '@/services/authz';
+import { getAuthClaims, hasRole } from '@/services/authz';
+
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Clock, MapPin, Plus, LandPlot, Eye, Edit, Trash2 } from 'lucide-react';
@@ -9,10 +10,11 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { PageHeader, StatusBadge, venueStatusMeta, FormModal } from '@/components/shared';
 
-import { apiTime, timeText, getOwnerVenues, getOwnerCourts, getSports, deactivateVenue, createVenue, updateVenue, findVenuePeople, apiError, getDefaultVenueImage, cleanVenueDescription, packVenueDescriptionWithFacilities, getVenueActiveFacilityNames, syncVenueFacilitiesFromDescription } from '@/services/venueService';
+import { apiTime, timeText, getOwnerVenues, getOwnerCourts, getAssignedVenues, getAssignedCourts, getSports, deactivateVenue, createVenue, updateVenue, findVenuePeople, apiError, getDefaultVenueImage, cleanVenueDescription, packVenueDescriptionWithFacilities, getVenueActiveFacilityNames, syncVenueFacilitiesFromDescription } from '@/services/venueService';
 import { showToast, confirmDeleteAlert } from '@/services/toast';
 
 export default function VenuesPage() {
+    const staffOnly = hasRole(['STAFF']) && !hasRole(['OWNER', 'ADMIN']);
     const [venueList, setVenueList] = useState([]);
     const [loadError, setLoadError] = useState('');
     const [sportsList, setSports] = useState([]);
@@ -40,7 +42,7 @@ export default function VenuesPage() {
     const reload = () => {
         setIsLoading(true);
         setLoadError('');
-        Promise.all([getOwnerVenues(), getSports(), getOwnerCourts()])
+        Promise.all([staffOnly ? getAssignedVenues() : getOwnerVenues(), getSports(), staffOnly ? getAssignedCourts() : getOwnerCourts()])
             .then(([venues, sports, courts]) => { setSports(sports); setCourts(courts); return venues; })
             .then(data => {
                 if (Array.isArray(data)) {
@@ -90,7 +92,7 @@ export default function VenuesPage() {
         { name: 'ward', label: 'Phường / Xã', placeholder: 'VD: Phường Bến Nghé' },
         { name: 'address', label: 'Số nhà, Tên đường', required: true, placeholder: 'VD: 123 Nguyễn Huệ' },
         { name: 'location', label: 'Vị trí trên bản đồ', type: 'venue-location' },
-        { name: 'image', label: 'Hình ảnh cơ sở', type: 'image', folder: 'venues', placeholder: 'Nhập link ảnh cơ sở hoặc tải lên (để trống dùng ảnh mặc định)...', defaultImage: (fd) => getDefaultVenueImage(fd.name) },
+        { name: 'image', label: 'Hình ảnh cơ sở', type: 'image', folder: 'venues', placeholder: 'Nhập đường dẫn ảnh cơ sở hoặc tải lên (để trống dùng ảnh mặc định)...', defaultImage: (fd) => getDefaultVenueImage(fd.name) },
         { name: 'openTime', label: 'Giờ mở cửa', required: true, placeholder: 'VD: 06:00' },
         { name: 'closeTime', label: 'Giờ đóng cửa', required: true, placeholder: 'VD: 23:00' },
         {
@@ -196,7 +198,7 @@ export default function VenuesPage() {
                 title="Quản lý cơ sở thể thao"
                 description="Danh sách các chi nhánh, cơ sở thể thao và cụm sân trực thuộc hệ thống."
             >
-                <Button className="flex items-center gap-1.5" onClick={handleCreateNew}>
+                <Button disabled={staffOnly} className="flex items-center gap-1.5" onClick={handleCreateNew}>
                     <Plus className="size-4" /> Thêm cơ sở
                 </Button>
             </PageHeader>
@@ -298,7 +300,7 @@ export default function VenuesPage() {
                                             variant="ghost"
                                             size="sm"
                                             className="h-8 px-2 text-muted-foreground hover:text-foreground"
-                                            onClick={(e) => handleEdit(v, e)}
+                                            disabled={staffOnly} onClick={(e) => handleEdit(v, e)}
                                             title="Chỉnh sửa cơ sở"
                                         >
                                             <Edit className="size-3.5" />
@@ -307,7 +309,7 @@ export default function VenuesPage() {
                                             variant="ghost"
                                             size="sm"
                                             className="h-8 px-2 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                                            onClick={(e) => handleDeleteClick(v, e)}
+                                            disabled={staffOnly} onClick={(e) => handleDeleteClick(v, e)}
                                             title="Xóa cơ sở"
                                         >
                                             <Trash2 className="size-3.5" />

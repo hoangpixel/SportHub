@@ -68,6 +68,8 @@ export const findVenuePeople = async (role, keyword = '') => (await axiosClient.
 export const getVenueStaff = async (id) => (await axiosClient.get(`/owner/venues/${id}/staff`)).data;
 export const assignVenueStaff = (id, userId) => axiosClient.put(`/owner/venues/${id}/staff/${userId}`);
 export const revokeVenueStaff = (id, userId) => axiosClient.delete(`/owner/venues/${id}/staff/${userId}`);
+export const getAssignedCourts = async (venueId) => (await axiosClient.get('/staff/courts', { params: { venueId } })).data;
+export const getAssignedCourtPrices = async (id) => (await axiosClient.get(`/staff/courts/${id}/prices`)).data;
 export const getAssignedVenues = async () => (await axiosClient.get('/staff/venues')).data;
 export const getOperationalCourts = async (params = {}) => (await axiosClient.get('/operations/courts', { params })).data;
 export const setOperationalStatus = (id, status) => axiosClient.put(`/operations/courts/${id}/status`, { status });
