@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
-import { hasPermission } from '@/services/authz';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { hasPermission, getAuthClaims } from '@/services/authz';
+import { sameAssignments } from '@/services/access-control-ui';
 import {
   Ban,
   Camera,
@@ -71,6 +72,7 @@ import {
   createAdminUser,
   deactivateAdminUser,
   getAdminUsers,
+  getAdminUserById,
   updateAdminUser,
   updateAdminUserAvatar,
   updateAdminUserRoles,
@@ -89,7 +91,7 @@ const roleMeta = {
   ADMIN: {
     label: 'Quản trị',
     className: 'bg-primary text-primary-foreground',
-    desc: 'Toàn quyền hệ thống',
+    desc: 'Quản trị theo quyền được cấp; quyền chốt mùa cấp riêng',
   },
 
   OWNER: {
@@ -202,7 +204,9 @@ export default function UsersPage() {
   const canUpdateUser = hasPermission('UPDATE_USER');
   const canDeleteUser = hasPermission('DELETE_USER');
   const canUpdateUserStatus = hasPermission('UPDATE_USER_STATUS');
-  const canUpdateUserRoles = hasPermission('UPDATE_USER_ROLES');
+  const roleSaveLock=useRef(false), roleRead=useRef(0);
+  const [rolesDenied,setRolesDenied]=useState(false);
+  const canUpdateUserRoles = hasPermission('UPDATE_USER_ROLES')&&!rolesDenied;
 
   // ==========================================
   // LOAD ROLES
@@ -505,6 +509,10 @@ export default function UsersPage() {
       // CREATE
       // ============================
       else {
+        if(userForm.role&&userForm.role!=='USER'){
+          const approval=await Swal.fire({icon:'warning',title:'Xác nhận vai trò cho tài khoản mới',text:`Vai trò ${userForm.role} có thể có quyền quản trị. Chỉ tiếp tục khi việc cấp vai trò này đã được phê duyệt.`,showCancelButton:true,confirmButtonText:'Xác nhận tạo',cancelButtonText:'Hủy'});
+          if(!approval.isConfirmed)return;
+        }
         const payload = {
           username:
             userForm.username.trim(),
@@ -602,14 +610,16 @@ export default function UsersPage() {
   // ==========================================
   // OPEN ROLE MODAL
   // ==========================================
-  const openRoleModal = (user) => {
-    setRoleUser(user);
-
-    setSelectedRoles(
-      user.roles || []
-    );
+  const openRoleModal = async (user) => {
+    if(!canUpdateUserRoles||roleSaveLock.current)return;
+    if(String(getAuthClaims().userId)===String(user.id)){showErrorAlert('Không thể tự đổi vai trò','Cần một người có thẩm quyền khác cập nhật vai trò cho bạn.');return;}
+    const revision=++roleRead.current;
+    try {
+      const result=await getAdminUserById(user.id);
+      if(revision!==roleRead.current)return;
+      setRoleUser(result.data);setSelectedRoles([...(result.data.roles||[])]);
+    }catch(error){setRoleUser(null);if([401,403].includes(error.response?.status)){setRolesDenied(true);setUsers([]);}showErrorAlert('Không thể tải vai trò','Hãy kiểm tra quyền hiện tại và thử lại.');}
   };
-
   // ==========================================
   // TOGGLE ROLE
   // ==========================================
@@ -633,50 +643,21 @@ export default function UsersPage() {
   // ==========================================
   // SAVE ROLES
   // ==========================================
-  const handleSaveRoles =
-    async () => {
-      if (
-        !roleUser ||
-        selectedRoles.length === 0
-      ) {
-        return;
-      }
-
-      try {
-        setSavingRoles(true);
-
-        await updateAdminUserRoles(
-          roleUser.id,
-          selectedRoles
-        );
-
-        showToast(
-          `Đã cập nhật vai trò cho ${roleUser.username}`
-        );
-
-        setRoleUser(null);
-
-        await Promise.all([
-          loadUsers(),
-          loadRoles(),
-        ]);
-      } catch (error) {
-        console.error(
-          'Lỗi cập nhật role:',
-          { status: error.response?.status, code: error.code }
-        );
-
-        showErrorAlert(
-          'Không thể cập nhật vai trò',
-          error.response?.data
-            ?.message ||
-          'Đã xảy ra lỗi.'
-        );
-      } finally {
-        setSavingRoles(false);
-      }
-    };
-
+  const handleSaveRoles = async () => {
+    if(roleSaveLock.current||!canUpdateUserRoles||!roleUser||!selectedRoles.length)return;
+    if(String(getAuthClaims().userId)===String(roleUser.id))return;
+    roleSaveLock.current=true;setSavingRoles(true);
+    try {
+      const answer=await Swal.fire({icon:'warning',title:'Xác nhận thay đổi vai trò',text:`Tài khoản ${roleUser.username} sẽ có các vai trò: ${selectedRoles.join(', ')}. Quyền nhạy cảm có thể thay đổi theo vai trò được gán.`,showCancelButton:true,confirmButtonText:'Xác nhận cập nhật',cancelButtonText:'Hủy'});
+      if(!answer.isConfirmed)return;
+      const fresh=await getAdminUserById(roleUser.id);
+      if(!sameAssignments(fresh.data.roles,roleUser.roles))throw new Error('Vai trò đã thay đổi. Hãy đóng và mở lại hộp thoại trước khi lưu.');
+      await updateAdminUserRoles(roleUser.id,[...selectedRoles],fresh.data.roles);
+      showToast(`Đã cập nhật vai trò cho ${roleUser.username}. Tài khoản này cần đăng xuất và đăng nhập lại để nhận quyền mới.`);
+      setRoleUser(null);await Promise.all([loadUsers(),loadRoles()]);
+    }catch(error){if([401,403].includes(error.response?.status)){setRolesDenied(true);setRoleUser(null);setUsers([]);}showErrorAlert('Không thể cập nhật vai trò',error.response?.data?.message||error.message||'Đã xảy ra lỗi.');}
+    finally{roleSaveLock.current=false;setSavingRoles(false);}
+  };
   // ==========================================
   // DEACTIVATE
   // ==========================================
@@ -1640,6 +1621,8 @@ export default function UsersPage() {
                   <button
                     key={role.id}
                     type="button"
+                    disabled={savingRoles}
+                    aria-pressed={checked}
                     onClick={() =>
                       toggleRole(
                         role.name

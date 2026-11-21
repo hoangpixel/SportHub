@@ -2,12 +2,12 @@ import { Trophy, Radio, MapPin, Calendar, Clock, Award } from 'lucide-react';
 import { findTeam, matches as mockMatches, tournamentRounds as mockRounds } from '@/services/mock-data';
 import { cn } from '@/services/utils';
 
-export function Bracket({ tournamentId, bracketRounds, onSelectMatch }) {
+export function Bracket({ tournamentId, bracketRounds, onSelectMatch, allowMock = true }) {
     // If real bracket rounds are provided from API, use them. Otherwise fallback to mock data.
     let rounds = [];
     if (bracketRounds && bracketRounds.length > 0) {
         rounds = bracketRounds.slice().sort((a, b) => a.roundNumber - b.roundNumber);
-    } else if (tournamentId) {
+    } else if (allowMock && tournamentId) {
         rounds = mockRounds.filter((r) => r.tournamentId === tournamentId).sort((a, b) => a.order - b.order);
     }
 
@@ -15,7 +15,7 @@ export function Bracket({ tournamentId, bracketRounds, onSelectMatch }) {
         if (round.matches && round.matches.length > 0) {
             return round.matches.slice().sort((a, b) => a.matchNumber - b.matchNumber);
         }
-        return mockMatches.filter(m => m.roundId === round.id).sort((a, b) => a.matchOrder - b.matchOrder);
+        return allowMock ? mockMatches.filter(m => m.roundId === round.id).sort((a, b) => a.matchOrder - b.matchOrder) : [];
     };
 
     const finalRound = rounds[rounds.length - 1];

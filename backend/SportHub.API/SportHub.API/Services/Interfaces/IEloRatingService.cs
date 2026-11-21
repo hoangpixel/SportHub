@@ -8,5 +8,7 @@ namespace SportHub.API.Services.Interfaces
             double teamARating,
             double teamBRating,
             bool teamAWon);
+
+        EloCalculationResult Calculate(double teamARating, double teamBRating, Enums.EloOutcome outcome);
     }
 }

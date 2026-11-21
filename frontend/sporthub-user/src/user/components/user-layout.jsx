@@ -7,10 +7,13 @@ import {
 import { cn } from '@/services/utils';
 import { jwtDecode } from "jwt-decode";
 import { getAuthClaims } from '@/services/authz';
+import { canManageSeasons } from '@/services/season-contract';
 import axiosClient from '@/config/axiosClient';
 import { UserFooter } from './user-footer';
+import { useDrawerFocus } from '@/hooks/use-drawer-focus';
 
 const navLinks = [
+  { title: 'Bảng xếp hạng', href: '/leaderboard' },
   { title: 'Khám phá', href: '/' },
   { title: 'Đặt sân', href: '/venues' },
   { title: 'Tìm kèo', href: '/open-play' },
@@ -28,6 +31,12 @@ export function UserLayout({ children }) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const drawer = useDrawerFocus(mobileOpen, () => setMobileOpen(false));
+  useEffect(() => {
+    const desktop=window.matchMedia('(min-width: 1280px)');
+    const closeOnDesktop=()=>{if(desktop.matches)setMobileOpen(false);};
+    desktop.addEventListener('change',closeOnDesktop);return ()=>desktop.removeEventListener('change',closeOnDesktop);
+  },[]);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [chatWidgetOpen, setChatWidgetOpen] = useState(false);
   const [chatInput, setChatInput] = useState('');
@@ -37,6 +46,7 @@ export function UserLayout({ children }) {
   // 1. Lấy thông tin xác thực từ token và auth claims
   const token = typeof window !== 'undefined' ? localStorage.getItem('accessToken') : null;
   const { roles, username: authUsername, email: authEmail, isAuthenticated } = getAuthClaims();
+  const canAccessSeasons = canManageSeasons(getAuthClaims());
   let username = authUsername;
   let email = authEmail;
 
@@ -271,18 +281,18 @@ export function UserLayout({ children }) {
     <div className="min-h-screen bg-background text-foreground font-sans flex flex-col antialiased">
 
       {/* 2. Top Navbar */}
-      <header className="sticky top-0 z-50 border-b border-border/70 bg-card/90 backdrop-blur-md supports-[backdrop-filter]:bg-card/80">
+      <header inert={mobileOpen} className="sticky top-0 z-50 border-b border-border/70 bg-card/90 backdrop-blur-md supports-[backdrop-filter]:bg-card/80">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
 
           <Link to="/" className="flex items-center gap-2.5 text-xl font-black tracking-tight shrink-0 group">
-            <img src="/cr72.png" alt="SportHub" className="size-8 object-contain dark:hidden transition-transform group-hover:scale-105" />
-            <img src="/cr7-dark.png" alt="SportHub" className="size-8 object-contain hidden dark:block transition-transform group-hover:scale-105" />
+            <span className="hidden min-[360px]:contents"><img src="/cr72.png" alt="SportHub" className="size-8 object-contain dark:hidden transition-transform group-hover:scale-105" />
+            <img src="/cr7-dark.png" alt="SportHub" className="size-8 object-contain hidden dark:block transition-transform group-hover:scale-105" /></span>
             <span className="text-foreground tracking-tighter text-lg font-black">
               SPORT<span className="text-primary font-black">HUB</span>
             </span>
           </Link>
 
-          <nav className="hidden md:flex items-center gap-7" aria-label="Menu chính">
+          <nav className="hidden xl:flex items-center gap-4 whitespace-nowrap" aria-label="Menu chính">
             {navLinks.map((item) => {
               const active = activePath(pathname, item.href);
               return (
@@ -302,7 +312,7 @@ export function UserLayout({ children }) {
             })}
           </nav>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1 sm:gap-3">
             <button
               onClick={() => navigate('/venues')}
               className="flex size-9 items-center justify-center rounded-full hover:bg-muted transition-colors cursor-pointer text-muted-foreground hover:text-foreground"
@@ -383,10 +393,11 @@ export function UserLayout({ children }) {
 
                       <div className="my-1 border-t border-border" />
 
+                      {canAccessSeasons && <Link to="/admin/rank-seasons" className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent text-primary"><Trophy className="size-4"/> Quản lý mùa xếp hạng</Link>}
                       {canAccessAdmin && (
                         <Link
                           to="/admin"
-                          className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent text-amber-600 dark:text-amber-400 cursor-pointer"
+                          className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent text-amber-800 dark:text-amber-400 cursor-pointer"
                         >
                           <Shield className="size-4" /> Trang Quản trị (Admin)
                         </Link>
@@ -414,7 +425,8 @@ export function UserLayout({ children }) {
             )}
 
             <button
-              className="flex size-9 items-center justify-center rounded-lg hover:bg-muted md:hidden cursor-pointer"
+              ref={drawer.openerRef}
+              className="flex size-9 items-center justify-center rounded-lg hover:bg-muted xl:hidden cursor-pointer"
               onClick={() => setMobileOpen(true)}
               aria-label="Mở menu"
             >
@@ -426,9 +438,9 @@ export function UserLayout({ children }) {
 
       {/* Mobile Drawer */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 md:hidden">
+        <div className="fixed inset-0 z-50 xl:hidden">
           <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setMobileOpen(false)} />
-          <aside className="absolute right-0 top-0 h-full w-72 bg-card p-6 shadow-xl flex flex-col justify-between">
+          <aside ref={drawer.panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Menu người dùng" className="absolute right-0 top-0 h-full w-72 max-w-full bg-card p-6 shadow-xl flex flex-col justify-between overflow-y-auto">
             <div>
               <div className="flex items-center justify-between mb-6">
                 <span className="font-bold text-lg">Menu</span>
@@ -456,11 +468,12 @@ export function UserLayout({ children }) {
                 })}
               </nav>
             </div>
+            {canAccessSeasons && <Link to="/admin/rank-seasons" className="flex items-center gap-2 border-t pt-4 text-sm font-semibold text-primary"><Trophy className="size-4"/> Quản lý mùa xếp hạng</Link>}
             {canAccessAdmin && (
               <div className="border-t pt-4">
                 <Link
                   to="/admin"
-                  className="flex items-center gap-2 text-xs font-semibold text-amber-600 mb-2"
+                  className="flex items-center gap-2 text-xs font-semibold text-amber-800 mb-2"
                 >
                   <Shield className="size-4" /> Chuyển sang Admin Portal
                 </Link>
@@ -471,16 +484,16 @@ export function UserLayout({ children }) {
       )}
 
       {/* Main Body */}
-      <main className="flex-1 w-full">
+      <main inert={mobileOpen} className="flex-1 w-full">
         {children}
       </main>
 
       {/* Footer */}
-      <UserFooter />
+      <div inert={mobileOpen}><UserFooter /></div>
 
       {/* FLOATING CHAT WIDGET POPUP OVERLAY */}
       {chatWidgetOpen && (
-        <div className="fixed bottom-20 right-6 z-50 w-80 sm:w-96 rounded-2xl bg-card border border-border shadow-2xl overflow-hidden flex flex-col h-[480px] animate-in fade-in slide-in-from-bottom-5 duration-200">
+        <div inert={mobileOpen} className="fixed bottom-20 right-6 z-50 w-80 sm:w-96 rounded-2xl bg-card border border-border shadow-2xl overflow-hidden flex flex-col h-[480px] animate-in fade-in slide-in-from-bottom-5 duration-200">
           <div className="p-3.5 bg-primary text-primary-foreground flex items-center justify-between shrink-0 shadow-sm">
             <div className="flex items-center gap-2.5">
               <div className="flex size-8 items-center justify-center rounded-full bg-white/20 font-bold text-white text-xs border border-white/30">AD</div>
@@ -587,6 +600,7 @@ export function UserLayout({ children }) {
 
       {/* Floating Messenger Button */}
       <button
+        inert={mobileOpen}
         onClick={handleOpenSupportChat}
         className="fixed bottom-6 right-6 z-40 flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg hover:scale-110 transition-transform cursor-pointer"
         title="Chat hỗ trợ nhanh"

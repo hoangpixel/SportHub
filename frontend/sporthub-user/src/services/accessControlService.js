@@ -12,9 +12,10 @@ export const createRole = (data) => {
   return axiosClient.post('/admin/roles', data);
 };
 
-export const updateRolePermissions = (id, permissions) => {
+export const updateRolePermissions = (id, permissions, expectedPermissions) => {
   return axiosClient.put(`/admin/roles/${id}/permissions`, {
     permissions: Array.isArray(permissions) ? permissions : [permissions],
+    ...(expectedPermissions ? {expectedPermissions} : {}),
   });
 };
 

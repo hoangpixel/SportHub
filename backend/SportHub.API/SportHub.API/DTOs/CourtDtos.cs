@@ -105,24 +105,30 @@ namespace SportHub.API.DTOs
         public int PageSize { get; set; } = 10;
     }
 
-    public class CourtBaseSlotDto
+    public class CourtBaseSlotDto : CourtPeakHourDto
     {
         public int TimeSlotId { get; set; }
         public TimeSpan StartTime { get; set; }
         public TimeSpan EndTime { get; set; }
         public decimal Price { get; set; }
         public bool IsAvailable { get; set; } = true;
+        public bool IsPast { get; set; }
+        public bool IsOccupied { get; set; }
     }
 
     public class AutoGenerateCourtPricesDto
     {
+        [Range(1, 1440)]
         public int? DurationMinutes { get; set; }
         [Range(0, 9999999999d)]
         public decimal BasePrice { get; set; }
         [Range(0, 9999999999d)]
         public decimal? PeakPrice { get; set; }
+        [System.ComponentModel.Description("Peak start inclusive; start/end must be supplied together. Persisted on generated prices.")]
         public TimeSpan? PeakStartTime { get; set; }
+        [System.ComponentModel.Description("Peak end exclusive, including next midnight as 1.00:00:00 (24:00).")]
         public TimeSpan? PeakEndTime { get; set; }
+        [Range(0, 6)]
         public int? DayOfWeek { get; set; }
     }
 }

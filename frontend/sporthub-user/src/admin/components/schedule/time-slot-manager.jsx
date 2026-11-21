@@ -6,7 +6,7 @@ import { Label } from '@/components/ui/label';
 import { apiError, apiTime, timeText } from '@/services/venueService';
 import { showToast } from '@/services/toast';
 import { createTimeSlot, deactivateTimeSlot, getManagedTimeSlots, updateTimeSlot, generateStandardTimeSlots } from '@/services/timeSlotService';
-import { useRemote } from '@/components/shared/venue-api';
+import { useRemote, RemoteState } from '@/components/shared/venue-api';
 import { Plus, Clock, Edit2, Ban, CheckCircle } from 'lucide-react';
 import { cn } from '@/services/utils';
 
@@ -25,7 +25,7 @@ export function TimeSlotManager({ onUpdated }) {
       await action();
       setForm(blank);
       resource.reload();
-      if (onUpdated) onUpdated();
+      if (onUpdated) await onUpdated();
       showToast('Đã cập nhật khung giờ thành công!', 'success');
     } catch (failure) {
       setError(apiError(failure));
@@ -58,6 +58,8 @@ export function TimeSlotManager({ onUpdated }) {
   const handleQuickAdd = (start, end) => {
     setForm({ id: null, startTime: start, endTime: end });
   };
+
+  if (resource.loading || resource.error) return <RemoteState resource={resource} />;
 
   return (
     <div className="space-y-4 py-1">
@@ -165,6 +167,7 @@ export function TimeSlotManager({ onUpdated }) {
         </div>
 
         <div className="grid gap-2 sm:grid-cols-2 md:grid-cols-3 max-h-60 overflow-y-auto pr-1">
+          {resource.data?.length === 0 && <p>Chưa có khung giờ.</p>}
           {resource.data?.map((slot) => {
             const startText = timeText(slot.startTime);
             const endText = timeText(slot.endTime);

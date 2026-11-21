@@ -1,3 +1,6 @@
+import { venueCoordinatePayload } from '@/services/venue-map.mjs';
+import { getAuthClaims, hasRole } from '@/services/authz';
+
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Clock, MapPin, Plus, LandPlot, Eye, Edit, Trash2 } from 'lucide-react';
@@ -5,13 +8,17 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { PageHeader, Stars, StatusBadge, venueStatusMeta, FormModal } from '@/components/shared';
-import { courts as mockCourts, facilities, findUser, sports as mockSports, venues as initialVenues, users } from '@/services/mock-data';
-import { getOwnerVenues, getVenues, createVenue, updateVenue, findVenuePeople, apiError, getDefaultVenueImage, cleanVenueDescription, packVenueDescriptionWithFacilities, getVenueActiveFacilityNames, syncVenueFacilitiesFromDescription } from '@/services/venueService';
+import { PageHeader, StatusBadge, venueStatusMeta, FormModal } from '@/components/shared';
+
+import { apiTime, timeText, getOwnerVenues, getOwnerCourts, getAssignedVenues, getAssignedCourts, getSports, deactivateVenue, createVenue, updateVenue, findVenuePeople, apiError, getDefaultVenueImage, cleanVenueDescription, packVenueDescriptionWithFacilities, getVenueActiveFacilityNames, syncVenueFacilitiesFromDescription } from '@/services/venueService';
 import { showToast, confirmDeleteAlert } from '@/services/toast';
 
 export default function VenuesPage() {
+    const staffOnly = hasRole(['STAFF']) && !hasRole(['OWNER', 'ADMIN']);
     const [venueList, setVenueList] = useState([]);
+    const [loadError, setLoadError] = useState('');
+    const [sportsList, setSports] = useState([]);
+    const [courtsList, setCourts] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState('');
     const [sportFilter, setSportFilter] = useState('all');
@@ -22,43 +29,35 @@ export default function VenuesPage() {
     const [owners, setOwners] = useState([]);
 
     const loadOwners = () => {
-        findVenuePeople('OWNER')
-            .then(data => {
-                if (Array.isArray(data) && data.length > 0) {
-                    setOwners(data.map(u => ({ value: String(u.id), label: `${u.fullName || u.username} (@${u.username})` })));
-                } else {
-                    const fallbackOwners = users
-                        .filter(u => (u.roles && u.roles.includes('owner')) || u.role === 'owner')
-                        .map(u => ({ value: String(u.id), label: `${u.fullName} (${u.phone})` }));
-                    setOwners(fallbackOwners);
-                }
-            })
-            .catch(() => {
-                const fallbackOwners = users
-                    .filter(u => (u.roles && u.roles.includes('owner')) || u.role === 'owner')
-                    .map(u => ({ value: String(u.id), label: `${u.fullName} (${u.phone})` }));
-                setOwners(fallbackOwners);
-            });
+        const claims = getAuthClaims();
+        if (!claims.roles.includes('ADMIN')) {
+            setOwners(claims.userId ? [{ value: String(claims.userId), label: claims.username || 'Chủ sở hữu hiện tại' }] : []);
+            return;
+        }
+        findVenuePeople('OWNER').then(data => {
+            setOwners(data.map(user => ({ value: String(user.id), label: user.fullName || user.username })));
+        }).catch(error => showToast(apiError(error), 'error'));
     };
 
     const reload = () => {
         setIsLoading(true);
-        getOwnerVenues()
-            .catch(() => getVenues())
+        setLoadError('');
+        Promise.all([staffOnly ? getAssignedVenues() : getOwnerVenues(), getSports(), staffOnly ? getAssignedCourts() : getOwnerCourts()])
+            .then(([venues, sports, courts]) => { setSports(sports); setCourts(courts); return venues; })
             .then(data => {
                 if (Array.isArray(data)) {
                     const mapped = data.map(v => ({
                         ...v,
                         id: v.id,
                         name: v.name,
-                        phone: v.phoneNumber || '0901234567',
+                        phone: v.phoneNumber || '',
                         address: v.address || '',
                         province: v.city || '',
                         district: v.district || '',
                         ward: v.ward || '',
                         image: v.imageUrl || getDefaultVenueImage(v.name),
-                        openTime: v.openTime ? String(v.openTime).slice(0, 5) : '06:00',
-                        closeTime: v.closeTime ? String(v.closeTime).slice(0, 5) : '23:00',
+                        openTime: timeText(v.openTime),
+                        closeTime: timeText(v.closeTime),
                         courtCount: v.totalCourts ?? 0,
                         status: v.isActive ? 'active' : 'inactive',
                         ownerId: v.ownerId,
@@ -66,7 +65,7 @@ export default function VenuesPage() {
                         rawDescription: v.description || '',
                         description: cleanVenueDescription(v.description),
                         facilityIds: syncVenueFacilitiesFromDescription(v.id, v.description),
-                        rating: 5.0,
+                        rating: null,
                         reviewCount: 0
                     }));
                     setVenueList(mapped);
@@ -74,7 +73,7 @@ export default function VenuesPage() {
             })
             .catch(err => {
                 console.error('Lỗi tải danh sách cơ sở:', err);
-                setVenueList(initialVenues);
+                setLoadError(apiError(err));
             })
             .finally(() => setIsLoading(false));
     };
@@ -92,7 +91,8 @@ export default function VenuesPage() {
         { name: 'district', label: 'Quận / Huyện', type: 'district', required: true, defaultValue: 'Quận 1' },
         { name: 'ward', label: 'Phường / Xã', placeholder: 'VD: Phường Bến Nghé' },
         { name: 'address', label: 'Số nhà, Tên đường', required: true, placeholder: 'VD: 123 Nguyễn Huệ' },
-        { name: 'image', label: 'Hình ảnh cơ sở', type: 'image', folder: 'venues', placeholder: 'Nhập link ảnh cơ sở hoặc tải lên (để trống dùng ảnh mặc định)...', defaultImage: (fd) => getDefaultVenueImage(fd.name) },
+        { name: 'location', label: 'Vị trí trên bản đồ', type: 'venue-location' },
+        { name: 'image', label: 'Hình ảnh cơ sở', type: 'image', folder: 'venues', placeholder: 'Nhập đường dẫn ảnh cơ sở hoặc tải lên (để trống dùng ảnh mặc định)...', defaultImage: (fd) => getDefaultVenueImage(fd.name) },
         { name: 'openTime', label: 'Giờ mở cửa', required: true, placeholder: 'VD: 06:00' },
         { name: 'closeTime', label: 'Giờ đóng cửa', required: true, placeholder: 'VD: 23:00' },
         {
@@ -100,9 +100,7 @@ export default function VenuesPage() {
             label: 'Chủ sở hữu',
             type: 'select',
             required: true,
-            options: owners.length > 0 ? owners : users
-                .filter(u => (u.roles && u.roles.includes('owner')) || u.role === 'owner')
-                .map(u => ({ value: String(u.id), label: `${u.fullName} (${u.phone})` }))
+            options: owners
         },
         {
             name: 'status',
@@ -113,7 +111,7 @@ export default function VenuesPage() {
             options: [
                 { value: 'active', label: 'Hoạt động' },
                 { value: 'inactive', label: 'Tạm ngưng' },
-                { value: 'pending', label: 'Chờ duyệt' }
+
             ]
         }
     ];
@@ -136,8 +134,13 @@ export default function VenuesPage() {
         e.stopPropagation();
         const isConfirmed = await confirmDeleteAlert('Cơ sở thể thao', v.name);
         if (isConfirmed) {
-            setVenueList(prev => prev.filter(item => item.id !== v.id));
-            showToast(`Đã xóa cơ sở "${v.name}" thành công!`, 'success');
+            try {
+                await deactivateVenue(v.id);
+                setVenueList(prev => prev.map(item => item.id === v.id ? { ...item, status: 'inactive' } : item));
+                showToast(`Đã ngừng hoạt động cơ sở "${v.name}".`, 'success');
+            } catch (error) {
+                showToast(apiError(error), 'error');
+            }
         }
     };
 
@@ -145,8 +148,9 @@ export default function VenuesPage() {
         try {
             const activeFacilityNames = isEditMode && editingVenue
                 ? getVenueActiveFacilityNames(editingVenue.id, editingVenue.rawDescription)
-                : ['Bãi đỗ xe', 'Phòng thay đồ', 'Căng tin', 'Wifi'];
+                : [];
             const payload = {
+                ...venueCoordinatePayload(formData),
                 name: formData.name,
                 phoneNumber: formData.phone,
                 description: packVenueDescriptionWithFacilities(formData.description || '', activeFacilityNames),
@@ -156,8 +160,8 @@ export default function VenuesPage() {
                 address: formData.address,
                 imageUrl: (formData.image || '').trim() || getDefaultVenueImage(formData.name),
                 isActive: formData.status !== 'inactive',
-                openTime: formData.openTime ? `${formData.openTime}:00` : '06:00:00',
-                closeTime: formData.closeTime ? `${formData.closeTime}:00` : '23:00:00',
+                openTime: formData.openTime ? apiTime(formData.openTime) : null,
+                closeTime: formData.closeTime ? apiTime(formData.closeTime) : null,
                 ownerId: Number(formData.ownerId) || undefined
             };
 
@@ -184,16 +188,17 @@ export default function VenuesPage() {
 
         const matchesStatus = statusFilter === 'all' || v.status === statusFilter;
 
-        return matchesSearch && matchesStatus;
+        return matchesSearch && matchesStatus && (sportFilter === 'all' || courtsList.some(court => court.venueId === v.id && String(court.sportId) === sportFilter));
     });
 
     return (
         <div className="flex flex-col gap-6">
+            {loadError && <p role="alert">{loadError} <Button onClick={reload}>Thử lại</Button></p>}
             <PageHeader
                 title="Quản lý cơ sở thể thao"
                 description="Danh sách các chi nhánh, cơ sở thể thao và cụm sân trực thuộc hệ thống."
             >
-                <Button className="flex items-center gap-1.5" onClick={handleCreateNew}>
+                <Button disabled={staffOnly} className="flex items-center gap-1.5" onClick={handleCreateNew}>
                     <Plus className="size-4" /> Thêm cơ sở
                 </Button>
             </PageHeader>
@@ -210,11 +215,11 @@ export default function VenuesPage() {
                         />
                         <Select value={sportFilter} onValueChange={setSportFilter}>
                             <SelectTrigger className="sm:w-44">
-                                <SelectValue>{sportFilter === 'all' ? 'Tất cả môn' : (mockSports.find(s => String(s.id) === String(sportFilter))?.name || 'Tất cả môn')}</SelectValue>
+                                <SelectValue>{sportFilter === 'all' ? 'Tất cả môn' : (sportsList.find(s => String(s.id) === String(sportFilter))?.name || 'Tất cả môn')}</SelectValue>
                             </SelectTrigger>
                             <SelectContent>
                                 <SelectItem value="all">Tất cả môn</SelectItem>
-                                {mockSports.map((s) => (
+                                {sportsList.map((s) => (
                                     <SelectItem key={s.id} value={String(s.id)}>
                                         {s.name}
                                     </SelectItem>
@@ -279,7 +284,7 @@ export default function VenuesPage() {
                                             </span>
                                         </div>
                                         <div className="flex items-center justify-between pt-2 border-t text-xs">
-                                            <Stars value={v.rating || 5} />
+                                            <span>Chưa có đánh giá</span>
                                             <span className="text-muted-foreground">{v.reviewCount || 0} đánh giá</span>
                                         </div>
                                     </CardContent>
@@ -295,7 +300,7 @@ export default function VenuesPage() {
                                             variant="ghost"
                                             size="sm"
                                             className="h-8 px-2 text-muted-foreground hover:text-foreground"
-                                            onClick={(e) => handleEdit(v, e)}
+                                            disabled={staffOnly} onClick={(e) => handleEdit(v, e)}
                                             title="Chỉnh sửa cơ sở"
                                         >
                                             <Edit className="size-3.5" />
@@ -304,7 +309,7 @@ export default function VenuesPage() {
                                             variant="ghost"
                                             size="sm"
                                             className="h-8 px-2 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                                            onClick={(e) => handleDeleteClick(v, e)}
+                                            disabled={staffOnly} onClick={(e) => handleDeleteClick(v, e)}
                                             title="Xóa cơ sở"
                                         >
                                             <Trash2 className="size-3.5" />
@@ -322,7 +327,7 @@ export default function VenuesPage() {
                 onClose={() => setIsFormOpen(false)}
                 title={editingVenue ? 'Chỉnh sửa cơ sở thể thao' : 'Thêm cơ sở thể thao mới'}
                 initialValues={editingVenue}
-                fields={venueFields}
+                fields={venueFields.filter(field => editingVenue ? field.name !== 'ownerId' : field.name !== 'status')}
                 onSubmit={handleFormSubmit}
             />
         </div>

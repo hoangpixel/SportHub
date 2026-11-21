@@ -10,6 +10,8 @@
         public string? OwnerName { get; set; }
         public string Name { get; set; } = string.Empty;
         public string Address { get; set; } = string.Empty;
+        public decimal? Latitude { get; set; }
+        public decimal? Longitude { get; set; }
         public string? City { get; set; }
         public string? District { get; set; }
         public string? Description { get; set; }
@@ -22,7 +24,21 @@
         public TimeSpan? CloseTime { get; set; }
     }
 
-    public class CreateVenueDto
+    public class VenueCoordinatesDto : IValidatableObject
+    {
+        [Range(typeof(decimal), "-90", "90")]
+        public decimal? Latitude { get; set; }
+        [Range(typeof(decimal), "-180", "180")]
+        public decimal? Longitude { get; set; }
+
+        public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+        {
+            if (Latitude.HasValue != Longitude.HasValue)
+                yield return new ValidationResult("Cần cung cấp đồng thời vĩ độ và kinh độ.", [nameof(Latitude), nameof(Longitude)]);
+        }
+    }
+
+    public class CreateVenueDto : VenueCoordinatesDto
     {
         public int OwnerId { get; set; }
         [Required, StringLength(200)]
@@ -44,7 +60,7 @@
         public string? PhoneNumber { get; set; }
     }
 
-    public class UpdateVenueDto
+    public class UpdateVenueDto : VenueCoordinatesDto
     {
         [Required, StringLength(200)]
         public string Name { get; set; } = string.Empty;
@@ -87,7 +103,17 @@
         public bool IsClosed { get; set; } = false;
     }
 
-    public class CourtPriceDto
+    public class CourtPeakHourDto
+    {
+        [System.ComponentModel.Description("Explicit peak flag. Null means unknown legacy configuration, not a price-derived flag.")]
+        public bool? IsPeak { get; set; }
+        [System.ComponentModel.Description("Configured start inclusive. Start/end must be supplied together.")]
+        public TimeSpan? PeakStartTime { get; set; }
+        [System.ComponentModel.Description("Configured end exclusive; 24:00:00 (1.00:00:00 TimeSpan) is valid.")]
+        public TimeSpan? PeakEndTime { get; set; }
+    }
+
+    public class CourtPriceDto : CourtPeakHourDto
     {
         public int Id { get; set; }
         public int CourtId { get; set; }
@@ -101,7 +127,7 @@
         public bool IsActive { get; set; }
     }
 
-    public class SetCourtPriceDto
+    public class SetCourtPriceDto : CourtPeakHourDto
     {
         [Range(1, int.MaxValue)]
         public int TimeSlotId { get; set; }

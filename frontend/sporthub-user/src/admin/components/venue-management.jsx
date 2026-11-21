@@ -1,3 +1,5 @@
+import { VenueLocationPanel } from '@/components/shared/venue-location-panel';
+import { venueCoordinatePayload } from '@/services/venue-map.mjs';
 import { useState, useEffect, useRef } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { PageHeader } from '@/components/shared';
@@ -170,7 +172,7 @@ function OwnerVenueManagement() {
               )}
               <p className="text-sm">{[venue.address, venue.ward, venue.district, venue.city].filter(Boolean).join(', ')}</p>
               <p className="text-xs text-muted-foreground">
-                {venue.totalCourts} sân · {venue.isActive ? 'Hoạt động' : 'Ngừng hoạt động'} · {venue.ownerName || venue.ownerUsername || `Owner #${venue.ownerId}`}
+                {venue.totalCourts} sân · {venue.isActive ? 'Hoạt động' : 'Ngừng hoạt động'} · {venue.ownerName || venue.ownerUsername || `Chủ sân số ${venue.ownerId}`}
               </p>
               <div className="flex gap-3">
                 <Button variant="outline" onClick={() => setEditingVenue(venue)} className="flex items-center gap-1.5">
@@ -225,7 +227,7 @@ function ImageUploadField({ label = 'Đường dẫn ảnh', value, onChange, fo
         setLocalPreview('');
         showToast('Tải ảnh thành công!', 'success');
       } else {
-        throw new Error('Máy chủ không trả về URL ảnh.');
+        throw new Error('Máy chủ không trả về đường dẫn ảnh.');
       }
     } catch (err) {
       const msg = err.message || apiError(err) || 'Không thể tải ảnh lên.';
@@ -248,7 +250,7 @@ function ImageUploadField({ label = 'Đường dẫn ảnh', value, onChange, fo
             setLocalPreview('');
           }}
           maxLength={maxLength}
-          placeholder="Dán link ảnh hoặc bấm 'Tải ảnh từ máy'"
+          placeholder="Dán đường dẫn ảnh hoặc bấm 'Tải ảnh từ máy'"
         />
         <input
           ref={fileInputRef}
@@ -330,7 +332,7 @@ function VenueAddressSelector({ city, district, ward, onChange }) {
       })
       .catch(() => {
         if (active) {
-          setAddressError('Không thể kết nối API địa chỉ. Bạn có thể chuyển sang nhập tay.');
+          setAddressError('Không thể tải danh sách địa chỉ. Bạn có thể chuyển sang nhập tay.');
         }
       })
       .finally(() => {
@@ -402,7 +404,7 @@ function VenueAddressSelector({ city, district, ward, onChange }) {
     <div className="sm:col-span-2 space-y-3 p-3 bg-muted/20 border rounded-lg">
       <div className="flex items-center justify-between">
         <span className="text-xs font-semibold text-muted-foreground uppercase flex items-center gap-1">
-          <MapPin className="w-3.5 h-3.5" /> Chọn địa chỉ cơ sở (API Tỉnh / Huyện / Xã)
+          <MapPin className="w-3.5 h-3.5" /> Chọn địa chỉ cơ sở
         </span>
         <button
           type="button"
@@ -509,6 +511,7 @@ function VenueEditor({ initial, onCancel, onSaved }) {
     try {
       const payload = {
         ...form,
+        ...venueCoordinatePayload(form),
         imageUrl: (form.imageUrl || '').trim() || getDefaultVenueImage(form.name),
         ownerId: Number(form.ownerId || 0),
         openTime: form.openTime ? apiTime(form.openTime) : null,
@@ -563,6 +566,8 @@ function VenueEditor({ initial, onCancel, onSaved }) {
             required
             placeholder="VD: 123 Đường Cầu Giấy"
           />
+          <VenueLocationPanel latitude={form.latitude} longitude={form.longitude} address={form} disabled={saving}
+            onChange={coordinates => setForm(current => ({ ...current, ...coordinates }))} />
         </div>
 
         {/* Image upload field */}
@@ -615,7 +620,7 @@ function VenueEditor({ initial, onCancel, onSaved }) {
             <div>
               <span className="text-muted-foreground">Chủ sở hữu cơ sở: </span>
               <span className="font-semibold text-foreground">
-                {initial.ownerName || initial.ownerUsername || `ID #${initial.ownerId}`}
+                {initial.ownerName || initial.ownerUsername || `Mã tài khoản ${initial.ownerId}`}
               </span>
               {initial.ownerUsername && (
                 <span className="text-muted-foreground font-mono ml-1.5">(@{initial.ownerUsername})</span>

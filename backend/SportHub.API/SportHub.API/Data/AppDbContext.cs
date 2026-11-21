@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using SportHub.API.Entities;
 
 namespace SportHub.API.Data
@@ -22,6 +22,12 @@ namespace SportHub.API.Data
         public DbSet<Sport> Sports { get; set; }
 
         public DbSet<UserSportRank> UserSportRanks { get; set; }
+        public DbSet<RankSeason> RankSeasons { get; set; }
+        public DbSet<UserSeasonRankResult> UserSeasonRankResults { get; set; }
+        public DbSet<UserSeasonEnrollment> UserSeasonEnrollments { get; set; }
+        public DbSet<RankSeasonVoidAudit> RankSeasonVoidAudits { get; set; }
+        public DbSet<RankSeasonLifecycleAudit> RankSeasonLifecycleAudits { get; set; }
+        public DbSet<RankSeasonFinalizationAudit> RankSeasonFinalizationAudits { get; set; }
 
         public DbSet<Permission> Permissions { get; set; }
 
@@ -41,6 +47,32 @@ namespace SportHub.API.Data
         public DbSet<Team> Teams { get; set; }
         public DbSet<TeamMember> TeamMembers { get; set; }
         public DbSet<TeamInvitation> TeamInvitations { get; set; }
+
+        private void ProtectSeasonSnapshots()
+        {
+            if(ChangeTracker.Entries<RankSeasonFinalizationAudit>().Any(e=>e.State is EntityState.Modified or EntityState.Deleted))
+                throw new InvalidOperationException("Finalization decisions are append-only.");
+            if(ChangeTracker.Entries<RankSeasonLifecycleAudit>().Any(e=>e.State is EntityState.Modified or EntityState.Deleted))
+                throw new InvalidOperationException("Lifecycle decisions are append-only.");
+            if (ChangeTracker.Entries<RankSeasonVoidAudit>().Any(entry => entry.State is EntityState.Modified or EntityState.Deleted))
+                throw new InvalidOperationException("VOID decisions are immutable; no update or delete/reinsert.");
+            if (ChangeTracker.Entries<UserSeasonRankResult>().Any(entry => entry.State == EntityState.Modified))
+                throw new InvalidOperationException("Season snapshots are immutable; insert once and never overwrite.");
+            if (ChangeTracker.Entries<UserSeasonEnrollment>().Any(entry => entry.State == EntityState.Modified))
+                throw new InvalidOperationException("Season enrollment baselines are immutable.");
+        }
+
+        public override int SaveChanges(bool acceptAllChangesOnSuccess)
+        {
+            ProtectSeasonSnapshots();
+            return base.SaveChanges(acceptAllChangesOnSuccess);
+        }
+
+        public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+        {
+            ProtectSeasonSnapshots();
+            return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        }
 
         protected override void OnModelCreating(
             ModelBuilder modelBuilder)
@@ -107,6 +139,12 @@ namespace SportHub.API.Data
             modelBuilder.ApplyConfiguration(new Configurations.TeamConfiguration());
             modelBuilder.ApplyConfiguration(new Configurations.TeamMemberConfiguration());
             modelBuilder.ApplyConfiguration(new Configurations.TeamInvitationConfiguration());
+            modelBuilder.ApplyConfiguration(new Configurations.RankSeasonConfiguration());
+            modelBuilder.ApplyConfiguration(new Configurations.UserSeasonRankResultConfiguration());
+            modelBuilder.ApplyConfiguration(new Configurations.UserSeasonEnrollmentConfiguration());
+            modelBuilder.ApplyConfiguration(new Configurations.RankSeasonVoidAuditConfiguration());
+            modelBuilder.ApplyConfiguration(new Configurations.RankSeasonLifecycleAuditConfiguration());
+            modelBuilder.ApplyConfiguration(new Configurations.RankSeasonFinalizationAuditConfiguration());
 
             // DBML already specifies a unique role name; enforce races at the database boundary.
             modelBuilder.Entity<Role>().Property(r => r.Name).HasMaxLength(50);

@@ -2,6 +2,29 @@
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
 
+:root {
+  --schedule-peak-color: #b45309;
+  --schedule-peak-bg: color-mix(in srgb, #f59e0b 20%, var(--card));
+}
+
+.schedule-peak-swatch {
+  border: 1px solid var(--schedule-peak-color);
+  background: var(--schedule-peak-bg);
+}
+
+.schedule-matrix .schedule-peak-header,
+.schedule-matrix .schedule-peak-cell {
+  background: var(--schedule-peak-bg);
+}
+
+.schedule-matrix .schedule-peak-header {
+  color: var(--foreground);
+}
+
+.schedule-matrix [data-peak-unknown="true"] {
+  border-bottom-style: dashed;
+}
+
 @custom-variant dark (&:where([data-theme=dark], .dark, .dark *));
 
 @theme inline {
@@ -59,15 +82,15 @@
   --card-foreground: #0f172a;
   --popover: #ffffff;
   --popover-foreground: #0f172a;
-  --primary: #059669;
+  --primary: #047857;
   --primary-foreground: #ffffff;
   --secondary: #f1f5f9;
   --secondary-foreground: #0f172a;
   --muted: #f1f5f9;
-  --muted-foreground: #64748b;
+  --muted-foreground: #586980;
   --accent: #f1f5f9;
   --accent-foreground: #0f172a;
-  --destructive: #ef4444;
+  --destructive: #b91c1c;
   --destructive-foreground: #ffffff;
   --success: #10b981;
   --success-foreground: #ffffff;
@@ -84,7 +107,7 @@
   --radius: 0.85rem;
   --sidebar: #ffffff;
   --sidebar-foreground: #0f172a;
-  --sidebar-primary: #059669;
+  --sidebar-primary: #047857;
   --sidebar-primary-foreground: #ffffff;
   --sidebar-accent: #f1f5f9;
   --sidebar-accent-foreground: #0f172a;
@@ -116,14 +139,14 @@ html.dark,
   --popover: #182238;
   --popover-foreground: #f8fafc;
   --primary: #10b981;
-  --primary-foreground: #ffffff;
+  --primary-foreground: #052e24;
   --secondary: #1a253a;
   --secondary-foreground: #f8fafc;
   --muted: #1a253a;
   --muted-foreground: #94a9c9;
   --accent: #1e2c44;
   --accent-foreground: #f8fafc;
-  --destructive: #f43f5e;
+  --destructive: #fb7185;
   --destructive-foreground: #ffffff;
   --success: #10b981;
   --success-foreground: #ffffff;
@@ -200,7 +223,7 @@ html.dark,
 @media (prefers-reduced-motion: reduce) { .sports-subpage-card { transition: none; } .sports-subpage-card:hover { transform: none; } }
 @media (min-width: 768px) { .subpage-heading { flex-direction: row; align-items: flex-end; justify-content: space-between; } }
 @media (max-width: 1100px) { .league-hero { grid-template-columns: 180px minmax(0, 1fr); padding-left: 20px; padding-right: 20px; }.hero-match-grid { grid-template-columns: repeat(2, 1fr); }.sports-workspace { margin-left: 0; margin-right: 0; }.mini-stats { margin-left: 16px; margin-right: 16px; }.game-row { grid-template-columns: 58px minmax(110px, 1fr) 45px repeat(3, 52px); }.game-row > :nth-last-child(-n+2) { display: none; } }
-@media (max-width: 1024px) { .sports-rail { transform: translateX(-100%); width: 250px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25); } .sports-rail-open { transform: translateX(0); } .sports-content { margin-left: 0; } }
+@media (max-width: 1023px) { .sports-rail { transform: translateX(-100%); width: 250px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25); } .sports-rail-open { transform: translateX(0); } .sports-content { margin-left: 0; } }
 @media (max-width: 760px) { .sports-header { height: 60px; gap: 10px; padding: 0 16px; }.sports-wordmark { display: block; }.sports-header .sports-wordmark { font-size: 18px; }.league-hero { display: flex; flex-direction: column; padding: 20px 16px 24px; }.hero-copy { flex: 0 0 auto; }.circle-control { align-self: flex-start; }.league-ball { width: 64px; height: 64px; margin-top: -8px; }.league-ball svg { width: 32px; }.hero-copy h1 { margin-bottom: 12px; }.hero-match-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }.match-card { padding: 11px; }.match-teams { font-size: 11px; }.sports-workspace { display: block; margin: 0; }.workspace-tabs { overflow-x: auto; justify-content: flex-start; gap: 16px; padding: 12px 16px; }.workspace-tab { min-width: 62px; }.standings-panel { border-left: 0; border-top: 1px solid var(--border); }.games-panel { padding: 18px 12px; overflow-x: auto; }.panel-heading { min-width: 610px; }.league-row, .games-list { min-width: 650px; }.heading-actions { display: none; }.mini-stats { grid-template-columns: repeat(2, 1fr); margin: 14px 12px 24px; }.gallery-strip { padding: 12px; } }
 
 /* ============================================================

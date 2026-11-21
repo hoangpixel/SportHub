@@ -32,6 +32,9 @@ public class TournamentRoundDto
 
 public class TournamentMatchDto
 {
+    public int? RankSeasonId { get; set; }
+    public DateTime? RatingProcessedAt { get; set; }
+    public long? ResultSequence { get; set; }
     public int Id { get; set; }
     public int TournamentId { get; set; }
     public int RoundId { get; set; }
@@ -43,8 +46,18 @@ public class TournamentMatchDto
     public string? Team1Name { get; set; }
     public int? Team2Id { get; set; }
     public string? Team2Name { get; set; }
-    public int Team1Score { get; set; }
-    public int Team2Score { get; set; }
+    public int? Team1Score { get; set; }
+    public int? Team2Score { get; set; }
+    public string? ResultKind { get; set; }
+    public string? RatingOutcome { get; set; }
+    public DateTime? ResultAuditedAt { get; set; }
+    public string? RatingPolicy { get; set; }
+    public int? ForfeitingTeamId { get; set; }
+    public string? Reason { get; set; }
+    public string? TieBreakType { get; set; }
+    public int? TieBreakWinnerTeamId { get; set; }
+    public int? TieBreakRecordedBy { get; set; }
+    public DateTime? TieBreakRecordedAt { get; set; }
     public int? WinnerTeamId { get; set; }
     public string? WinnerTeamName { get; set; }
     public int? NextMatchId { get; set; }
@@ -65,7 +78,21 @@ public class ScheduleMatchRequest
 
 public class RecordMatchResultRequest
 {
-    public int Team1Score { get; set; }
-    public int Team2Score { get; set; }
+    public int? Team1Score { get; set; }
+    public int? Team2Score { get; set; }
     public int? WinnerTeamId { get; set; }
+    public string Kind { get; set; } = "NORMAL";
+    public int? ForfeitingTeamId { get; set; }
+    public string? Reason { get; set; }
+    public string? TieBreakType { get; set; }
+    public int? TieBreakWinnerTeamId { get; set; }
+    public Rank.MatchResultCommand ToCommand() => new(Team1Score, Team2Score, WinnerTeamId, Kind,
+        TieBreakWinnerTeamId, TieBreakType, ForfeitingTeamId, Reason);
+}
+
+public sealed class StartMatchRequest
+{
+    [System.ComponentModel.DataAnnotations.Required]
+    [System.ComponentModel.DataAnnotations.MinLength(2)]
+    public List<int> UserIds { get; set; } = [];
 }

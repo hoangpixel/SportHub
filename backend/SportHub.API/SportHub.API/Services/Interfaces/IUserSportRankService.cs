@@ -8,7 +8,7 @@ public interface IUserSportRankService
         int userId,
         int sportId);
 
-    Task CreateUserSportRankAsync(
+    Task<bool> CreateUserSportRankAsync(
         int userId,
         int sportId);
 

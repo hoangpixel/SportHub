@@ -31,7 +31,7 @@ namespace SportHub.API.Data.Seed
                             "USER" => "Người dùng hệ thống",
                             "OWNER" => "Chủ sân thể thao",
                             "STAFF" => "Nhân viên hỗ trợ và quản lý giải đấu/kết quả trận",
-                            "ADMIN" => "Quản trị viên toàn hệ thống",
+                            "ADMIN" => "Quản trị hệ thống theo quyền được cấp; quyền mùa giải cấp riêng",
                             _ => null
                         },
                         CreatedAt = DateTime.Now

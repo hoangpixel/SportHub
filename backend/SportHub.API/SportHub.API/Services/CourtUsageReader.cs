@@ -13,7 +13,7 @@ public record CurrentBookingResult(bool IsKnown, CurrentBooking? Booking);
 
 public class CourtUsageReader(AppDbContext context, ILogger<CourtUsageReader> logger)
 {
-    public const string UnavailableMessage = "Chưa xác minh được dữ liệu Booking/Match. Cần kiểm tra tích hợp database trước khi xác nhận lịch trống hoặc thay đổi lịch sân.";
+    public const string UnavailableMessage = "Chưa xác minh được lượt đặt sân, lịch thi đấu và phiên sử dụng sân. Vui lòng thử lại hoặc liên hệ quản trị viên.";
     public static DateTime LocalNow => DateTime.UtcNow.AddHours(7);
 
     public virtual async Task<CourtUsageResult> ReadAsync(int courtId, DateTime from, DateTime? until = null)
