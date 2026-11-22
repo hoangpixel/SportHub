@@ -45,5 +45,15 @@ public sealed class TournamentBracketTests : IDisposable
         Assert.NotNull(controller);
     }
 
+    [Fact]
+    public void EightTeamSingleEliminationSeedPairsMatchTheFixedBracketRouting()
+    {
+        var pairs = TournamentBracketStore.SingleEliminationSeedPairs();
+
+        Assert.Equal(
+            new[] { (1, 8, 1, "TEAM1"), (4, 5, 1, "TEAM2"), (2, 7, 2, "TEAM1"), (3, 6, 2, "TEAM2") },
+            pairs);
+    }
+
     public void Dispose() => context.Dispose();
 }

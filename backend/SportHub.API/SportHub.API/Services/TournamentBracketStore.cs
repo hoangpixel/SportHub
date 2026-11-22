@@ -211,19 +211,35 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
         var value = await routing.ExecuteScalarAsync();
         if (value is null || value == DBNull.Value) return false;
         await using var transaction = await context.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted);
-        await RankSeasonWriteLock.AcquireAsync(context, Convert.ToInt32(value));
-        await using var lifecycle = CreateCommand("SELECT status FROM tournaments WHERE id=@id AND bracket_type='SINGLE_ELIMINATION' AND max_teams=8 FOR UPDATE", ("@id", tournamentId));
-        if (Convert.ToString(await lifecycle.ExecuteScalarAsync()) != "REGISTRATION_CLOSED") return false;
-        if (!await context.Users.AnyAsync(u => u.Id == userId && u.Status == Enums.UserStatus.Active &&
-            u.UserRoles.Any(ur => ur.Role.RolePermissions.Any(p => p.Permission.Name == Helpers.Permissions.ManageTournaments)))) return false;
-        await using var existing = CreateCommand("SELECT COUNT(*) FROM matches WHERE tournament_id=@id", ("@id", tournamentId));
-        if (Convert.ToInt32(await existing.ExecuteScalarAsync()) != 0) return false;
-        await using var teams = CreateCommand("SELECT COUNT(*) FROM tournament_teams WHERE tournament_id=@id AND registration_status='APPROVED'", ("@id", tournamentId));
-        if (Convert.ToInt32(await teams.ExecuteScalarAsync()) != 8) return false;
-        var success = await GenerateSingleEliminationBracketCoreAsync(tournamentId, userId);
-        if (success) await transaction.CommitAsync();
-        return success;
+        try
+        {
+            await RankSeasonWriteLock.AcquireAsync(context, Convert.ToInt32(value));
+            await using var lifecycle = CreateCommand("SELECT status FROM tournaments WHERE id=@id AND bracket_type='SINGLE_ELIMINATION' AND max_teams=8 FOR UPDATE", ("@id", tournamentId));
+            if (Convert.ToString(await lifecycle.ExecuteScalarAsync()) != "REGISTRATION_CLOSED") return false;
+            if (!await context.Users.AnyAsync(u => u.Id == userId && u.Status == Enums.UserStatus.Active &&
+                u.UserRoles.Any(ur => ur.Role.RolePermissions.Any(p => p.Permission.Name == Helpers.Permissions.ManageTournaments)))) return false;
+            await using var existing = CreateCommand("SELECT COUNT(*) FROM matches WHERE tournament_id=@id", ("@id", tournamentId));
+            if (Convert.ToInt32(await existing.ExecuteScalarAsync()) != 0) return false;
+            await using var teams = CreateCommand("SELECT COUNT(*) FROM tournament_teams WHERE tournament_id=@id AND registration_status='APPROVED'", ("@id", tournamentId));
+            if (Convert.ToInt32(await teams.ExecuteScalarAsync()) != 8) return false;
+            var success = await GenerateSingleEliminationBracketCoreAsync(tournamentId, userId);
+            if (success) await transaction.CommitAsync();
+            return success;
+        }
+        catch
+        {
+            await transaction.RollbackAsync();
+            throw;
+        }
     }
+
+    internal static (int Team1Seed, int Team2Seed, int SemiFinalMatch, string SemiFinalSlot)[] SingleEliminationSeedPairs() =>
+        [
+            (1, 8, 1, "TEAM1"),
+            (4, 5, 1, "TEAM2"),
+            (2, 7, 2, "TEAM1"),
+            (3, 6, 2, "TEAM2")
+        ];
 
     private async Task<bool> GenerateSingleEliminationBracketCoreAsync(int tournamentId, int userId)
     {
@@ -300,17 +316,19 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
         int? GetTeam(int seedIndex) => teams.Count > seedIndex ? teams[seedIndex] : null;
 
         // 5. Insert Quarter-Final Matches (Matches 1..4, Round 1)
-        // QF 1: Seed 1 vs Seed 8 -> into SF1 (TEAM1)
-        await InsertQfMatch(tournamentId, r1Id, 1, sf1MatchId, "TEAM1", GetTeam(0), GetTeam(7));
-
-        // QF 2: Seed 4 vs Seed 5 -> into SF1 (TEAM2)
-        await InsertQfMatch(tournamentId, r1Id, 2, sf1MatchId, "TEAM2", GetTeam(3), GetTeam(4));
-
-        // QF 3: Seed 2 vs Seed 7 -> into SF2 (TEAM1)
-        await InsertQfMatch(tournamentId, r1Id, 3, sf2MatchId, "TEAM1", GetTeam(1), GetTeam(6));
-
-        // QF 4: Seed 3 vs Seed 6 -> into SF2 (TEAM2)
-        await InsertQfMatch(tournamentId, r1Id, 4, sf2MatchId, "TEAM2", GetTeam(2), GetTeam(5));
+        var semiFinalMatches = new[] { sf1MatchId, sf2MatchId };
+        var matchNumber = 1;
+        foreach (var (team1Seed, team2Seed, semiFinalMatch, semiFinalSlot) in SingleEliminationSeedPairs())
+        {
+            await InsertQfMatch(
+                tournamentId,
+                r1Id,
+                matchNumber++,
+                semiFinalMatches[semiFinalMatch - 1],
+                semiFinalSlot,
+                GetTeam(team1Seed - 1),
+                GetTeam(team2Seed - 1));
+        }
 
         return true;
     }
