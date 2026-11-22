@@ -1,5 +1,6 @@
 using System.Reflection;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SportHub.API.Controllers;
 using SportHub.API.Data;
@@ -22,6 +23,21 @@ public sealed class RankedMatchDomainTests
     [InlineData(nameof(TournamentBracketController.GenerateBracket),Permissions.ManageTournaments)]
     public void MutationsRequireCurrentOperationalPermission(string action,string permission) =>
         Assert.Equal(permission,typeof(TournamentBracketController).GetMethod(action)!.GetCustomAttribute<AuthorizeAttribute>()!.Policy);
+
+    [Theory]
+    [InlineData(nameof(TournamentBracketController.StartMatch), "/api/staff/matches/{id:int}/start")]
+    [InlineData(nameof(TournamentBracketController.RecordResult), "/api/staff/matches/{id:int}/result")]
+    public void StaffMatchLifecycleRoutesRemainCompatible(string action, string staffRoute)
+    {
+        var routes = typeof(TournamentBracketController).GetMethod(action)!
+            .GetCustomAttributes<HttpPostAttribute>()
+            .Select(route => route.Template)
+            .OfType<string>()
+            .ToArray();
+
+        Assert.Contains(staffRoute, routes);
+        Assert.Contains(routes, route => route.Contains("matches/{id:int}"));
+    }
 
     [Fact]
     public async Task ExplicitUnapprovedPolicyRemainsFailClosed()

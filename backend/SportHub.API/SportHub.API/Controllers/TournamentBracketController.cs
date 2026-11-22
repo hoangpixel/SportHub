@@ -73,6 +73,7 @@ public class TournamentBracketController(TournamentBracketStore store) : Control
 
     [Authorize(Policy = Permissions.ManageMatches)]
     [HttpPost("matches/{id:int}/result")]
+    [HttpPost("/api/staff/matches/{id:int}/result")]
     public async Task<IActionResult> RecordResult(int id, [FromBody] RecordMatchResultRequest request)
     {
         var (success, error) = await store.RecordResultAsync(id, request.ToCommand(), GetCurrentUserId(), HttpContext.RequestAborted);
@@ -90,6 +91,7 @@ public class TournamentBracketController(TournamentBracketStore store) : Control
 
     [Authorize(Policy = Permissions.ManageMatches)]
     [HttpPost("matches/{id:int}/start")]
+    [HttpPost("/api/staff/matches/{id:int}/start")]
     public async Task<IActionResult> StartMatch(int id, [FromBody] StartMatchRequest request)
     {
         var result = await store.StartMatchAsync(id, request.UserIds, GetCurrentUserId(), HttpContext.RequestAborted);
