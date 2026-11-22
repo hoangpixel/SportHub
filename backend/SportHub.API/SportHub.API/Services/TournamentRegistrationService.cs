@@ -244,6 +244,46 @@ public sealed class TournamentRegistrationService(AppDbContext context, MatchInt
         return results;
     }
 
+    public async Task<object> EligibleTeamsAsync(int tournamentId, int actor, CancellationToken token)
+    {
+        var tournament = await ReadAsync(tournamentId, token: token) ?? throw new TeamException(404, "Tournament not found.");
+        return await context.Teams.AsNoTracking()
+            .Where(team => team.OwnerUserId == actor && team.SportId == tournament.SportId && team.Status == "ACTIVE")
+            .OrderBy(team => team.Name).Select(team => new { team.Id, team.Name }).ToListAsync(token);
+    }
+
+    public async Task<object> ListMineAsync(int tournamentId, int actor, CancellationToken token)
+    {
+        if (await ReadAsync(tournamentId, token: token) is null) throw new TeamException(404, "Tournament not found.");
+        await using var query = sql.Command("""
+            SELECT tt.id,tt.team_id,team.Name,tt.registration_status,tt.registered_at
+            FROM tournament_teams tt JOIN Teams team ON team.Id=tt.team_id
+            WHERE tt.tournament_id=@id AND team.OwnerUserId=@actor ORDER BY tt.id
+            """, ("@id", tournamentId), ("@actor", actor));
+        return await ReadRegistrationSummariesAsync(query, token);
+    }
+
+    public async Task<object> ApprovedTeamsAsync(int tournamentId, CancellationToken token)
+    {
+        if (await ReadAsync(tournamentId, token: token) is null) throw new TeamException(404, "Tournament not found.");
+        await using var query = sql.Command("""
+            SELECT tt.id,tt.team_id,team.Name,tt.registration_status,tt.registered_at
+            FROM tournament_teams tt JOIN Teams team ON team.Id=tt.team_id
+            WHERE tt.tournament_id=@id AND tt.registration_status='APPROVED' ORDER BY tt.seed_number,tt.id
+            """, ("@id", tournamentId));
+        return await ReadRegistrationSummariesAsync(query, token);
+    }
+
+    private static async Task<List<object>> ReadRegistrationSummariesAsync(System.Data.Common.DbCommand query, CancellationToken token)
+    {
+        var rows = new List<object>();
+        await using var reader = await query.ExecuteReaderAsync(token);
+        while (await reader.ReadAsync(token))
+            rows.Add(new { Id = reader.GetInt32(0), TeamId = reader.GetInt32(1), TeamName = reader.GetString(2),
+                RegistrationStatus = reader.GetString(3), RegisteredAt = reader.IsDBNull(4) ? (DateTime?)null : reader.GetDateTime(4) });
+        return rows;
+    }
+
     private async Task ValidateNominees(int teamId, IReadOnlyCollection<int> users, TournamentDefinition tournament, CancellationToken token)
     {
         if (users.Count is < 1 or > 100 || users.Any(id => id <= 0) || users.Distinct().Count() != users.Count) throw new ArgumentException("Nominate 1..100 unique active members.");

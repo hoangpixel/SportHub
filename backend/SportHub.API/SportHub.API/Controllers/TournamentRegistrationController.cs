@@ -53,4 +53,18 @@ public sealed class TournamentRegistrationController(TournamentRegistrationServi
     [HttpGet("{id:int}/registrations")]
     public async Task<IActionResult> List(int id, CancellationToken token) =>
         Ok(await tournaments.ListAsync(id, Actor, token));
+
+    [Authorize(Policy = TournamentRegistrationService.RegistrationPolicy)]
+    [HttpGet("{id:int}/registrations/my")]
+    public async Task<IActionResult> Mine(int id, CancellationToken token) =>
+        Ok(await tournaments.ListMineAsync(id, Actor, token));
+
+    [Authorize(Policy = TournamentRegistrationService.RegistrationPolicy)]
+    [HttpGet("{id:int}/eligible-teams")]
+    public async Task<IActionResult> EligibleTeams(int id, CancellationToken token) =>
+        Ok(await tournaments.EligibleTeamsAsync(id, Actor, token));
+
+    [HttpGet("{id:int}/approved-teams")]
+    public async Task<IActionResult> ApprovedTeams(int id, CancellationToken token) =>
+        Ok(await tournaments.ApprovedTeamsAsync(id, token));
 }

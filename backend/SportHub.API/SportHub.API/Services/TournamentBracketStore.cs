@@ -35,7 +35,7 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
                    t.start_date, t.end_date, t.status, t.bracket_type, COALESCE(t.match_duration_minutes, 90),
                    COALESCE(t.entry_fee, 0), COALESCE(t.max_teams, 8),
                    (SELECT COUNT(1) FROM tournament_teams tt WHERE tt.tournament_id = t.id) AS reg_teams,
-                   (SELECT COUNT(1) FROM matches m WHERE m.tournament_id = t.id) AS match_count
+                   (SELECT COUNT(1) FROM matches m WHERE m.tournament_id = t.id) AS match_count, t.registration_start, t.registration_end, (SELECT COUNT(*) FROM tournament_teams approved WHERE approved.tournament_id=t.id AND approved.registration_status='APPROVED')
             FROM tournaments t
             LEFT JOIN sports s ON t.sport_id = s.Id
             LEFT JOIN venues v ON t.venue_id = v.id
@@ -62,7 +62,7 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
                 EntryFee = reader.GetDecimal(12),
                 MaxTeams = reader.GetInt32(13),
                 RegisteredTeamsCount = reader.GetInt32(14),
-                MatchesCount = reader.GetInt32(15)
+                MatchesCount = reader.GetInt32(15), RegistrationStart = reader.IsDBNull(16) ? null : reader.GetDateTime(16), RegistrationEnd = reader.IsDBNull(17) ? null : reader.GetDateTime(17), ApprovedTeamsCount = reader.GetInt32(18)
             });
         }
         return list;
@@ -76,7 +76,7 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
                    t.start_date, t.end_date, t.status, t.bracket_type, COALESCE(t.match_duration_minutes, 90),
                    COALESCE(t.entry_fee, 0), COALESCE(t.max_teams, 8),
                    (SELECT COUNT(1) FROM tournament_teams tt WHERE tt.tournament_id = t.id) AS reg_teams,
-                   (SELECT COUNT(1) FROM matches m WHERE m.tournament_id = t.id) AS match_count
+                   (SELECT COUNT(1) FROM matches m WHERE m.tournament_id = t.id) AS match_count, t.registration_start, t.registration_end, (SELECT COUNT(*) FROM tournament_teams approved WHERE approved.tournament_id=t.id AND approved.registration_status='APPROVED')
             FROM tournaments t
             LEFT JOIN sports s ON t.sport_id = s.Id
             LEFT JOIN venues v ON t.venue_id = v.id
@@ -103,7 +103,7 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
             EntryFee = reader.GetDecimal(12),
             MaxTeams = reader.GetInt32(13),
             RegisteredTeamsCount = reader.GetInt32(14),
-            MatchesCount = reader.GetInt32(15)
+            MatchesCount = reader.GetInt32(15), RegistrationStart = reader.IsDBNull(16) ? null : reader.GetDateTime(16), RegistrationEnd = reader.IsDBNull(17) ? null : reader.GetDateTime(17), ApprovedTeamsCount = reader.GetInt32(18)
         };
     }
 
