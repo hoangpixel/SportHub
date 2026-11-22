@@ -13,6 +13,7 @@ namespace SportHub.API.Controllers;
 public sealed class PersonalMatchHistoryController(PersonalMatchHistoryReader reader) : ControllerBase
 {
     [HttpGet("me")]
+    [HttpGet("/api/users/me/match-history")]
     public async Task<IActionResult> Mine(CancellationToken token, int? sportId=null, int? rankSeasonId=null,
         string? result=null, int page=1, int size=20)
     {

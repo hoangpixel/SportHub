@@ -99,7 +99,10 @@ public sealed class PersonalMatchHistoryTests
     {
         Assert.NotNull(typeof(PersonalMatchHistoryController).GetCustomAttribute<AuthorizeAttribute>());
         var action=typeof(PersonalMatchHistoryController).GetMethod("Mine")!;
-        Assert.NotNull(action.GetCustomAttribute<HttpGetAttribute>());
+        Assert.NotEmpty(action.GetCustomAttributes<HttpGetAttribute>());
+        var routes=action.GetCustomAttributes<HttpGetAttribute>().Select(route=>route.Template).ToArray();
+        Assert.Contains("me",routes);
+        Assert.Contains("/api/users/me/match-history",routes);
         Assert.DoesNotContain(action.GetParameters(),p=>p.Name=="userId");
         var sql=PersonalMatchHistoryRepository.DataSql;
         Assert.Contains("p.user_id=@actor",sql);Assert.Contains("m.rank_season_id=@season",sql);Assert.Contains("p.result=@result",sql);
