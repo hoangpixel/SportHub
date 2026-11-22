@@ -1,0 +1,53 @@
+export const matchStates={SCHEDULED:'Chưa bắt đầu',IN_PROGRESS:'Đang thi đấu',COMPLETED:'Đã hoàn tất'};
+export const tournamentStates={DRAFT:'Bản nháp',REGISTRATION_OPEN:'Đang đăng ký',REGISTRATION_CLOSED:'Đã khóa đăng ký',ONGOING:'Đang thi đấu',COMPLETED:'Đã kết thúc'};
+export const nextTournamentStatus={DRAFT:'REGISTRATION_OPEN',REGISTRATION_OPEN:'REGISTRATION_CLOSED',REGISTRATION_CLOSED:'ONGOING',ONGOING:'COMPLETED'};
+const positive=v=>Number.isSafeInteger(Number(v))&&Number(v)>0;
+export function nominatedUsers(text){
+  const values=text.trim().split(/[\s,;]+/).filter(Boolean).map(Number);
+  if(!values.length||values.length>100||values.some(v=>!positive(v))||new Set(values).size!==values.length)throw new Error('Cần 1–100 mã người chơi khác nhau, là số nguyên dương.');
+  return values;
+}
+export function matchCapabilities(state,canManage){
+  const teams=state?.team1Id&&state?.team2Id&&state.team1Id!==state.team2Id;
+  const ongoing=!!canManage&&teams&&state.bracketType==='SINGLE_ELIMINATION'&&state.tournamentStatus==='ONGOING';
+  const roster=state?.players||[];
+  return {start:!!(ongoing&&state.status==='SCHEDULED'&&[state.team1Id,state.team2Id].every(t=>roster.some(p=>p.tournamentTeamId===t&&p.eligible))),
+    result:!!(ongoing&&state.status==='IN_PROGRESS'),walkover:!!(ongoing&&state.status==='SCHEDULED'&&roster.length),completed:state?.status==='COMPLETED'};
+}
+export function startCommand(state,users,canManage=true){
+  const selected=new Set(users);
+  if(!matchCapabilities(state,canManage).start||!users.length||selected.size!==users.length||users.some(u=>!state.players.some(p=>p.userId===u&&p.eligible))||
+    ![state.team1Id,state.team2Id].every(t=>state.players.some(p=>p.tournamentTeamId===t&&selected.has(p.userId))))throw new Error('Chọn người chơi đủ điều kiện từ danh sách đã chốt ở cả hai đội.');
+  return {userIds:[...users]};
+}
+export function resultCommand(state,draft,canManage=true){
+  const allowed=matchCapabilities(state,canManage),kind=draft.kind||'NORMAL';
+  if(kind==='WALKOVER'||kind==='FORFEIT'){
+    if(!(kind==='WALKOVER'?allowed.walkover:allowed.result))throw new Error('Trạng thái trận không cho phép kết quả hành chính này.');
+    const team=Number(draft.forfeitingTeamId),reason=(draft.reason||'').trim();
+    if(![state.team1Id,state.team2Id].includes(team)||!reason||reason.length>500)throw new Error('Chọn đội bỏ cuộc và nhập lý do 1–500 ký tự.');
+    return {kind,forfeitingTeamId:team,reason};
+  }
+  if(kind!=='NORMAL'||!allowed.result)throw new Error('Chỉ nhập tỉ số sau khi máy chủ xác nhận trận đã bắt đầu.');
+  const a=Number(draft.team1Score),b=Number(draft.team2Score);
+  if(draft.team1Score===''||draft.team2Score===''||![a,b].every(v=>Number.isInteger(v)&&v>=0&&v<=2147483647))throw new Error('Tỉ số phải là số nguyên không âm.');
+  const command={kind:'NORMAL',team1Score:a,team2Score:b};
+  if(a===b){
+    const winner=Number(draft.tieBreakWinnerTeamId),type=(draft.tieBreakType||'').trim();
+    if(![state.team1Id,state.team2Id].includes(winner)||!type||type.length>50)throw new Error('Trận hòa Single Elimination cần đội thắng phân định và hình thức phân định, kể cả chung kết.');
+    Object.assign(command,{tieBreakWinnerTeamId:winner,tieBreakType:type});
+  }
+  return command; // DRAW Elo is decided by the server; no Elo values/deltas sent.
+}
+export function tournamentError(error){
+  const labels={400:'Dữ liệu không hợp lệ.',401:'Phiên đăng nhập đã hết hạn.',403:'Bạn không còn quyền thực hiện thao tác này.',404:'Không tìm thấy trận hoặc giải đấu.',409:'Dữ liệu hoặc điều kiện đã thay đổi. Hãy đọc lại trạng thái máy chủ.'};
+  return labels[error.response?.status]||(!error.response?'Chưa xác nhận được kết quả gửi. Đọc lại trạng thái trước khi tiếp tục.':'Máy chủ chưa xử lý được yêu cầu. Hãy thử đọc lại trạng thái.');
+}
+export function commandGate(){
+  let running=false;
+  return {get running(){return running;},async run(write,read){
+    if(running)return {ignored:true};running=true;
+    try{let value,error;try{value=await write();}catch(e){error=e;}try{await read();}catch(e){if(!error)error=e;}if(error)throw error;return value;}
+    finally{running=false;}
+  }};
+}

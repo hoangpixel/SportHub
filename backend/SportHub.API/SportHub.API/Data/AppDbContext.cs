@@ -11,6 +11,294 @@ namespace SportHub.API.Data
         {
         }
 
+        public DbSet<User> Users { get; set; }
+
         public DbSet<Role> Roles { get; set; }
+
+        public DbSet<UserRole> UserRoles { get; set; }
+
+        public DbSet<UserProfile> UserProfiles { get; set; }
+
+        public DbSet<Sport> Sports { get; set; }
+
+        public DbSet<UserSportRank> UserSportRanks { get; set; }
+        public DbSet<RankSeason> RankSeasons { get; set; }
+        public DbSet<UserSeasonRankResult> UserSeasonRankResults { get; set; }
+        public DbSet<UserSeasonEnrollment> UserSeasonEnrollments { get; set; }
+        public DbSet<RankSeasonVoidAudit> RankSeasonVoidAudits { get; set; }
+        public DbSet<RankSeasonLifecycleAudit> RankSeasonLifecycleAudits { get; set; }
+        public DbSet<RankSeasonFinalizationAudit> RankSeasonFinalizationAudits { get; set; }
+
+        public DbSet<Permission> Permissions { get; set; }
+
+        public DbSet<RolePermission> RolePermissions { get; set; }
+
+        public DbSet<Conversation> Conversations { get; set; }
+        
+        public DbSet<Message> Messages { get; set; }
+
+        public DbSet<Venue> Venues { get; set; }
+        public DbSet<VenueStaffAssignment> VenueStaffAssignments { get; set; }
+        public DbSet<CourtUseSession> CourtUseSessions { get; set; }
+        public DbSet<Court> Courts { get; set; }
+        public DbSet<CourtSchedule> CourtSchedules { get; set; }
+        public DbSet<TimeSlot> TimeSlots { get; set; }
+        public DbSet<CourtPrice> CourtPrices { get; set; }
+        public DbSet<Team> Teams { get; set; }
+        public DbSet<TeamMember> TeamMembers { get; set; }
+        public DbSet<TeamInvitation> TeamInvitations { get; set; }
+
+        private void ProtectSeasonSnapshots()
+        {
+            if(ChangeTracker.Entries<RankSeasonFinalizationAudit>().Any(e=>e.State is EntityState.Modified or EntityState.Deleted))
+                throw new InvalidOperationException("Finalization decisions are append-only.");
+            if(ChangeTracker.Entries<RankSeasonLifecycleAudit>().Any(e=>e.State is EntityState.Modified or EntityState.Deleted))
+                throw new InvalidOperationException("Lifecycle decisions are append-only.");
+            if (ChangeTracker.Entries<RankSeasonVoidAudit>().Any(entry => entry.State is EntityState.Modified or EntityState.Deleted))
+                throw new InvalidOperationException("VOID decisions are immutable; no update or delete/reinsert.");
+            if (ChangeTracker.Entries<UserSeasonRankResult>().Any(entry => entry.State == EntityState.Modified))
+                throw new InvalidOperationException("Season snapshots are immutable; insert once and never overwrite.");
+            if (ChangeTracker.Entries<UserSeasonEnrollment>().Any(entry => entry.State == EntityState.Modified))
+                throw new InvalidOperationException("Season enrollment baselines are immutable.");
+        }
+
+        public override int SaveChanges(bool acceptAllChangesOnSuccess)
+        {
+            ProtectSeasonSnapshots();
+            return base.SaveChanges(acceptAllChangesOnSuccess);
+        }
+
+        public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+        {
+            ProtectSeasonSnapshots();
+            return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        }
+
+        protected override void OnModelCreating(
+            ModelBuilder modelBuilder)
+        {
+            base.OnModelCreating(modelBuilder);
+            modelBuilder.Entity<CourtUseSession>().HasIndex(session => session.ActiveCourtId).IsUnique();
+            modelBuilder.Entity<CourtUseSession>().HasIndex(session => session.BookingDetailId).IsUnique();
+            modelBuilder.Entity<CourtUseSession>().HasOne(session => session.Court).WithMany()
+                .HasForeignKey(session => session.CourtId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<VenueStaffAssignment>().HasKey(assignment => new { assignment.VenueId, assignment.UserId });
+            modelBuilder.Entity<VenueStaffAssignment>().HasOne(assignment => assignment.Venue).WithMany()
+                .HasForeignKey(assignment => assignment.VenueId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<VenueStaffAssignment>().HasOne(assignment => assignment.User).WithMany()
+                .HasForeignKey(assignment => assignment.UserId).OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<Sport>()
+                .Property(sport => sport.Status)
+                .HasDefaultValueSql("('ACTIVE')");
+
+            modelBuilder.Entity<User>()
+                .Property(user => user.Status)
+                .HasDefaultValue(SportHub.API.Enums.UserStatus.Active);
+
+            modelBuilder.Entity<Venue>()
+                .HasOne(venue => venue.Owner)
+                .WithMany()
+                .HasForeignKey(venue => venue.OwnerId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<Court>()
+                .HasOne(court => court.Sport)
+                .WithMany()
+                .HasForeignKey(court => court.SportId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<CourtSchedule>()
+                .HasIndex(schedule => new { schedule.CourtId, schedule.DayOfWeek })
+                .IsUnique();
+
+            modelBuilder.Entity<TimeSlot>()
+                .HasIndex(slot => new { slot.StartTime, slot.EndTime })
+                .IsUnique();
+
+            modelBuilder.Entity<CourtSchedule>()
+                .Property(schedule => schedule.IsActive)
+                .HasDefaultValue(true);
+
+            modelBuilder.Entity<Venue>()
+                .Property(venue => venue.Status)
+                .HasDefaultValue("ACTIVE");
+
+            modelBuilder.Entity<Court>()
+                .Property(court => court.Status)
+                .HasDefaultValue("AVAILABLE");
+
+            modelBuilder.Entity<TimeSlot>()
+                .Property(slot => slot.Status)
+                .HasDefaultValue("ACTIVE");
+
+            modelBuilder.Entity<CourtPrice>()
+                .Property(price => price.Status)
+                .HasDefaultValue("ACTIVE");
+
+            modelBuilder.ApplyConfiguration(new Configurations.TeamConfiguration());
+            modelBuilder.ApplyConfiguration(new Configurations.TeamMemberConfiguration());
+            modelBuilder.ApplyConfiguration(new Configurations.TeamInvitationConfiguration());
+            modelBuilder.ApplyConfiguration(new Configurations.RankSeasonConfiguration());
+            modelBuilder.ApplyConfiguration(new Configurations.UserSeasonRankResultConfiguration());
+            modelBuilder.ApplyConfiguration(new Configurations.UserSeasonEnrollmentConfiguration());
+            modelBuilder.ApplyConfiguration(new Configurations.RankSeasonVoidAuditConfiguration());
+            modelBuilder.ApplyConfiguration(new Configurations.RankSeasonLifecycleAuditConfiguration());
+            modelBuilder.ApplyConfiguration(new Configurations.RankSeasonFinalizationAuditConfiguration());
+
+            // DBML already specifies a unique role name; enforce races at the database boundary.
+            modelBuilder.Entity<Role>().Property(r => r.Name).HasMaxLength(50);
+            modelBuilder.Entity<Role>().HasIndex(r => r.Name).IsUnique();
+
+            // Keep the established physical table/status representation for integrated
+            // modules; enforce DBML string limits without renaming shared tables.
+            modelBuilder.Entity<User>().Property(u => u.Username).HasMaxLength(100).IsRequired();
+            modelBuilder.Entity<User>().Property(u => u.Email).HasMaxLength(150).IsRequired();
+            modelBuilder.Entity<User>().Property(u => u.PasswordHash).HasMaxLength(255).IsRequired();
+            modelBuilder.Entity<User>().Property(u => u.Status).HasColumnType("int");
+
+            modelBuilder.Entity<UserProfile>().Property(p => p.FullName).HasMaxLength(150);
+            modelBuilder.Entity<UserProfile>().Property(p => p.Phone).HasMaxLength(20);
+            modelBuilder.Entity<UserProfile>().Property(p => p.Gender).HasMaxLength(20);
+            modelBuilder.Entity<UserProfile>().Property(p => p.AvatarUrl).HasMaxLength(500);
+            modelBuilder.Entity<UserProfile>().Property(p => p.Address).HasMaxLength(255);
+            modelBuilder.Entity<UserProfile>().Property(p => p.City).HasMaxLength(100);
+
+            modelBuilder.Entity<Role>().Property(r => r.Description).HasMaxLength(255);
+            modelBuilder.Entity<Permission>().Property(p => p.Name).HasMaxLength(100).IsRequired();
+            modelBuilder.Entity<Permission>().Property(p => p.Description).HasMaxLength(255);
+            modelBuilder.Entity<Sport>().Property(s => s.Name).HasMaxLength(100).IsRequired();
+            modelBuilder.Entity<Sport>().Property(s => s.IconUrl).HasMaxLength(500);
+            modelBuilder.Entity<Sport>().Property(s => s.Status).HasMaxLength(30).IsRequired();
+
+            // USER_ROLE
+            modelBuilder.Entity<UserRole>()
+                .HasIndex(ur => new
+                {
+                    ur.UserId,
+                    ur.RoleId
+                })
+                .IsUnique();
+
+            // USER_SPORT_RANK
+            modelBuilder.Entity<UserSportRank>()
+                .HasIndex(r => new 
+                { 
+                    r.UserId,
+                    r.SportId 
+                })
+                .IsUnique();
+
+            modelBuilder.Entity<UserSportRank>()
+                .Property(x => x.RankTier)
+                .HasConversion<string>()
+                .HasMaxLength(30);
+
+            modelBuilder.Entity<UserRole>()
+                .HasOne(ur => ur.User)
+                .WithMany(u => u.UserRoles)
+                .HasForeignKey(ur => ur.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+
+            modelBuilder.Entity<UserRole>()
+                .HasOne(ur => ur.Role)
+                .WithMany(r => r.UserRoles)
+                .HasForeignKey(ur => ur.RoleId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+
+            // USER_PROFILE 1 - 1 USER
+            modelBuilder.Entity<UserProfile>()
+                .HasIndex(p => p.UserId)
+                .IsUnique();
+
+
+            modelBuilder.Entity<UserProfile>()
+                .HasOne(p => p.User)
+                .WithOne(u => u.Profile)
+                .HasForeignKey<UserProfile>(
+                    p => p.UserId
+                )
+                .OnDelete(DeleteBehavior.Cascade);
+
+
+            // UNIQUE USERNAME
+            modelBuilder.Entity<User>()
+                .HasIndex(u => u.Username)
+                .IsUnique();
+
+
+            // UNIQUE EMAIL
+            modelBuilder.Entity<User>()
+                .HasIndex(u => u.Email)
+                .IsUnique();
+
+
+            // UNIQUE SPORT NAME
+            modelBuilder.Entity<Sport>()
+                .HasIndex(s => s.Name)
+                .IsUnique();
+
+            modelBuilder.Entity<Permission>()
+                .HasIndex(p => p.Name)
+                .IsUnique();
+
+            modelBuilder.Entity<RolePermission>()
+                .HasIndex(rp => new
+                {
+                    rp.RoleId,
+                    rp.PermissionId
+                })
+                .IsUnique();
+
+            modelBuilder.Entity<RolePermission>()
+                .HasOne(rp => rp.Role)
+                .WithMany(r => r.RolePermissions)
+                .HasForeignKey(rp => rp.RoleId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<RolePermission>()
+                .HasOne(rp => rp.Permission)
+                .WithMany(p => p.RolePermissions)
+                .HasForeignKey(rp => rp.PermissionId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            // USER - USER SPORT RANK
+            modelBuilder.Entity<UserSportRank>()
+                .HasOne(r => r.User)
+                .WithMany(u => u.SportRanks)
+                .HasForeignKey(r => r.UserId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // SPORT - USER SPORT RANK
+            modelBuilder.Entity<UserSportRank>()
+                .HasOne(r => r.Sport)
+                .WithMany(s => s.SportRanks)
+                .HasForeignKey(r => r.SportId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+
+            // CONVERSATION - CUSTOMER
+            modelBuilder.Entity<Conversation>()
+                .HasOne(c => c.Customer)
+                .WithMany()
+                .HasForeignKey(c => c.CustomerId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // CONVERSATION - ASSIGNED STAFF
+            modelBuilder.Entity<Conversation>()
+                .HasOne(c => c.AssignedStaff)
+                .WithMany()
+                .HasForeignKey(c => c.AssignedStaffId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            // CONVERSATION - MESSAGES
+            modelBuilder.Entity<Message>()
+                .HasOne(m => m.Conversation)
+                .WithMany(c => c.Messages)
+                .HasForeignKey(m => m.ConversationId)
+                .OnDelete(DeleteBehavior.Cascade);
+        }
     }
 }

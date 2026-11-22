@@ -1,37 +1,77 @@
 # ==============================
+# J2EE / Java
+# ==============================
+*.class
+*.jar
+*.war
+*.ear
+*.nar
+target/
+**/target/
+build/
+**/build/
+.gradle/
+**/out/
+
+# IDEs & Editors
+.metadata/
+.classpath
+.project
+.settings/
+*.tmp
+*.bak
+*.eml
+.idea/
+**/.idea/
+*.iml
+*.iws
+*.ipr
+nbproject/
+**/nbproject/
+
+# App Servers & Runtime Logs
+*.log
+logs/
+**/logs/
+temp/
+**/temp/
+work/
+**/work/
+
+# ==============================
 # .NET
 # ==============================
-
 **/bin/
 **/obj/
-
 *.user
 *.suo
 .vs/
-
+**/[Bb]in/
+**/[Oo]bj/
 
 # ==============================
-# React / Node
+# React / Node / Web
 # ==============================
-
+**/.next/
 **/node_modules/
+dist/
 **/dist/
-
 .env
 .env.local
 .env.*.local
-
+.env.*
+!.env.example
 
 # ==============================
-# IDE
+# IDE & System
 # ==============================
-
 .vscode/
-
-
-# ==============================
-# OS
-# ==============================
-
+**/[Vv]scode/
 .DS_Store
 Thumbs.db
+.local-database/
+# Runtime uploads are user data, not application assets.
+backend/SportHub.API/SportHub.API/wwwroot/uploads/
+# Source/tests/scripts and README-linked documentation must remain visible.
+# Omit optional reports by reviewed staging paths, not blanket directory rules.
+# Keep private evidence, logs and generated output in the ignored locations above.
