@@ -391,13 +391,12 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
 
             var dow = ((int)startAt.DayOfWeek == 0) ? 7 : (int)startAt.DayOfWeek;
             var schedule = court.CourtSchedules.FirstOrDefault(s => s.DayOfWeek == dow && s.IsActive);
-            if (schedule != null)
-            {
-                var matchStart = startAt.TimeOfDay;
-                var matchEnd = scheduledEnd.TimeOfDay;
-                if (matchStart < schedule.OpenTime || matchEnd > schedule.CloseTime)
-                    return (false, $"Khung giờ thi đấu ngoài giờ mở cửa của sân ({schedule.OpenTime:hh\\:mm} - {schedule.CloseTime:hh\\:mm}).");
-            }
+            if (schedule is null)
+                return (false, "Sân chưa có lịch hoạt động cho ngày thi đấu.");
+            var matchStart = startAt.TimeOfDay;
+            var matchEnd = scheduledEnd.TimeOfDay;
+            if (matchStart < schedule.OpenTime || matchEnd > schedule.CloseTime)
+                return (false, $"Khung giờ thi đấu ngoài giờ mở cửa của sân ({schedule.OpenTime:hh\\:mm} - {schedule.CloseTime:hh\\:mm}).");
 
             await using var checkBooking = CreateCommand("""
                 SELECT COUNT(1) FROM booking_details bd

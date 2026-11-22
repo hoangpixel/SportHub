@@ -68,5 +68,20 @@ public sealed class TournamentBracketTests : IDisposable
             start.AddMinutes(15), start.AddMinutes(30)));
     }
 
+    [Fact]
+    public void MatchSchedulingRequiresAnActiveCourtScheduleAndDoesNotAllowMissingOpeningHours()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "SportHub.sln"))) directory = directory.Parent;
+        Assert.NotNull(directory);
+        var source = File.ReadAllText(Path.Combine(directory!.FullName,
+            "backend/SportHub.API/SportHub.API/Services/TournamentBracketStore.cs"));
+        var scheduling = source[source.IndexOf("public async Task<(bool Success, string? ErrorMessage)> ScheduleMatchAsync", StringComparison.Ordinal)..source.IndexOf("internal static DateTime CalculateScheduledEnd", StringComparison.Ordinal)];
+
+        Assert.Contains("Sân chưa có lịch hoạt động cho ngày thi đấu.", scheduling);
+        Assert.Contains("matchStart < schedule.OpenTime", scheduling);
+        Assert.Contains("matchEnd > schedule.CloseTime", scheduling);
+    }
+
     public void Dispose() => context.Dispose();
 }
