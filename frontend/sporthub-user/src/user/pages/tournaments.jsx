@@ -1,18 +1,18 @@
 import { useState, useEffect } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, Link } from 'react-router-dom';
 import { Trophy, Calendar, MapPin, Users, Clock, Zap, CheckCircle2, ChevronRight, ArrowLeft } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Bracket } from '@/admin/components/tournaments/bracket';
-import { tournaments as mockTournaments, tournamentBrackets, sports as mockSports, teams } from '@/services/mock-data';
-import { getTournaments, getTournament, getTournamentBracket, getSports, formatVND } from '@/services/venueService';
+import { tournaments as mockTournaments, sports as mockSports } from '@/services/mock-data';
+import { getTournaments, getTournamentBracket, getSports, formatVND, registerTournamentTeam } from '@/services/venueService';
+import teamService from '@/services/teamService';
 import { cn } from '@/services/utils';
 
 export default function UserTournamentsPage() {
   const { id } = useParams();
-  const navigate = useNavigate();
   const [view, setView] = useState(id ? 'detail' : 'list'); // 'list' | 'detail' | 'register' | 'bracket'
 
   const [tournamentsList, setTournamentsList] = useState(mockTournaments);
@@ -24,7 +24,12 @@ export default function UserTournamentsPage() {
   const [currentTournament, setCurrentTournament] = useState(null);
   const [bracketRounds, setBracketRounds] = useState([]);
   const [selectedTeamId, setSelectedTeamId] = useState('1');
+  const [availableTeams, setAvailableTeams] = useState([]);
+  const [selectedUserIds, setSelectedUserIds] = useState([]);
   const [agreed, setAgreed] = useState(true);
+  const [registrationLoading, setRegistrationLoading] = useState(false);
+  const [registrationBusy, setRegistrationBusy] = useState(false);
+  const [registrationError, setRegistrationError] = useState('');
 
   // Load danh sách giải đấu từ API thật
   useEffect(() => {
@@ -61,6 +66,7 @@ export default function UserTournamentsPage() {
 
   // Khi chọn giải đấu, nạp thông tin chi tiết & nhánh đấu
   const targetId = Number(id || (tournamentsList[0]?.id ?? 1));
+  const tournament = currentTournament || tournamentsList[0] || mockTournaments[0];
   useEffect(() => {
     let active = true;
     const found = tournamentsList.find(t => t.id === targetId) || tournamentsList[0] || mockTournaments[0];
@@ -82,7 +88,36 @@ export default function UserTournamentsPage() {
     return () => { active = false; };
   }, [targetId, tournamentsList]);
 
-  const tournament = currentTournament || tournamentsList[0] || mockTournaments[0];
+  useEffect(() => {
+    if (view !== 'register' || !tournament) return;
+    let active = true;
+    setRegistrationLoading(true);
+    setRegistrationError('');
+    teamService.mine({ page: 1, size: 100, status: 'ACTIVE' })
+      .then(async response => {
+        if (!active) return;
+        const items = (response.data.items || []).filter(team => !tournament.sportId || team.sportId === Number(tournament.sportId));
+        const details = await Promise.all(items.map(team => teamService.details(team.id).then(result => result.data).catch(() => null)));
+        if (!active) return;
+        const realTeams = details.filter(Boolean);
+        setAvailableTeams(realTeams);
+        const first = realTeams[0];
+        if (first) {
+          setSelectedTeamId(String(first.id));
+          setSelectedUserIds((first.members || []).filter(member => member.status === 'ACTIVE').map(member => member.userId));
+        } else {
+          setSelectedTeamId('');
+          setSelectedUserIds([]);
+        }
+      })
+      .catch(error => {
+        if (active) setRegistrationError(error.response?.data?.message || 'Không tải được danh sách đội.');
+      })
+      .finally(() => {
+        if (active) setRegistrationLoading(false);
+      });
+    return () => { active = false; };
+  }, [view, tournament?.id, tournament?.sportId]);
 
   const filteredTournaments = tournamentsList.filter((t) => {
     if (search && !t.name.toLowerCase().includes(search.toLowerCase())) return false;
@@ -91,10 +126,31 @@ export default function UserTournamentsPage() {
     return true;
   });
 
-  const handleConfirmRegister = (e) => {
+  const handleConfirmRegister = async (e) => {
     e.preventDefault();
-    alert('Đăng ký đội tham gia giải đấu thành công!');
-    setView('bracket');
+    if (!agreed) {
+      setRegistrationError('Bạn cần đồng ý thể lệ giải đấu trước khi đăng ký.');
+      return;
+    }
+    if (!selectedTeamId || selectedUserIds.length === 0) {
+      setRegistrationError('Hãy chọn đội và ít nhất một thành viên đề cử.');
+      return;
+    }
+    setRegistrationBusy(true);
+    setRegistrationError('');
+    try {
+      await registerTournamentTeam(tournament.id, {
+        teamId: Number(selectedTeamId),
+        userIds: selectedUserIds
+      });
+      setView('bracket');
+      const bracket = await getTournamentBracket(tournament.id).catch(() => []);
+      setBracketRounds(Array.isArray(bracket) ? bracket : []);
+    } catch (error) {
+      setRegistrationError(error.response?.data?.message || 'Không thể đăng ký đội vào giải đấu.');
+    } finally {
+      setRegistrationBusy(false);
+    }
   };
 
   return (
@@ -350,7 +406,8 @@ export default function UserTournamentsPage() {
                     <h3 className="font-bold text-sm text-foreground">Chọn đội tham gia</h3>
 
                     <div className="space-y-3">
-                      {teams.map((t) => (
+                      {registrationLoading && <p className="text-xs text-muted-foreground">Đang tải đội của bạn...</p>}
+                      {!registrationLoading && availableTeams.map((t) => (
                         <label
                           key={t.id}
                           className={cn(
@@ -365,11 +422,15 @@ export default function UserTournamentsPage() {
                               type="radio"
                               name="teamSelect"
                               checked={selectedTeamId === t.id.toString()}
-                              onChange={() => setSelectedTeamId(t.id.toString())}
+                              onChange={() => {
+                                setSelectedTeamId(t.id.toString());
+                                setSelectedUserIds((t.members || []).filter(member => member.status === 'ACTIVE').map(member => member.userId));
+                                setRegistrationError('');
+                              }}
                               className="accent-foreground"
                             />
                             <div className="flex size-10 items-center justify-center rounded-xl bg-foreground text-background font-bold text-xs">
-                              {t.shortName}
+                              {(t.name || '?').slice(0, 2).toUpperCase()}
                             </div>
                             <div>
                               <p className="font-bold text-sm text-foreground">{t.name}</p>
@@ -378,27 +439,25 @@ export default function UserTournamentsPage() {
                           </div>
                         </label>
                       ))}
+                      {!registrationLoading && availableTeams.length === 0 && (
+                        <p className="text-sm text-muted-foreground">Bạn chưa có đội hoạt động phù hợp môn của giải đấu.</p>
+                      )}
                     </div>
 
                     <div className="border-t border-border pt-4 space-y-3">
                       <h4 className="font-bold text-xs text-foreground uppercase tracking-wider">Thành viên trong đội</h4>
                       <div className="grid grid-cols-2 gap-3 text-xs">
-                        <div className="p-3 rounded-xl bg-muted/60 border border-border font-semibold flex items-center justify-between">
-                          <span>M. Minh Huy</span>
-                          <span className="text-[10px] text-muted-foreground font-bold">Đội trưởng</span>
-                        </div>
-                        <div className="p-3 rounded-xl bg-muted/60 border border-border font-semibold flex items-center justify-between">
-                          <span>H. Hoàng</span>
-                          <span className="text-[10px] text-muted-foreground">Thành viên</span>
-                        </div>
-                        <div className="p-3 rounded-xl bg-muted/60 border border-border font-semibold flex items-center justify-between">
-                          <span>Đ. Đạt</span>
-                          <span className="text-[10px] text-muted-foreground">Thành viên</span>
-                        </div>
-                        <div className="p-3 rounded-xl bg-muted/60 border border-border font-semibold flex items-center justify-between">
-                          <span>T. Tuấn</span>
-                          <span className="text-[10px] text-muted-foreground">Thành viên</span>
-                        </div>
+                        {(availableTeams.find(team => String(team.id) === selectedTeamId)?.members || []).filter(member => member.status === 'ACTIVE').map(member => (
+                          <label key={member.userId} className="p-3 rounded-xl bg-muted/60 border border-border font-semibold flex items-center justify-between gap-2">
+                            <span>{member.fullName}</span>
+                            <input
+                              type="checkbox"
+                              checked={selectedUserIds.includes(member.userId)}
+                              onChange={event => setSelectedUserIds(ids => event.target.checked ? [...ids, member.userId] : ids.filter(id => id !== member.userId))}
+                              className="accent-foreground"
+                            />
+                          </label>
+                        ))}
                       </div>
                     </div>
 
@@ -443,8 +502,9 @@ export default function UserTournamentsPage() {
                     </div>
                   </div>
 
-                  <Button onClick={handleConfirmRegister} className="w-full font-bold h-11 text-sm shadow-xs rounded-full bg-foreground text-background hover:bg-foreground/90">
-                    Xác nhận đăng ký
+                  {registrationError && <p role="alert" className="text-xs text-destructive">{registrationError}</p>}
+                  <Button disabled={registrationBusy || !selectedTeamId} onClick={handleConfirmRegister} className="w-full font-bold h-11 text-sm shadow-xs rounded-full bg-foreground text-background hover:bg-foreground/90">
+                    {registrationBusy ? 'Đang đăng ký...' : 'Xác nhận đăng ký'}
                   </Button>
                   <Button variant="outline" className="w-full text-xs font-bold rounded-full border-border hover:bg-muted" onClick={() => setView('detail')}>
                     Quay lại
