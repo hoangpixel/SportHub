@@ -346,92 +346,108 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
 
     public async Task<(bool Success, string? ErrorMessage)> ScheduleMatchAsync(int matchId, int courtId, DateTime startAt, DateTime endAt, int userId = 0)
     {
-        if (startAt >= endAt)
-        {
-            return (false, "Thời gian bắt đầu trận đấu phải trước thời gian kết thúc.");
-        }
-
         var match = await new Repositories.MatchIntegrationRepository(context).FindAsync(matchId, false);
         if (match is null) return (false, "MatchNotFound");
+        if (match.Status != "SCHEDULED" || match.StartedAt is not null)
+            return (false, "Chỉ có thể xếp hoặc đổi lịch trận đang ở trạng thái SCHEDULED.");
+
         await using var lockHandle = await context.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted);
-        await RankSeasonWriteLock.AcquireAsync(context, match.SportId);
-        if (!await context.Users.AnyAsync(u => u.Id == userId && u.Status == Enums.UserStatus.Active &&
-            u.UserRoles.Any(ur => ur.Role.RolePermissions.Any(p => p.Permission.Name == Helpers.Permissions.ManageMatches)))) return (false, "Forbidden");
-        await context.Courts.FromSqlInterpolated($"SELECT * FROM courts WHERE id={courtId} FOR UPDATE").AsNoTracking().ToListAsync();
-
-        // 1. Check if court exists
-        var court = await context.Courts.Include(c => c.CourtSchedules).FirstOrDefaultAsync(c => c.Id == courtId);
-        if (court == null || court.Status != "AVAILABLE")
+        try
         {
-            return (false, "Sân thi đấu không tồn tại hoặc không ở trạng thái sẵn sàng.");
-        }
+            await RankSeasonWriteLock.AcquireAsync(context, match.SportId);
+            if (!await context.Users.AnyAsync(u => u.Id == userId && u.Status == Enums.UserStatus.Active &&
+                u.UserRoles.Any(ur => ur.Role.RolePermissions.Any(p => p.Permission.Name == Helpers.Permissions.ManageMatches))))
+                return (false, "Forbidden");
 
-        // 2. Check open hours on that day of week (1: Monday .. 7: Sunday)
-        var dow = ((int)startAt.DayOfWeek == 0) ? 7 : (int)startAt.DayOfWeek;
-        var schedule = court.CourtSchedules.FirstOrDefault(s => s.DayOfWeek == dow && s.IsActive);
-        if (schedule != null)
-        {
-            var matchStart = startAt.TimeOfDay;
-            var matchEnd = endAt.TimeOfDay;
-            if (matchStart < schedule.OpenTime || matchEnd > schedule.CloseTime)
+            await context.Courts.FromSqlInterpolated($"SELECT * FROM courts WHERE id={courtId} FOR UPDATE").AsNoTracking().ToListAsync();
+            var court = await context.Courts.Include(c => c.CourtSchedules).FirstOrDefaultAsync(c => c.Id == courtId);
+            if (court == null || court.Status != "AVAILABLE")
+                return (false, "Sân thi đấu không tồn tại hoặc không ở trạng thái sẵn sàng.");
+            if (court.SportId != match.SportId)
+                return (false, "Sân không thuộc môn thể thao của giải đấu.");
+
+            await using var tournamentCommand = CreateCommand("""
+                SELECT t.start_date,t.end_date,COALESCE(t.match_duration_minutes,s.DefaultMatchDurationMinutes),COALESCE(t.break_duration_minutes,5)
+                FROM matches m JOIN tournaments t ON t.id=m.tournament_id
+                JOIN sports s ON s.Id=t.sport_id
+                WHERE m.id=@matchId
+                """, ("@matchId", matchId));
+            await using var tournamentReader = await tournamentCommand.ExecuteReaderAsync();
+            if (!await tournamentReader.ReadAsync())
+                return (false, "MatchNotFound");
+            var tournamentStart = tournamentReader.GetDateTime(0).Date;
+            var tournamentEnd = tournamentReader.GetDateTime(1).Date;
+            var durationMinutes = tournamentReader.GetInt32(2);
+            var breakMinutes = tournamentReader.GetInt32(3);
+            await tournamentReader.CloseAsync();
+
+            if (durationMinutes <= 0)
+                return (false, "Thời lượng trận đấu chưa hợp lệ.");
+            var scheduledEnd = CalculateScheduledEnd(startAt, durationMinutes);
+            if (endAt != DateTime.MinValue && endAt != scheduledEnd)
+                return (false, $"Thời gian kết thúc phải là {scheduledEnd:HH:mm} theo thời lượng trận của giải.");
+            if (startAt.Date < tournamentStart || startAt.Date > tournamentEnd)
+                return (false, "Thời gian thi đấu phải nằm trong khoảng ngày diễn ra giải.");
+
+            var dow = ((int)startAt.DayOfWeek == 0) ? 7 : (int)startAt.DayOfWeek;
+            var schedule = court.CourtSchedules.FirstOrDefault(s => s.DayOfWeek == dow && s.IsActive);
+            if (schedule != null)
             {
-                return (false, $"Khung giờ thi đấu ngoài giờ mở cửa của sân ({schedule.OpenTime:hh\\:mm} - {schedule.CloseTime:hh\\:mm}).");
+                var matchStart = startAt.TimeOfDay;
+                var matchEnd = scheduledEnd.TimeOfDay;
+                if (matchStart < schedule.OpenTime || matchEnd > schedule.CloseTime)
+                    return (false, $"Khung giờ thi đấu ngoài giờ mở cửa của sân ({schedule.OpenTime:hh\\:mm} - {schedule.CloseTime:hh\\:mm}).");
             }
+
+            await using var checkBooking = CreateCommand("""
+                SELECT COUNT(1) FROM booking_details bd
+                JOIN bookings b ON bd.booking_id=b.id
+                JOIN time_slots ts ON bd.time_slot_id=ts.id
+                WHERE bd.court_id=@courtId
+                  AND b.status NOT IN ('CANCELLED','CANCELED','EXPIRED','REJECTED')
+                  AND TIMESTAMP(bd.booking_date,ts.start_time)<@endAt
+                  AND TIMESTAMP(bd.booking_date,ts.end_time)>@startAt
+                """, ("@courtId", courtId), ("@startAt", startAt), ("@endAt", scheduledEnd));
+            if (Convert.ToInt32(await checkBooking.ExecuteScalarAsync()) > 0)
+                return (false, "Sân đã có khách đặt lịch trong khung giờ này. Vui lòng chọn sân hoặc khung giờ khác.");
+
+            await using var checkMatch = CreateCommand("""
+                SELECT scheduled_start_at,scheduled_end_at FROM matches
+                WHERE court_id=@courtId AND id!=@matchId
+                  AND status IN ('SCHEDULED','IN_PROGRESS')
+                  AND scheduled_start_at IS NOT NULL AND scheduled_end_at IS NOT NULL
+                """, ("@courtId", courtId), ("@matchId", matchId));
+            await using var matchReader = await checkMatch.ExecuteReaderAsync();
+            while (await matchReader.ReadAsync())
+            {
+                var existingStart = matchReader.GetDateTime(0);
+                var existingEnd = matchReader.GetDateTime(1);
+                if (CourtUsageReader.Overlaps(startAt, scheduledEnd, existingStart, existingEnd))
+                    return (false, "Sân đã có trận đấu khác được xếp lịch trong khung giờ này.");
+                if (existingEnd <= startAt && startAt < existingEnd.AddMinutes(breakMinutes))
+                    return (false, $"Trận kế tiếp phải bắt đầu sau thời gian nghỉ {breakMinutes} phút.");
+            }
+            await matchReader.CloseAsync();
+
+            await using var updateCmd = CreateCommand("""
+                UPDATE matches SET court_id=@courtId,scheduled_start_at=@startAt,scheduled_end_at=@endAt,status='SCHEDULED',updated_at=UTC_TIMESTAMP()
+                WHERE id=@matchId AND status='SCHEDULED' AND actual_start_at IS NULL
+                """, ("@courtId", courtId), ("@startAt", startAt), ("@endAt", scheduledEnd), ("@matchId", matchId));
+            if (await updateCmd.ExecuteNonQueryAsync() != 1)
+                return (false, "Không tìm thấy hoặc không thể cập nhật trận đấu.");
+
+            await lockHandle.CommitAsync();
+            return (true, null);
         }
-
-        // 3. Check conflict with bookings (excluding cancelled/rejected)
-        await using var checkBooking = CreateCommand("""
-            SELECT COUNT(1) FROM booking_details bd
-            JOIN bookings b ON bd.booking_id = b.id
-            JOIN time_slots ts ON bd.time_slot_id = ts.id
-            WHERE bd.court_id = @courtId
-              AND bd.booking_date = @date
-              AND b.status NOT IN ('CANCELLED', 'CANCELED', 'EXPIRED', 'REJECTED')
-              AND ts.start_time < @endText
-              AND ts.end_time > @startText
-            """, ("@courtId", courtId), ("@date", startAt.Date),
-                 ("@startText", startAt.ToString("HH:mm:ss")), ("@endText", endAt.ToString("HH:mm:ss")));
-
-        var bookingConflicts = Convert.ToInt32(await checkBooking.ExecuteScalarAsync());
-        if (bookingConflicts > 0)
+        catch
         {
-            return (false, "Sân đã có khách đặt lịch trong khung giờ này. Vui lòng chọn sân hoặc khung giờ khác.");
+            await lockHandle.RollbackAsync();
+            throw;
         }
-
-        // 4. Check conflict with other scheduled matches on this court
-        await using var checkMatch = CreateCommand("""
-            SELECT COUNT(1) FROM matches
-            WHERE court_id = @courtId
-              AND id != @matchId
-              AND status IN ('SCHEDULED', 'IN_PROGRESS')
-              AND scheduled_start_at < @endAt
-              AND scheduled_end_at > @startAt
-            """, ("@courtId", courtId), ("@matchId", matchId),
-                 ("@startAt", startAt), ("@endAt", endAt));
-
-        var matchConflicts = Convert.ToInt32(await checkMatch.ExecuteScalarAsync());
-        if (matchConflicts > 0)
-        {
-            return (false, "Sân đã có trận đấu khác được xếp lịch trong khung giờ này.");
-        }
-
-        // 5. Update match schedule
-        await using var updateCmd = CreateCommand("""
-            UPDATE matches
-            SET court_id = @courtId,
-                scheduled_start_at = @startAt,
-                scheduled_end_at = @endAt,
-                status = 'SCHEDULED',
-                updated_at = UTC_TIMESTAMP()
-            WHERE id = @matchId AND status='SCHEDULED' AND actual_start_at IS NULL AND rank_season_id IS NULL
-            """, ("@courtId", courtId), ("@startAt", startAt), ("@endAt", endAt), ("@matchId", matchId));
-
-        var affected = await updateCmd.ExecuteNonQueryAsync();
-        if (affected == 0) return (false, "Không tìm thấy trận đấu.");
-
-        if (lockHandle != null) await lockHandle.CommitAsync();
-        return (true, null);
     }
+
+    internal static DateTime CalculateScheduledEnd(DateTime startAt, int durationMinutes) =>
+        durationMinutes > 0 ? startAt.AddMinutes(durationMinutes) : throw new ArgumentOutOfRangeException(nameof(durationMinutes));
 
     private RankedMatchService MatchService => matchService ?? new RankedMatchService(context,
         new SportHub.API.Repositories.MatchIntegrationRepository(context), new TeamEloPolicyV1(new EloRatingService()), TimeProvider.System);

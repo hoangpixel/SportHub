@@ -55,5 +55,18 @@ public sealed class TournamentBracketTests : IDisposable
             pairs);
     }
 
+    [Fact]
+    public void MatchDurationCalculatesEndAndOverlapUsesHalfOpenIntervals()
+    {
+        var start = new DateTime(2026, 10, 20, 18, 0, 0);
+        Assert.Equal(new DateTime(2026, 10, 20, 18, 15, 0),
+            TournamentBracketStore.CalculateScheduledEnd(start, 15));
+
+        Assert.True(CourtUsageReader.Overlaps(start, start.AddMinutes(15),
+            start.AddMinutes(10), start.AddMinutes(30)));
+        Assert.False(CourtUsageReader.Overlaps(start, start.AddMinutes(15),
+            start.AddMinutes(15), start.AddMinutes(30)));
+    }
+
     public void Dispose() => context.Dispose();
 }

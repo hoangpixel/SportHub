@@ -82,7 +82,9 @@ export default function TournamentDetailPage() {
             const end = new Date(m.scheduledEndAt);
             setSchedEndTime(end.toTimeString().slice(0, 5));
         } else {
-            setSchedEndTime('09:30');
+            const duration = Number(t.matchDurationMinutes || 90);
+            const startTime = m.scheduledStartAt ? new Date(m.scheduledStartAt) : new Date(`${new Date().toISOString().slice(0, 10)}T08:00:00`);
+            setSchedEndTime(new Date(startTime.getTime() + duration * 60000).toTimeString().slice(0, 5));
         }
 
         setSchedError('');
