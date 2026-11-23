@@ -33,6 +33,7 @@ public sealed class DevelopmentDemo2026Tests
         foreach (var user in users)
         {
             Assert.NotEqual(secret, user.PasswordHash);
+            Assert.NotNull(user.PasswordHash);
             Assert.Equal(PasswordVerificationResult.Success, Hasher.VerifyHashedPassword(user, user.PasswordHash, secret));
             Assert.Equal(7, Assert.Single(user.UserRoles).RoleId);
             Assert.False(string.IsNullOrWhiteSpace(user.Profile!.FullName));

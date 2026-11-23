@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ShieldCheck, Eye, EyeOff, CheckCircle2, Loader2 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -21,11 +21,30 @@ export default function UserChangePasswordPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
+  const [hasPassword, setHasPassword] = useState(null);
+  const [profileError, setProfileError] = useState(false);
+  const pending = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    userService.getProfile().then(profile => {
+      if (!active) return;
+      if (typeof profile.hasPassword === 'boolean') setHasPassword(profile.hasPassword);
+      else setProfileError(true);
+    }).catch(() => { if (active) setProfileError(true); });
+    return () => { active = false; };
+  }, []);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (pending.current) return;
     setErrorMessage('');
+    if (hasPassword === null || (hasPassword && !currentPassword.trim())) {
+      setErrorMessage('Vui lòng xác minh tài khoản và nhập mật khẩu hiện tại.');
+      return;
+    }
 
-    if (newPassword.length < 8 || newPassword.length > 100) {
+    if (!newPassword.trim() || newPassword.length < 8 || newPassword.length > 100) {
       setErrorMessage('Mật khẩu mới phải từ 8 đến 100 ký tự.');
       return;
     }
@@ -41,16 +60,17 @@ export default function UserChangePasswordPage() {
     }
 
     try {
+      pending.current = true;
       setIsLoading(true);
       await userService.changePassword({
-        oldPassword: currentPassword,
+        ...(hasPassword ? { oldPassword: currentPassword } : {}),
         newPassword: newPassword,
         confirmPassword: confirmPassword,
       });
 
       await authService.logout({
         beforeRedirect: () => showSuccessAlert(
-          'Đổi mật khẩu thành công!',
+          hasPassword ? 'Đổi mật khẩu thành công!' : 'Đặt mật khẩu thành công!',
           'Vui lòng đăng nhập lại bằng mật khẩu mới.'
         ),
       });
@@ -67,6 +87,7 @@ export default function UserChangePasswordPage() {
       setErrorMessage(msg);
       showErrorAlert('Đổi mật khẩu thất bại', msg);
     } finally {
+      pending.current = false;
       setIsLoading(false);
     }
   };
@@ -79,7 +100,7 @@ export default function UserChangePasswordPage() {
 
           <div className="flex-1">
             <div className="mb-6">
-              <h1 className="text-2xl font-bold tracking-tight text-foreground">Đổi mật khẩu</h1>
+              <h1 className="text-2xl font-bold tracking-tight text-foreground">{hasPassword === false ? 'Đặt mật khẩu' : 'Đổi mật khẩu'}</h1>
               <p className="text-xs text-muted-foreground mt-1">
                 Đặt mật khẩu mới để bảo vệ tài khoản và thông tin của bạn.
               </p>
@@ -94,8 +115,13 @@ export default function UserChangePasswordPage() {
                     </div>
                   )}
 
-                  <form onSubmit={handleSubmit} className="space-y-4">
-                    <div className="space-y-1.5">
+                  {hasPassword === null ? (
+                    <p role={profileError ? 'alert' : 'status'} className="text-sm text-muted-foreground">
+                      {profileError ? 'Không thể xác minh trạng thái mật khẩu. Vui lòng tải lại trang.' : 'Đang kiểm tra trạng thái tài khoản...'}
+                    </p>
+                  ) : <form onSubmit={handleSubmit} className="space-y-4">
+                    {hasPassword === false && <p className="rounded-xl bg-primary/10 p-4 text-sm">Tạo mật khẩu để đăng nhập SportHub bằng email. Bạn vẫn có thể đăng nhập bằng Google.</p>}
+                    {hasPassword && <div className="space-y-1.5">
                       <Label className="text-xs font-semibold">Mật khẩu hiện tại *</Label>
                       <div className="relative">
                         <Input
@@ -117,7 +143,7 @@ export default function UserChangePasswordPage() {
                           {showOldPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                         </button>
                       </div>
-                    </div>
+                    </div>}
 
                     <div className="space-y-1.5">
                       <Label className="text-xs font-semibold">Mật khẩu mới *</Label>
@@ -181,9 +207,9 @@ export default function UserChangePasswordPage() {
                       className="font-bold px-6 mt-4 flex items-center gap-2"
                     >
                       {isLoading && <Loader2 className="size-4 animate-spin" />}
-                      {isLoading ? 'Đang cập nhật...' : 'Cập nhật mật khẩu'}
+                      {isLoading ? 'Đang cập nhật...' : hasPassword ? 'Cập nhật mật khẩu' : 'Đặt mật khẩu'}
                     </Button>
-                  </form>
+                  </form>}
                 </CardContent>
               </Card>
 

@@ -10,7 +10,9 @@ namespace SportHub.API.Entities
 
         public string Email { get; set; } = string.Empty;
 
-        public string PasswordHash { get; set; } = string.Empty;
+        public string? PasswordHash { get; set; }
+
+        public ICollection<UserAuthProvider> AuthProviders { get; set; } = new List<UserAuthProvider>();
 
         public UserStatus Status { get; set; } = UserStatus.Active;
 

@@ -19,7 +19,8 @@ const validToken = () => jwt({ exp: Date.now() / 1000 + 3600, role: 'USER', name
 before(async () => {
   server = await createServer({
     root: fileURLToPath(new URL('..', import.meta.url)),
-    server: { middlewareMode: true },
+    envDir: false,
+    server: { middlewareMode: true, hmr: false },
     appType: 'custom',
     plugins: [{
       name: 'auth-session-unit-adapters',
@@ -42,7 +43,11 @@ before(async () => {
           export const useLocation = () => globalThis.__sportHubAuthSessionTest.inspectLocation
             ? globalThis.__sportHubAuthSessionTest.location : routerLocation();
         `;
-        if (id === '\0auth-test-state') return 'export const useState = initial => globalThis.__sportHubAuthSessionTest.useState(initial);';
+        if (id === '\0auth-test-state') return `
+          export const useState = initial => globalThis.__sportHubAuthSessionTest.useState(initial);
+          export const useRef = initial => { const [ref] = useState({current: initial}); return ref; };
+          export const useEffect = effect => globalThis.__sportHubAuthSessionTest.effects.push(effect);
+        `;
         if (id === '\0auth-test-notifications') return `
           export const showToast = () => {};
           export const showSuccessAlert = (...args) => globalThis.__sportHubAuthSessionTest.notify(...args);
@@ -66,7 +71,7 @@ beforeEach(() => {
     removeItem: key => storage.delete(key),
   };
   globalThis.window = { location: { pathname: '/change-password', href: '' } };
-  fixture = { states: [], cursor: 0, calls: [], errors: [], notices: [] };
+  fixture = { states: [], cursor: 0, calls: [], errors: [], notices: [], effects: [] };
   fixture.useState = initial => {
     const index = fixture.cursor++;
     if (!(index in fixture.states)) fixture.states[index] = initial;
@@ -76,7 +81,7 @@ beforeEach(() => {
   globalThis.__sportHubAuthSessionTest = fixture;
   axiosClient.defaults.adapter = async config => {
     fixture.calls.push(config);
-    return { status: 200, statusText: 'OK', headers: {}, config, data: {} };
+    return { status: 200, statusText: 'OK', headers: {}, config, data: { hasPassword: true } };
   };
 });
 
@@ -89,7 +94,11 @@ function find(element, predicate) {
     if (match) return match;
   }
 }
-function preparePassword(oldPassword = 'Password123!', next = 'ChangedPassword123!', confirm = next) {
+async function preparePassword(oldPassword = 'Password123!', next = 'ChangedPassword123!', confirm = next) {
+  renderPassword();
+  fixture.effects[0]();
+  await new Promise(resolve => setImmediate(resolve));
+  fixture.calls.length = 0;
   const tree = renderPassword();
   find(tree, el => el.props.autoComplete === 'current-password').props.onChange({ target: { value: oldPassword } });
   const newFields = [];
@@ -120,7 +129,7 @@ test('password success clears session before notification, stops bearer reuse, t
   fixture.notification = new Promise(resolve => { closeNotice = resolve; });
   const opened = new Promise(resolve => { noticeOpened = resolve; });
   fixture.notify = (...args) => { fixture.notices.push(args); noticeOpened(); return fixture.notification; };
-  const pending = preparePassword()({ preventDefault() {} });
+  const pending = (await preparePassword())({ preventDefault() {} });
   await opened;
   assert.equal(fixture.calls[0].headers.Authorization, `Bearer ${oldToken}`);
   assert.equal(localStorage.getItem('accessToken'), null);
@@ -139,8 +148,9 @@ test('password success clears session before notification, stops bearer reuse, t
 
 test('password API failure preserves the existing session and shows no success notice', async () => {
   const token = signedIn();
+  const submit = await preparePassword();
   axiosClient.defaults.adapter = async () => { throw { response: { status: 400, data: { message: 'Wrong old password' } } }; };
-  await preparePassword()({ preventDefault() {} });
+  await submit({ preventDefault() {} });
   assert.equal(localStorage.getItem('accessToken'), token);
   assert.equal(window.location.href, '');
   assert.equal(fixture.notices.length, 0);
@@ -149,7 +159,7 @@ test('password API failure preserves the existing session and shows no success n
 
 test('password confirmation mismatch makes no API request and keeps session', async () => {
   const token = signedIn();
-  await preparePassword('Password123!', 'ChangedPassword123!', 'mismatch')({ preventDefault() {} });
+  await (await preparePassword('Password123!', 'ChangedPassword123!', 'mismatch'))({ preventDefault() {} });
   assert.equal(fixture.calls.length, 0);
   assert.equal(localStorage.getItem('accessToken'), token);
 });

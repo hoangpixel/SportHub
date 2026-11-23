@@ -123,7 +123,7 @@ namespace SportHub.API.Services
                     request.UsernameOrEmail
                 );
 
-            if (user == null)
+            if (user == null || string.IsNullOrEmpty(user.PasswordHash))
             {
                 throw new UnauthorizedAccessException(
                     "Tên đăng nhập/email hoặc mật khẩu không chính xác."
@@ -152,35 +152,7 @@ namespace SportHub.API.Services
                 );
             }
 
-            var permissionNames = user.UserRoles
-            .SelectMany(ur =>
-                ur.Role.RolePermissions
-                    .Select(rp => rp.Permission.Name)
-            )
-            .Distinct()
-            .ToList();
-
-            string token =
-                _jwtHelper.GenerateToken(user);
-
-            return new LoginResponse
-            {
-                AccessToken = token,
-
-                UserId = user.Id,
-
-                Username = user.Username,
-
-                Email = user.Email,
-
-                AvatarUrl = user.Profile?.AvatarUrl,
-
-                Roles = user.UserRoles
-                    .Select(ur => ur.Role.Name)
-                    .ToList(),
-
-                Permissions = permissionNames
-            };
+            return _jwtHelper.CreateLoginResponse(user);
         }
     }
 }
