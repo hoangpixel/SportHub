@@ -1,3 +1,4 @@
+import UserAvatar from '@/components/ui/user-avatar';
 import { useLocation, Link, useNavigate } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import {
@@ -336,17 +337,8 @@ export function UserLayout({ children }) {
                   onClick={() => setUserMenuOpen((v) => !v)}
                   className="flex items-center gap-2 rounded-full p-1 hover:bg-muted transition-colors cursor-pointer border border-border/60"
                 >
-                  {avatarUrl ? (
-                    <img
-                      src={avatarUrl}
-                      alt="Avatar"
-                      className="size-7 rounded-full object-cover border border-border"
-                    />
-                  ) : (
-                    <div className="flex size-7 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
-                      {username?.charAt(0)?.toUpperCase() || "A"}
-                    </div>
-                  )}
+                  <UserAvatar src={avatarUrl} name={currentDisplayName}
+                    className="size-7 rounded-full object-cover border border-border text-xs" />
 
                   <span className="text-xs font-bold hidden sm:inline-block max-w-[120px] truncate">
                     {currentDisplayName}

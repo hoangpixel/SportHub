@@ -306,6 +306,112 @@ namespace SportHub.API.Migrations
                     b.ToTable("Messages");
                 });
 
+            modelBuilder.Entity("SportHub.API.Entities.PasswordResetChallenge", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("ConsumedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("CredentialVersion")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .UseCollation("utf8mb4_bin");
+
+                    b.Property<string>("EmailMac")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .UseCollation("utf8mb4_bin");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("GrantExpiresAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("GrantHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .UseCollation("utf8mb4_bin");
+
+                    b.Property<string>("Nonce")
+                        .IsRequired()
+                        .HasMaxLength(36)
+                        .HasColumnType("varchar(36)")
+                        .UseCollation("utf8mb4_bin");
+
+                    b.Property<string>("OtpMac")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .UseCollation("utf8mb4_bin");
+
+                    b.Property<DateTime?>("RevokedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("varchar(12)")
+                        .UseCollation("utf8mb4_bin");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpiresAt");
+
+                    b.HasIndex("UserId")
+                        .IsUnique();
+
+                    b.ToTable("PasswordResetChallenges", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PasswordResetChallenges_Values", "`Attempts` BETWEEN 0 AND 5 AND `ExpiresAt` > `CreatedAt` AND `State` IN ('PENDING','SENT','VERIFIED','CONSUMED','REVOKED') AND (`State` NOT IN ('PENDING','SENT') OR (`OtpMac` IS NOT NULL AND `GrantHash` IS NULL)) AND (`State` <> 'VERIFIED' OR (`OtpMac` IS NULL AND `GrantHash` IS NOT NULL AND `GrantExpiresAt` IS NOT NULL)) AND (`State` NOT IN ('CONSUMED','REVOKED') OR (`OtpMac` IS NULL AND `GrantHash` IS NULL))");
+                        });
+                });
+
+            modelBuilder.Entity("SportHub.API.Entities.PasswordResetRateBucket", b =>
+                {
+                    b.Property<string>("BucketKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .UseCollation("utf8mb4_bin");
+
+                    b.Property<DateTime?>("NextRequestAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("RequestCount")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ResetCount")
+                        .HasColumnType("int");
+
+                    b.Property<int>("VerifyCount")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("WindowStart")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("BucketKey");
+
+                    b.HasIndex("WindowStart");
+
+                    b.ToTable("PasswordResetRateBuckets", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PasswordResetRateBuckets_Values", "`RequestCount` >= 0 AND `VerifyCount` >= 0 AND `ResetCount` >= 0");
+                        });
+                });
+
             modelBuilder.Entity("SportHub.API.Entities.Permission", b =>
                 {
                     b.Property<int>("Id")
@@ -695,8 +801,8 @@ namespace SportHub.API.Migrations
 
                     b.Property<string>("Status")
                         .IsRequired()
-                        .HasMaxLength(30)
                         .ValueGeneratedOnAdd()
+                        .HasMaxLength(30)
                         .HasColumnType("varchar(30)")
                         .HasDefaultValueSql("('ACTIVE')");
 
@@ -882,7 +988,6 @@ namespace SportHub.API.Migrations
                         .HasColumnType("varchar(150)");
 
                     b.Property<string>("PasswordHash")
-                        .IsRequired()
                         .HasMaxLength(255)
                         .HasColumnType("varchar(255)");
 
@@ -908,6 +1013,41 @@ namespace SportHub.API.Migrations
                         .IsUnique();
 
                     b.ToTable("Users");
+                });
+
+            modelBuilder.Entity("SportHub.API.Entities.UserAuthProvider", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)")
+                        .UseCollation("utf8mb4_bin");
+
+                    b.Property<string>("ProviderSubject")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)")
+                        .UseCollation("utf8mb4_bin");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Provider", "ProviderSubject")
+                        .IsUnique();
+
+                    b.HasIndex("UserId", "Provider")
+                        .IsUnique();
+
+                    b.ToTable("UserAuthProviders", (string)null);
                 });
 
             modelBuilder.Entity("SportHub.API.Entities.UserProfile", b =>
@@ -1385,6 +1525,17 @@ namespace SportHub.API.Migrations
                     b.Navigation("Sender");
                 });
 
+            modelBuilder.Entity("SportHub.API.Entities.PasswordResetChallenge", b =>
+                {
+                    b.HasOne("SportHub.API.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("SportHub.API.Entities.RankSeason", b =>
                 {
                     b.HasOne("SportHub.API.Entities.Sport", "Sport")
@@ -1523,6 +1674,17 @@ namespace SportHub.API.Migrations
                         .IsRequired();
 
                     b.Navigation("Team");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("SportHub.API.Entities.UserAuthProvider", b =>
+                {
+                    b.HasOne("SportHub.API.Entities.User", "User")
+                        .WithMany("AuthProviders")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
 
                     b.Navigation("User");
                 });
@@ -1700,6 +1862,8 @@ namespace SportHub.API.Migrations
 
             modelBuilder.Entity("SportHub.API.Entities.User", b =>
                 {
+                    b.Navigation("AuthProviders");
+
                     b.Navigation("Profile");
 
                     b.Navigation("SportRanks");

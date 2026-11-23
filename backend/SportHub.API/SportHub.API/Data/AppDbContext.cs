@@ -12,6 +12,9 @@ namespace SportHub.API.Data
         }
 
         public DbSet<User> Users { get; set; }
+        public DbSet<UserAuthProvider> UserAuthProviders { get; set; }
+        public DbSet<PasswordResetChallenge> PasswordResetChallenges { get; set; }
+        public DbSet<PasswordResetRateBucket> PasswordResetRateBuckets { get; set; }
 
         public DbSet<Role> Roles { get; set; }
 
@@ -78,6 +81,9 @@ namespace SportHub.API.Data
             ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
+            modelBuilder.ApplyConfiguration(new Configurations.UserAuthProviderConfiguration());
+            modelBuilder.ApplyConfiguration<PasswordResetChallenge>(new Configurations.PasswordResetConfiguration());
+            modelBuilder.ApplyConfiguration<PasswordResetRateBucket>(new Configurations.PasswordResetConfiguration());
             modelBuilder.Entity<CourtUseSession>().HasIndex(session => session.ActiveCourtId).IsUnique();
             modelBuilder.Entity<CourtUseSession>().HasIndex(session => session.BookingDetailId).IsUnique();
             modelBuilder.Entity<CourtUseSession>().HasOne(session => session.Court).WithMany()
@@ -154,7 +160,7 @@ namespace SportHub.API.Data
             // modules; enforce DBML string limits without renaming shared tables.
             modelBuilder.Entity<User>().Property(u => u.Username).HasMaxLength(100).IsRequired();
             modelBuilder.Entity<User>().Property(u => u.Email).HasMaxLength(150).IsRequired();
-            modelBuilder.Entity<User>().Property(u => u.PasswordHash).HasMaxLength(255).IsRequired();
+            modelBuilder.Entity<User>().Property(u => u.PasswordHash).HasMaxLength(255).IsRequired(false);
             modelBuilder.Entity<User>().Property(u => u.Status).HasColumnType("int");
 
             modelBuilder.Entity<UserProfile>().Property(p => p.FullName).HasMaxLength(150);

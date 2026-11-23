@@ -4,8 +4,8 @@ namespace SportHub.API.DTOs.User
 {
     public class ChangePasswordRequest : IValidatableObject
     {
-        [Required(ErrorMessage = "Vui lòng nhập mật khẩu hiện tại.")]
-        public string OldPassword { get; set; } = string.Empty;
+        [MaxLength(100)]
+        public string? OldPassword { get; set; }
 
         [Required(ErrorMessage = "Vui lòng nhập mật khẩu mới.")]
         [MinLength(8, ErrorMessage = "Mật khẩu mới phải có ít nhất 8 ký tự.")]

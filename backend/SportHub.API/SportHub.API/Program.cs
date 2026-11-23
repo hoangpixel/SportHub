@@ -72,6 +72,21 @@ builder.Services.AddRankSeasonFinalization();
 // Services (Async)
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<GoogleAuthService>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddScoped<PasswordResetCrypto>();
+builder.Services.AddScoped<PasswordResetService>();
+builder.Services.AddScoped<IPasswordResetMail, SmtpPasswordResetMail>();
+builder.Services.AddSingleton<PasswordResetQueue>();
+builder.Services.AddSingleton<IPasswordResetQueue>(sp => sp.GetRequiredService<PasswordResetQueue>());
+builder.Services.AddHostedService<PasswordResetMailWorker>();
+builder.Services.AddSingleton<IGoogleTokenVerifier, GoogleTokenVerifier>();
+builder.Services.AddHttpClient("GoogleIdentityMetadata", client => client.Timeout = TimeSpan.FromSeconds(10));
+builder.Services.AddSingleton<Microsoft.IdentityModel.Protocols.IConfigurationManager<Microsoft.IdentityModel.Protocols.OpenIdConnect.OpenIdConnectConfiguration>>(services =>
+    new Microsoft.IdentityModel.Protocols.ConfigurationManager<Microsoft.IdentityModel.Protocols.OpenIdConnect.OpenIdConnectConfiguration>(
+        "https://accounts.google.com/.well-known/openid-configuration",
+        new Microsoft.IdentityModel.Protocols.OpenIdConnect.OpenIdConnectConfigurationRetriever(),
+        new Microsoft.IdentityModel.Protocols.HttpDocumentRetriever(services.GetRequiredService<IHttpClientFactory>().CreateClient("GoogleIdentityMetadata")) { RequireHttps = true }));
 builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.AddScoped<IRoleService, RoleService>();
 builder.Services.AddScoped<ISportService, SportService>();
