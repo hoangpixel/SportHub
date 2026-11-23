@@ -3,194 +3,93 @@ using Microsoft.EntityFrameworkCore;
 using SportHub.API.Entities;
 using SportHub.API.Enums;
 
-namespace SportHub.API.Data.Seed
+namespace SportHub.API.Data.Seed;
+
+// Builders for guarded Development workflows; opt-out startup never creates demo users.
+public static class DevelopmentSeeder
 {
-    public static class DevelopmentSeeder
+    public sealed record DemoAccount(string Username, string Email, string FullName, string Role = "USER");
+    public static IReadOnlyList<DemoAccount> Accounts => Names.Select((name, index) =>
+        new DemoAccount($"user{index + 1:00}", $"user{index + 1:00}@example.com", name)).ToArray();
+    private static readonly string[] Names =
+    [
+        "Nguyễn Minh Anh", "Trần Quốc Bảo", "Lê Hoàng Dũng", "Phạm Ngọc Hà",
+        "Hoàng Gia Huy", "Vũ Thu Hương", "Đặng Tuấn Kiệt", "Bùi Khánh Linh",
+        "Đỗ Hải Long", "Hồ Quang Minh", "Ngô Bảo Ngọc", "Dương Thanh Phong",
+        "Lý Phương Thảo", "Đinh Anh Thư", "Mai Đức Toàn", "Trịnh Bích Trâm",
+        "Phan Minh Tú", "Cao Thanh Vân", "Võ Nhật Vy", "Tạ Hải Yến"
+    ];
+
+    public static IReadOnlyList<DemoAccount> AllAccounts => Accounts.Concat(new[]
     {
-        public static async Task SeedAsync(
-            AppDbContext context,
-            IPasswordHasher<User> passwordHasher)
+        new DemoAccount("admin01", "admin01@example.com", "Quản trị demo", "ADMIN"),
+        new DemoAccount("owner01", "owner01@example.com", "Chủ sân demo", "OWNER"),
+        new DemoAccount("staff01", "staff01@example.com", "Nhân viên demo", "STAFF")
+    }).ToArray();
+
+    // Pure builder: existing identities reserved, never edited. Used by offline tests too.
+    public static IReadOnlyList<User> BuildMissingUsers(IReadOnlyCollection<User> existing,
+        int userRoleId, Func<string, string?> passwordFor, IPasswordHasher<User> hasher, DateTime now)
+        => BuildMissing(existing, Accounts, new Dictionary<string,int> { ["USER"] = userRoleId }, passwordFor, hasher, now, 12);
+
+    // Accounts-only workflows validate Development/target/explicit opt-in before calling.
+    // Legacy season command still uses the 20-USER builder and its original password rules.
+    public static IReadOnlyList<User> BuildMissingDemoAccounts(IReadOnlyCollection<User> existing,
+        IReadOnlyDictionary<string,int> roleIds, Func<string,string?> passwordFor, IPasswordHasher<User> hasher, DateTime now)
+        => BuildMissing(existing, AllAccounts, roleIds, passwordFor, hasher, now, 8);
+
+    private static IReadOnlyList<User> BuildMissing(IReadOnlyCollection<User> existing,
+        IReadOnlyList<DemoAccount> accounts, IReadOnlyDictionary<string,int> roleIds,
+        Func<string,string?> passwordFor, IPasswordHasher<User> hasher, DateTime now, int minimumLength)
+    {
+        if (now.Kind != DateTimeKind.Utc || accounts.Any(a => !roleIds.TryGetValue(a.Role, out var id) || id <= 0))
+            throw new ArgumentException("Valid roles and UTC time required.");
+        var created = new List<User>();
+        foreach (var account in accounts)
         {
-            // ==========================================
-            // 1. TẠO TÀI KHOẢN DUMMY
-            // ==========================================
-
-            await SeedUserAsync(
-                context,
-                passwordHasher,
-                username: "user01",
-                email: "user01@example.com",
-                password: "12345678",
-                fullName: "SportHub User",
-                roleNames: new[] { "USER" }
-            );
-
-            await SeedUserAsync(
-                context,
-                passwordHasher,
-                username: "owner01",
-                email: "owner01@example.com",
-                password: "12345678",
-                fullName: "SportHub Owner",
-                roleNames: new[] { "USER", "OWNER" }
-            );
-
-            await SeedUserAsync(
-                context,
-                passwordHasher,
-                username: "staff01",
-                email: "staff01@example.com",
-                password: "12345678",
-                fullName: "SportHub Staff",
-                roleNames: new[] { "USER", "STAFF" }
-            );
-
-            await SeedUserAsync(
-                context,
-                passwordHasher,
-                username: "admin01",
-                email: "admin01@example.com",
-                password: "12345678",
-                fullName: "SportHub Admin",
-                roleNames: new[] { "USER", "ADMIN" }
-            );
-
-
-            // ==========================================
-            // 2. TẠO SPORT DUMMY
-            // ==========================================
-
-            await SeedSportsAsync(context);
-        }
-
-
-        // ==============================================
-        // Tạo User dummy nếu username chưa tồn tại
-        // và đảm bảo User có đầy đủ Role yêu cầu
-        // ==============================================
-        private static async Task SeedUserAsync(
-            AppDbContext context,
-            IPasswordHasher<User> passwordHasher,
-            string username,
-            string email,
-            string password,
-            string fullName,
-            IEnumerable<string> roleNames)
-        {
-            var user = await context.Users
-                .Include(u => u.UserRoles)
-                .FirstOrDefaultAsync(u =>
-                    u.Username == username
-                );
-
-            // Nếu chưa có User thì tạo mới
-            if (user == null)
+            var matches = existing.Where(u => string.Equals(u.Username, account.Username, StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (matches.Length > 1) throw new InvalidOperationException("Ambiguous existing demo identity.");
+            if (matches.Length == 1) continue;
+            if (existing.Any(u => string.Equals(u.Email, account.Email, StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidOperationException("Reserved demo email is already used by another account.");
+            var password = passwordFor(account.Username);
+            if (string.IsNullOrWhiteSpace(password) || password.Length < minimumLength || password.Length > 256)
+                throw new InvalidOperationException("Each missing demo account needs a valid configured development password.");
+            var user = new User
             {
-                user = new User
-                {
-                    Username = username,
-                    Email = email,
-
-                    Status = UserStatus.Active,
-
-                    CreatedAt = DateTime.Now,
-
-                    Profile = new UserProfile
-                    {
-                        FullName = fullName,
-                        CreatedAt = DateTime.Now
-                    }
-                };
-
-                // Hash password trước khi lưu DB
-                user.PasswordHash =
-                    passwordHasher.HashPassword(
-                        user,
-                        password
-                    );
-
-                context.Users.Add(user);
-
-                // Save trước để User có Id
-                await context.SaveChangesAsync();
-            }
-
-
-            // ==========================================
-            // GÁN ROLE CHO USER
-            // ==========================================
-
-            var roles = await context.Roles
-                .Where(r => roleNames.Contains(r.Name))
-                .ToListAsync();
-
-            foreach (var role in roles)
-            {
-                bool hasRole = await context.UserRoles
-                    .AnyAsync(ur =>
-                        ur.UserId == user.Id &&
-                        ur.RoleId == role.Id
-                    );
-
-                if (!hasRole)
-                {
-                    context.UserRoles.Add(
-                        new UserRole
-                        {
-                            UserId = user.Id,
-                            RoleId = role.Id,
-
-                            CreatedAt = DateTime.Now
-                        }
-                    );
-                }
-            }
-
-            await context.SaveChangesAsync();
-        }
-
-
-        // ==============================================
-        // Tạo danh sách môn thể thao mẫu
-        // ==============================================
-        private static async Task SeedSportsAsync(
-            AppDbContext context)
-        {
-            var sports = new (string Name, int Duration, string Description)[]
-            {
-                ("Football", 90, "Bóng đá sân 5 / sân 7 / sân 11"),
-                ("Badminton", 60, "Cầu lông đơn và đôi"),
-                ("Tennis", 60, "Quần vợt sân cứng / sân đất nện"),
-                ("Basketball", 40, "Bóng rổ 3x3 và 5x5"),
-                ("Volleyball", 60, "Bóng chuyền trong nhà và bãi biển"),
-                ("Pickleball", 60, "Pickleball phong trào và thi đấu")
+                Username = account.Username, Email = account.Email, Status = UserStatus.Active, CreatedAt = now,
+                Profile = new UserProfile { FullName = account.FullName, CreatedAt = now },
+                UserRoles = [new UserRole { RoleId = roleIds[account.Role], CreatedAt = now }]
             };
-
-            foreach (var item in sports)
-            {
-                var existing = await context.Sports
-                    .FirstOrDefaultAsync(s => s.Name == item.Name);
-
-                if (existing == null)
-                {
-                    context.Sports.Add(
-                        new Sport
-                        {
-                            Name = item.Name,
-                            DefaultMatchDurationMinutes = item.Duration,
-                            Description = item.Description,
-                            Status = "ACTIVE",
-                            CreatedAt = DateTime.Now
-                        }
-                    );
-                }
-                else if (existing.DefaultMatchDurationMinutes == 0)
-                {
-                    existing.DefaultMatchDurationMinutes = item.Duration;
-                }
-            }
-
-            await context.SaveChangesAsync();
+            user.PasswordHash = hasher.HashPassword(user, password);
+            created.Add(user);
         }
+        return created;
+    }
+
+    internal static async Task<IReadOnlyList<User>> SeedAsync(AppDbContext context,
+        IConfiguration configuration, IPasswordHasher<User> hasher, DemoSeedJournal journal, CancellationToken token)
+    {
+        var names = Accounts.Select(a => a.Username).ToArray();
+        var emails = Accounts.Select(a => a.Email).ToArray();
+        var existing = await context.Users.Include(u => u.Profile).Include(u => u.UserRoles)
+            .Where(u => names.Contains(u.Username) || emails.Contains(u.Email)).ToListAsync(token);
+        var role = await context.Roles.SingleAsync(r => r.Name == "USER", token);
+        var created = BuildMissingUsers(existing, role.Id, name => configuration[$"DemoSeed2026:Passwords:{name}"],
+            hasher, DateTime.UtcNow);
+        await using var transaction = await context.Database.BeginTransactionAsync(token);
+        context.Users.AddRange(created);
+        await context.SaveChangesAsync(token);
+        foreach (var user in created)
+        {
+            journal.Records.Add(new("Users", user.Id, true));
+            journal.Records.Add(new("UserProfiles", user.Profile!.Id, true));
+            journal.Records.Add(new("UserRoles", user.UserRoles.Single().Id, true));
+        }
+        // Exact generated IDs persisted BEFORE commit. Interrupted commits are never auto-replayed.
+        journal.Save();
+        await transaction.CommitAsync(token);
+        context.ChangeTracker.Clear();
+        return await context.Users.AsNoTracking().Where(u => names.Contains(u.Username)).OrderBy(u => u.Username).ToListAsync(token);
     }
 }

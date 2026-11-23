@@ -41,8 +41,11 @@ public sealed class DatabaseMigrationTests
             "20261114154458_LimitPrivateReviewComment",
             "20261114162850_AddPendingBookingLifecycle",
             "20261115182749_CompletePrivateBookingModules",
-            "20261119082232_PersistCourtPricePeakHours"
-        }, context.Database.GetMigrations());
+            "20261119082232_PersistCourtPricePeakHours",
+            "20261119110000_PreserveUc07MatchOccupancy",
+            "20261121120000_AddCourtBookingSchema"
+        }, context.Database.GetMigrations().Where(name => !name.EndsWith("_AddRankSeasonsAndSeasonResults") && !name.EndsWith("_AddSeasonEnrollmentsAndResultSequence") && !name.EndsWith("_AddSeasonEnrollmentActivationProof") && !name.EndsWith("_AddRankSeasonVoidLifecycle") && !name.EndsWith("_AddRankSeasonLifecycleAudits") && !name.EndsWith("_AddRankSeasonFinalizationAudit") && !name.EndsWith("_ManageSupplementalRankedSchema")));
+        Assert.Equal("20261121120000_AddCourtBookingSchema", context.Database.GetMigrations().Last());
     }
 
     [Fact]
@@ -131,5 +134,25 @@ public sealed class DatabaseMigrationTests
         });
         Assert.Equal(new[] { "is_peak", "peak_end_time", "peak_start_time" },
             operations.Cast<AddColumnOperation>().Select(column => column.Name));
+    }
+
+    [Fact]
+    public void RankSeasonMigrationOnlyTouchesItsTwoTablesAndImmutabilityTrigger()
+    {
+        using var context = CreateContext();
+        var assembly = context.GetService<IMigrationsAssembly>();
+        var entry = Assert.Single(assembly.Migrations, m => m.Key.EndsWith("_AddRankSeasonsAndSeasonResults"));
+        var migration = assembly.CreateMigration(entry.Value, context.Database.ProviderName!);
+        var tables = new[] { "RankSeasons", "UserSeasonRankResults" };
+        Assert.Equal(tables, migration.UpOperations.OfType<CreateTableOperation>().Select(t => t.Name));
+        Assert.All(migration.UpOperations, operation => Assert.True(operation switch
+        {
+            CreateTableOperation table => tables.Contains(table.Name),
+            CreateIndexOperation index => tables.Contains(index.Table),
+            SqlOperation sql => sql.Sql.Contains("TR_UserSeasonRankResults_Immutable"),
+            _ => false
+        }, $"Unexpected schema operation: {operation.GetType().Name}"));
+        Assert.Equal(tables.Reverse(), migration.DownOperations.OfType<DropTableOperation>().Select(t => t.Name));
+        Assert.All(migration.DownOperations, operation => Assert.True(operation is DropTableOperation or SqlOperation));
     }
 }

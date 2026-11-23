@@ -1,25 +1,20 @@
-using Microsoft.AspNetCore.Authorization;
+using SportHub.API.Services;
 
 namespace SportHub.API.Helpers;
 
 public static class PermissionPolicies
 {
-    private static readonly HashSet<string> VenueAdminPermissions =
-    [
-        Permissions.ViewVenues, Permissions.CreateVenue, Permissions.UpdateOwnVenue,
-        Permissions.ViewCourts, Permissions.ManageOwnCourts, Permissions.OperateCourts
-    ];
-
-    public static void Configure(AuthorizationOptions options)
+    public static IServiceCollection AddPermissionPolicies(this IServiceCollection services)
     {
-        foreach (var permission in Permissions.All)
+        services.AddScoped<AccessAdministrationGuard>();
+        services.AddAuthorization(options =>
         {
-            options.AddPolicy(permission, policy =>
-            {
-                policy.RequireAuthenticatedUser();
-                policy.RequireAssertion(context => context.User.HasClaim("permission", permission)
-                    || (VenueAdminPermissions.Contains(permission) && VenueAccess.IsAdmin(context.User)));
-            });
-        }
+            options.AddPolicy(TournamentRegistrationService.RegistrationPolicy, p => p.RequireAuthenticatedUser()
+                .RequireAssertion(c => c.User.HasClaim("permission", Permissions.RegisterTournament) || c.User.HasClaim("permission", Permissions.ManageTournaments)));
+            // Rank Season policies and their runtime/database gates remain independently registered.
+            foreach(var permission in Permissions.All.Where(p=>p!=Permissions.ManageRankSeasons&&p!=Permissions.FinalizeRankSeasons))
+                options.AddPolicy(permission,p=>p.RequireAuthenticatedUser().RequireClaim("permission",permission));
+        });
+        return services;
     }
 }

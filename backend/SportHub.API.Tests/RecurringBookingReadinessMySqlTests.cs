@@ -24,6 +24,7 @@ public sealed class RecurringBookingMySqlFactAttribute : FactAttribute
     }
 }
 
+[Collection("MySQL schema migrations")]
 public sealed class RecurringBookingReadinessMySqlTests
 {
     [RecurringBookingMySqlFact]
@@ -63,7 +64,7 @@ public sealed class RecurringBookingReadinessMySqlTests
             BookingDetails = [new BookingDetail { CourtId = courts[1].Id, TimeSlotId = slot.Id, Date = dates[2], Price = 175000 }],
             Payments = [new Payment { Amount = 175000, Status = PaymentStatus.Success, IsMock = true, PaidAt = DateTime.UtcNow }] });
         await context.SaveChangesAsync();
-        await context.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO matches (court_id,scheduled_start_at,scheduled_end_at,status) VALUES ({courts[2].Id},{dates[2].AddHours(18)},{dates[2].AddHours(19)},'SCHEDULED')");
+        await context.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO booking_match_occupancy (court_id,scheduled_start_at,scheduled_end_at,status) VALUES ({courts[2].Id},{dates[2].AddHours(18)},{dates[2].AddHours(19)},'SCHEDULED')");
         var usage = new CourtUsageReader(context, NullLogger<CourtUsageReader>.Instance);
         var controller = new CourtsController(context, usage);
         var before = await context.Bookings.CountAsync();

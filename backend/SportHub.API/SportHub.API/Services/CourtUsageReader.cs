@@ -7,14 +7,14 @@ using SportHub.API.Enums;
 
 namespace SportHub.API.Services;
 
-public record CourtReservation(DateTime Start, DateTime End);
+public record CourtReservation(DateTime Start, DateTime End, int? MatchId = null);
 public record CourtUsageResult(bool IsKnown, IReadOnlyList<CourtReservation> Reservations);
 public record CurrentBooking(int DetailId, DateTime End);
 public record CurrentBookingResult(bool IsKnown, CurrentBooking? Booking);
 
 public class CourtUsageReader(AppDbContext context, ILogger<CourtUsageReader> logger, PendingBookingPolicy? pendingPolicy = null)
 {
-    public const string UnavailableMessage = "Chua xac minh duoc Booking/Match. Can kiem tra tich hop database truoc khi xac nhan lich trong.";
+    public const string UnavailableMessage = "Chưa xác minh được lượt đặt sân, lịch thi đấu và phiên sử dụng sân. Vui lòng thử lại hoặc liên hệ quản trị viên.";
     public static DateTime LocalNow => DateTime.UtcNow.AddHours(7);
 
     public virtual async Task<CourtUsageResult> ReadAsync(int courtId, DateTime from, DateTime? until = null)
@@ -59,12 +59,16 @@ public class CourtUsageReader(AppDbContext context, ILogger<CourtUsageReader> lo
             await using var command = connection.CreateCommand();
             command.Transaction = context.Database.CurrentTransaction?.GetDbTransaction();
             command.CommandText = """
-                SELECT scheduled_start_at, scheduled_end_at FROM matches
+                SELECT scheduled_start_at, scheduled_end_at, id FROM matches
+                WHERE court_id = @courtId AND UPPER(status) NOT IN ('CANCELLED', 'CANCELED')
+                  AND scheduled_end_at > @from AND (@until IS NULL OR scheduled_start_at < @until)
+                UNION ALL
+                SELECT scheduled_start_at, scheduled_end_at, NULL FROM booking_match_occupancy
                 WHERE court_id = @courtId AND UPPER(status) NOT IN ('CANCELLED', 'CANCELED')
                   AND scheduled_end_at > @from AND (@until IS NULL OR scheduled_start_at < @until)
                 UNION ALL
                 SELECT DATE_ADD(StartedAt, INTERVAL 7 HOUR),
-                    CASE WHEN ScheduledEndAt > UTC_TIMESTAMP() THEN DATE_ADD(ScheduledEndAt, INTERVAL 7 HOUR) ELSE '9999-12-31 23:59:59' END
+                    CASE WHEN ScheduledEndAt > UTC_TIMESTAMP() THEN DATE_ADD(ScheduledEndAt, INTERVAL 7 HOUR) ELSE '9999-12-31 23:59:59' END, NULL
                 FROM court_use_sessions WHERE ActiveCourtId = @courtId AND EndedAt IS NULL
                   AND (@until IS NULL OR DATE_ADD(StartedAt, INTERVAL 7 HOUR) < @until)
                 """;
@@ -73,7 +77,14 @@ public class CourtUsageReader(AppDbContext context, ILogger<CourtUsageReader> lo
             AddParameter(command, "@until", until);
             var reservations = new List<CourtReservation>();
             await using var reader = await command.ExecuteReaderAsync();
-            while (await reader.ReadAsync()) reservations.Add(new(reader.GetDateTime(0), reader.GetDateTime(1)));
+            while (await reader.ReadAsync())
+            {
+                if (reader.IsDBNull(0) || reader.IsDBNull(1)) return new(false, []);
+                var start = reader.GetDateTime(0);
+                var end = reader.GetDateTime(1);
+                if (end <= start) return new(false, []);
+                reservations.Add(new(start, end, reader.IsDBNull(2) ? null : reader.GetInt32(2)));
+            }
             return new(true, reservations);
         }
         catch (DbException exception)
@@ -119,7 +130,11 @@ public class CourtUsageReader(AppDbContext context, ILogger<CourtUsageReader> lo
             if (openedHere) await connection.OpenAsync();
             await using var command = connection.CreateCommand();
             command.Transaction = context.Database.CurrentTransaction?.GetDbTransaction();
-            command.CommandText = "SELECT EXISTS(SELECT 1 FROM matches WHERE court_id = @courtId)";
+            command.CommandText = """
+                SELECT EXISTS(SELECT 1 FROM matches WHERE court_id = @courtId)
+                    OR EXISTS(SELECT 1 FROM booking_match_occupancy WHERE court_id = @courtId)
+                    OR EXISTS(SELECT 1 FROM court_use_sessions WHERE CourtId = @courtId)
+                """;
             AddParameter(command, "@courtId", courtId);
             return Convert.ToInt32(await command.ExecuteScalarAsync()) != 0;
         }

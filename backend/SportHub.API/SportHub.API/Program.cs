@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -13,8 +13,27 @@ using SportHub.API.Services;
 using SportHub.API.Services.Interfaces;
 using System.Text;
 
-var builder = WebApplication.CreateBuilder(args);
-JwtConfiguration.Configure(builder.Configuration, builder.Environment);
+// Strip the standalone command before ASP.NET command-line configuration parsing.
+var builder = WebApplication.CreateBuilder(args.Where(a => a != DevelopmentDemo2026Command.Flag && a != DevelopmentDemoAccountsCommand.Flag).ToArray());
+LocalDotEnvConfiguration.AddDefaults(builder.Configuration, builder.Environment.ContentRootPath,
+    builder.Environment.EnvironmentName);
+// Pure validation before either legacy command or any startup database work.
+var autoFreshDemoAccounts = FreshDevelopmentAccountsInitializer.ValidateStartup(builder.Configuration, builder.Environment, args);
+// Explicit accounts-only workflow always exits; never an ordinary startup/hosted seeder.
+if (args.Contains(DevelopmentDemoAccountsCommand.Flag))
+{
+    Environment.ExitCode = await DevelopmentDemoAccountsCommand.RunAsync(builder.Configuration, builder.Environment, args);
+    return;
+}
+var explicitDemoCommand = args.Contains(DevelopmentDemo2026Command.Flag);
+var approvedAutoDemo = builder.Environment.IsDevelopment()
+    && builder.Configuration.GetValue<bool>("DemoSeed2026:AutoSeedOnStartup");
+if (explicitDemoCommand || approvedAutoDemo)
+{
+    var seedArgs = explicitDemoCommand ? args : args.Append(DevelopmentDemo2026Command.Flag).ToArray();
+    Environment.ExitCode = await DevelopmentDemo2026Command.RunAsync(builder.Configuration, builder.Environment, seedArgs);
+    if (explicitDemoCommand || Environment.ExitCode != 0) return;
+}
 builder.Services.AddScoped<SportHub.API.Services.CourtUsageReader>();
 builder.Services.AddScoped<CourtBookingStore>();
 builder.Services.AddScoped<PrivateBookingWriter>();
@@ -33,6 +52,8 @@ builder.Services.AddScoped<PrivateBookingReviewService>();
 builder.Services.AddSingleton(new MockPaymentOptions(
     builder.Configuration.GetValue<bool?>("Payment:MockEnabled") ?? builder.Environment.IsDevelopment()));
 builder.Services.AddScoped<TournamentBracketStore>();
+builder.Services.AddScoped<TournamentRegistrationService>();
+JwtConfiguration.Configure(builder.Configuration, builder.Environment);
 
 // ==============================
 // 1. REGISTER SERVICES
@@ -61,6 +82,8 @@ builder.Services.AddScoped<IBookingRepository,BookingRepository>();
 builder.Services.AddScoped<IConversationRepository, ConversationRepository>();
 builder.Services.AddScoped<IMessageRepository, MessageRepository>();
 builder.Services.AddScoped<IUserSportRankRepository, UserSportRankRepository>();
+builder.Services.AddScoped<IRankSeasonRepository, RankSeasonRepository>();
+builder.Services.AddRankSeasonFinalization();
 
 // Services (Async)
 builder.Services.AddHttpContextAccessor();
@@ -132,9 +155,10 @@ builder.Services.AddSwaggerGen(options =>
 // 2. DATABASE
 // ==============================
 
-var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
-if (string.IsNullOrWhiteSpace(connectionString))
-    throw new InvalidOperationException("Configure ConnectionStrings:DefaultConnection using user-secrets or environment variables.");
+var connectionString = DatabaseConfiguration.Require(builder.Configuration);
+
+// Refuse unsafe activation before startup seeders or hosted workers can write.
+RankSeasonRuntimePolicy.ValidateStartup(builder.Configuration, builder.Environment);
 
 builder.Services.AddDbContext<AppDbContext>(options =>
 {
@@ -172,7 +196,7 @@ builder.Services
         };
     });
 
-builder.Services.AddAuthorization(PermissionPolicies.Configure);
+builder.Services.AddPermissionPolicies();
 
 // ==================================================
 // BUILD APP
@@ -191,31 +215,33 @@ if (app.Environment.IsDevelopment())
 // 4. SEED DATA
 // ==============================
 
-try
+if (autoFreshDemoAccounts)
 {
-    using var scope = app.Services.CreateScope();
-    var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    var passwordHasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher<User>>();
-
-    // Dữ liệu nền bắt buộc
-    // One transaction: a failed permission seed must not leave new roles without defaults.
-    await using var seedTransaction = await dbContext.Database.BeginTransactionAsync();
-    var newRoleIds = await RoleSeeder.SeedAsync(dbContext);
-    await PermissionSeeder.SeedAsync(dbContext, newRoleIds);
-    await seedTransaction.CommitAsync();
-
-    // Dữ liệu dummy chỉ dùng khi Development
-    if (app.Environment.IsDevelopment())
-    {
-        await DevelopmentSeeder.SeedAsync(dbContext, passwordHasher);
-        if (builder.Configuration.GetValue<bool>("SeedDemoVenues"))
-            await DataSeeder.SeedAsync(dbContext);
-    }
+    // Refusal/UNKNOWN is fatal even in Development; never continue startup after partial bootstrap.
+    await FreshDevelopmentAccountsInitializer.InitializeAsync(builder.Configuration, builder.Environment);
 }
-catch (Exception ex)
+else
 {
-    app.Logger.LogError(ex, "Không thể khởi tạo dữ liệu nền Auth/Role/Permission.");
-    if (!app.Environment.IsDevelopment()) throw;
+    try
+    {
+        using var scope = app.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        // Dữ liệu nền bắt buộc
+        // One transaction: a failed permission seed must not leave new roles without defaults.
+        await using var seedTransaction = await dbContext.Database.BeginTransactionAsync();
+        var newRoleIds = await RoleSeeder.SeedAsync(dbContext);
+        await PermissionSeeder.SeedAsync(dbContext, newRoleIds);
+        await seedTransaction.CommitAsync();
+
+        // Demo accounts/history/venues require a separate approved sandbox command.
+        // Normal startup never runs DevelopmentSeeder or DataSeeder.
+    }
+    catch (Exception ex)
+    {
+        app.Logger.LogError(ex, "Không thể khởi tạo dữ liệu nền Auth/Role/Permission.");
+        if (!app.Environment.IsDevelopment()) throw;
+    }
 }
 
 // ==============================

@@ -1,0 +1,74 @@
+using Microsoft.Extensions.Configuration.Memory;
+using Microsoft.Extensions.Configuration.CommandLine;
+using Microsoft.Extensions.Configuration.EnvironmentVariables;
+
+namespace SportHub.API.Helpers;
+
+/// <summary>Allowlisted local settings; Development places .env below process/CLI overrides.</summary>
+public static class LocalDotEnvConfiguration
+{
+    public static void AddDefaults(ConfigurationManager configuration, string contentRoot,
+        string environmentName = "Production")
+    {
+        var development = string.Equals(environmentName, Environments.Development, StringComparison.OrdinalIgnoreCase);
+        var path = Path.Combine(contentRoot, ".env");
+        if (!File.Exists(path)) return;
+
+        var values = new Dictionary<string, string?>();
+        var lineNumber = 0;
+        foreach (var line in File.ReadLines(path))
+        {
+            lineNumber++;
+            var text = line.Trim();
+            if (text.Length == 0 || text.StartsWith('#')) continue;
+            var separator = text.IndexOf('=');
+            if (separator < 0) continue;
+            var name = text[..separator].Trim();
+            var key = name switch
+            {
+                "ConnectionStrings__DefaultConnection" when development => "ConnectionStrings:DefaultConnection",
+                "DemoAccounts__AutoSeedOnFreshDatabase" when development => "DemoAccounts:AutoSeedOnFreshDatabase",
+                "DemoAccounts__SharedPassword" when development => "DemoAccounts:SharedPassword",
+                "AzureStorage__ConnectionString" => "AzureStorage:ConnectionString",
+                "AzureStorage__ContainerName" => "AzureStorage:ContainerName",
+                "Jwt__Key" => "Jwt:Key",
+                "Jwt__Issuer" => "Jwt:Issuer",
+                "Jwt__Audience" => "Jwt:Audience",
+                _ => null
+            };
+            if (key is null) continue;
+            var value = text[(separator + 1)..].Trim();
+            if (value.StartsWith('"') || value.StartsWith('\''))
+            {
+                if (value.Length < 2 || value[^1] != value[0])
+                    throw new InvalidOperationException($"Invalid .env quoting at line {lineNumber}.");
+                value = value[1..^1];
+            }
+            values[key] = value;
+        }
+
+        // WebApplicationBuilder and the EF factory add appsettings/secrets before the
+        // unprefixed process environment provider. Host-prefixed sources may occur earlier.
+        // Preserve CLI/process priority, including explicit empty Azure/JWT values.
+        var index = 0; // Non-Development keeps the existing Azure/JWT fallback behavior.
+        if (development)
+        {
+            index = configuration.Sources.Count;
+            for (var i = 0; i < configuration.Sources.Count; i++)
+                if (configuration.Sources[i] is EnvironmentVariablesConfigurationSource source
+                    && string.IsNullOrEmpty(source.Prefix))
+                {
+                    index = i;
+                    break;
+                }
+            if (index == configuration.Sources.Count)
+                for (var i = configuration.Sources.Count - 1; i >= 0; i--)
+                    if (configuration.Sources[i] is CommandLineConfigurationSource)
+                    {
+                        index = i;
+                        break;
+                    }
+        }
+        configuration.Sources.Insert(index, new MemoryConfigurationSource { InitialData = values });
+    }
+}

@@ -110,7 +110,7 @@ public class UserSportRankController : ControllerBase
             });
         }
 
-        await _userSportRankService.CreateUserSportRankAsync(userId, sportId);
+        var createdByRequest=await _userSportRankService.CreateUserSportRankAsync(userId, sportId);
 
         var createdRank = await _userSportRankService.GetByUserAndSportAsync(
             userId, sportId);
@@ -121,6 +121,8 @@ public class UserSportRankController : ControllerBase
                 "The rank was created but could not be retrieved.");
         }
 
+        // Creation provenance for callers; response body/status stay backward-compatible.
+        Response.Headers["X-SportHub-Rank-Created"]=createdByRequest?"true":"false";
         return CreatedAtAction(
             nameof(GetMyRank),
             new { sportId },

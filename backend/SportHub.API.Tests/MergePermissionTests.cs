@@ -15,9 +15,9 @@ public sealed class MergePermissionTests
     [InlineData("ADMIN", Permissions.CreateBooking, false, true, false)]
     [InlineData("ADMIN", Permissions.RefundPayment, false, true, false)]
     [InlineData("ADMIN", Permissions.ModerateReviews, false, true, false)]
-    [InlineData("ADMIN", Permissions.ManageOwnCourts, false, true, true)]
-    [InlineData("ADMIN", Permissions.UpdateOwnVenue, false, true, true)]
-    [InlineData("ADMIN", Permissions.OperateCourts, false, true, true)]
+    [InlineData("ADMIN", Permissions.ManageOwnCourts, false, true, false)]
+    [InlineData("ADMIN", Permissions.UpdateOwnVenue, false, true, false)]
+    [InlineData("ADMIN", Permissions.OperateCourts, false, true, false)]
     [InlineData("ADMIN", Permissions.ManageOwnCourts, false, false, false)]
     [InlineData("USER", Permissions.ManageVouchers, false, true, false)]
     [InlineData("OWNER", Permissions.ManageOwnCourts, true, true, true)]
@@ -29,7 +29,7 @@ public sealed class MergePermissionTests
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddAuthorization(PermissionPolicies.Configure);
+        services.AddPermissionPolicies();
         using var provider = services.BuildServiceProvider();
         var claims = new List<Claim> { new(ClaimTypes.NameIdentifier, "1"), new(ClaimTypes.Role, role) };
         if (hasPermission) claims.Add(new("permission", permission));

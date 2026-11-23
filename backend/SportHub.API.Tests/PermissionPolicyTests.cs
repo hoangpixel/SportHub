@@ -13,12 +13,13 @@ public class PermissionPolicyTests
     [InlineData("OWNER", null, false)]
     [InlineData("OWNER", Permissions.ViewCourts, false)]
     [InlineData("OWNER", Permissions.ManageOwnCourts, true)]
-    [InlineData("ADMIN", null, true)]
-    public async Task OwnerNeedsExplicitPermissionAndOnlyAdminBypasses(string role, string? permission, bool expected)
+    [InlineData("ADMIN", null, false)]
+    [InlineData("ADMIN", Permissions.ManageOwnCourts, true)]
+    public async Task OwnerAndAdminNeedExplicitPermission(string role, string? permission, bool expected)
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddAuthorization(PermissionPolicies.Configure);
+        services.AddPermissionPolicies();
         await using var provider = services.BuildServiceProvider();
         var claims = new List<Claim> { new(ClaimTypes.Role, role) };
         if (permission != null) claims.Add(new("permission", permission));
@@ -32,7 +33,7 @@ public class PermissionPolicyTests
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddAuthorization(PermissionPolicies.Configure);
+        services.AddPermissionPolicies();
         await using var provider = services.BuildServiceProvider();
         var user = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim("permission", Permissions.ManageOwnCourts) }));
         Assert.False((await provider.GetRequiredService<IAuthorizationService>().AuthorizeAsync(user, null, Permissions.ManageOwnCourts)).Succeeded);
@@ -42,14 +43,15 @@ public class PermissionPolicyTests
     [InlineData("OWNER", null, false)]
     [InlineData("OWNER", Permissions.ViewVenues, false)]
     [InlineData("OWNER", Permissions.UpdateOwnVenue, true)]
-    [InlineData("ADMIN", null, true)]
+    [InlineData("ADMIN", null, false)]
+    [InlineData("ADMIN", Permissions.UpdateOwnVenue, true)]
     public async Task VenueDirectoryRequiresDocumentedPermission(string role, string? permission, bool expected)
     {
         var attribute = Assert.Single(typeof(VenueStaffController).GetMethod(nameof(VenueStaffController.FindPeople))!
             .GetCustomAttributes(typeof(AuthorizeAttribute), true).Cast<AuthorizeAttribute>());
         Assert.Equal(Permissions.UpdateOwnVenue, attribute.Policy);
         var services = new ServiceCollection();
-        services.AddLogging(); services.AddAuthorization(PermissionPolicies.Configure);
+        services.AddLogging(); services.AddPermissionPolicies();
         await using var provider = services.BuildServiceProvider();
         var claims = new List<Claim> { new(ClaimTypes.Role, role) };
         if (permission != null) claims.Add(new("permission", permission));

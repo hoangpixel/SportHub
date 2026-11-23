@@ -15,6 +15,9 @@ function loadService(client) {
     localStorage: { getItem() { throw new Error('Import must not read local data'); } } };
   vm.createContext(context);
   vm.runInContext(code + '\n;globalThis.service = { updateVenueSafe, getAvailability, getCourtBaseSlots, deactivateVenue, deactivateCourt, getCourts, uploadImage };', context);
+  // Import above must not read storage. An explicit write may inspect the current
+  // session to enforce the merged in-flight identity guard.
+  context.localStorage.getItem = key => key === 'accessToken' ? 'synthetic-current-session' : null;
   return context.service;
 }
 
@@ -138,7 +141,7 @@ for (const [file, handler, api, setter] of [
       const end = text.indexOf('\n    };', start) + '\n    }'.length;
       const functionSource = text.slice(start, end).replace(/\\n/g, '\n');
       const calls = [];
-      const context = { confirmDeleteAlert: async () => true, apiError: error => error.message,
+      const context = { canManageCourts: true, confirmDeleteAlert: async () => true, apiError: error => error.message,
         showToast: (message, type) => calls.push(type),
         [api]: async () => { calls.push('api'); if (fails) throw new Error('Forbidden'); },
         [setter]: () => calls.push('state') };

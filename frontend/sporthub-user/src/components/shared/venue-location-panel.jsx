@@ -1,9 +1,12 @@
-import { Component, useEffect, useRef, useState } from 'react';
+import { Component, lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { VenueLocationPicker } from '@/components/shared/venue-map';
 import { venuePosition, venueCoordinatePayload } from '@/services/venue-map.mjs';
 import { applyVenueAddressResult, composeVenueAddress, createVenueLocationSearch, hasSearchableAddress, significantAddressChange, venueAddressParts } from '@/services/venue-location-search.mjs';
 import { apiError, geocodeVenueAddress } from '@/services/venueService';
+
+// Leaflet requires a browser DOM; do not load it with every shared form/SSR import.
+const VenueLocationPicker = lazy(() => import('@/components/shared/venue-map')
+  .then(module => ({ default: module.VenueLocationPicker })));
 
 class MapFailureBoundary extends Component {
   state = { failed: false };
@@ -69,8 +72,10 @@ export function VenueLocationPanel({ latitude, longitude, address, onChange, dis
     {open && <section aria-label="Chọn vị trí cơ sở" className="space-y-3 rounded-xl border bg-muted/10 p-3">
       <p className="text-sm">{composeVenueAddress(address) || 'Nhập địa chỉ hoặc chọn trực tiếp trên bản đồ.'}</p>
       <MapFailureBoundary>
+        <Suspense fallback={<p role="status">Đang tải bản đồ...</p>}>
         <VenueLocationPicker latitude={draft.latitude} longitude={draft.longitude} onChange={selectManually} disabled={disabled}
           focusPosition={status === 'found' ? venuePosition(suggestion) : null} />
+        </Suspense>
       </MapFailureBoundary>
       <p aria-live="polite" className="font-mono text-xs">{position
         ? `Latitude: ${position[0].toFixed(7)} · Longitude: ${position[1].toFixed(7)}` : 'Chưa chọn tọa độ (không bắt buộc).'}</p>

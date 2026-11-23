@@ -122,7 +122,7 @@ public sealed class Module2MySqlTests
         var matchDate = date.AddDays(1);
         await using (var transaction = await CourtWriteLock.BeginAsync(context, court.Id))
         {
-            await context.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO matches (court_id,scheduled_start_at,scheduled_end_at,status) VALUES ({court.Id},{matchDate.AddHours(8)},{matchDate.AddHours(9)},'SCHEDULED')");
+            await context.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO booking_match_occupancy (court_id,scheduled_start_at,scheduled_end_at,status) VALUES ({court.Id},{matchDate.AddHours(8)},{matchDate.AddHours(9)},'SCHEDULED')");
             await transaction!.CommitAsync();
         }
         var matchUsage = await usageReader.ReadAsync(court.Id, matchDate, matchDate.AddDays(1));
@@ -132,7 +132,7 @@ public sealed class Module2MySqlTests
         Login(reservationController, owner.Id, "USER");
         Assert.IsType<ConflictObjectResult>(await reservationController.Reserve(court.Id,
             new() { Date = matchDate, TimeSlotIds = [slot.Id], ExpectedTotal = 100, RequestId = Guid.NewGuid() }));
-        await context.Database.ExecuteSqlInterpolatedAsync($"UPDATE matches SET status='CANCELLED' WHERE court_id={court.Id}");
+        await context.Database.ExecuteSqlInterpolatedAsync($"UPDATE booking_match_occupancy SET status='CANCELLED' WHERE court_id={court.Id}");
         Assert.Empty((await usageReader.ReadAsync(court.Id, matchDate, matchDate.AddDays(1))).Reservations);
 
         var raceDate = date.AddDays(3);

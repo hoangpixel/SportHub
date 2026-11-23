@@ -728,41 +728,90 @@ namespace SportHub.API.Migrations
                         .HasColumnType("datetime");
 
                     b.HasKey("Id");
+
                     b.HasIndex("OwnerUserId");
+
                     b.HasIndex("SportId");
+
                     b.ToTable("Teams", (string)null);
                 });
 
             modelBuilder.Entity("SportHub.API.Entities.TeamInvitation", b =>
                 {
-                    b.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int");
-                    b.Property<DateTime>("CreatedAt").HasColumnType("datetime");
-                    b.Property<int>("InviteeUserId").HasColumnType("int");
-                    b.Property<int>("InviterUserId").HasColumnType("int");
-                    b.Property<DateTime?>("RespondedAt").HasColumnType("datetime");
-                    b.Property<string>("Status").IsRequired().ValueGeneratedOnAdd()
-                        .HasMaxLength(30).HasColumnType("varchar(30)").HasDefaultValue("PENDING");
-                    b.Property<int>("TeamId").HasColumnType("int");
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime");
+
+                    b.Property<int>("InviteeUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("InviterUserId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("RespondedAt")
+                        .HasColumnType("datetime");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)")
+                        .HasDefaultValue("PENDING");
+
+                    b.Property<int>("TeamId")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
+
                     b.HasIndex("InviterUserId");
+
                     b.HasIndex("InviteeUserId", "Status");
-                    b.HasIndex("TeamId", "InviteeUserId").IsUnique();
+
+                    b.HasIndex("TeamId", "InviteeUserId")
+                        .IsUnique();
+
                     b.ToTable("TeamInvitations", (string)null);
                 });
 
             modelBuilder.Entity("SportHub.API.Entities.TeamMember", b =>
                 {
-                    b.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int");
-                    b.Property<DateTime>("JoinedAt").HasColumnType("datetime");
-                    b.Property<string>("Status").IsRequired().ValueGeneratedOnAdd()
-                        .HasMaxLength(30).HasColumnType("varchar(30)").HasDefaultValue("ACTIVE");
-                    b.Property<int>("TeamId").HasColumnType("int");
-                    b.Property<string>("TeamRole").IsRequired().ValueGeneratedOnAdd()
-                        .HasMaxLength(50).HasColumnType("varchar(50)").HasDefaultValue("MEMBER");
-                    b.Property<int>("UserId").HasColumnType("int");
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("JoinedAt")
+                        .HasColumnType("datetime");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)")
+                        .HasDefaultValue("ACTIVE");
+
+                    b.Property<int>("TeamId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TeamRole")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)")
+                        .HasDefaultValue("MEMBER");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
+
                     b.HasIndex("UserId");
-                    b.HasIndex("TeamId", "UserId").IsUnique();
+
+                    b.HasIndex("TeamId", "UserId")
+                        .IsUnique();
+
                     b.ToTable("TeamMembers", (string)null);
                 });
 
@@ -1584,6 +1633,542 @@ namespace SportHub.API.Migrations
             modelBuilder.Entity("SportHub.API.Entities.Voucher", b =>
                 {
                     b.Navigation("VoucherUsages");
+                });
+            modelBuilder.Entity("SportHub.API.Entities.RankSeason", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("ClosedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime>("EndAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("EnrollmentActivatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)");
+
+                    b.Property<int?>("OccupiedSportId")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("int")
+                        .HasComputedColumnSql("CASE WHEN `Status` IN ('ACTIVE','CLOSING') THEN `SportId` ELSE NULL END", false);
+
+                    b.Property<decimal>("ResetRatio")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(3, 2)
+                        .HasColumnType("decimal(3,2)")
+                        .HasDefaultValue(0.50m);
+
+                    b.Property<long>("ResultSequence")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L);
+
+                    b.Property<int>("SeasonNumber")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SportId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("StartAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)")
+                        .HasDefaultValue("UPCOMING");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
+                    b.Property<DateTime?>("VoidedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OccupiedSportId")
+                        .IsUnique();
+
+                    b.HasIndex("SportId", "SeasonNumber")
+                        .IsUnique();
+
+                    b.HasIndex("SportId", "StartAt", "EndAt");
+
+                    b.ToTable("RankSeasons", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_RankSeasons_ClosedAt", "(`Status` = 'CLOSED' AND `ClosedAt` IS NOT NULL) OR (`Status` <> 'CLOSED' AND `ClosedAt` IS NULL)");
+
+                            t.HasCheckConstraint("CK_RankSeasons_EnrollmentActivation", "`EnrollmentActivatedAt` IS NULL OR (`EnrollmentActivatedAt` >= `StartAt` AND `EnrollmentActivatedAt` < `EndAt` AND `Status` <> 'UPCOMING')");
+
+                            t.HasCheckConstraint("CK_RankSeasons_Number", "`SeasonNumber` > 0");
+
+                            t.HasCheckConstraint("CK_RankSeasons_Period", "`StartAt` < `EndAt`");
+
+                            t.HasCheckConstraint("CK_RankSeasons_ResetRatio", "`ResetRatio` = 0.50");
+
+                            t.HasCheckConstraint("CK_RankSeasons_ResultSequence", "`ResultSequence` >= 0");
+
+                            t.HasCheckConstraint("CK_RankSeasons_Status", "BINARY `Status` IN ('UPCOMING','ACTIVE','CLOSING','CLOSED','VOIDED')");
+
+                            t.HasCheckConstraint("CK_RankSeasons_VoidedAt", "(`Status` = 'VOIDED' AND `VoidedAt` IS NOT NULL AND `VoidedAt` >= `EndAt` AND `EnrollmentActivatedAt` IS NOT NULL) OR (`Status` <> 'VOIDED' AND `VoidedAt` IS NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("SportHub.API.Entities.RankSeasonFinalizationAudit", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    b.Property<int>("ActorUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("EvidenceFingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<DateTime>("FinalizedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("NewVersion")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<string>("PolicyId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<int>("PreviousVersion")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SeasonId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SnapshotCount")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SnapshotFingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<int>("SportId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorUserId");
+
+                    b.HasIndex("SeasonId")
+                        .IsUnique();
+
+                    b.HasIndex("SeasonId", "SportId");
+
+                    b.ToTable("RankSeasonFinalizationAudits", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_FinalizeAudit_Decision", "BINARY `PolicyId`='RANK_SEASON_FINALIZATION_V1' AND BINARY `Outcome`='FINALIZED' AND `PreviousVersion`>0 AND `NewVersion`=CAST(`PreviousVersion` AS SIGNED)+1 AND `SnapshotCount`>0");
+
+                            t.HasCheckConstraint("CK_FinalizeAudit_Fingerprints", "REGEXP_LIKE(`EvidenceFingerprint`,'^[0-9A-F]{64}$','c') AND REGEXP_LIKE(`SnapshotFingerprint`,'^[0-9A-F]{64}$','c')");
+                        });
+                });
+
+            modelBuilder.Entity("SportHub.API.Entities.RankSeasonLifecycleAudit", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ActorUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("NewStatus")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<int>("NewVersion")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("PreviousStatus")
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<int>("PreviousVersion")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SeasonId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<int>("SportId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorUserId");
+
+                    b.HasIndex("SeasonId", "NewStatus")
+                        .IsUnique();
+
+                    b.HasIndex("SeasonId", "SportId");
+
+                    b.ToTable("RankSeasonLifecycleAudits", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_LifecycleAudit_Source", "(BINARY `Source`='MANUAL' AND `ActorUserId` IS NOT NULL) OR (BINARY `Source`='SCHEDULER' AND `ActorUserId` IS NULL AND `PreviousStatus` IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_LifecycleAudit_Transition", "(`PreviousStatus` IS NULL AND BINARY `NewStatus`='UPCOMING' AND `PreviousVersion`=0 AND `NewVersion`=1) OR (`PreviousStatus` IS NOT NULL AND `PreviousVersion`>0 AND `NewVersion`=CAST(`PreviousVersion` AS SIGNED)+1 AND ((BINARY `PreviousStatus`='UPCOMING' AND BINARY `NewStatus`='ACTIVE') OR (BINARY `PreviousStatus`='ACTIVE' AND BINARY `NewStatus`='CLOSING')))");
+                        });
+                });
+
+            modelBuilder.Entity("SportHub.API.Entities.RankSeasonVoidAudit", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    b.Property<int>("ActorUserId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("EmptyClassification")
+                        .IsRequired()
+                        .HasMaxLength(1)
+                        .HasColumnType("varchar(1)");
+
+                    b.Property<string>("EvidenceFingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("PolicyId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<string>("PreviousStatus")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<int>("PreviousVersion")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<int>("SeasonId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SportId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("VoidedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorUserId");
+
+                    b.HasIndex("SeasonId")
+                        .IsUnique();
+
+                    b.HasIndex("SeasonId", "SportId");
+
+                    b.ToTable("RankSeasonVoidAudits", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_VoidAudit_Decision", "BINARY `PreviousStatus`='CLOSING' AND `PreviousVersion`>0 AND BINARY `PolicyId`='EMPTY_SEASON_VOID_V1' AND BINARY `EmptyClassification` IN ('A','B','C')");
+
+                            t.HasCheckConstraint("CK_VoidAudit_Fingerprint", "CHAR_LENGTH(`EvidenceFingerprint`)=64 AND `EvidenceFingerprint` REGEXP '^[0-9A-Fa-f]{64}$'");
+
+                            t.HasCheckConstraint("CK_VoidAudit_Reason", "CHAR_LENGTH(TRIM(`Reason`)) BETWEEN 1 AND 500");
+
+                            t.HasCheckConstraint("CK_VoidAudit_Time", "`CreatedAt`=`VoidedAt`");
+                        });
+                });
+
+            modelBuilder.Entity("SportHub.API.Entities.UserSeasonEnrollment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    b.Property<int>("ActivationVersion")
+                        .HasColumnType("int");
+
+                    b.Property<int>("BaselineDraws")
+                        .HasColumnType("int");
+
+                    b.Property<int>("BaselineLosses")
+                        .HasColumnType("int");
+
+                    b.Property<int>("BaselineRankedMatches")
+                        .HasColumnType("int");
+
+                    b.Property<int>("BaselineWins")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime>("EnrolledAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("EnrollmentSource")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<string>("InitialRankTier")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<int>("InitialRating")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SeasonId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SportId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("UserSportRankId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("SeasonId", "SportId");
+
+                    b.HasIndex("SeasonId", "UserId")
+                        .IsUnique();
+
+                    b.HasIndex("UserSportRankId", "UserId", "SportId");
+
+                    b.ToTable("UserSeasonEnrollments", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Enrollments_Counters", "`BaselineRankedMatches` >= 0 AND `BaselineWins` >= 0 AND `BaselineLosses` >= 0 AND `BaselineDraws` >= 0 AND CAST(`BaselineRankedMatches` AS SIGNED) = CAST(`BaselineWins` AS SIGNED) + CAST(`BaselineLosses` AS SIGNED) + CAST(`BaselineDraws` AS SIGNED)");
+
+                            t.HasCheckConstraint("CK_Enrollments_Source", "(BINARY `EnrollmentSource` IN ('FRESH_START','NEW_RANK') AND `BaselineRankedMatches`=0) OR (BINARY `EnrollmentSource`='LEGACY_CARRY_FORWARD' AND `BaselineRankedMatches`>0)");
+
+                            t.HasCheckConstraint("CK_Enrollments_Tier", "BINARY `InitialRankTier` = CASE WHEN `InitialRating`<100 THEN 'IRON' WHEN `InitialRating`<200 THEN 'BRONZE' WHEN `InitialRating`<300 THEN 'SILVER' WHEN `InitialRating`<400 THEN 'GOLD' WHEN `InitialRating`<500 THEN 'PLATINUM' WHEN `InitialRating`<600 THEN 'EMERALD' WHEN `InitialRating`<700 THEN 'DIAMOND' WHEN `InitialRating`<800 THEN 'MASTER' WHEN `InitialRating`<900 THEN 'GRANDMASTER' ELSE 'CHALLENGER' END");
+
+                            t.HasCheckConstraint("CK_Enrollments_Time", "`CreatedAt` = `EnrolledAt`");
+
+                            t.HasCheckConstraint("CK_Enrollments_Version", "`ActivationVersion` > 0");
+                        });
+                });
+
+            modelBuilder.Entity("SportHub.API.Entities.UserSeasonRankResult", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("ArchivedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("Draws")
+                        .HasColumnType("int");
+
+                    b.Property<int>("FinalPosition")
+                        .HasColumnType("int");
+
+                    b.Property<int>("FinalRating")
+                        .HasColumnType("int");
+
+                    b.Property<string>("FinalTier")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<int>("Losses")
+                        .HasColumnType("int");
+
+                    b.Property<int>("NextSeasonInitialRating")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RankedMatches")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SeasonId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Wins")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("SeasonId", "FinalPosition")
+                        .IsUnique();
+
+                    b.HasIndex("SeasonId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("UserSeasonRankResults", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_UserSeasonRankResults_Counters", "`RankedMatches` >= 0 AND `Wins` >= 0 AND `Losses` >= 0 AND `Draws` >= 0");
+
+                            t.HasCheckConstraint("CK_UserSeasonRankResults_Position", "`FinalPosition` > 0");
+
+                            t.HasCheckConstraint("CK_UserSeasonRankResults_Reset", "`NextSeasonInitialRating` = FLOOR(`FinalRating` * 0.50)");
+
+                            t.HasCheckConstraint("CK_UserSeasonRankResults_Tier", "BINARY `FinalTier` IN ('IRON','BRONZE','SILVER','GOLD','PLATINUM','EMERALD','DIAMOND','MASTER','GRANDMASTER','CHALLENGER')");
+                        });
+                });
+
+            modelBuilder.Entity("SportHub.API.Entities.RankSeason", b =>
+                {
+                    b.HasOne("SportHub.API.Entities.Sport", "Sport")
+                        .WithMany()
+                        .HasForeignKey("SportId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Sport");
+                });
+
+            modelBuilder.Entity("SportHub.API.Entities.RankSeasonFinalizationAudit", b =>
+                {
+                    b.HasOne("SportHub.API.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SportHub.API.Entities.RankSeason", null)
+                        .WithMany()
+                        .HasForeignKey("SeasonId", "SportId")
+                        .HasPrincipalKey("Id", "SportId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SportHub.API.Entities.RankSeasonLifecycleAudit", b =>
+                {
+                    b.HasOne("SportHub.API.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SportHub.API.Entities.RankSeason", null)
+                        .WithMany()
+                        .HasForeignKey("SeasonId", "SportId")
+                        .HasPrincipalKey("Id", "SportId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SportHub.API.Entities.RankSeasonVoidAudit", b =>
+                {
+                    b.HasOne("SportHub.API.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SportHub.API.Entities.RankSeason", null)
+                        .WithMany()
+                        .HasForeignKey("SeasonId", "SportId")
+                        .HasPrincipalKey("Id", "SportId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SportHub.API.Entities.UserSeasonEnrollment", b =>
+                {
+                    b.HasOne("SportHub.API.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SportHub.API.Entities.RankSeason", "Season")
+                        .WithMany()
+                        .HasForeignKey("SeasonId", "SportId")
+                        .HasPrincipalKey("Id", "SportId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SportHub.API.Entities.UserSportRank", "Rank")
+                        .WithMany()
+                        .HasForeignKey("UserSportRankId", "UserId", "SportId")
+                        .HasPrincipalKey("Id", "UserId", "SportId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Rank");
+
+                    b.Navigation("Season");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("SportHub.API.Entities.UserSeasonRankResult", b =>
+                {
+                    b.HasOne("SportHub.API.Entities.RankSeason", "Season")
+                        .WithMany("Results")
+                        .HasForeignKey("SeasonId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SportHub.API.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Season");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("SportHub.API.Entities.RankSeason", b =>
+                {
+                    b.Navigation("Results");
                 });
 #pragma warning restore 612, 618
         }

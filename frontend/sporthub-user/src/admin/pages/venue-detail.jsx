@@ -1,6 +1,7 @@
 import { venueCoordinatePayload } from '@/services/venue-map.mjs';
 import { getActiveManagedTimeSlots } from '@/services/timeSlotService';
-import { useState, useEffect } from 'react';
+import { hasPermission, hasRole } from '@/services/authz';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, Link, } from 'react-router-dom';
 import { ArrowLeft, Check, Clock, MapPin, Pencil, Plus, Trash2, Edit, CalendarDays, } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -14,14 +15,17 @@ import { StatusBadge, Stars, courtStatusMeta, venueStatusMeta, FormModal } from 
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { CourtConfiguration } from '@/admin/components/schedule/court-configuration';
 import { VenueStaffManager, CourtOperations } from '@/admin/components/venue-operations';
-import { apiTime, timeText, formatVND, getManagedVenue, deactivateCourt, updateVenue, getOwnerCourts, createCourt, updateCourt, getSports, getCourtPrices, apiError, getDefaultVenueImage, getDefaultCourtImage, getAllFacilitiesCatalog, addCustomFacilityToCatalog, removeCustomFacilityFromCatalog, syncVenueFacilitiesFromDescription, packVenueDescriptionWithFacilities, cleanVenueDescription, updateVenueSafe } from '@/services/venueService';
+import { apiTime, timeText, formatVND, getManagedVenue, getAssignedVenues, getAssignedCourts, getAssignedCourtPrices, getTimeSlots, deactivateCourt, updateVenue, getOwnerCourts, createCourt, updateCourt, getSports, getCourtPrices, apiError, getDefaultVenueImage, getDefaultCourtImage, getAllFacilitiesCatalog, addCustomFacilityToCatalog, removeCustomFacilityFromCatalog, syncVenueFacilitiesFromDescription, packVenueDescriptionWithFacilities, cleanVenueDescription, updateVenueSafe } from '@/services/venueService';
 import { cn } from '@/services/utils';
 import { showToast, confirmDeleteAlert } from '@/services/toast';
 import './venue-detail.css';
 
 export default function VenueDetailPage() {
     const { id } = useParams();
+    const staffOnly = hasRole(['STAFF']) && !hasRole(['OWNER', 'ADMIN']);
     const venueIdNum = Number(id);
+    const canUpdateVenue = !staffOnly && hasPermission('UPDATE_OWN_VENUE');
+    const canManageCourts = !staffOnly && hasPermission('MANAGE_OWN_COURTS');
 
     const [venue, setVenue] = useState(null);
     const [loadError, setLoadError] = useState('');
@@ -36,20 +40,30 @@ export default function VenueDetailPage() {
     const [configuringCourt, setConfiguringCourt] = useState(null);
     const [facilitiesList, setFacilitiesList] = useState(() => getAllFacilitiesCatalog());
     const [newFacilityName, setNewFacilityName] = useState('');
+    const facilityLock = useRef(false);
+    const [facilitySaving, setFacilitySaving] = useState(false);
+    const [facilityError, setFacilityError] = useState('');
 
     const reloadData = async ({ background = false } = {}) => {
         if (!background) setIsLoading(true);
         setLoadError('');
         try {
             const [venueData, courts, sports, slots] = await Promise.all([
-                getManagedVenue(venueIdNum), getOwnerCourts(venueIdNum), getSports(), getActiveManagedTimeSlots()
+                staffOnly ? getAssignedVenues().then(venues => {
+                    const assigned = venues.find(item => item.id === venueIdNum);
+                    if (!assigned) throw new Error('Cơ sở này chưa được phân công cho bạn.');
+                    return assigned;
+                }) : getManagedVenue(venueIdNum),
+                staffOnly ? getAssignedCourts(venueIdNum) : getOwnerCourts(venueIdNum),
+                getSports(),
+                staffOnly ? getTimeSlots() : getActiveManagedTimeSlots()
             ]);
             setVenue({ ...venueData, phone: venueData.phoneNumber || '', province: venueData.city || '',
                 image: venueData.imageUrl || '', openTime: timeText(venueData.openTime),
                 closeTime: timeText(venueData.closeTime), status: venueData.isActive ? 'active' : 'inactive',
                 rawDescription: venueData.description, description: cleanVenueDescription(venueData.description),
                 facilityIds: syncVenueFacilitiesFromDescription(venueData.id, venueData.description) });
-            const priceLists = await Promise.all(courts.map(court => getCourtPrices(court.id)));
+            const priceLists = await Promise.all(courts.map(court => staffOnly ? getAssignedCourtPrices(court.id) : getCourtPrices(court.id)));
             setCourtList(courts.map((court, index) => ({ ...court, image: court.imageUrl || '',
                 priceRows: priceLists[index], status: court.status.toLowerCase(), basePrice: court.basePrice ?? '', peakPrice: court.peakPrice ?? '' })));
             setSportsList(sports);
@@ -85,7 +99,7 @@ export default function VenueDetailPage() {
             label: 'Hình ảnh cơ sở',
             type: 'image',
             folder: 'venues',
-            placeholder: 'Nhập link ảnh cơ sở hoặc tải lên (để trống dùng ảnh mặc định)...',
+            placeholder: 'Nhập đường dẫn ảnh cơ sở hoặc tải lên (để trống dùng ảnh mặc định)...',
             defaultImage: (fd) => getDefaultVenueImage(fd.name || venue.name)
         },
         { name: 'openTime', label: 'Giờ mở cửa', required: true },
@@ -117,7 +131,7 @@ export default function VenueDetailPage() {
             label: 'Hình ảnh sân',
             type: 'image',
             folder: 'courts',
-            placeholder: 'Nhập link ảnh sân hoặc tải lên (để trống dùng ảnh mặc định)...',
+            placeholder: 'Nhập đường dẫn ảnh sân hoặc tải lên (để trống dùng ảnh mặc định)...',
             defaultImage: (fd) => getDefaultCourtImage(fd.sportId, sportsList, fd.name)
         },
         { name: 'basePrice', label: 'Giá tạo ban đầu (VNĐ/khung giờ)', type: 'number', required: true, placeholder: '150000' },
@@ -139,6 +153,7 @@ export default function VenueDetailPage() {
     ];
 
     const handleUpdateVenueSubmit = async (formData) => {
+        if (!canUpdateVenue) return;
         try {
             const resolvedVenueImage = (formData.image || '').trim() || getDefaultVenueImage(formData.name || venue.name);
             const activeNames = facilitiesList.filter(f => (venue.facilityIds || []).includes(f.id)).map(f => f.name);
@@ -167,6 +182,10 @@ export default function VenueDetailPage() {
     };
 
     const persistFacilitiesToBackend = async (nextIds, catalog = facilitiesList) => {
+        if (!venue || !canUpdateVenue || facilityLock.current) return false;
+        facilityLock.current = true;
+        setFacilitySaving(true);
+        setFacilityError('');
         const description = packVenueDescriptionWithFacilities(venue.description,
             catalog.filter(item => nextIds.includes(item.id)).map(item => item.name));
         try {
@@ -176,12 +195,17 @@ export default function VenueDetailPage() {
                 openTime: venue.openTime ? apiTime(venue.openTime) : null,
                 closeTime: venue.closeTime ? apiTime(venue.closeTime) : null,
                 isActive: venue.status !== 'inactive' });
-            setVenue(current => ({ ...current, facilityIds: nextIds, rawDescription: description }));
+            setVenue(current => current?.id === venue.id
+                ? { ...current, facilityIds: nextIds, rawDescription: description } : current);
             showToast('Đã cập nhật tiện ích cơ sở.', 'success');
             return true;
         } catch (error) {
+            setFacilityError(apiError(error));
             showToast(apiError(error), 'error');
             return false;
+        } finally {
+            facilityLock.current = false;
+            setFacilitySaving(false);
         }
     };
 
@@ -193,7 +217,7 @@ export default function VenueDetailPage() {
     const handleToggleAllFacilities = enabled => persistFacilitiesToBackend(enabled ? facilitiesList.map(item => item.id) : []);
     const handleAddCustomFacility = async event => {
         event.preventDefault();
-        if (!newFacilityName.trim()) return;
+        if (!canUpdateVenue || facilityLock.current || !newFacilityName.trim()) return;
         const { catalog, added } = addCustomFacilityToCatalog(newFacilityName.trim());
         setFacilitiesList(catalog);
         if (added && await persistFacilitiesToBackend([...venue.facilityIds, added.id], catalog)) setNewFacilityName('');
@@ -206,11 +230,13 @@ export default function VenueDetailPage() {
     };
 
     const handleAddCourt = () => {
+        if (!canManageCourts) return;
         setEditingCourt(null);
         setIsCourtModalOpen(true);
     };
 
     const handleEditCourt = (c) => {
+        if (!canManageCourts) return;
         setEditingCourt({
             ...c,
             sportId: String(c.sportId),
@@ -220,6 +246,7 @@ export default function VenueDetailPage() {
     };
 
     const handleDeleteCourtClick = async (c) => {
+        if (!canManageCourts) return;
         const isConfirmed = await confirmDeleteAlert('Sân tập', c.name);
         if (isConfirmed) {
             try {
@@ -233,6 +260,7 @@ export default function VenueDetailPage() {
     };
 
     const handleCourtSubmit = async (formData, isEditMode) => {
+        if (!canManageCourts) return;
         try {
             const resolvedCourtImage = (formData.image || '').trim() || getDefaultCourtImage(formData.sportId, sportsList, formData.name);
             const inputBasePrice = formData.basePrice === '' ? null : Number(formData.basePrice);
@@ -319,7 +347,7 @@ export default function VenueDetailPage() {
                                 </div>
                             </dl>
                             <div className="venue-detail-actions mt-auto flex flex-col gap-2 pt-2 border-t">
-                                <Button className="w-full flex items-center justify-center gap-1.5" onClick={() => setIsVenueModalOpen(true)}>
+                                <Button disabled={!canUpdateVenue} className="w-full flex items-center justify-center gap-1.5" onClick={() => setIsVenueModalOpen(true)}>
                                     <Pencil className="size-4" /> Chỉnh sửa cơ sở
                                 </Button>
                                 <Button asChild variant="outline" className="w-full">
@@ -337,8 +365,8 @@ export default function VenueDetailPage() {
                     <TabsList className="venue-detail-tab-list" aria-label="Quản lý cơ sở">
                         <TabsTrigger value="courts">Sân ({venueCourts.length})</TabsTrigger>
                         <TabsTrigger value="prices">Bảng giá</TabsTrigger>
-                        <TabsTrigger value="staff">Nhân viên phụ trách</TabsTrigger>
-                        <TabsTrigger value="operations">Vận hành sân & Check-in</TabsTrigger>
+                        {!staffOnly && <TabsTrigger value="staff">Nhân viên phụ trách</TabsTrigger>}
+                        <TabsTrigger value="operations">Vận hành sân và đón khách</TabsTrigger>
                         <TabsTrigger value="facilities">Tiện ích ({(venue.facilityIds || []).length})</TabsTrigger>
                         <TabsTrigger value="reviews">Đánh giá ({venueReviews.length})</TabsTrigger>
                     </TabsList>
@@ -350,7 +378,7 @@ export default function VenueDetailPage() {
                                 <h3 className="text-base font-semibold">Danh sách sân thuộc cơ sở</h3>
                                 <p className="text-xs text-muted-foreground">Quản lý sân, bấm biểu tượng Lịch để cài đặt giờ mở/đóng cửa và bảng giá từng thứ trong tuần</p>
                             </div>
-                            <Button className="flex items-center gap-1.5" onClick={handleAddCourt}>
+                            <Button disabled={!canManageCourts} className="flex items-center gap-1.5" onClick={handleAddCourt}>
                                 <Plus className="size-4" /> Thêm sân mới
                             </Button>
                         </div>
@@ -404,7 +432,8 @@ export default function VenueDetailPage() {
                                                                 variant="ghost"
                                                                 size="icon"
                                                                 className="size-7 text-primary hover:bg-primary/10"
-                                                                onClick={() => setConfiguringCourt(c)}
+                                                                disabled={!canManageCourts}
+                                                                onClick={() => canManageCourts && setConfiguringCourt(c)}
                                                                 title="Cấu hình lịch hoạt động & giá tuần"
                                                             >
                                                                 <CalendarDays className="size-3.5" />
@@ -413,6 +442,7 @@ export default function VenueDetailPage() {
                                                                 variant="ghost"
                                                                 size="icon"
                                                                 className="size-7"
+                                                                disabled={!canManageCourts}
                                                                 onClick={() => handleEditCourt(c)}
                                                                 title="Sửa sân"
                                                             >
@@ -422,6 +452,7 @@ export default function VenueDetailPage() {
                                                                 variant="ghost"
                                                                 size="icon"
                                                                 className="size-7 text-destructive hover:bg-destructive/10"
+                                                                disabled={!canManageCourts}
                                                                 onClick={() => handleDeleteCourtClick(c)}
                                                                 title="Xóa sân"
                                                             >
@@ -462,7 +493,8 @@ export default function VenueDetailPage() {
                                                     {c.name}
                                                     <Button type="button" variant="outline" size="sm"
                                                         className="ml-2 text-xs"
-                                                        onClick={() => setConfiguringCourt(c)}>
+                                                        disabled={!canManageCourts}
+                                                        onClick={() => canManageCourts && setConfiguringCourt(c)}>
                                                         <Pencil className="mr-1 size-3" /> Sửa giờ cao điểm
                                                     </Button>
                                                 </th>
@@ -499,17 +531,19 @@ export default function VenueDetailPage() {
                     </TabsContent>
 
                     {/* Tab: Nhân viên phân công (Staff) */}
-                    <TabsContent value="staff" className="venue-detail-panel venue-detail-staff">
+                    {!staffOnly && <TabsContent value="staff" className="venue-detail-panel venue-detail-staff">
                         <VenueStaffManager venueId={venue.id} />
-                    </TabsContent>
+                    </TabsContent>}
 
-                    {/* Tab: Vận hành sân & Check-in */}
+                    {/* Tab: Vận hành sân và đón khách */}
                     <TabsContent value="operations" className="venue-detail-panel venue-detail-operations">
                         <CourtOperations initialVenueId={String(venue.id)} />
                     </TabsContent>
 
                     {/* Tab: Tiện ích */}
                     <TabsContent value="facilities" className="venue-detail-panel venue-detail-facilities">
+                        {facilityError && <p role="alert" className="mb-3 text-destructive">{facilityError}</p>}
+                        <fieldset disabled={facilitySaving || !canUpdateVenue} aria-busy={facilitySaving} className="min-w-0">
                         <Card>
                             <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                                 <div>
@@ -596,6 +630,7 @@ export default function VenueDetailPage() {
                                 </form>
                             </CardContent>
                         </Card>
+                        </fieldset>
                     </TabsContent>
 
                     {/* Tab: Đánh giá */}
@@ -679,7 +714,7 @@ export default function VenueDetailPage() {
                         </DialogHeader>
                     </div>
                     <div className="flex-1 overflow-y-auto p-6 min-h-0">
-                    {configuringCourt && (
+                    {configuringCourt && canManageCourts && (
                         <CourtConfiguration
                             courtId={configuringCourt.id}
                             onSaved={() => reloadData({ background: true })}

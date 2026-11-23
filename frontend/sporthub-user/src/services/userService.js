@@ -1,6 +1,10 @@
 import axiosClient from '@/config/axiosClient';
 
 export const userService = {
+  async getMyRanks() {
+    const response = await axiosClient.get('/user-sport-ranks/me', {timeout:30000});
+    return response.data;
+  },
   /**
    * Lấy thông tin hồ sơ của tài khoản đang đăng nhập
    */

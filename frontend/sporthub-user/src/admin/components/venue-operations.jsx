@@ -22,7 +22,18 @@ import {
 } from '@/services/venueService';
 import { UserCheck, UserMinus, Shield, Search, CheckCircle, RefreshCw, Key, LogIn, LogOut } from 'lucide-react';
 
+const courtStatusLabels = {
+  AVAILABLE: 'Còn trống',
+  RESERVED: 'Đã đặt',
+  IN_USE: 'Đang sử dụng',
+  MAINTENANCE: 'Đang bảo trì',
+  UNAVAILABLE: 'Không khả dụng',
+  INACTIVE: 'Ngừng hoạt động',
+  UNKNOWN: 'Chưa xác định',
+};
+
 export function PeoplePicker({ role, value, onChange, label }) {
+  const roleLabel = { STAFF: 'nhân viên', OWNER: 'chủ sân' }[role];
   const [keyword, setKeyword] = useState('');
   const [debouncedKeyword, setDebouncedKeyword] = useState('');
   const [selectedPerson, setSelectedPerson] = useState(null);
@@ -56,22 +67,22 @@ export function PeoplePicker({ role, value, onChange, label }) {
   return (
     <div className="space-y-2 sm:col-span-2 p-3 bg-muted/20 border rounded-lg">
       <Field
-        label={label || `Tìm tài khoản ${role}`}
+        label={label || `Tìm tài khoản ${roleLabel}`}
         value={keyword}
         onChange={setKeyword}
-        placeholder="Nhập tên hiển thị hoặc username để tìm..."
+        placeholder="Nhập tên hiển thị hoặc tên đăng nhập để tìm..."
       />
       <RemoteState resource={people} />
 
       <label className="grid gap-1 text-sm font-medium">
-        <span>Chọn tài khoản {role}</span>
+        <span>Chọn tài khoản {roleLabel}</span>
         <select
           required
           className={selectClass}
           value={value || ''}
           onChange={event => handleSelect(event.target.value)}
         >
-          <option value="">-- Chọn {role} --</option>
+          <option value="">-- Chọn {roleLabel} --</option>
           {value && !isSelectedInList && (
             <option value={value}>
               {selectedPerson
@@ -81,7 +92,7 @@ export function PeoplePicker({ role, value, onChange, label }) {
           )}
           {people.data?.map(person => (
             <option key={person.id} value={person.id}>
-              {person.fullName ? `${person.fullName} (@${person.username})` : `@${person.username}`} — ID: {person.id}
+              {person.fullName ? `${person.fullName} (@${person.username})` : `@${person.username}`} — Mã tài khoản: {person.id}
             </option>
           ))}
         </select>
@@ -118,8 +129,8 @@ export function PeoplePicker({ role, value, onChange, label }) {
             <span className="font-semibold text-primary">Tài khoản được chọn: </span>
             <span>
               {selectedPerson
-                ? `${selectedPerson.fullName || selectedPerson.username} (@${selectedPerson.username}) - ID: ${value}`
-                : `ID #${value}`}
+                ? `${selectedPerson.fullName || selectedPerson.username} (@${selectedPerson.username}) - Mã tài khoản: ${value}`
+                : `Mã tài khoản #${value}`}
             </span>
           </div>
           <button
@@ -133,8 +144,8 @@ export function PeoplePicker({ role, value, onChange, label }) {
       ) : (
         <p className="text-xs text-muted-foreground">
           {people.data?.length
-            ? `Hiển thị ${people.data.length} tài khoản ${role}. Bạn có thể chọn từ dropdown hoặc nhập tìm kiếm.`
-            : `Chưa có tài khoản ${role} phù hợp.`}
+            ? `Hiển thị ${people.data.length} tài khoản ${roleLabel}. Bạn có thể chọn từ danh sách hoặc nhập tên để tìm.`
+            : `Chưa có tài khoản ${roleLabel} phù hợp.`}
         </p>
       )}
     </div>
@@ -172,17 +183,17 @@ export function VenueStaffManager({ venueId }) {
     <Card className="border-border shadow-xs">
       <CardHeader className="pb-3">
         <CardTitle className="text-base flex items-center gap-2">
-          <UserCheck className="size-4 text-primary" /> Phân công nhân viên vận hành cơ sở (Staff)
+          <UserCheck className="size-4 text-primary" /> Phân công nhân viên vận hành cơ sở
         </CardTitle>
         <CardDescription className="text-xs">
-          Chủ sân phân công nhân viên (Staff) phụ trách check-in, đổi trạng thái sân và tiếp đón khách tại cơ sở này.
+          Chủ sân phân công nhân viên phụ trách xác nhận khách đến, đổi trạng thái sân và tiếp đón khách tại cơ sở này.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <form onSubmit={event => { event.preventDefault(); run(() => assignVenueStaff(venueId, Number(userId))); }}>
           <fieldset disabled={busy} className="space-y-3">
             <PeoplePicker role="STAFF" value={userId} onChange={setUserId} />
-            <Button disabled={!userId} className="font-bold cursor-pointer">
+            <Button type="submit" disabled={!userId} className="font-bold cursor-pointer">
               <UserCheck className="size-4 mr-1.5" /> Phân công nhân viên
             </Button>
           </fieldset>
@@ -195,7 +206,7 @@ export function VenueStaffManager({ venueId }) {
         )}
 
         <div className="grid gap-3 sm:grid-cols-2 pt-2 border-t">
-          <Field label="Tìm nhân viên đã phân công" value={keyword} onChange={setKeyword} placeholder="Tìm theo tên, username..." />
+          <Field label="Tìm nhân viên đã phân công" value={keyword} onChange={setKeyword} placeholder="Tìm theo tên hoặc tên đăng nhập..." />
           <label className="space-y-1 text-xs">
             <span className="font-semibold block">Trạng thái phân công</span>
             <select className={selectClass} value={status} onChange={event => setStatus(event.target.value)}>
@@ -217,7 +228,7 @@ export function VenueStaffManager({ venueId }) {
                 </p>
                 <p className="text-[11px] text-muted-foreground">
                   {person.isActive
-                    ? person.canOperate ? '✓ Đang có quyền vận hành cơ sở' : '⚠ Đã phân công nhưng tài khoản chưa kích hoạt role STAFF'
+                    ? person.canOperate ? '✓ Đang có quyền vận hành cơ sở' : '⚠ Đã phân công nhưng tài khoản chưa có quyền vận hành'
                     : 'Đã thu hồi quyền'}
                 </p>
               </div>
@@ -257,7 +268,7 @@ export function CourtOperations({ initialVenueId = '' }) {
       <div>
         <h2 className="text-xl font-bold tracking-tight text-foreground">Vận hành sân {staffOnly ? '(Cơ sở được giao)' : ''}</h2>
         <p className="text-xs text-muted-foreground">
-          Theo dõi trạng thái thời gian thực của từng sân: RESERVED là có lịch đặt, IN_USE là khách đã check-in đang sử dụng sân.
+          Theo dõi trạng thái thời gian thực của từng sân: Sân có thể đã được đặt hoặc đang có khách sử dụng.
         </p>
       </div>
 
@@ -286,7 +297,7 @@ export function CourtOperations({ initialVenueId = '' }) {
           <select className={selectClass} value={filters.status} onChange={event => change('status', event.target.value)}>
             <option value="">Tất cả</option>
             {['AVAILABLE', 'RESERVED', 'IN_USE', 'MAINTENANCE', 'UNAVAILABLE', 'INACTIVE', 'UNKNOWN'].map(status => (
-              <option key={status}>{status}</option>
+              <option key={status} value={status}>{courtStatusLabels[status]}</option>
             ))}
           </select>
         </label>
@@ -344,11 +355,11 @@ function CourtOperationCard({ court, reload }) {
         <div className="flex items-center justify-between">
           <CardTitle className="text-base">{court.name}</CardTitle>
           <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-muted">
-            {court.status}
+            {courtStatusLabels[court.status] ?? 'Chưa xác định'}
           </span>
         </div>
         <CardDescription className="text-xs">
-          {court.venueName} · Cấu hình: {court.configuredStatus}
+          {court.venueName} · Trạng thái cài đặt: {courtStatusLabels[court.configuredStatus] ?? 'Chưa xác định'}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -359,7 +370,7 @@ function CourtOperationCard({ court, reload }) {
         )}
 
         {!canOperate ? (
-          <p className="text-xs text-muted-foreground">Cần quyền OPERATE_COURTS để thực hiện thao tác check-in tại quầy.</p>
+          <p className="text-xs text-muted-foreground">Bạn cần quyền vận hành sân để xác nhận khách đến tại quầy.</p>
         ) : (
           <fieldset disabled={busy} className="space-y-3">
             {court.sessionId ? (
@@ -370,7 +381,7 @@ function CourtOperationCard({ court, reload }) {
               <form onSubmit={event => { event.preventDefault(); run(() => checkInCourt(court.id, bookingCode)); }} className="space-y-2">
                 <div className="flex gap-2 items-center">
                   <Input
-                    placeholder="Nhập mã booking (VD: SH...)"
+                    placeholder="Nhập mã đặt sân (ví dụ SH...)"
                     required
                     maxLength={50}
                     value={bookingCode}
@@ -383,7 +394,7 @@ function CourtOperationCard({ court, reload }) {
                     disabled={court.configuredStatus !== 'AVAILABLE' || court.status === 'UNKNOWN' || court.status === 'INACTIVE'}
                     className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer whitespace-nowrap h-8"
                   >
-                    <LogIn className="size-3.5 mr-1" /> Check-in
+                    <LogIn className="size-3.5 mr-1" /> Xác nhận khách đến
                   </Button>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -395,7 +406,7 @@ function CourtOperationCard({ court, reload }) {
                     disabled={!bookingCode.trim()}
                     onClick={() => run(() => decideCourtReservation(court.id, bookingCode, 'REJECTED'))}
                   >
-                    Từ chối booking chờ
+                    Từ chối lượt đặt sân đang chờ
                   </Button>
                 </div>
               </form>
@@ -418,7 +429,7 @@ function CourtOperationCard({ court, reload }) {
                   onChange={event => setStatus(event.target.value)}
                 >
                   {['AVAILABLE', 'UNAVAILABLE', 'MAINTENANCE'].map(value => (
-                    <option key={value}>{value}</option>
+                    <option key={value} value={value}>{courtStatusLabels[value]}</option>
                   ))}
                 </select>
                 <Button size="sm" variant="outline" onClick={() => run(() => setOperationalStatus(court.id, status))} className="h-8 text-xs cursor-pointer">

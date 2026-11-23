@@ -71,6 +71,8 @@ namespace SportHub.API.Services
             if (role == null) return null;
 
             var permissions = await ResolvePermissionsAsync(request.Permissions);
+            if(request.ExpectedPermissions!=null&&!RequestValidation.Names(request.ExpectedPermissions,allowEmpty:true).ToHashSet().SetEquals(role.RolePermissions.Select(rp=>rp.Permission.Name)))
+                throw new ConflictException("Quyền của vai trò đã thay đổi. Hãy tải lại trước khi lưu.");
             await _roleRepository.ReplacePermissionsAsync(role, permissions);
             await _roleRepository.SaveChangesAsync();
 
@@ -94,7 +96,7 @@ namespace SportHub.API.Services
             {
                 Id = p.Id,
                 Name = p.Name,
-                Description = p.Description,
+                Description = PermissionCatalog.Description(p.Name,p.Description),
                 CreatedAt = p.CreatedAt
             }).ToList();
         }

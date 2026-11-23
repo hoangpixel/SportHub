@@ -68,6 +68,8 @@ export const findVenuePeople = async (role, keyword = '') => (await axiosClient.
 export const getVenueStaff = async (id) => (await axiosClient.get(`/owner/venues/${id}/staff`)).data;
 export const assignVenueStaff = (id, userId) => axiosClient.put(`/owner/venues/${id}/staff/${userId}`);
 export const revokeVenueStaff = (id, userId) => axiosClient.delete(`/owner/venues/${id}/staff/${userId}`);
+export const getAssignedCourts = async (venueId) => (await axiosClient.get('/staff/courts', { params: { venueId } })).data;
+export const getAssignedCourtPrices = async (id) => (await axiosClient.get(`/staff/courts/${id}/prices`)).data;
 export const getAssignedVenues = async () => (await axiosClient.get('/staff/venues')).data;
 export const getOperationalCourts = async (params = {}) => (await axiosClient.get('/operations/courts', { params })).data;
 export const setOperationalStatus = (id, status) => axiosClient.put(`/operations/courts/${id}/status`, { status });
@@ -104,7 +106,15 @@ export const getTournament = async (id) => (await axiosClient.get(`/tournaments/
 export const getTournamentBracket = async (id) => (await axiosClient.get(`/tournaments/${id}/bracket`)).data;
 export const generateTournamentBracket = async (id) => (await axiosClient.post(`/tournaments/${id}/bracket/generate`)).data;
 export const scheduleMatch = async (id, data) => (await axiosClient.put(`/matches/${id}/schedule`, data)).data;
-export const recordMatchResult = async (id, data) => (await axiosClient.post(`/matches/${id}/result`, data)).data;
+export const recordMatchResult = async (id, data) => (await axiosClient.post(`/matches/${id}/result`, data, {timeout:30000})).data;
+export const getMatchStartRoster = async id => (await axiosClient.get(`/matches/${id}/start-roster`, {timeout:30000})).data;
+export const startMatch = async (id, data) => (await axiosClient.post(`/matches/${id}/start`, data, {timeout:30000})).data;
+export const getTournamentRegistrations = async id => (await axiosClient.get(`/tournaments/${id}/registrations`, {timeout:30000})).data;
+export const getTournamentRegistration = async (id, registration) => (await axiosClient.get(`/tournaments/${id}/registrations/${registration}`, {timeout:30000})).data;
+export const registerTournamentTeam = async (id, data) => (await axiosClient.post(`/tournaments/${id}/registrations`, data, {timeout:30000})).data;
+export const nominateTournamentRoster = async (id, registration, data) => (await axiosClient.put(`/tournaments/${id}/registrations/${registration}/roster`, data, {timeout:30000})).data;
+export const reviewTournamentRegistration = async (id, registration, approve) => (await axiosClient.post(`/tournaments/${id}/registrations/${registration}/review`, {approve}, {timeout:30000})).data;
+export const setTournamentStatus = async (id, status) => (await axiosClient.post(`/tournaments/${id}/status`, {status}, {timeout:30000})).data;
 
 export function getDefaultSportImage(text = '', sportId = null) {
   const s = String(text || '').toLowerCase();
@@ -279,7 +289,20 @@ export function getVenueActiveFacilityNames(venueId, rawDescription = '') {
   return extractFacilityMetaFromDescription(rawDescription)?.items || [];
 }
 
-export async function updateVenueSafe(venueId, payload) {
-  await updateVenue(venueId, payload);
-  return true;
+// Explicit user actions only. Never log in, change identity or replay local data on import.
+const pendingVenueUpdates = new Map();
+export function updateVenueSafe(venueId, payload) {
+  const key = String(venueId);
+  const identity = localStorage.getItem('accessToken');
+  const body = JSON.stringify(payload);
+  const pending = pendingVenueUpdates.get(key);
+  if (pending) {
+    if (pending.identity === identity && pending.body === body) return pending.promise;
+    return Promise.reject(new Error('Một yêu cầu cập nhật cơ sở đang được xử lý. Hãy chờ kết quả trước khi lưu tiếp.'));
+  }
+  const promise = updateVenue(venueId, payload).then(() => true).finally(() => {
+    if (pendingVenueUpdates.get(key)?.promise === promise) pendingVenueUpdates.delete(key);
+  });
+  pendingVenueUpdates.set(key, { identity, body, promise });
+  return promise;
 }
