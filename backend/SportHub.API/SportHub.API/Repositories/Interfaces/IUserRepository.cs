@@ -14,5 +14,7 @@ namespace SportHub.API.Repositories.Interfaces
         Task<bool> DeleteIfUnreferencedAsync(int id);
         Task ReplaceRolesAsync(User user, IEnumerable<Role> roles);
         Task SaveChangesAsync();
+        Task<bool> ChangeCredentialAsync(int id, Action<User> change) =>
+            throw new NotSupportedException("Repository must provide a locked credential transaction.");
     }
 }

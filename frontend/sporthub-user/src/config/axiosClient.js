@@ -23,7 +23,12 @@ axiosClient.interceptors.request.use(
 axiosClient.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
+    // A rejected Google credential is distinct from an invalid SportHub bearer.
+    // Keep the current session during failed reauthentication/linking; account/JWT
+    // failures (including ACCOUNT_UNAVAILABLE) still use the existing logout path.
+    const rejectedGoogleCredential = error.response?.data?.code === 'GOOGLE_TOKEN_INVALID'
+      && ['/auth/google', '/auth/google/link'].includes(error.config?.url);
+    if (error.response?.status === 401 && !rejectedGoogleCredential) {
       localStorage.removeItem('accessToken');
       localStorage.removeItem('user');
 

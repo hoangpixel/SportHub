@@ -17,6 +17,15 @@ namespace SportHub.API.Repositories
             _context = context;
         }
 
+        public Task<bool> ChangeCredentialAsync(int id, Action<User> change) =>
+            Services.CredentialTransaction.RunAsync(_context, async () =>
+            {
+                var user = await Services.CredentialTransaction.LockUserAsync(_context, id);
+                if (user is null) return false;
+                change(user);
+                return true;
+            });
+
         public async Task<(List<User> Users, int TotalCount)> GetPagedAsync(
             int page,
             int size,
@@ -120,6 +129,7 @@ namespace SportHub.API.Repositories
             string value = usernameOrEmail.Trim().ToLower();
 
             return await _context.Users
+                .Include(u => u.AuthProviders)
                 .Include(u => u.Profile)
                 .Include(u => u.UserRoles)
                     .ThenInclude(ur => ur.Role)
@@ -134,6 +144,7 @@ namespace SportHub.API.Repositories
         public async Task<User?> GetByIdAsync(int id)
         {
             return await _context.Users
+                .Include(u => u.AuthProviders)
                 .Include(u => u.Profile)
                 .Include(u => u.UserRoles)
                     .ThenInclude(ur => ur.Role)

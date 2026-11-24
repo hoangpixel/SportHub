@@ -36,6 +36,7 @@ public sealed class DevelopmentDemoAccountsTests
         {
             var user=users.Single(u=>u.Username==spec.Username);
             Assert.NotEqual(SharedDemoPassword,user.PasswordHash);
+            Assert.NotNull(user.PasswordHash);
             Assert.Equal(PasswordVerificationResult.Success,Hasher.VerifyHashedPassword(user,user.PasswordHash,SharedDemoPassword));
             Assert.Equal(ids[spec.Role],Assert.Single(user.UserRoles).RoleId);
             Assert.Equal(user.Id,user.Profile!.UserId);

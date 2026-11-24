@@ -1,3 +1,4 @@
+import UserAvatar from '@/components/ui/user-avatar';
 import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { User, KeyRound, CalendarDays, Users, LogOut, Camera, Loader2, Swords, Trophy } from 'lucide-react';
@@ -11,6 +12,7 @@ import { authService } from '@/services/authService';
 import { showToast, showErrorAlert } from '@/services/toast';
 import { cn } from '@/services/utils';
 import ProfileRankSummary from '@/user/components/profile-rank-summary';
+import GoogleAccountLink from '@/components/auth/GoogleAccountLink';
 
 export function ProfileSidebar({ activeTab }) {
   const handleLogout = () => {
@@ -101,6 +103,8 @@ export default function UserProfilePage() {
     city: 'TP. Hồ Chí Minh',
     avatarUrl: '',
     roles: [],
+    hasPassword: false,
+    googleLinked: false,
   });
 
   // Selected new avatar file (pending save)
@@ -137,6 +141,8 @@ export default function UserProfilePage() {
         city: data.city || 'TP. Hồ Chí Minh',
         avatarUrl: data.avatarUrl || '',
         roles: data.roles || [],
+        hasPassword: data.hasPassword === true,
+        googleLinked: data.googleLinked === true,
       });
       setSelectedAvatarFile(null);
       setAvatarPreviewUrl('');
@@ -270,20 +276,9 @@ export default function UserProfilePage() {
                     <div className="mb-8 grid min-w-0 items-center gap-6 border-b border-border pb-6 xl:grid-cols-[minmax(0,1fr)_auto]">
                     <div className="flex min-w-0 items-center gap-4">
                       <div className="relative">
-                        {displayAvatar ? (
-                          <img
-                            src={displayAvatar}
-                            alt={displayName}
-                            className={cn(
-                              "size-20 rounded-full object-cover border-2",
-                              selectedAvatarFile ? "border-amber-500 ring-2 ring-amber-500/20" : "border-primary/30"
-                            )}
-                          />
-                        ) : (
-                          <div className="flex size-20 items-center justify-center rounded-full bg-primary/10 text-2xl font-bold text-primary">
-                            {displayName.charAt(0).toUpperCase()}
-                          </div>
-                        )}
+                        <UserAvatar src={displayAvatar} name={displayName}
+                          className={cn("size-20 rounded-full object-cover border-2 text-2xl",
+                            selectedAvatarFile ? "border-amber-500 ring-2 ring-amber-500/20" : "border-primary/30")} />
                         <input
                           type="file"
                           ref={fileInputRef}
@@ -460,6 +455,7 @@ export default function UserProfilePage() {
                 )}
               </CardContent>
             </Card>
+            {!isLoading && profile.id && <GoogleAccountLink hasPassword={profile.hasPassword} googleLinked={profile.googleLinked}/>}
           </div>
         </div>
       </div>

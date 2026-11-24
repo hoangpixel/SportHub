@@ -40,6 +40,15 @@ public static class LocalDotEnvConfiguration
                 "Jwt__Key" => "Jwt:Key",
                 "Jwt__Issuer" => "Jwt:Issuer",
                 "Jwt__Audience" => "Jwt:Audience",
+                "GoogleAuth__Enabled" => "GoogleAuth:Enabled",
+                "GoogleAuth__ClientId" => "GoogleAuth:ClientId",
+                "PasswordReset__Enabled" => "PasswordReset:Enabled",
+                "PasswordReset__HmacSecret" => "PasswordReset:HmacSecret",
+                "PasswordResetSmtp__Enabled" => "PasswordResetSmtp:Enabled",
+                "PasswordResetSmtp__Host" => "PasswordResetSmtp:Host",
+                "PasswordResetSmtp__Port" => "PasswordResetSmtp:Port",
+                "PasswordResetSmtp__Username" => "PasswordResetSmtp:Username",
+                "PasswordResetSmtp__Password" => "PasswordResetSmtp:Password",
                 _ => null
             };
             if (key is null) continue;
