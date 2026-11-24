@@ -24,6 +24,14 @@ public sealed class TournamentRegistrationController(TournamentRegistrationServi
     public async Task<IActionResult> Update(int id, CreateTournamentRequest request, CancellationToken token) =>
         Ok(await tournaments.UpdateAsync(id, request, Actor, token));
 
+    [Authorize(Policy = Permissions.DeleteTournaments)]
+    [HttpDelete("{id:int}")]
+    public async Task<IActionResult> Delete(int id, CancellationToken token)
+    {
+        await tournaments.DeleteAsync(id, Actor, token);
+        return NoContent();
+    }
+
     [Authorize(Policy = Permissions.ManageTournaments)]
     [HttpPost("{id:int}/status")]
     public async Task<IActionResult> ChangeStatus(int id, TournamentStatusRequest request, CancellationToken token) =>

@@ -5,6 +5,7 @@ export const tournamentService = {
   details: async id => (await axiosClient.get(`/tournaments/${id}`)).data,
   create: async data => (await axiosClient.post('/tournaments', data)).data,
   update: async (id, data) => (await axiosClient.put(`/tournaments/${id}`, data)).data,
+  remove: id => axiosClient.delete(`/tournaments/${id}`),
   eligibleTeams: async id => (await axiosClient.get(`/tournaments/${id}/eligible-teams`)).data,
   registrations: async id => (await axiosClient.get(`/tournaments/${id}/registrations/my`)).data,
   listRegistrations: async id => (await axiosClient.get(`/tournaments/${id}/registrations`, { timeout: 30000 })).data,

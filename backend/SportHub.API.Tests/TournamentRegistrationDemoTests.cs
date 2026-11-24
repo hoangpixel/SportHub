@@ -15,6 +15,23 @@ namespace SportHub.API.Tests;
 public sealed class TournamentRegistrationDemoTests
 {
     [MySqlVerificationFact]
+    public async Task OnlyManagerCanDeleteUnusedTournamentAndRegisteredTournamentIsPreserved()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var id = await fixture.Service.CreateAsync(fixture.Configure(), fixture.Manager.Id);
+        await Assert.ThrowsAsync<TeamException>(() => fixture.Service.DeleteAsync(id, fixture.Owner.Id));
+        Assert.NotNull(await fixture.Service.ReadAsync(id));
+        await fixture.Service.DeleteAsync(id, fixture.Manager.Id);
+        Assert.Null(await fixture.Service.ReadAsync(id));
+
+        var team = await fixture.TeamAsync(fixture.Sport, fixture.Owner);
+        await fixture.Register(team, fixture.Owner, fixture.Owner);
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            fixture.Service.DeleteAsync(fixture.TournamentId, fixture.Manager.Id));
+        Assert.NotNull(await fixture.Service.ReadAsync(fixture.TournamentId));
+    }
+
+    [MySqlVerificationFact]
     public async Task OwnerAndActiveCaptainCanSubmitAndReadTheSameTeamRegistration()
     {
         await using var fixture = await Fixture.CreateAsync();
@@ -328,6 +345,9 @@ public sealed class TournamentRegistrationDemoTests
             }
             var register = await RoleWithPermission("demo_user_", Permissions.RegisterTournament);
             var manage = await RoleWithPermission("demo_admin_", Permissions.ManageTournaments);
+            var deletePermission = await db.Permissions.SingleOrDefaultAsync(entry => entry.Name == Permissions.DeleteTournaments)
+                ?? new Permission { Name = Permissions.DeleteTournaments };
+            manage.RolePermissions.Add(new RolePermission { Permission = deletePermission });
             var matchPermission = await db.Permissions.SingleOrDefaultAsync(entry => entry.Name == Permissions.ManageMatches)
                 ?? new Permission { Name = Permissions.ManageMatches };
             manage.RolePermissions.Add(new RolePermission { Permission = matchPermission });

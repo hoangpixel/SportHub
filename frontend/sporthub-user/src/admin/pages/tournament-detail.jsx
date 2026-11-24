@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
-import { useParams, Link, Navigate } from 'react-router-dom';
-import { ArrowLeft, CalendarDays, MapPin, Pencil, Share2, Trophy, Users, RefreshCw, Clock, CheckCircle2, AlertTriangle, X } from 'lucide-react';
+import { useParams, Link, Navigate, useNavigate } from 'react-router-dom';
+import { ArrowLeft, CalendarDays, MapPin, Pencil, Share2, Trophy, Trash2, Users, RefreshCw, Clock, CheckCircle2, AlertTriangle, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -10,13 +10,16 @@ import { TournamentForm } from '@/admin/components/tournaments/tournament-form';
 import { Bracket } from '@/admin/components/tournaments/bracket';
 import { getTournament, getTournamentBracket, getTournamentStandings, generateTournamentBracket, scheduleMatch, getCourts, apiError } from '@/services/venueService';
 import { formatTournamentFee, tournamentStates } from '@/services/tournament-workflow';
-import { showErrorAlert, showToast } from '@/services/toast';
+import { confirmDeleteAlert, showErrorAlert, showToast } from '@/services/toast';
+import { tournamentService } from '@/services/tournamentService';
+import authService from '@/services/authService';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { TournamentMatchWorkflow, TournamentRegistrationWorkflow } from '@/admin/components/tournament-workflow';
 import { hasPermission } from '@/services/authz';
 
 export default function TournamentDetailPage() {
     const { id } = useParams();
+    const navigate = useNavigate();
     const tournamentId = Number(id);
 
     const [tournament, setTournament] = useState(null);
@@ -26,6 +29,9 @@ export default function TournamentDetailPage() {
     const [courts, setCourts] = useState([]);
     const [loading, setLoading] = useState(true);
     const [generating, setGenerating] = useState(false);
+    const [deleting, setDeleting] = useState(false);
+    const [currentPermissions, setCurrentPermissions] = useState(null);
+    const deleteLock = useRef(false);
 
     // Match scheduling & score dialog state
     const [selectedMatch, setSelectedMatch] = useState(null);
@@ -46,9 +52,13 @@ export default function TournamentDetailPage() {
         if(currentScope.current!==tournamentId)return;
         const request=++generation.current;setLoadError(null);
         try {
-            const [tData,bData,cData]=await Promise.all([getTournament(tournamentId),getTournamentBracket(tournamentId),getCourts().catch(()=>[])]);
+            const [tData,bData,cData,account]=await Promise.all([
+                getTournament(tournamentId), getTournamentBracket(tournamentId), getCourts().catch(()=>[]),
+                authService.getMe().catch(() => null),
+            ]);
             const table = bData.some(round => round.groupName) || tData.bracketType === 'ROUND_ROBIN' ? await getTournamentStandings(tournamentId) : [];
             if(request!==generation.current||currentScope.current!==tournamentId)return;
+            setCurrentPermissions(Array.isArray(account?.permissions) ? account.permissions : null);
             setStandings(table);setTournament(tData);setBracketRounds(bData);setCourts(cData);
             setSelectedMatch(current=>current?bData.flatMap(r=>r.matches).find(m=>m.id===current.id)||null:null);
         }catch(error){if(request===generation.current&&currentScope.current===tournamentId){setLoadError(error);setTournament(null);setBracketRounds([]);setSelectedMatch(null);}throw error;}
@@ -131,6 +141,32 @@ export default function TournamentDetailPage() {
     const t = tournament;
     const meta = tournamentStatusMeta[t.status?.toLowerCase()] || { tone: 'info', label: tournamentStates[t.status] || t.status };
     const hasBracket = bracketRounds.length > 0;
+    const hasDeletePermission = currentPermissions?.includes('DELETE_TOURNAMENTS');
+    const showDelete = canManageTournaments || currentPermissions?.includes('MANAGE_TOURNAMENTS') || hasDeletePermission;
+    let deleteUnavailable = '';
+    if (!currentPermissions) deleteUnavailable = 'Chưa kiểm tra được quyền xóa. Bấm Làm mới để thử lại.';
+    else if (!hasDeletePermission) deleteUnavailable = 'Tài khoản chưa có quyền xóa giải đấu.';
+    else if (!['DRAFT', 'UPCOMING', 'REGISTRATION_OPEN', 'REGISTRATION_CLOSED', 'CANCELLED'].includes(t.status))
+        deleteUnavailable = 'Giải đã bắt đầu thi đấu nên không thể xóa.';
+    else if (t.registeredTeamsCount > 0) deleteUnavailable = 'Giải đã có hồ sơ đăng ký nên không thể xóa.';
+    else if (hasBracket || t.matchesCount > 0) deleteUnavailable = 'Giải đã có lịch thi đấu nên không thể xóa.';
+
+    async function handleDelete() {
+        if (deleteUnavailable || deleteLock.current) return;
+        deleteLock.current = true;
+        setDeleting(true);
+        try {
+            if (!await confirmDeleteAlert('giải đấu')) return;
+            await tournamentService.remove(tournamentId);
+            showToast('Đã xóa giải đấu.', 'success');
+            if (currentScope.current === tournamentId) navigate('/admin/tournaments', { replace: true });
+        } catch (error) {
+            showToast(apiError(error), 'error');
+        } finally {
+            deleteLock.current = false;
+            setDeleting(false);
+        }
+    }
 
     // Extract all matches for table view
     const allMatches = bracketRounds.flatMap(r => r.matches) || [];
@@ -168,6 +204,10 @@ export default function TournamentDetailPage() {
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
+            {showDelete && <Button variant="destructive" disabled={deleting || Boolean(deleteUnavailable)}
+              aria-describedby={deleteUnavailable ? 'tournament-delete-reason' : undefined} onClick={handleDelete}>
+              <Trash2 className="size-4" /> {deleting ? 'Đang xử lý…' : 'Xóa giải đấu'}
+            </Button>}
             <Button variant="outline" className="bg-card" onClick={()=>loadData().catch(()=>{})}>
               <RefreshCw className="size-4 mr-1"/> Làm mới
             </Button>
@@ -179,6 +219,7 @@ export default function TournamentDetailPage() {
               <Trophy className="size-4 mr-1"/>
               {generating ? 'Đang khởi tạo...' : hasBracket ? 'Lịch đã được tạo' : 'Sinh lịch thi đấu'}
             </Button>
+            {showDelete && deleteUnavailable && <p id="tournament-delete-reason" className="basis-full text-xs text-muted-foreground">{deleteUnavailable}</p>}
           </div>
         </div>
       </div>

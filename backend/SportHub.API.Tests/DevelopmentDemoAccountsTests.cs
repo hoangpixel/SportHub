@@ -42,7 +42,7 @@ public sealed class DevelopmentDemoAccountsTests
             Assert.Equal(user.Id,user.Profile!.UserId);
         }
         Assert.Equal(20,DevelopmentSeeder.Accounts.Count);
-        Assert.Equal(43,await db.Permissions.CountAsync());Assert.Equal(before,await db.RolePermissions.CountAsync());
+        Assert.Equal(44,await db.Permissions.CountAsync());Assert.Equal(before,await db.RolePermissions.CountAsync());
         Assert.DoesNotContain(await db.RolePermissions.Where(r=>r.Role.Name!="ADMIN").Select(r=>r.Permission.Name).ToListAsync(),
             p=>p is Permissions.ManageRankSeasons or Permissions.FinalizeRankSeasons);
         Assert.Empty(db.UserSportRanks);Assert.Empty(db.RankSeasons);Assert.Empty(db.UserSeasonRankResults);

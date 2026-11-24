@@ -127,6 +127,26 @@ public sealed class TournamentRegistrationService(AppDbContext context, MatchInt
         }, token);
     }
 
+    public Task DeleteAsync(int id, int actor, CancellationToken token = default) =>
+        WriteAsync(id, async tournament =>
+        {
+            if (!await Has(actor, Permissions.DeleteTournaments, token))
+                throw new TeamException(403, "Bạn chưa có quyền xóa giải đấu.");
+            if (tournament.Status is not ("DRAFT" or "UPCOMING" or "REGISTRATION_OPEN" or "REGISTRATION_CLOSED" or "CANCELLED"))
+                throw new ConflictException("Không thể xóa giải đã bắt đầu thi đấu.");
+
+            var hasDependencies = await Count("""
+                SELECT EXISTS(SELECT 1 FROM tournament_teams WHERE tournament_id=@id)
+                    OR EXISTS(SELECT 1 FROM tournament_rounds WHERE tournament_id=@id)
+                    OR EXISTS(SELECT 1 FROM matches WHERE tournament_id=@id)
+                """, id, token);
+            if (hasDependencies != 0)
+                throw new ConflictException("Không thể xóa giải đã có hồ sơ đăng ký hoặc lịch thi đấu.");
+
+            await using var delete = sql.Command("DELETE FROM tournaments WHERE id=@id", ("@id", id));
+            return await delete.ExecuteNonQueryAsync(token);
+        }, token);
+
     public Task<TournamentDefinition> SetStatusAsync(int id, string next, int actor, CancellationToken token = default, string? reason = null) =>
         WriteAsync(id, async tournament =>
         {
