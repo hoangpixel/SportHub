@@ -31,7 +31,7 @@ public static class RankSeasonRules
 
     public static void ValidateTransition(RankSeasonStatus current, RankSeasonStatus next)
     {
-        if (!((current == RankSeasonStatus.UPCOMING && next == RankSeasonStatus.ACTIVE)
+        if (!((current == RankSeasonStatus.UPCOMING && next is RankSeasonStatus.ACTIVE or RankSeasonStatus.VOIDED)
             || (current == RankSeasonStatus.ACTIVE && next == RankSeasonStatus.CLOSING)
             || (current == RankSeasonStatus.CLOSING && next is RankSeasonStatus.CLOSED or RankSeasonStatus.VOIDED)))
             throw new InvalidOperationException($"Invalid season transition: {current} -> {next}.");

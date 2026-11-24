@@ -59,7 +59,7 @@ export default function UserVenuesPage() {
             ...v,
             id: v.id,
             name: v.name,
-            image: v.imageUrl || v.image || getDefaultVenueImage(v.name),
+            image: v.imageUrl || v.image || getDefaultVenueImage(),
             district: v.district || '',
             city: v.city || '',
             ward: v.ward || '',
@@ -87,7 +87,7 @@ export default function UserVenuesPage() {
             venueId: c.venueId,
             sportId: c.sportId,
             name: c.name,
-            image: c.imageUrl || getDefaultCourtImage(c.sportId, sRes.status === 'fulfilled' ? sRes.value : [], c.name),
+            image: c.imageUrl || getDefaultCourtImage(),
             courtType: c.courtType || 'Sân tiêu chuẩn',
             capacity: c.capacity ? `${c.capacity} người` : 'Chưa cập nhật',
             minPrice: c.minPrice,
@@ -370,7 +370,7 @@ export default function UserVenuesPage() {
                           src={venue.image}
                           alt={venue.name}
                           className="size-full object-cover transition-transform duration-500 group-hover:scale-105"
-                          onError={(e) => { e.currentTarget.src = '/images/venue-football.png'; }}
+                          onError={(e) => { if (!e.currentTarget.src.endsWith(getDefaultVenueImage())) e.currentTarget.src = getDefaultVenueImage(); }}
                         />
                         <div className="absolute top-3 left-3 bg-black/70 backdrop-blur-md rounded-full px-2.5 py-0.5 text-[10px] font-bold text-white border border-white/20">
                           PLAY MOVE BELONG
@@ -410,7 +410,7 @@ export default function UserVenuesPage() {
                                 src={court.image}
                                 alt={court.name}
                                 className="size-full object-cover"
-                                onError={(e) => { e.currentTarget.src = '/images/venue-football.png'; }}
+                                onError={(e) => { if (!e.currentTarget.src.endsWith(getDefaultCourtImage())) e.currentTarget.src = getDefaultCourtImage(); }}
                               />
                             </div>
                             <div className="space-y-1">

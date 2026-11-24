@@ -22,6 +22,36 @@ public sealed class RankSeasonRuntimePolicyTests
             ["ConnectionStrings:DefaultConnection"]=$"Server=localhost;Port=3306;Database={database};User=test;Password=synthetic;"
         }).Build();
     [Fact] public void MissingModeDefaultsDisabled()=>Assert.False(new RankSeasonRuntimePolicy(null,null).ControlledEnabled);
+    [Theory]
+    [InlineData("Development", "localhost", "sporthub_dotnet", "1", "5", true)]
+    [InlineData("Production", "localhost", "sporthub_dotnet", "1", "5", false)]
+    [InlineData("Development", "remote.example", "sporthub_dotnet", "1", "5", false)]
+    [InlineData("Development", "localhost", "sporthub_db", "1", "5", false)]
+    [InlineData("Development", "localhost", "sporthub_dotnet", null, "5", true)]
+    [InlineData("Development", "localhost", "sporthub_dotnet", "1", null, true)]
+    public void LocalFinalizationAllowsAllSeasonsOnTheCurrentDatabase(
+        string environment, string server, string database, string? sportId, string? seasonId, bool allowed)
+    {
+        var values = new Dictionary<string,string?>
+        {
+            ["RankSeasons:Finalization:Mode"] = RankSeasonRuntimePolicy.LocalDevelopmentMode,
+            ["RankSeasons:Finalization:SportId"] = sportId,
+            ["ConnectionStrings:DefaultConnection"] = $"Server={server};Database={database};User=test;Password=synthetic;"
+        };
+        if (seasonId is not null) values["RankSeasons:Finalization:SeasonIds:0"] = seasonId;
+        var config = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
+        if (!allowed)
+        {
+            Assert.Throws<InvalidOperationException>(() => new RankSeasonRuntimePolicy(config, new Host(environment)));
+            return;
+        }
+        var policy = new RankSeasonRuntimePolicy(config, new Host(environment));
+        var gate = new ControlledSeasonCompletionGate(null!, policy, null!);
+        Assert.True(gate.Allows(5, 1));
+        Assert.True(gate.Allows(6, 1));
+        Assert.True(gate.Allows(5, 2));
+        Assert.False(gate.Allows(0, 1));
+    }
     [Fact] public void ApprovedTargetRequiresExplicitScope()=>Assert.Contains(42,new RankSeasonRuntimePolicy(Config(),new Host("Development")).SeasonIds);
     [Theory][InlineData("true")][InlineData("1")][InlineData("Enabled")]
     public void InvalidModeNeverEnables(string value)=>Assert.Throws<InvalidOperationException>(()=>new RankSeasonRuntimePolicy(Config(mode:value),new Host("Development")));

@@ -23,7 +23,7 @@ export function useRemote(load, dependencies = []) {
 
 export function RemoteState({ resource }) {
   if (resource.loading) return <p role="status" className="py-6 text-muted-foreground">Đang tải dữ liệu...</p>;
-  if (resource.error) return <div role="alert" className="my-4 rounded-lg border border-destructive p-4 space-y-3"><p>{resource.error}</p><Button variant="outline" onClick={resource.reload}>Thử lại</Button></div>;
+  if (resource.error) return <div role="alert" className="my-4 rounded-lg border border-destructive p-4 space-y-3"><p>{resource.error}</p><Button type="button" variant="outline" onClick={resource.reload}>Thử lại</Button></div>;
   return null;
 }
 

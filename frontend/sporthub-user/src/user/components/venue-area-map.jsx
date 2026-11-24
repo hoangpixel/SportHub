@@ -49,6 +49,7 @@ export function VenueAreaMap({ venues, loading = false, error = '', area }) {
     <div className="venue-explorer" onKeyDown={event => { if (event.key === 'Escape') setPanel(null); }}>
       {!loading && !error && <PublicMapBoundary>
         <VenueExplorerMap markers={data.markers} venues={data.venues} focused={focused} fitRequest={fitRequest}
+          onClusterZoom={() => setPanel(null)}
           onFit={() => { setFocused(null); setFitRequest(value => value + 1); setPanel(null); }} />
       </PublicMapBoundary>}
       <div className="venue-map-top">

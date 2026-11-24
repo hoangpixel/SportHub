@@ -11,7 +11,7 @@ public sealed class TeamEloPolicyV1(IEloRatingService elo) : IRankedMatchRatingP
     public Task<IReadOnlyDictionary<int, int>?> CalculateAsync(MatchRatingInput input, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if ((input.WinnerId != input.Team1Id && input.WinnerId != input.Team2Id) || input.Team1Id == input.Team2Id || input.Players.Count == 0 ||
+        if ((input.WinnerId != input.Team1Id && input.WinnerId != input.Team2Id && (input.WinnerId.HasValue || input.Outcome != EloOutcome.Draw)) || input.Team1Id == input.Team2Id || input.Players.Count == 0 ||
             input.Players.Select(p => p.UserId).Distinct().Count() != input.Players.Count ||
             input.Players.Any(p => p.TournamentTeamId != input.Team1Id && p.TournamentTeamId != input.Team2Id))
             throw new ArgumentException("Each selected participant must belong to exactly one match side.");

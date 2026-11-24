@@ -4,7 +4,7 @@ import { MapPin, ArrowRight, Clock } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Field, RemoteState, selectClass, useRemote } from '@/components/shared/venue-api';
-import { getAvailability, getCourt, getCourts, getSports, getVenue, getVenues, localDate, money, timeText } from '@/services/venueService';
+import { getAvailability, getCourt, getCourts, getDefaultCourtImage, getDefaultVenueImage, getSports, getVenue, getVenues, localDate, money, timeText } from '@/services/venueService';
 import { apiError, reserveCourt } from '@/services/venueService';
 import { isAuthenticated } from '@/services/authz';
 import { VenueAreaMap } from './venue-area-map';
@@ -61,7 +61,7 @@ export function VenueCatalog() {
     {sports.error && <RemoteState resource={sports} />}
     <RemoteState resource={resource} />
     {resource.data && <><p className="text-sm text-muted-foreground">{resource.data.totalItems} kết quả · Trang {page}/{Math.max(1, resource.data.totalPages)}</p><div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-      {resource.data.items.map(item => <Card key={item.id} className="overflow-hidden"><Photo src={item.imageUrl} name={item.name} /><CardHeader><CardTitle>{item.name}</CardTitle></CardHeader><CardContent className="space-y-3"><p className="flex gap-2 text-sm"><MapPin className="size-4 shrink-0 mt-0.5" />{address(item)}</p>
+      {resource.data.items.map(item => <Card key={item.id} className="overflow-hidden"><Photo src={item.imageUrl || (view === 'court' ? getDefaultCourtImage() : getDefaultVenueImage())} name={item.name} /><CardHeader><CardTitle>{item.name}</CardTitle></CardHeader><CardContent className="space-y-3"><p className="flex gap-2 text-sm"><MapPin className="size-4 shrink-0 mt-0.5" />{address(item)}</p>
         {view === 'court' ? <><p className="text-sm text-muted-foreground">{item.courtType || 'Sân thể thao'} · {item.capacity ?? '—'} người · {item.status}</p><p className="font-semibold">{money(item.minPrice)}{item.minPrice != null && ' / khung giờ (tham khảo)'}</p><Link className="inline-flex items-center gap-2 text-primary font-medium" to={`/court-booking/${item.id}`}>Xem lịch & giá <ArrowRight className="size-4" /></Link><Link className="block text-sm underline" to={`/venues/${item.venueId}`}>{item.venueName}</Link></>
           : <><p>{item.totalCourts} sân</p><Link className="inline-flex items-center gap-2 text-primary font-medium" to={`/venues/${item.id}`}>Xem cơ sở <ArrowRight className="size-4" /></Link></>}
       </CardContent></Card>)}
@@ -76,7 +76,7 @@ export function PublicVenueDetail() {
   const venue = useRemote(() => getVenue(id), [id]);
   const courts = useRemote(() => getCourts({ venueId: id, pageNumber: page, pageSize }), [id, page]);
   return <main className="mx-auto max-w-7xl px-4 py-8 space-y-6"><Link className="underline" to="/venues">Tất cả cơ sở & sân</Link><RemoteState resource={venue} />
-    {venue.data && <Card><Photo src={venue.data.imageUrl} name={venue.data.name} /><CardHeader><CardTitle className="text-3xl">{venue.data.name}</CardTitle></CardHeader><CardContent className="space-y-3"><p>{address(venue.data)}</p><p>{venue.data.description}</p><p>Liên hệ: {venue.data.phoneNumber || 'Chưa cập nhật'}</p>{venue.data.openTime && <p>Giờ cơ sở: {timeText(venue.data.openTime)} - {timeText(venue.data.closeTime)}</p>}</CardContent></Card>}
+    {venue.data && <Card><Photo src={venue.data.imageUrl || getDefaultVenueImage()} name={venue.data.name} /><CardHeader><CardTitle className="text-3xl">{venue.data.name}</CardTitle></CardHeader><CardContent className="space-y-3"><p>{address(venue.data)}</p><p>{venue.data.description}</p><p>Liên hệ: {venue.data.phoneNumber || 'Chưa cập nhật'}</p>{venue.data.openTime && <p>Giờ cơ sở: {timeText(venue.data.openTime)} - {timeText(venue.data.closeTime)}</p>}</CardContent></Card>}
     <h2 className="text-xl font-semibold">Các sân tại cơ sở</h2><RemoteState resource={courts} />
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{courts.data?.items.map(court => <Card key={court.id}><CardHeader><CardTitle>{court.name}</CardTitle></CardHeader><CardContent className="space-y-3"><p>{court.courtType || 'Sân thể thao'} · {court.capacity ?? '—'} người · {court.status}</p><p>{money(court.minPrice)}</p><Link className="underline" to={`/court-booking/${court.id}`}>Xem lịch hoạt động & giá</Link></CardContent></Card>)}</div>
     {courts.data && !courts.data.items.length && <p>Chưa có sân đang hoạt động.</p>}
@@ -88,7 +88,7 @@ export function PublicCourtDetail() {
   const { courtId } = useParams();
   const court = useRemote(() => getCourt(courtId), [courtId]);
   return <main className="mx-auto max-w-6xl px-4 py-8 space-y-6"><Link className="underline" to="/venues">Tìm sân</Link><RemoteState resource={court} />
-    {court.data && <><Card><Photo src={court.data.imageUrl} name={court.data.name} /><CardHeader><CardTitle className="text-3xl">{court.data.name}</CardTitle></CardHeader><CardContent className="space-y-3"><Link className="underline" to={`/venues/${court.data.venueId}`}>{court.data.venueName}</Link><p>{address(court.data)}</p><p>{court.data.description}</p><p>{court.data.courtType || 'Sân thể thao'} · Sức chứa: {court.data.capacity ?? 'chưa cập nhật'} · {court.data.status}</p></CardContent></Card>
+    {court.data && <><Card><Photo src={court.data.imageUrl || getDefaultCourtImage()} name={court.data.name} /><CardHeader><CardTitle className="text-3xl">{court.data.name}</CardTitle></CardHeader><CardContent className="space-y-3"><Link className="underline" to={`/venues/${court.data.venueId}`}>{court.data.venueName}</Link><p>{address(court.data)}</p><p>{court.data.description}</p><p>{court.data.courtType || 'Sân thể thao'} · Sức chứa: {court.data.capacity ?? 'chưa cập nhật'} · {court.data.status}</p></CardContent></Card>
       <Card><CardHeader><CardTitle>Lịch hoạt động</CardTitle></CardHeader><CardContent className="grid gap-3 sm:grid-cols-2">{court.data.schedules.map(schedule => <p key={schedule.dayOfWeek} className="flex items-center gap-2"><Clock className="size-4" />{days[schedule.dayOfWeek]}: {schedule.isClosed ? 'Đóng cửa' : `${timeText(schedule.openTime)} - ${timeText(schedule.closeTime)}`}</p>)}{!court.data.schedules.length && <p>Chưa cấu hình lịch hoạt động.</p>}</CardContent></Card>
       <AvailabilityPicker key={courtId} courtId={Number(courtId)} />
     </>}

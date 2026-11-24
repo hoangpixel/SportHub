@@ -85,11 +85,11 @@ public sealed class RankSeasonVoidTests
         identity.AddClaim(new("permission",Permissions.ManageRankSeasons));Assert.True((await auth.AuthorizeAsync(new ClaimsPrincipal(identity),null,policy)).Succeeded);
     }
     [Fact]
-    public async Task PermissionCatalogDoesNotAutomaticallyGrantVoidToNewAdminRole()
+    public async Task NewAdminRoleReceivesRankSeasonManagementPermission()
     {
         await using var c=Context();var admin=new Role{Name="ADMIN"};c.Roles.Add(admin);await c.SaveChangesAsync();await PermissionSeeder.SeedAsync(c,[admin.Id]);
         Assert.True(await c.Permissions.AnyAsync(p=>p.Name==Permissions.ManageRankSeasons));
-        Assert.False(await c.RolePermissions.AnyAsync(rp=>rp.RoleId==admin.Id && rp.Permission.Name==Permissions.ManageRankSeasons));
+        Assert.True(await c.RolePermissions.AnyAsync(rp=>rp.RoleId==admin.Id && rp.Permission.Name==Permissions.ManageRankSeasons));
     }
     [Fact]
     public void MigrationPreservesSupplementalOwnershipAndHasNoAutomaticHistoryDiscard()

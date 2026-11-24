@@ -65,8 +65,8 @@ public sealed class RankSeason
     {
         RankSeasonRules.RequireUtc(changedAt, nameof(changedAt));
         RankSeasonRules.ValidateTransition(Status, next);
-        if (next == RankSeasonStatus.VOIDED && (changedAt < EndAt || EnrollmentActivatedAt is null))
-            throw new InvalidOperationException("VOID requires an ended Season with activation proof.");
+        if (next == RankSeasonStatus.VOIDED && !CanVoidAt(changedAt))
+            throw new InvalidOperationException("VOID requires an ended season with consistent activation evidence.");
         var nextVersion = checked(Version + 1);
         Status = next;
         UpdatedAt = changedAt;
@@ -74,4 +74,8 @@ public sealed class RankSeason
         VoidedAt = next == RankSeasonStatus.VOIDED ? changedAt : null;
         Version = nextVersion;
     }
+
+    internal bool CanVoidAt(DateTime at) => at >= EndAt && ResultSequence == 0 &&
+        (Status == RankSeasonStatus.UPCOMING && EnrollmentActivatedAt is null && Version == 1 ||
+         Status == RankSeasonStatus.CLOSING && EnrollmentActivatedAt is not null);
 }

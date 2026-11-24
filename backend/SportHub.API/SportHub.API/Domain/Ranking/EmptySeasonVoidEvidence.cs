@@ -23,6 +23,20 @@ public static class EmptySeasonVoidEvidence
     public static async Task<EmptyVoidAssessment> AssessAsync(AppDbContext c, RankSeason season, CancellationToken token = default)
     {
         if (c.Database.CurrentTransaction is null) throw new InvalidOperationException("VOID evidence requires the caller's Sport transaction.");
+        if (season.Status == Enums.RankSeasonStatus.UPCOMING)
+        {
+            if (season.Version != 1 || season.EnrollmentActivatedAt is not null || season.ResultSequence != 0 ||
+                await c.UserSeasonEnrollments.AnyAsync(e => e.SeasonId == season.Id, token) ||
+                await c.UserSeasonRankResults.AnyAsync(r => r.SeasonId == season.Id, token))
+                return new(false, "SeasonHasRankedActivity");
+            var repository = new MatchIntegrationRepository(c);
+            await using var check = repository.Command("SELECT EXISTS(SELECT 1 FROM matches WHERE rank_season_id=@season)", ("@season", season.Id));
+            if (Convert.ToInt32(await check.ExecuteScalarAsync(token)) != 0) return new(false, "BoundMatchPreventsVoid");
+            return new(true, "Eligible", "B", SeasonFinalizationInspector.Hash(new
+            {
+                season.Id, season.SportId, season.Version, season.Status, season.StartAt, season.EndAt, NoBoundActivity = true
+            }));
+        }
         if (season.EnrollmentActivatedAt is null || season.Version<3) return new(false, "MissingActivationProof");
         if (season.ResultSequence != 0 || await c.UserSeasonRankResults.AnyAsync(r => r.SeasonId == season.Id, token)) return new(false, "SeasonHasRankedActivity");
         var store = new MatchIntegrationRepository(c);

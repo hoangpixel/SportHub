@@ -124,23 +124,21 @@ test('map-first UI retains search, compact area panel, popups, navigation and ac
   assert.match(component, /role="alert"/);
   assert.doesNotMatch(component, /mock-data/);
   const explorer = source('user/components/venue-explorer-map.jsx');
-  assert.match(explorer, /<MapContainer center=\{VIETNAM_CENTER\} zoom=\{6\} zoomControl=\{false\}/);
-  assert.match(explorer, /<VenuePlaceCard key=\{item.id\}/);
+  assert.match(explorer, /<MapboxMap/);
+  assert.match(explorer, /<VenuePlaceCard venue=\{venuesById.get\(item.id\)\}/);
   assert.match(explorer, /to=\{`\/venues\/\$\{venue.id\}`\}/);
   assert.match(explorer, /Xem chi tiết/);
   assert.match(explorer, /Đang hoạt động/);
   assert.match(explorer, /venue.totalCourts/);
-  assert.match(explorer, /onError=\{\(\) => setImageFailed\(true\)\}/);
-  assert.match(explorer, /markers.length === 1\) map.setView/);
-  assert.match(explorer, /map.fitBounds\(markers.map/);
-  assert.match(explorer, /map.flyTo\(marker.position/);
-  assert.match(explorer, /marker.current\?\.openPopup\(\)/);
-  assert.match(explorer, /aria-label="Phóng to"/);
-  assert.match(explorer, /aria-label="Thu nhỏ"/);
+  assert.match(explorer, /setImageFailed\(true\)/);
+  assert.match(explorer, /fitMap\(map, markers\)/);
+  assert.match(explorer, /map.flyTo\(\{ center: lngLat\(marker.position\)/);
+  assert.match(source('components/shared/mapbox-map.jsx'), /togglePopup\(\)/);
+  assert.match(source('components/shared/mapbox-map.jsx'), /NavigationControl/);
   assert.match(explorer, /prefers-reduced-motion/);
   const map = source('components/shared/venue-map.jsx');
-  assert.match(map, /tile.openstreetmap.org/);
-  assert.match(map, /OpenStreetMap<\/a> contributors/);
+  assert.match(map, /<MapboxMap>/);
+  assert.match(source('components/shared/mapbox-map.jsx'), /attributionControl: true/);
   for (const file of ['user/pages/home.jsx', 'user/pages/venues.jsx', 'user/components/venue-catalog.jsx']) {
     assert.match(source(file), /<VenueAreaMap/);
     assert.match(source(file), /getVenues/);
@@ -176,7 +174,7 @@ test('clustering preserves all marker members, separates distant venues and neve
   assert.deepEqual(cluster[0].position, markers[0].position);
 });
 
-test('cluster keys change when membership changes so Leaflet titles and keyboard labels remain accurate', () => {
+test('cluster keys change when membership changes so map marker titles and keyboard labels remain accurate', () => {
   const markers = publicVenueMapData(venues).markers.slice(0, 2);
   const nearby = groupVenueMarkers(markers, () => ({ x: 0, y: 0 }));
   const apart = groupVenueMarkers(markers, position => ({ x: position[0] * 10000, y: 0 }));

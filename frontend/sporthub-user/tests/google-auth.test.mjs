@@ -11,6 +11,8 @@ let fixture;
 
 before(async () => {
   server = await createServer({
+    configLoader: 'native',
+    resolve: { preserveSymlinks: true },
     root: fileURLToPath(new URL('..', import.meta.url)),
     envDir: fileURLToPath(new URL('./.n1-no-private-env', import.meta.url)),
     server: { middlewareMode: true, hmr: false }, appType: 'custom',

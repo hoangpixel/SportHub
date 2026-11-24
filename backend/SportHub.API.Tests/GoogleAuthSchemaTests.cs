@@ -57,7 +57,7 @@ public sealed class GoogleAuthSchemaTests
     {
         using var db = new AppDbContextFactory().CreateDbContext(["--offline-schema"]);
         var sql = db.GetService<IMigrator>().GenerateScript(
-            "20261119120000_ManageSupplementalRankedSchema", "20261123082459_AddGoogleAuthentication");
+            "20261122120000_AddTournamentFormats", "20261123082459_AddGoogleAuthentication");
         // Normalize platform line endings without changing the SQL being asserted.
         var normalized = sql.Replace("\r\n", "\n");
         var collation = normalized.IndexOf(ProviderCollationSql.Replace("\r\n", "\n"), StringComparison.Ordinal);

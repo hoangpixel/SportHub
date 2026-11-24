@@ -256,7 +256,7 @@ public static class FreshDevelopmentAccountsInitializer
                 if (await roleLock.ExecuteScalarAsync(token) is null) throw new InvalidOperationException("Role identity changed.");
             }
             DevelopmentDemoAccountsCommand.RequireSafeDemoGrants(await db.RolePermissions.AsNoTracking()
-                .Where(r => roles.Values.Contains(r.RoleId)).Select(r => r.Permission.Name).ToListAsync(token));
+                .Where(r => roles.Values.Contains(r.RoleId) && r.Role.Name != "ADMIN").Select(r => r.Permission.Name).ToListAsync(token));
             stage = "CREATE_ACCOUNTS";
             var created = DevelopmentSeeder.BuildMissingDemoAccounts([], roles, _ => config["DemoAccounts:SharedPassword"], new PasswordHasher<User>(), DateTime.UtcNow);
             if (created.Count != 23) throw new InvalidOperationException("Incomplete demo population.");

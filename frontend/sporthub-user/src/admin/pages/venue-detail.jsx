@@ -100,7 +100,7 @@ export default function VenueDetailPage() {
             type: 'image',
             folder: 'venues',
             placeholder: 'Nhập đường dẫn ảnh cơ sở hoặc tải lên (để trống dùng ảnh mặc định)...',
-            defaultImage: (fd) => getDefaultVenueImage(fd.name || venue.name)
+            defaultImage: getDefaultVenueImage
         },
         { name: 'openTime', label: 'Giờ mở cửa', required: true },
         { name: 'closeTime', label: 'Giờ đóng cửa', required: true },
@@ -132,7 +132,7 @@ export default function VenueDetailPage() {
             type: 'image',
             folder: 'courts',
             placeholder: 'Nhập đường dẫn ảnh sân hoặc tải lên (để trống dùng ảnh mặc định)...',
-            defaultImage: (fd) => getDefaultCourtImage(fd.sportId, sportsList, fd.name)
+            defaultImage: getDefaultCourtImage
         },
         { name: 'basePrice', label: 'Giá tạo ban đầu (VNĐ/khung giờ)', type: 'number', required: true, placeholder: '150000' },
         { name: 'peakPrice', label: 'Giá cao điểm (VNĐ/khung giờ)', type: 'number', required: true, placeholder: '200000' },
@@ -155,7 +155,7 @@ export default function VenueDetailPage() {
     const handleUpdateVenueSubmit = async (formData) => {
         if (!canUpdateVenue) return;
         try {
-            const resolvedVenueImage = (formData.image || '').trim() || getDefaultVenueImage(formData.name || venue.name);
+            const resolvedVenueImage = (formData.image || '').trim() || getDefaultVenueImage();
             const activeNames = facilitiesList.filter(f => (venue.facilityIds || []).includes(f.id)).map(f => f.name);
             const payload = {
                 ...venueCoordinatePayload(formData),
@@ -262,7 +262,7 @@ export default function VenueDetailPage() {
     const handleCourtSubmit = async (formData, isEditMode) => {
         if (!canManageCourts) return;
         try {
-            const resolvedCourtImage = (formData.image || '').trim() || getDefaultCourtImage(formData.sportId, sportsList, formData.name);
+            const resolvedCourtImage = (formData.image || '').trim() || getDefaultCourtImage();
             const inputBasePrice = formData.basePrice === '' ? null : Number(formData.basePrice);
             const inputPeakPrice = formData.peakPrice === '' ? null : Number(formData.peakPrice);
 
@@ -309,7 +309,7 @@ export default function VenueDetailPage() {
                             src={venue.image}
                             alt={venue.name}
                             className="size-full object-cover"
-                            onError={(e) => { e.currentTarget.src = '/images/venue-football.png'; }}
+                            onError={(e) => { if (!e.currentTarget.src.endsWith(getDefaultVenueImage())) e.currentTarget.src = getDefaultVenueImage(); }}
                         />
                     </div>
                     <Card className="venue-detail-summary">
@@ -411,10 +411,10 @@ export default function VenueDetailPage() {
                                                         <div className="flex items-center gap-3">
                                                             <div className="size-10 shrink-0 rounded-md overflow-hidden border border-border bg-muted">
                                                                 <img
-                                                                    src={c.image || getDefaultCourtImage(c.sportId, sportsList, c.name)}
+                                                                    src={c.image || getDefaultCourtImage()}
                                                                     alt={c.name}
                                                                     className="size-full object-cover"
-                                                                    onError={(e) => { e.currentTarget.src = getDefaultCourtImage(c.sportId, sportsList, c.name); }}
+                                                                    onError={(e) => { e.currentTarget.src = getDefaultCourtImage(); }}
                                                                 />
                                                             </div>
                                                             <span>{c.name}</span>

@@ -10,6 +10,7 @@ import { jwtDecode } from "jwt-decode";
 import { getAuthClaims } from '@/services/authz';
 import { canManageSeasons } from '@/services/season-contract';
 import axiosClient from '@/config/axiosClient';
+import teamService from '@/services/teamService';
 import { UserFooter } from './user-footer';
 import { useDrawerFocus } from '@/hooks/use-drawer-focus';
 
@@ -47,6 +48,35 @@ export function UserLayout({ children }) {
   // 1. Lấy thông tin xác thực từ token và auth claims
   const token = typeof window !== 'undefined' ? localStorage.getItem('accessToken') : null;
   const { roles, username: authUsername, email: authEmail, isAuthenticated } = getAuthClaims();
+  const [invitationCount, setInvitationCount] = useState(0);
+  useEffect(() => {
+    setInvitationCount(0);
+    if (!isAuthenticated) return;
+    let requestId = 0;
+    const refresh = async () => {
+      const id = ++requestId;
+      try {
+        const { data } = await teamService.myInvitations({ page: 1, size: 1 });
+        if (id === requestId) setInvitationCount(data.totalItems ?? 0);
+      } catch {
+        // Keep the last known count until the next refresh.
+      }
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 30000);
+    window.addEventListener('focus', refresh);
+    window.addEventListener('team-invitations-changed', refresh);
+    return () => {
+      requestId++;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('team-invitations-changed', refresh);
+    };
+  }, [isAuthenticated, token]);
+  const invitationBadge = isAuthenticated && invitationCount > 0 && (
+    <span className="ml-1.5 inline-flex rounded-full bg-primary px-1.5 text-xs text-primary-foreground"
+      aria-label={`${invitationCount} lời mời tham gia đội đang chờ`}>{invitationCount > 99 ? '99+' : invitationCount}</span>
+  );
   const canAccessSeasons = canManageSeasons(getAuthClaims());
   let username = authUsername;
   let email = authEmail;
@@ -308,6 +338,7 @@ export function UserLayout({ children }) {
                   )}
                 >
                   {item.title}
+                  {item.href === '/my-teams' && invitationBadge}
                 </Link>
               );
             })}
@@ -455,6 +486,7 @@ export function UserLayout({ children }) {
                       )}
                     >
                       {item.title}
+                      {item.href === '/my-teams' && invitationBadge}
                     </Link>
                   );
                 })}
