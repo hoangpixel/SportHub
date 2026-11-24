@@ -19,7 +19,7 @@ public sealed class VenueGeocodingTests
     private const string Result = """{"features":[{"geometry":{"coordinates":[106.7012345,10.7761234]},"properties":{"name":"Venue street"}}]}""";
 
     [Fact]
-    public void PhotonLongitudeLatitudeIsMappedToVenueLatitudeLongitude()
+    public void MapboxLongitudeLatitudeIsMappedToVenueLatitudeLongitude()
     {
         using var json = JsonDocument.Parse(Result);
         var result = VenueGeocoder.Parse(json.RootElement);
@@ -44,12 +44,12 @@ public sealed class VenueGeocodingTests
     public async Task SearchesAreCachedCountryRestrictedAndThrottled()
     {
         using var handler = new Handler(Result);
-        using var service = new VenueGeocoder(new Factory(handler), new ConfigurationBuilder().Build());
+        using var service = new VenueGeocoder(new Factory(handler), new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Mapbox:AccessToken"] = "test-token" }).Build());
         var first = await service.SearchAsync("123 Street, Vietnam", default);
         Assert.Equal(first, await service.SearchAsync("123 STREET, VIETNAM", default));
         Assert.Equal(1, handler.Calls);
-        Assert.Contains("countrycode=VN", handler.LastUri!.Query);
-        Assert.Equal("photon.komoot.io", handler.LastUri.Host);
+        Assert.Contains("country=vn", handler.LastUri!.Query);
+        Assert.Equal("api.mapbox.com", handler.LastUri.Host);
         await Assert.ThrowsAsync<VenueGeocoderBusyException>(() => service.SearchAsync("Other street", default));
         Assert.Equal(1, handler.Calls);
     }
@@ -58,7 +58,7 @@ public sealed class VenueGeocodingTests
     public async Task EmptyResultsRemainNullAndAreCached()
     {
         using var handler = new Handler("{\"features\":[]}");
-        using var service = new VenueGeocoder(new Factory(handler), new ConfigurationBuilder().Build());
+        using var service = new VenueGeocoder(new Factory(handler), new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Mapbox:AccessToken"] = "test-token" }).Build());
         Assert.Null(await service.SearchAsync("Unknown street", default));
         Assert.Null(await service.SearchAsync("Unknown street", default));
         Assert.Equal(1, handler.Calls);

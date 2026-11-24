@@ -45,7 +45,7 @@ public static class PermissionCatalog
             [Permissions.ViewMatches]=("Matches","Xem trận đấu."),
             [Permissions.ManageMatches]=("Matches","Bắt đầu trận, xếp lịch và ghi kết quả theo các kiểm tra nghiệp vụ."),
             [Permissions.ManageRankSeasons]=("Rank Seasons","Quản lý mùa: tạo, kích hoạt, đóng nhận trận và hủy mùa rỗng theo gate; không tự có quyền Finalize."),
-            [Permissions.FinalizeRankSeasons]=("Rank Seasons","Chốt snapshot và reset Elo 50% khi có quyền riêng, dữ liệu hợp lệ và runtime cho phép. Không cấp mặc định."),
+            [Permissions.FinalizeRankSeasons]=("Rank Seasons","Chốt snapshot và reset Elo 50% khi có quyền riêng, dữ liệu hợp lệ và runtime cho phép. Cấp mặc định cho ADMIN."),
             [Permissions.ViewSupport]=("Support","Xem hội thoại hỗ trợ theo phạm vi được phép."),
             [Permissions.ManageSupport]=("Support","Tiếp nhận và xử lý hội thoại hỗ trợ."),
         };

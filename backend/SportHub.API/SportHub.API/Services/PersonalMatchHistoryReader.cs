@@ -33,9 +33,10 @@ public sealed class PersonalMatchHistoryReader(IPersonalMatchHistoryRepository r
         var score = ownFirst ? r.Score1 : r.Score2;
         var otherScore = ownFirst ? r.Score2 : r.Score1;
         var sideValid = r.Team1Id != r.Team2Id && (ownFirst || r.OwnTeamId == r.Team2Id);
-        var draw = r.ResultKind == "DRAW_WITH_TIEBREAK" && score is >= 0 && score == otherScore &&
+        var tieBreakDraw = r.ResultKind == "DRAW_WITH_TIEBREAK" && score is >= 0 && score == otherScore &&
             r.TieBreakWinnerId == r.WinnerId && (r.WinnerId == r.Team1Id || r.WinnerId == r.Team2Id) &&
             !string.IsNullOrWhiteSpace(r.TieBreakType);
+        var draw = tieBreakDraw || (r.ResultKind == "DRAW" && score is >= 0 && score == otherScore && r.WinnerId is null && r.TieBreakWinnerId is null);
         var decisive = r.ResultKind == "NORMAL_WIN_LOSS" && score is >= 0 && otherScore is >= 0 && score != otherScore &&
             r.WinnerId == (score > otherScore ? r.OwnTeamId : opponent);
         var forfeit = r.ResultKind == "FORFEIT" && r.Result == "FORFEIT";
@@ -52,7 +53,7 @@ public sealed class PersonalMatchHistoryReader(IPersonalMatchHistoryRepository r
         if (r.AfterTier != null && r.AfterTier != tier) tier = null;
         return new(r.MatchId, r.TournamentId, r.RankSeasonId, r.SportId, r.RoundName, r.EndedAt,
             r.OwnTeamId, r.OwnTeamName, opponent, r.OpponentTeamName, score, otherScore, outcome, r.ResultKind,
-            r.TieBreakType, draw ? r.TieBreakWinnerId == r.OwnTeamId : null, r.ResultSequence, r.RatingPolicy,
+            r.TieBreakType, tieBreakDraw ? r.TieBreakWinnerId == r.OwnTeamId : null, r.ResultSequence, r.RatingPolicy,
             receipt ? r.Before : null, receipt ? r.Delta : null, receipt ? r.After : null, tier,
             receipt ? "PERSISTED_RECEIPT" : "NOT_VERIFIED", null); // No supported personal match-detail route yet.
     }

@@ -102,6 +102,7 @@ export const apiTime = (value) => value === '24:00' ? '1.00:00:00' : `${value}:0
 
 export const getTournaments = async () => (await axiosClient.get('/tournaments')).data;
 export const getTournament = async (id) => (await axiosClient.get(`/tournaments/${id}`)).data;
+export const getTournamentStandings = async (id) => (await axiosClient.get(`/tournaments/${id}/standings`)).data;
 export const getTournamentBracket = async (id) => (await axiosClient.get(`/tournaments/${id}/bracket`)).data;
 export const generateTournamentBracket = async (id) => (await axiosClient.post(`/tournaments/${id}/bracket/generate`)).data;
 export const scheduleMatch = async (id, data) => (await axiosClient.put(`/matches/${id}/schedule`, data)).data;
@@ -113,7 +114,7 @@ export const getTournamentRegistration = async (id, registration) => (await axio
 export const registerTournamentTeam = async (id, data) => (await axiosClient.post(`/tournaments/${id}/registrations`, data, {timeout:30000})).data;
 export const nominateTournamentRoster = async (id, registration, data) => (await axiosClient.put(`/tournaments/${id}/registrations/${registration}/roster`, data, {timeout:30000})).data;
 export const reviewTournamentRegistration = async (id, registration, approve) => (await axiosClient.post(`/tournaments/${id}/registrations/${registration}/review`, {approve}, {timeout:30000})).data;
-export const setTournamentStatus = async (id, status) => (await axiosClient.post(`/tournaments/${id}/status`, {status}, {timeout:30000})).data;
+export const setTournamentStatus = async (id, status, reason) => (await axiosClient.post(`/tournaments/${id}/status`, {status, reason}, {timeout:30000})).data;
 
 export function getDefaultSportImage(text = '', sportId = null) {
   const s = String(text || '').toLowerCase();
@@ -129,16 +130,12 @@ export function getDefaultSportImage(text = '', sportId = null) {
   return '/images/venue-football.png';
 }
 
-export function getDefaultVenueImage(venueName = '') {
-  return getDefaultSportImage(venueName);
+export function getDefaultVenueImage() {
+  return getDefaultCourtImage();
 }
 
-export function getDefaultCourtImage(sportId = null, sportsList = [], courtName = '') {
-  const matchedSport = Array.isArray(sportsList)
-    ? sportsList.find((sp) => String(sp.id) === String(sportId))
-    : null;
-  const combinedText = (matchedSport?.name || '') + ' ' + (courtName || '');
-  return getDefaultSportImage(combinedText, sportId);
+export function getDefaultCourtImage() {
+  return '/images/court_default.jpg';
 }
 
 const DEFAULT_FACILITIES = [

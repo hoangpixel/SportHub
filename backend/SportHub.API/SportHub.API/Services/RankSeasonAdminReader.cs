@@ -38,10 +38,12 @@ public sealed class RankSeasonAdminReader(AppDbContext context,TimeProvider cloc
         {
             var row=report.Sports.Single().Seasons.Single(s=>s.Id==season);var interval=await context.RankSeasons.AsNoTracking().Where(s=>s.Id==season).Select(s=>new{s.StartAt,s.EndAt}).SingleAsync(token);
             var matches=report.Sports.Single().Matches.Where(m=>m.SeasonId==season || m.IsRanked && m.SeasonId is null).OrderBy(m=>m.Id).ToArray();
-            return new{report.CapturedAtUtc,report.ReadConsistency,report.DataReadiness,report.EmptySeasonPolicyApproved,report.ProductionFinalizeEnabled,ControlledFinalizeEnabled=runtime?.ControlledEnabled==true&&runtime.SeasonIds.Contains(season.Value),SeasonId=season,
+            return new{report.CapturedAtUtc,report.ReadConsistency,report.DataReadiness,report.EmptySeasonPolicyApproved,report.ProductionFinalizeEnabled,ControlledFinalizeEnabled=runtime?.Allows(season.Value,sport)==true,SeasonId=season,
                 Lifecycle=Lifecycle(row.Status,interval.StartAt,interval.EndAt),row.Status,row.Version,row.ActivationProof,row.Activity,row.CandidateGateEligible,row.EvidenceConsistent,row.EnrollmentCount,row.BoundMatchCount,row.ObservedUnboundWalkovers,
                 PendingMatchCount=matches.Count(m=>m.Findings.Any(f=>f.Code==DiagnosticCode.PENDING_MATCH)),CompletedMatchCount=matches.Count(m=>m.SeasonId==season && m.Status=="COMPLETED"),
-                EmptyVoidReviewEligible=row.Status=="CLOSING" && now>=interval.EndAt && row.ActivationProof is not null && EmptySeasonSafety.RequiresAdministrativePolicy(row.Activity) && row.Findings.All(f=>!f.BlocksEvidence || f.Code==DiagnosticCode.EMPTY_SEASON) && row.Ranks.All(r=>r.Findings.All(f=>!f.BlocksEvidence)),
+                EmptyVoidReviewEligible=now>=interval.EndAt &&
+                    (row.Status=="UPCOMING" && row.Version==1 && row.ActivationProof is null && row.EnrollmentCount==0 && row.BoundMatchCount==0
+                     || row.Status=="CLOSING" && row.ActivationProof is not null && EmptySeasonSafety.RequiresAdministrativePolicy(row.Activity) && row.Findings.All(f=>!f.BlocksEvidence || f.Code==DiagnosticCode.EMPTY_SEASON) && row.Ranks.All(r=>r.Findings.All(f=>!f.BlocksEvidence))),
                 FindingCount=row.Findings.Count,Findings=row.Findings.Take(100),Ranks=new{Total=row.Ranks.Count,Page=page,Size=size,Items=row.Ranks.Skip((page-1)*size).Take(size)},Matches=new{Total=matches.Length,Page=page,Size=size,Items=matches.Skip((page-1)*size).Take(size)}};
         }
         return new{report.CapturedAtUtc,report.ReadConsistency,report.EntireDatabaseScope,report.DataReadiness,report.EmptySeasonPolicyApproved,report.ProductionFinalizeEnabled,ControlledFinalizeEnabled=runtime?.ControlledEnabled==true,Total=report.Sports.Count,Page=page,Size=size,

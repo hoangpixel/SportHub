@@ -14,10 +14,15 @@ namespace SportHub.API.Services;
 public sealed record TournamentRegistrationState(int Id, int TournamentId, int TeamId, string Status,
     int? RosterCount, string? RosterHash, IReadOnlyList<int>? NominatedUserIds = null,
     IReadOnlyList<TournamentRegistrationPlayer>? FrozenRoster = null, int? ReviewedBy = null,
-    DateTime? ReviewedAt = null, DateTime? FrozenAt = null);
+    DateTime? ReviewedAt = null, DateTime? FrozenAt = null, string? TeamName = null,
+    IReadOnlyList<TournamentNominee>? Nominees = null);
 public sealed record TournamentRegistrationPlayer(int UserId, int RatingPointsSnapshot, string RankTierSnapshot);
+public sealed record TournamentNominee(int UserId, string Name);
+public sealed record TournamentEligibleMember(int UserId, string Name, string TeamRole);
+public sealed record TournamentEligibleTeam(int Id, string Name, string RepresentativeRole, IReadOnlyList<TournamentEligibleMember> Members);
 public sealed record TournamentDefinition(int Id, int SportId, string Status, DateTime Start, DateTime End,
-    DateTime? RegistrationStart, DateTime? RegistrationEnd, bool Ranked, int MaxTeams, string BracketType);
+    DateTime? RegistrationStart, DateTime? RegistrationEnd, bool Ranked, int MaxTeams, string BracketType,
+    string? CancellationReason = null);
 
 public sealed class TournamentRegistrationService(AppDbContext context, MatchIntegrationRepository sql, TimeProvider clock)
 {
@@ -33,33 +38,46 @@ public sealed class TournamentRegistrationService(AppDbContext context, MatchInt
     }
     private async Task RequireRegistrant(int actor, Team team, CancellationToken token)
     {
-        if (await Has(actor, Permissions.ManageTournaments, token)) return;
-        if (team.OwnerUserId != actor || !await Has(actor, Permissions.RegisterTournament, token))
-            throw new TeamException(403, "Only the current team owner with registration permission may nominate its roster.");
+        if (!await Has(actor, Permissions.RegisterTournament, token) ||
+            (!await RepresentedTeams(actor).AnyAsync(candidate => candidate.Id == team.Id, token) &&
+             !await Has(actor, Permissions.ManageTournaments, token)))
+            throw new TeamException(403, "Chỉ chủ đội hoặc đội trưởng đang hoạt động có quyền đăng ký giải mới được đề cử đội hình.");
     }
+
+    private IQueryable<Team> RepresentedTeams(int actor) => context.Teams.AsNoTracking().Where(team =>
+        team.OwnerUserId == actor || team.Members.Any(member =>
+            member.UserId == actor && member.Status == "ACTIVE" && member.TeamRole == "CAPTAIN"));
 
     public async Task<TournamentDefinition?> ReadAsync(int tournamentId, bool locked = false, CancellationToken token = default)
     {
         await context.Database.OpenConnectionAsync(token);
         await using var command = sql.Command("""
-            SELECT id,sport_id,status,start_date,end_date,registration_start,registration_end,is_ranked,max_teams,bracket_type
+            SELECT id,sport_id,status,start_date,end_date,registration_start,registration_end,is_ranked,max_teams,bracket_type,cancellation_reason
             FROM tournaments WHERE id=@id
             """ + (locked ? " FOR UPDATE" : ""), ("@id", tournamentId));
         await using var reader = await command.ExecuteReaderAsync(token);
         if (!await reader.ReadAsync(token)) return null;
         return new(reader.GetInt32(0), reader.GetInt32(1), reader.GetString(2), reader.GetDateTime(3), reader.GetDateTime(4),
             reader.IsDBNull(5) ? null : reader.GetDateTime(5), reader.IsDBNull(6) ? null : reader.GetDateTime(6),
-            reader.GetBoolean(7), reader.IsDBNull(8) ? 0 : reader.GetInt32(8), reader.GetString(9));
+            reader.GetBoolean(7), reader.IsDBNull(8) ? 0 : reader.GetInt32(8), reader.GetString(9),
+            reader.IsDBNull(10) ? null : reader.GetString(10));
     }
 
     private void ValidateDefinition(CreateTournamentRequest request)
     {
         RequestValidation.Validate(request);
-        if (string.IsNullOrWhiteSpace(request.Name) || request.BracketType != "SINGLE_ELIMINATION" || request.MaxTeams != 8 ||
+        if (string.IsNullOrWhiteSpace(request.Name) || decimal.Round(request.EntryFee, 2) != request.EntryFee ||
+            request.BracketType != "SINGLE_ELIMINATION" || !SportHub.API.Domain.Tournament.TournamentEngine.Supports(request.MaxTeams) || request.Options is null || !Enum.IsDefined(request.Options.FourTeams) || !Enum.IsDefined(request.Options.TwelveTeams) || !Enum.IsDefined(request.Options.TieBreaker) ||
             request.StartDate!.Value.Date < Today || request.EndDate!.Value.Date < request.StartDate.Value.Date ||
             request.RegistrationStart!.Value.Date > request.RegistrationEnd!.Value.Date ||
             request.RegistrationEnd.Value.Date > request.StartDate.Value.Date)
-            throw new ArgumentException("Use a valid registration window and fixed 8-team Single Elimination dates.");
+            throw new ArgumentException("Use a supported team capacity, format options, and valid registration dates.");
+    }
+
+    private async Task ValidateVenue(int? venueId, CancellationToken token)
+    {
+        if (venueId.HasValue && !await context.Venues.AnyAsync(venue => venue.Id == venueId.Value, token))
+            throw new ArgumentException("Địa điểm thi đấu không tồn tại.");
     }
 
     public async Task<int> CreateAsync(CreateTournamentRequest request, int actor, CancellationToken token = default)
@@ -72,14 +90,16 @@ public sealed class TournamentRegistrationService(AppDbContext context, MatchInt
             await RankSeasonWriteLock.AcquireAsync(context, request.SportId, token);
             await RequireManager(actor, token);
             if (!await context.Sports.AnyAsync(s => s.Id == request.SportId && s.Status == "ACTIVE", token)) throw new ConflictException("Sport must be ACTIVE.");
+            await ValidateVenue(request.VenueId, token);
             await sql.ExecuteAsync("""
-                INSERT INTO tournaments(sport_id,created_by,name,start_date,end_date,registration_start,registration_end,
-                    max_teams,bracket_type,is_ranked,status,auto_generate_bracket,created_at)
-                VALUES(@sport,@actor,@name,@start,@end,@regStart,@regEnd,8,'SINGLE_ELIMINATION',@ranked,'DRAFT',0,@now)
+                INSERT INTO tournaments(sport_id,created_by,name,description,venue_id,start_date,end_date,registration_start,registration_end,
+                    max_teams,entry_fee,match_duration_minutes,bracket_type,is_ranked,status,auto_generate_bracket,created_at,format_options)
+                VALUES(@sport,@actor,@name,@description,@venue,@start,@end,@regStart,@regEnd,@max,@fee,@duration,'SINGLE_ELIMINATION',@ranked,'DRAFT',0,@now,@options)
                 """, ("@sport", request.SportId), ("@actor", actor), ("@name", request.Name.Trim()),
+                ("@description", request.Description), ("@venue", request.VenueId), ("@fee", request.EntryFee), ("@duration", request.MatchDurationMinutes),
                 ("@start", request.StartDate!.Value.Date), ("@end", request.EndDate!.Value.Date),
                 ("@regStart", request.RegistrationStart!.Value.Date), ("@regEnd", request.RegistrationEnd!.Value.Date),
-                ("@ranked", request.IsRanked), ("@now", Now));
+                ("@max", request.MaxTeams), ("@options", System.Text.Json.JsonSerializer.Serialize(request.Options)), ("@ranked", request.IsRanked), ("@now", Now));
             var id = await LastId(token);
             await transaction.CommitAsync(token);
             return id;
@@ -94,34 +114,55 @@ public sealed class TournamentRegistrationService(AppDbContext context, MatchInt
         {
             await RequireManager(actor, token);
             if (tournament.Status != "DRAFT" || tournament.SportId != request.SportId) throw new ConflictException("Only DRAFT fields may change; Sport is fixed.");
+            await ValidateVenue(request.VenueId, token);
             await sql.ExecuteAsync("""
-                UPDATE tournaments SET name=@name,start_date=@start,end_date=@end,registration_start=@regStart,
-                    registration_end=@regEnd,is_ranked=@ranked,updated_at=@now WHERE id=@id
+                UPDATE tournaments SET name=@name,description=@description,venue_id=@venue,entry_fee=@fee,match_duration_minutes=@duration,
+                    start_date=@start,end_date=@end,registration_start=@regStart,
+                    registration_end=@regEnd,max_teams=@max,format_options=@options,is_ranked=@ranked,updated_at=@now WHERE id=@id
                 """, ("@name", request.Name.Trim()), ("@start", request.StartDate!.Value.Date), ("@end", request.EndDate!.Value.Date),
+                ("@description", request.Description), ("@venue", request.VenueId), ("@fee", request.EntryFee), ("@duration", request.MatchDurationMinutes),
                 ("@regStart", request.RegistrationStart!.Value.Date), ("@regEnd", request.RegistrationEnd!.Value.Date),
-                ("@ranked", request.IsRanked), ("@now", Now), ("@id", id));
+                ("@max", request.MaxTeams), ("@options", System.Text.Json.JsonSerializer.Serialize(request.Options)), ("@ranked", request.IsRanked), ("@now", Now), ("@id", id));
             return (await ReadAsync(id, token: token))!;
         }, token);
     }
 
-    public Task<TournamentDefinition> SetStatusAsync(int id, string next, int actor, CancellationToken token = default) =>
+    public Task<TournamentDefinition> SetStatusAsync(int id, string next, int actor, CancellationToken token = default, string? reason = null) =>
         WriteAsync(id, async tournament =>
         {
             await RequireManager(actor, token);
             var valid = (tournament.Status, next) is ("DRAFT", "REGISTRATION_OPEN") or ("REGISTRATION_OPEN", "REGISTRATION_CLOSED")
-                or ("REGISTRATION_CLOSED", "ONGOING") or ("ONGOING", "COMPLETED");
+                or ("REGISTRATION_CLOSED", "ONGOING") or ("ONGOING", "COMPLETED" or "PAUSED") or ("PAUSED", "ONGOING")
+                or ("DRAFT" or "UPCOMING" or "REGISTRATION_OPEN" or "REGISTRATION_CLOSED", "CANCELLED");
             if (!valid) throw new ConflictException("Invalid Tournament transition.");
-            if (next == "REGISTRATION_OPEN" && (Today < tournament.RegistrationStart || Today > tournament.RegistrationEnd))
-                throw new ConflictException("Registration dates are not open.");
-            if (next == "ONGOING")
+            if (next == "CANCELLED")
             {
-                if (Today < tournament.Start || Today > tournament.End || await Count("SELECT COUNT(*) FROM tournament_teams WHERE tournament_id=@id AND registration_status='APPROVED'", id, token) != 8 ||
-                    await Count("SELECT COUNT(*) FROM matches WHERE tournament_id=@id", id, token) != 7)
-                    throw new ConflictException("Eight approved teams and a generated seven-match bracket are required.");
+                if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length > 500)
+                    throw new ArgumentException("Nhập lý do hủy giải từ 1 đến 500 ký tự.");
+                if (await Count("""
+                    SELECT COUNT(*) FROM matches m WHERE m.tournament_id=@id
+                    AND (m.status<>'SCHEDULED' OR m.actual_start_at IS NOT NULL OR m.rank_season_id IS NOT NULL
+                        OR EXISTS(SELECT 1 FROM match_participants p WHERE p.match_id=m.id))
+                    """, id, token) != 0)
+                    throw new ConflictException("Giải đã có hoạt động thi đấu và không thể hủy.");
+                await using var cancelMatches = sql.Command(
+                    "UPDATE matches SET status='CANCELLED',updated_at=@now WHERE tournament_id=@id",
+                    ("@id", id), ("@now", Now));
+                await cancelMatches.ExecuteNonQueryAsync(token);
             }
-            if (next == "COMPLETED" && (await Count("SELECT COUNT(*) FROM matches WHERE tournament_id=@id", id, token) != 7 ||
-                await Count("SELECT COUNT(*) FROM matches WHERE tournament_id=@id AND status<>'COMPLETED'", id, token) != 0))
-                throw new ConflictException("All seven matches must have completed audited results.");
+            if (next == "REGISTRATION_OPEN" && !WithinRegistrationDates(tournament))
+                throw new ConflictException("Registration dates are not open.");
+            if (next is "ONGOING" or "COMPLETED")
+            {
+                var approved = await Count("SELECT COUNT(*) FROM tournament_teams WHERE tournament_id=@id AND registration_status='APPROVED'", id, token);
+                if (!SportHub.API.Domain.Tournament.TournamentEngine.Supports(approved) ||
+                    await Count("SELECT COUNT(*) FROM matches WHERE tournament_id=@id", id, token) == 0)
+                    throw new ConflictException("Cần đủ đội đã duyệt và lịch thi đấu đã được tạo.");
+            }
+            if (next == "ONGOING" && tournament.Status != "PAUSED" && (Today < tournament.Start || Today > tournament.End))
+                throw new ConflictException("Ngày hiện tại nằm ngoài thời gian thi đấu của giải.");
+            if (next == "COMPLETED" && await Count("SELECT COUNT(*) FROM matches WHERE tournament_id=@id AND status<>'COMPLETED'", id, token) != 0)
+                throw new ConflictException("Tất cả trận đấu phải hoàn tất và có kết quả được ghi nhận.");
             if (next == "COMPLETED")
             {
                 var ids = new List<int>();
@@ -133,7 +174,8 @@ public sealed class TournamentRegistrationService(AppDbContext context, MatchInt
                     if (!await evidence.EvidenceValidAsync((await sql.FindAsync(matchId, false, token))!, await sql.HistoryAsync(matchId, token), true, token))
                         throw new ConflictException("Tournament contains an incomplete or invalid result audit.");
             }
-            await sql.ExecuteAsync("UPDATE tournaments SET status=@status,updated_at=@now WHERE id=@id", ("@status", next), ("@now", Now), ("@id", id));
+            await sql.ExecuteAsync("UPDATE tournaments SET status=@status,cancellation_reason=@reason,updated_at=@now WHERE id=@id",
+                ("@status", next), ("@reason", next == "CANCELLED" ? reason!.Trim() : null), ("@now", Now), ("@id", id));
             return (await ReadAsync(id, token: token))!;
         }, token);
 
@@ -149,7 +191,7 @@ public sealed class TournamentRegistrationService(AppDbContext context, MatchInt
                 ("@t", tournament.Id), ("@team", teamId), ("@now", Now), ("@actor", actor));
             var id = await LastId(token);
             await InsertNominations(id, users, actor);
-            return (await Registration(id, token))!;
+            return (await Registration(id, token))! with { NominatedUserIds = users.Order().ToArray() };
         }, token);
 
     public Task<TournamentRegistrationState> NominateAsync(int tournamentId, int registrationId, IReadOnlyCollection<int> users, int actor, CancellationToken token = default) =>
@@ -164,7 +206,7 @@ public sealed class TournamentRegistrationService(AppDbContext context, MatchInt
             await using (var delete = sql.Command("DELETE FROM tournament_roster_nominations WHERE tournament_team_id=@id", ("@id", registration.Id)))
                 await delete.ExecuteNonQueryAsync(token);
             await InsertNominations(registration.Id, users, actor);
-            return registration;
+            return registration with { NominatedUserIds = users.Order().ToArray() };
         }, token);
 
     public Task<TournamentRegistrationState> ReviewAsync(int tournamentId, int registrationId, bool approve, int actor, CancellationToken token = default) =>
@@ -182,7 +224,7 @@ public sealed class TournamentRegistrationService(AppDbContext context, MatchInt
             }
             await ValidTeam(registration.TeamId, tournament.SportId, token);
             var count = await Count("SELECT COUNT(*) FROM tournament_teams WHERE tournament_id=@id AND registration_status='APPROVED'", tournament.Id, token);
-            if (count >= tournament.MaxTeams || tournament.MaxTeams != 8) throw new ConflictException("Tournament capacity reached.");
+            if (count >= tournament.MaxTeams) throw new ConflictException("Tournament capacity reached.");
             var users = new List<int>();
             await using (var nominees = sql.Command("SELECT user_id FROM tournament_roster_nominations WHERE tournament_team_id=@id ORDER BY user_id", ("@id", registrationId)))
             await using (var reader = await nominees.ExecuteReaderAsync(token))
@@ -194,7 +236,6 @@ public sealed class TournamentRegistrationService(AppDbContext context, MatchInt
                 await using (var duplicate = sql.Command("SELECT COUNT(*) FROM tournament_team_members WHERE tournament_id=@t AND user_id=@user", ("@t", tournament.Id), ("@user", user)))
                     if (Convert.ToInt32(await duplicate.ExecuteScalarAsync(token)) != 0) throw new ConflictException("Player already represents another team in this Tournament.");
                 var ranks = await context.UserSportRanks.FromSqlInterpolated($"SELECT * FROM UserSportRanks WHERE SportId={tournament.SportId} AND UserId={user} FOR UPDATE").AsNoTracking().ToListAsync(token);
-                if (tournament.Ranked && ranks.Count != 1) throw new ConflictException("Ranked registration requires an existing Sport rank.");
                 var rating = ranks.SingleOrDefault()?.RatingPoints ?? 0;
                 var tier = ranks.SingleOrDefault()?.RankTier ?? RankTier.IRON;
                 if (tier != RankTierCalculator.Calculate(rating)) throw new ConflictException("Rank tier is inconsistent.");
@@ -219,7 +260,8 @@ public sealed class TournamentRegistrationService(AppDbContext context, MatchInt
         await context.Database.OpenConnectionAsync(token);
         var registration = await RequiredRegistration(id, tournamentId, token);
         var team = await context.Teams.AsNoTracking().SingleAsync(t => t.Id == registration.TeamId, token);
-        await RequireRegistrant(actor, team, token);
+        if (!await Has(actor, Permissions.ManageTournaments, token))
+            await RequireRegistrant(actor, team, token);
         var nominees = new List<int>();
         await using (var query = sql.Command("SELECT user_id FROM tournament_roster_nominations WHERE tournament_team_id=@id ORDER BY user_id", ("@id", id)))
         await using (var reader = await query.ExecuteReaderAsync(token))
@@ -228,7 +270,12 @@ public sealed class TournamentRegistrationService(AppDbContext context, MatchInt
         await using (var query = sql.Command("SELECT user_id,rating_points_snapshot,rank_tier_snapshot FROM tournament_team_members WHERE tournament_team_id=@id ORDER BY user_id", ("@id", id)))
         await using (var reader = await query.ExecuteReaderAsync(token))
             while (await reader.ReadAsync(token)) frozen.Add(new(reader.GetInt32(0), reader.GetInt32(1), reader.GetString(2)));
-        return registration with { NominatedUserIds = nominees, FrozenRoster = frozen };
+        var rosterIds = registration.Status == "APPROVED" ? frozen.Select(player => player.UserId).ToArray() : nominees.ToArray();
+        var names = await context.Users.AsNoTracking().Where(user => rosterIds.Contains(user.Id))
+            .OrderBy(user => user.Id)
+            .Select(user => new TournamentNominee(user.Id, user.Profile!.FullName ?? user.Username))
+            .ToListAsync(token);
+        return registration with { TeamName = team.Name, NominatedUserIds = nominees, Nominees = names, FrozenRoster = frozen };
     }
 
     public async Task<IReadOnlyList<TournamentRegistrationState>> ListAsync(int tournamentId, int actor, CancellationToken token = default)
@@ -244,21 +291,35 @@ public sealed class TournamentRegistrationService(AppDbContext context, MatchInt
         return results;
     }
 
-    public async Task<object> EligibleTeamsAsync(int tournamentId, int actor, CancellationToken token)
+    public async Task<IReadOnlyList<TournamentEligibleTeam>> EligibleTeamsAsync(int tournamentId, int actor, CancellationToken token)
     {
+        if (!await Has(actor, Permissions.RegisterTournament, token))
+            throw new TeamException(403, "Bạn không có quyền đăng ký giải đấu.");
         var tournament = await ReadAsync(tournamentId, token: token) ?? throw new TeamException(404, "Tournament not found.");
-        return await context.Teams.AsNoTracking()
-            .Where(team => team.OwnerUserId == actor && team.SportId == tournament.SportId && team.Status == "ACTIVE")
-            .OrderBy(team => team.Name).Select(team => new { team.Id, team.Name }).ToListAsync(token);
+        if (!IsRegistrationOpen(tournament)) return [];
+        return await RepresentedTeams(actor)
+            .Where(team => team.SportId == tournament.SportId && team.Status == "ACTIVE")
+            .OrderBy(team => team.Name)
+            .Select(team => new TournamentEligibleTeam(team.Id, team.Name,
+                team.OwnerUserId == actor ? "OWNER" : "CAPTAIN",
+                team.Members.Where(member => member.Status == "ACTIVE" && member.User.Status == UserStatus.Active)
+                    .OrderBy(member => member.User.Username).ThenBy(member => member.UserId)
+                    .Select(member => new TournamentEligibleMember(member.UserId, member.User.Profile!.FullName ?? member.User.Username,
+                        member.UserId == team.OwnerUserId ? "OWNER" : member.TeamRole)).ToList()))
+            .ToListAsync(token);
     }
 
     public async Task<object> ListMineAsync(int tournamentId, int actor, CancellationToken token)
     {
+        if (!await Has(actor, Permissions.RegisterTournament, token))
+            throw new TeamException(403, "Bạn không có quyền đăng ký giải đấu.");
         if (await ReadAsync(tournamentId, token: token) is null) throw new TeamException(404, "Tournament not found.");
         await using var query = sql.Command("""
             SELECT tt.id,tt.team_id,team.Name,tt.registration_status,tt.registered_at
             FROM tournament_teams tt JOIN Teams team ON team.Id=tt.team_id
-            WHERE tt.tournament_id=@id AND team.OwnerUserId=@actor ORDER BY tt.id
+            WHERE tt.tournament_id=@id AND (team.OwnerUserId=@actor OR EXISTS
+                (SELECT 1 FROM TeamMembers member WHERE member.TeamId=team.Id AND member.UserId=@actor
+                 AND member.Status='ACTIVE' AND member.TeamRole='CAPTAIN')) ORDER BY tt.id
             """, ("@id", tournamentId), ("@actor", actor));
         return await ReadRegistrationSummariesAsync(query, token);
     }
@@ -280,7 +341,8 @@ public sealed class TournamentRegistrationService(AppDbContext context, MatchInt
         await using var reader = await query.ExecuteReaderAsync(token);
         while (await reader.ReadAsync(token))
             rows.Add(new { Id = reader.GetInt32(0), TeamId = reader.GetInt32(1), TeamName = reader.GetString(2),
-                RegistrationStatus = reader.GetString(3), RegisteredAt = reader.IsDBNull(4) ? (DateTime?)null : reader.GetDateTime(4) });
+                Status = reader.GetString(3), RegistrationStatus = reader.GetString(3),
+                RegisteredAt = reader.IsDBNull(4) ? (DateTime?)null : reader.GetDateTime(4) });
         return rows;
     }
 
@@ -296,8 +358,6 @@ public sealed class TournamentRegistrationService(AppDbContext context, MatchInt
         }
         if (team is null || team.SportId != tournament.SportId || team.Status != "ACTIVE" || await context.TeamMembers.CountAsync(m => m.TeamId == teamId && users.Contains(m.UserId) && m.Status == "ACTIVE" && m.User.Status == UserStatus.Active, token) != users.Count)
             throw new ConflictException("Every nominee must be an ACTIVE accepted TeamMember and ACTIVE user.");
-        if (tournament.Ranked && await context.UserSportRanks.CountAsync(r => r.SportId == tournament.SportId && users.Contains(r.UserId), token) != users.Count)
-            throw new ConflictException("Every nominee needs an existing rank for this Sport.");
     }
     private async Task<Team> ValidTeam(int id, int sport, CancellationToken token)
     {
@@ -305,9 +365,16 @@ public sealed class TournamentRegistrationService(AppDbContext context, MatchInt
         if (team is null || team.SportId != sport || team.Status != "ACTIVE") throw new ConflictException("Team must be ACTIVE and match the Tournament Sport.");
         return team;
     }
+    private bool WithinRegistrationDates(TournamentDefinition tournament) =>
+        tournament.RegistrationStart is { } start && tournament.RegistrationEnd is { } end &&
+        Today >= start && Today <= end;
+
+    private bool IsRegistrationOpen(TournamentDefinition tournament) =>
+        tournament.Status == "REGISTRATION_OPEN" && WithinRegistrationDates(tournament);
+
     private void RegistrationOpen(TournamentDefinition tournament)
     {
-        if (tournament.Status != "REGISTRATION_OPEN" || Today < tournament.RegistrationStart || Today > tournament.RegistrationEnd)
+        if (!IsRegistrationOpen(tournament))
             throw new ConflictException("Tournament is not accepting registration/reviews.");
     }
     private async Task<TournamentRegistrationState?> Registration(int id, CancellationToken token)

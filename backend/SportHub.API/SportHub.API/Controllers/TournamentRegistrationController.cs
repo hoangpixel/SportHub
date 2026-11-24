@@ -27,7 +27,7 @@ public sealed class TournamentRegistrationController(TournamentRegistrationServi
     [Authorize(Policy = Permissions.ManageTournaments)]
     [HttpPost("{id:int}/status")]
     public async Task<IActionResult> ChangeStatus(int id, TournamentStatusRequest request, CancellationToken token) =>
-        Ok(await tournaments.SetStatusAsync(id, request.Status, Actor, token));
+        Ok(await tournaments.SetStatusAsync(id, request.Status, Actor, token, request.Reason));
 
     [Authorize(Policy = TournamentRegistrationService.RegistrationPolicy)]
     [HttpPost("{id:int}/registrations")]

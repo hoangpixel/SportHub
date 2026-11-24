@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { ChevronRight, MapPin, Clock, Users, Home, AlertCircle, Check, MousePointerClick, X, Zap, Calendar, ArrowRight, ShieldCheck, Phone } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { getCourt, getCourts, getVenue, getAvailability, getCourtBaseSlots, apiError } from '@/services/venueService';
+import { getCourt, getCourts, getVenue, getAvailability, getCourtBaseSlots, apiError, getDefaultCourtImage } from '@/services/venueService';
 import { cn } from '@/services/utils';
 import { showToast } from '@/services/toast';
 
@@ -166,7 +166,7 @@ export default function UserCourtBookingPage() {
             ...res,
             id: res.id,
             name: res.name,
-            image: res.imageUrl || res.image || '/images/venue-football.png',
+            image: res.imageUrl || res.image || getDefaultCourtImage(),
             courtType: res.courtType || 'Sân tiêu chuẩn',
             capacity: res.capacity ? `${res.capacity} người` : 'Chưa cập nhật',
             description: res.description || 'Chưa cập nhật mô tả.',

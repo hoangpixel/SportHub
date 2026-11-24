@@ -26,9 +26,10 @@ public sealed class VenueGeocoder(IHttpClientFactory clients, IConfiguration con
         {
             if (DateTimeOffset.UtcNow < nextRequest) throw new VenueGeocoderBusyException();
             nextRequest = DateTimeOffset.UtcNow.AddSeconds(1.1);
-            var endpoint = (configuration["VenueGeocoding:BaseUrl"] ?? "https://photon.komoot.io").TrimEnd('/');
+            var token = configuration["Mapbox:AccessToken"];
+            if (string.IsNullOrWhiteSpace(token)) throw new HttpRequestException("Mapbox access token is not configured.");
             using var response = await clients.CreateClient("VenueGeocoding").GetAsync(
-                $"{endpoint}/api/?q={Uri.EscapeDataString(query)}&limit=1&countrycode=VN", cancellationToken);
+                $"https://api.mapbox.com/search/geocode/v6/forward?q={Uri.EscapeDataString(query)}&limit=1&country=vn&language=vi&access_token={Uri.EscapeDataString(token)}", cancellationToken);
             response.EnsureSuccessStatusCode();
             using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
             var location = Parse(json.RootElement);
@@ -52,7 +53,7 @@ public sealed class VenueGeocoder(IHttpClientFactory clients, IConfiguration con
             || !coordinates[0].TryGetDecimal(out var longitude) || !coordinates[1].TryGetDecimal(out var latitude)
             || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180)
             throw new JsonException("Invalid geocoding coordinates.");
-        var name = feature.TryGetProperty("properties", out var properties) && properties.ValueKind == JsonValueKind.Object && properties.TryGetProperty("name", out var value)
+        var name = feature.TryGetProperty("properties", out var properties) && properties.ValueKind == JsonValueKind.Object && (properties.TryGetProperty("full_address", out var value) || properties.TryGetProperty("name", out value))
             && value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : "";
         return new VenueGeocodeLocation(latitude, longitude, name);
     }

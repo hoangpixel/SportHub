@@ -4,7 +4,7 @@ import { venuePosition, venueCoordinatePayload } from '@/services/venue-map.mjs'
 import { applyVenueAddressResult, composeVenueAddress, createVenueLocationSearch, hasSearchableAddress, significantAddressChange, venueAddressParts } from '@/services/venue-location-search.mjs';
 import { apiError, geocodeVenueAddress } from '@/services/venueService';
 
-// Leaflet requires a browser DOM; do not load it with every shared form/SSR import.
+// Mapbox requires a browser DOM; do not load it with every shared form/SSR import.
 const VenueLocationPicker = lazy(() => import('@/components/shared/venue-map')
   .then(module => ({ default: module.VenueLocationPicker })));
 
@@ -90,7 +90,7 @@ export function VenueLocationPanel({ latitude, longitude, address, onChange, dis
       </div>}
       <Button type="button" size="sm" variant="outline" disabled={disabled || !hasSearchableAddress(address) || status === 'loading'}
         onClick={() => search.update(address, { force: true })}>Tìm theo địa chỉ</Button>
-      <p className="text-xs text-muted-foreground">Tra cứu địa chỉ: Photon / OpenStreetMap. Địa chỉ được gửi tới dịch vụ bản đồ khi tìm kiếm.</p>
+      <p className="text-xs text-muted-foreground">Tra cứu địa chỉ: Mapbox. Địa chỉ được gửi tới dịch vụ bản đồ khi tìm kiếm.</p>
       <div className="flex justify-end gap-2">
         <Button type="button" variant="outline" onClick={() => setOpen(false)}>Hủy</Button>
         <Button type="button" disabled={disabled || !position} onClick={confirm}>Xác nhận vị trí</Button>

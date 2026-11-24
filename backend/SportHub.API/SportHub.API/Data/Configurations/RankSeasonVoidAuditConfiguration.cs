@@ -10,7 +10,7 @@ public sealed class RankSeasonVoidAuditConfiguration : IEntityTypeConfiguration<
     {
         e.ToTable("RankSeasonVoidAudits", t =>
         {
-            t.HasCheckConstraint("CK_VoidAudit_Decision", "BINARY `PreviousStatus`='CLOSING' AND `PreviousVersion`>0 AND BINARY `PolicyId`='EMPTY_SEASON_VOID_V1' AND BINARY `EmptyClassification` IN ('A','B','C')");
+            t.HasCheckConstraint("CK_VoidAudit_Decision", "BINARY `PolicyId`='EMPTY_SEASON_VOID_V1' AND ((BINARY `PreviousStatus`='CLOSING' AND `PreviousVersion`>0 AND BINARY `EmptyClassification` IN ('A','B','C')) OR (BINARY `PreviousStatus`='UPCOMING' AND `PreviousVersion`=1 AND BINARY `EmptyClassification`='B'))");
             t.HasCheckConstraint("CK_VoidAudit_Reason", "CHAR_LENGTH(TRIM(`Reason`)) BETWEEN 1 AND 500");
             t.HasCheckConstraint("CK_VoidAudit_Time", "`CreatedAt`=`VoidedAt`");
             t.HasCheckConstraint("CK_VoidAudit_Fingerprint", "CHAR_LENGTH(`EvidenceFingerprint`)=64 AND `EvidenceFingerprint` REGEXP '^[0-9A-Fa-f]{64}$'");

@@ -7,7 +7,10 @@ export const tournamentService = {
   update: async (id, data) => (await axiosClient.put(`/tournaments/${id}`, data)).data,
   eligibleTeams: async id => (await axiosClient.get(`/tournaments/${id}/eligible-teams`)).data,
   registrations: async id => (await axiosClient.get(`/tournaments/${id}/registrations/my`)).data,
-  register: async (id, teamId, userIds) => (await axiosClient.post(`/tournaments/${id}/registrations`, { teamId: Number(teamId), userIds })).data,
-  review: async (id, registrationId, status) => (await axiosClient.post(`/tournaments/${id}/registrations/${registrationId}/review`, { approve: status === 'APPROVED' })).data,
+  listRegistrations: async id => (await axiosClient.get(`/tournaments/${id}/registrations`, { timeout: 30000 })).data,
+  registration: async (id, registrationId) => (await axiosClient.get(`/tournaments/${id}/registrations/${registrationId}`, { timeout: 30000 })).data,
+  register: async (id, teamId, userIds) => (await axiosClient.post(`/tournaments/${id}/registrations`, { teamId: Number(teamId), userIds }, { timeout: 30000 })).data,
+  nominate: async (id, registrationId, userIds) => (await axiosClient.put(`/tournaments/${id}/registrations/${registrationId}/roster`, { userIds }, { timeout: 30000 })).data,
+  review: async (id, registrationId, status) => (await axiosClient.post(`/tournaments/${id}/registrations/${registrationId}/review`, { approve: status === 'APPROVED' }, { timeout: 30000 })).data,
   approvedTeams: async id => (await axiosClient.get(`/tournaments/${id}/approved-teams`)).data,
 };

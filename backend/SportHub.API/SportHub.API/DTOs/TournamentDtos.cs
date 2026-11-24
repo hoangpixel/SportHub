@@ -1,7 +1,13 @@
+using SportHub.API.Domain.Tournament;
+
 namespace SportHub.API.DTOs;
+
+public sealed record TournamentStandingDto(int TeamId, string? TeamName, int Played, int Wins, int Draws,
+    int Losses, int GoalDifference, int Points, int Rank, int GoalsFor, int GoalsAgainst, int FairPlay, string Group, int? DrawLot);
 
 public class TournamentDto
 {
+    public string? CancellationReason { get; set; }
     public int Id { get; set; }
     public string Name { get; set; } = string.Empty;
     public string? Description { get; set; }
@@ -18,6 +24,7 @@ public class TournamentDto
     public int MaxTeams { get; set; } = 8;
     public int RegisteredTeamsCount { get; set; }
     public int MatchesCount { get; set; }
+    public TournamentOptions? Options { get; set; }
     public int CreatedBy { get; set; }
     public DateTime? RegistrationStart { get; set; }
     public DateTime? RegistrationEnd { get; set; }
@@ -32,10 +39,13 @@ public class TournamentDto
     public bool AutoGenerateBracket { get; set; }
 }
 
+public sealed record CompetitiveMatchScore(int? PenaltiesHome, int? PenaltiesAway, Cards? HomeCards, Cards? AwayCards);
+
 public class TournamentRoundDto
 {
     public int Id { get; set; }
     public int TournamentId { get; set; }
+    public string? GroupName { get; set; }
     public int RoundNumber { get; set; }
     public string Name { get; set; } = string.Empty;
     public string Status { get; set; } = "PENDING";
@@ -44,6 +54,8 @@ public class TournamentRoundDto
 
 public class TournamentMatchDto
 {
+    public CompetitiveMatchScore? CompetitiveScore { get; set; }
+    public bool IsThirdPlace { get; set; }
     public int? RankSeasonId { get; set; }
     public DateTime? RatingProcessedAt { get; set; }
     public long? ResultSequence { get; set; }
@@ -56,8 +68,10 @@ public class TournamentMatchDto
     public string? CourtName { get; set; }
     public int? Team1Id { get; set; }
     public string? Team1Name { get; set; }
+    public string? Team1LogoUrl { get; set; }
     public int? Team2Id { get; set; }
     public string? Team2Name { get; set; }
+    public string? Team2LogoUrl { get; set; }
     public int? Team1Score { get; set; }
     public int? Team2Score { get; set; }
     public string? ResultKind { get; set; }
@@ -84,6 +98,7 @@ public class TournamentMatchDto
 public class ScheduleMatchRequest
 {
     public int CourtId { get; set; }
+    // Timestamps without an offset are interpreted in Vietnam time (UTC+07:00).
     public DateTime ScheduledStartAt { get; set; }
     public DateTime ScheduledEndAt { get; set; }
 }
@@ -98,8 +113,12 @@ public class RecordMatchResultRequest
     public string? Reason { get; set; }
     public string? TieBreakType { get; set; }
     public int? TieBreakWinnerTeamId { get; set; }
+    public int? PenaltiesHome { get; set; }
+    public int? PenaltiesAway { get; set; }
+    public Cards? HomeCards { get; set; }
+    public Cards? AwayCards { get; set; }
     public Rank.MatchResultCommand ToCommand() => new(Team1Score, Team2Score, WinnerTeamId, Kind,
-        TieBreakWinnerTeamId, TieBreakType, ForfeitingTeamId, Reason);
+        TieBreakWinnerTeamId, TieBreakType, ForfeitingTeamId, Reason, PenaltiesHome is null && PenaltiesAway is null && HomeCards is null && AwayCards is null ? null : new(PenaltiesHome, PenaltiesAway, HomeCards, AwayCards));
 }
 
 public sealed class StartMatchRequest

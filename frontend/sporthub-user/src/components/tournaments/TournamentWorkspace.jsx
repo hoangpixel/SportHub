@@ -1,107 +1,451 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Trophy, CalendarDays, MapPin, Users } from 'lucide-react';
+import { Trophy, CalendarDays, MapPin, Users, Clock, ChevronRight, ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Field, RemoteState, selectClass, useRemote } from '@/components/shared/venue-api';
+import { RemoteState, selectClass, useRemote } from '@/components/shared/venue-api';
 import { tournamentService as api } from '@/services/tournamentService';
-import { getSports, getVenues, getTournamentBracket, formatVND, apiError } from '@/services/venueService';
+import { getTournamentBracket, apiError } from '@/services/venueService';
 import { getAuthClaims } from '@/services/authz';
-import { nominatedUsers } from '@/services/tournament-workflow';
+import { formatTournamentFee, registrationIsOpen, registrationStates, tournamentStates } from '@/services/tournament-workflow';
 import { Bracket } from '@/admin/components/tournaments/bracket';
+import { ChampionCelebration } from './ChampionCelebration';
 
-const items = data => Array.isArray(data) ? data : data?.items ?? [];
-const day = value => value?.slice(0, 10) || '';
-const initial = { name: '', description: '', sportId: '', venueId: '', startDate: '', endDate: '', registrationStart: '', registrationEnd: '', maxTeams: 8, entryFee: 0, status: 'UPCOMING', matchDurationMinutes: '' };
-const labels = { PENDING: 'Chờ duyệt', APPROVED: 'Đã duyệt', REJECTED: 'Từ chối', UPCOMING: 'Sắp diễn ra', CANCELLED: 'Đã hủy', ONGOING: 'Đang diễn ra', COMPLETED: 'Kết thúc' };
+const day = value => value?.slice(0, 10) || 'Chưa cấu hình';
+const registrationTone = {
+  PENDING: 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200',
+  APPROVED: 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-700 dark:bg-emerald-950 dark:text-emerald-200',
+  REJECTED: 'border-red-300 bg-red-50 text-red-900 dark:border-red-700 dark:bg-red-950 dark:text-red-200',
+};
+async function loadTournament(id) {
+  const [tournament, approved] = await Promise.all([api.details(id), api.approvedTeams(id)]);
+  return { tournament, approved };
+}
 
-function TournamentForm({ tournament, onSaved, onCancel }) {
-  const [form, setForm] = useState(() => ({ ...initial, ...tournament, ...Object.fromEntries(['startDate', 'endDate', 'registrationStart', 'registrationEnd'].map(key => [key, day(tournament?.[key])])) }));
+function RegistrationCounts({ tournament }) {
+  return <p className="flex items-center gap-2 text-sm">
+    <Users size={16} />
+    {tournament.registeredTeamsCount} hồ sơ · {tournament.approvedTeamsCount}/{tournament.maxTeams} đội đã duyệt · {Math.max(0, tournament.maxTeams - tournament.approvedTeamsCount)} chỗ còn lại
+  </p>;
+}
+
+function MyRegistrations({ tournament, refresh }) {
+  const id = tournament.id;
+  const resource = useRemote(async () => {
+    const [summaries, teams] = await Promise.all([api.registrations(id), api.eligibleTeams(id)]);
+    const registrations = await Promise.all(summaries.map(async row => ({
+      ...row, ...await api.registration(id, row.id),
+    })));
+    return { teams, registrations };
+  }, [id]);
+  const [draft, setDraft] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const options = useRemote(async () => ({ sports: items(await getSports()), venues: items(await getVenues({ pageSize: 100 })) }));
-  const set = key => value => setForm(current => ({ ...current, [key]: value }));
-  const submit = async event => {
-    event.preventDefault(); setBusy(true); setError('');
+  const [message, setMessage] = useState('');
+  const writing = useRef(false);
+
+  const { teams = [], registrations = [] } = resource.data ?? {};
+  const selectable = teams.filter(team => !registrations.some(row => row.teamId === team.id));
+  const selected = teams.find(team => team.id === draft?.teamId);
+  const open = registrationIsOpen(tournament);
+  const members = Array.isArray(selected?.members) ? selected.members : null;
+  const chosen = members?.filter(member => draft.userIds.includes(member.userId)) ?? [];
+
+  function selectMember(userId, checked) {
+    setDraft(current => ({
+      ...current,
+      userIds: checked ? [...new Set([...current.userIds, userId])] : current.userIds.filter(id => id !== userId),
+    }));
+  }
+
+  async function save(event) {
+    event.preventDefault();
+    if (writing.current || !open || resource.loading || !selected || !chosen.length || chosen.length > 100) return;
+    const ids = chosen.map(member => member.userId);
+    writing.current = true;
+    setBusy(true);
+    setError('');
+    setMessage('');
     try {
-      const data = { ...Object.fromEntries(Object.keys(initial).map(key => [key, form[key]])), sportId: Number(form.sportId), venueId: form.venueId ? Number(form.venueId) : null, maxTeams: Number(form.maxTeams), entryFee: Number(form.entryFee), matchDurationMinutes: form.matchDurationMinutes ? Number(form.matchDurationMinutes) : null };
-      const saved = tournament ? await api.update(tournament.id, data) : await api.create(data);
-      onSaved(saved);
-    } catch (failure) { setError(apiError(failure)); } finally { setBusy(false); }
-  };
-  return <Card><CardContent className="p-5 space-y-4">
-    <h2 className="text-xl font-semibold">{tournament ? 'Cập nhật giải đấu' : 'Tạo giải đấu'}</h2>
-    <RemoteState resource={options} />
-    <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
-      <Field label="Tên giải" value={form.name} onChange={set('name')} required maxLength={200} />
-      <Field label="Mô tả" value={form.description} onChange={set('description')} maxLength={10000} />
-      <label className="grid gap-1 text-sm">Môn thể thao<select className={selectClass} value={form.sportId} onChange={e => set('sportId')(e.target.value)} required><option value="">Chọn môn</option>{options.data?.sports.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-      <label className="grid gap-1 text-sm">Địa điểm<select className={selectClass} value={form.venueId ?? ''} onChange={e => set('venueId')(e.target.value)}><option value="">Chưa chọn địa điểm</option>{options.data?.venues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}</select></label>
-      <Field label="Mở đăng ký" type="date" value={form.registrationStart} onChange={set('registrationStart')} required />
-      <Field label="Hạn đăng ký" type="date" value={form.registrationEnd} onChange={set('registrationEnd')} min={form.registrationStart} max={form.startDate} required />
-      <Field label="Ngày bắt đầu" type="date" value={form.startDate} onChange={set('startDate')} min={form.registrationEnd} required />
-      <Field label="Ngày kết thúc" type="date" value={form.endDate} onChange={set('endDate')} min={form.startDate} required />
-      <Field label="Số đội tối đa" type="number" min={2} max={1024} value={form.maxTeams} onChange={set('maxTeams')} required />
-      <Field label="Lệ phí cấu hình (VND)" type="number" min={0} step="0.01" max="9999999999.99" value={form.entryFee} onChange={set('entryFee')} required />
-      <Field label="Thời lượng trận (phút, trống = theo môn)" type="number" min={1} max={1440} value={form.matchDurationMinutes} onChange={set('matchDurationMinutes')} />
-      <label className="grid gap-1 text-sm">Trạng thái<select className={selectClass} value={form.status} onChange={e => set('status')(e.target.value)}><option value="UPCOMING">Sắp diễn ra / mở theo thời hạn</option><option value="CANCELLED">Hủy giải</option></select></label>
-      <p className="sm:col-span-2 text-sm text-muted-foreground">Ngày đăng ký tính theo giờ Việt Nam, bao gồm hết ngày hạn đăng ký. Lệ phí chỉ là cấu hình, không xác nhận đã thu tiền. Roster/rank do module của Nghĩa kiểm tra.</p>
-      {error && <p role="alert" className="sm:col-span-2 text-destructive">{error}</p>}
-      <div className="flex gap-2"><Button type="submit" disabled={busy || options.loading || !!options.error}>{busy ? 'Đang lưu...' : 'Lưu giải'}</Button><Button type="button" variant="outline" disabled={busy} onClick={onCancel}>Hủy</Button></div>
-    </form>
+      if (draft.registrationId) await api.nominate(id, draft.registrationId, ids);
+      else await api.register(id, selected.id, ids);
+      setMessage(draft.registrationId ? 'Đã cập nhật đề cử.' : 'Đã gửi hồ sơ đăng ký.');
+      setDraft(null);
+      resource.reload();
+      refresh();
+    } catch (failure) {
+      setError(apiError(failure));
+      if (failure.response?.status === 403 || failure.response?.status === 409 || !failure.response) {
+        setDraft(null);
+        resource.reload();
+        refresh();
+      }
+    } finally {
+      writing.current = false;
+      setBusy(false);
+    }
+  }
+
+  return <Card><CardContent className="space-y-4 p-5">
+    <h2 className="text-lg font-semibold">{open ? 'Đăng ký đội tham gia' : 'Hồ sơ đăng ký của bạn'}</h2>
+    {open && <p>Đang mở đăng ký</p>}
+    {open && tournament.isRanked && <p className="text-sm text-muted-foreground">Người chơi mới có thể đăng ký giải Elo. Rank được khởi tạo khi người chơi bắt đầu trận Ranked đầu tiên trong mùa đang hoạt động.</p>}
+    <RemoteState resource={resource} />
+    {error && <p role="alert" className="text-destructive">{error}</p>}
+    {message && <p role="status">{message}</p>}
+    {resource.data && <>
+      {open && <form onSubmit={save} className="space-y-3">
+        <label className="grid gap-1 text-sm">Đội bạn đại diện
+          <select className={selectClass} disabled={busy || !!draft?.registrationId} value={selected?.id ?? ''}
+            onChange={event => setDraft(event.target.value ? { teamId: Number(event.target.value), userIds: [] } : null)}>
+            <option value="">Chọn đội</option>
+            {(draft?.registrationId && selected ? [selected] : selectable).map(team =>
+              <option key={team.id} value={team.id}>{team.name}{team.representativeRole === 'OWNER' ? ' · Chủ đội' : team.representativeRole === 'CAPTAIN' ? ' · Đội trưởng' : ''}</option>)}
+          </select>
+        </label>
+        {!selectable.length && !draft?.registrationId && <p>Không còn đội đủ điều kiện chưa đăng ký.</p>}
+        {selected && !members && <div role="alert" className="space-y-2">
+          <p>API chưa trả danh sách thành viên cho đội này. Hãy thử tải lại. Nếu lỗi tiếp diễn, kiểm tra phiên bản backend đang chạy.</p>
+          <Button type="button" variant="outline" disabled={busy} onClick={resource.reload}>Tải lại danh sách thành viên</Button>
+        </div>}
+        {members && <fieldset disabled={busy} className="space-y-2 rounded-lg border p-3">
+          <legend className="font-medium">Thành viên đề cử ({chosen.length})</legend>
+          {members.map(member => <label key={member.userId} className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={draft.userIds.includes(member.userId)}
+              onChange={event => selectMember(member.userId, event.target.checked)} />
+            {member.name}{member.teamRole === 'OWNER' ? ' · Chủ đội' : member.teamRole === 'CAPTAIN' ? ' · Đội trưởng' : ''}
+          </label>)}
+          {!members.length && <p>Đội chưa có thành viên đang hoạt động.</p>}
+          {chosen.length > 100 && <p role="alert">Chọn tối đa 100 thành viên.</p>}
+        </fieldset>}
+        {selected && <div className="flex gap-2">
+          <Button type="submit" disabled={busy || !chosen.length || chosen.length > 100}>
+            {draft.registrationId ? 'Lưu đề cử' : 'Gửi đăng ký'}
+          </Button>
+          <Button type="button" variant="outline" disabled={busy} onClick={() => setDraft(null)}>Hủy thao tác</Button>
+        </div>}
+      </form>}
+      <h3 className="font-semibold">Hồ sơ đội của bạn</h3>
+      {!registrations.length && <p>Chưa có hồ sơ đăng ký.</p>}
+      <ul className="space-y-2">
+        {registrations.map(row => <li key={row.id} className="space-y-2 rounded-lg border p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-semibold">{row.teamName}</p>
+            <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-bold ${registrationTone[row.status] ?? 'bg-muted text-muted-foreground'}`}>
+              <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+              {registrationStates[row.status] || row.status}
+            </span>
+          </div>
+          {row.registeredAt && <p className="text-sm text-muted-foreground">Ngày gửi {day(row.registeredAt)}</p>}
+          <p className="text-sm">{row.status === 'APPROVED' ? 'Đội hình đã khóa' : 'Danh sách đề cử'} · {row.nominees?.map(member => member.name).join(', ') || 'Chưa có thành viên'}</p>
+          {row.status === 'REJECTED' && <p className="text-sm">Mỗi đội có một hồ sơ cho mỗi giải. Hồ sơ bị từ chối được lưu để tra cứu và không thể gửi lại trong demo.</p>}
+          {row.status === 'PENDING' && open && teams.some(team => team.id === row.teamId) &&
+            <Button type="button" size="sm" variant="outline" disabled={busy}
+              onClick={() => { setDraft({ teamId: row.teamId, registrationId: row.id, userIds: row.nominatedUserIds ?? [] }); setError(''); setMessage(''); }}>
+              Sửa đề cử
+            </Button>}
+        </li>)}
+      </ul>
+    </>}
   </CardContent></Card>;
 }
 
-export default function TournamentWorkspace({ management = false, idOverride, onChanged }) {
-  const params = useParams();
-  const id = idOverride ?? params.id;
-  const claims = getAuthClaims();
-  const mayCreate = management && (claims.permissions.includes('MANAGE_TOURNAMENTS') || claims.roles.includes('ADMIN'));
-  const base = management ? '/admin/tournaments' : '/tournaments';
-  const [editing, setEditing] = useState(false);
-  const [selectedTeam, setSelectedTeam] = useState('');
-  const [nominees, setNominees] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState('');
-  const [error, setError] = useState('');
-  const [search, setSearch] = useState('');
-  const [bracket, setBracket] = useState(null);
-  const resource = useRemote(async () => {
-    if (!id) return { tournaments: await api.list() };
-    const tournament = await api.details(id);
-    const approved = await api.approvedTeams(id);
-    const registrations = claims.permissions.includes('REGISTER_TOURNAMENT') ? await api.registrations(id) : [];
-    const teams = claims.permissions.includes('REGISTER_TOURNAMENT') ? await api.eligibleTeams(id) : [];
-    return { tournament, approved, registrations, teams };
-  }, [id, claims.userId]);
-  useEffect(() => { setEditing(false); setSelectedTeam(''); setMessage(''); setError(''); setBracket(null); }, [id]);
-  const refresh = () => { resource.reload(); onChanged?.(); };
-  const saved = () => { setEditing(false); setMessage('Đã lưu cấu hình giải.'); refresh(); };
-  const action = async operation => {
-    setBusy(true); setError(''); setMessage('');
-    try { await operation(); setSelectedTeam(''); setMessage('Thao tác thành công.'); refresh(); }
-    catch (failure) { setError(apiError(failure)); }
-    finally { setBusy(false); }
-  };
-  const t = resource.data?.tournament;
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-  const open = t?.status === 'REGISTRATION_OPEN' && today >= day(t.registrationStart) && today <= day(t.registrationEnd) && resource.data.approved.length < t.maxTeams;
-  const canManage = management && t?.canManage;
-  const selectable = (resource.data?.teams ?? []).filter(team => !(resource.data?.registrations ?? []).some(r => r.teamId === team.id));
+const actionClass = 'rounded-full bg-foreground font-bold text-background hover:bg-foreground/90';
+const coverImage = '/images/venue-badminton.png';
+const statusLabel = status => ({ ONGOING: 'Đang diễn ra', COMPLETED: 'Đã kết thúc', UPCOMING: 'Sắp diễn ra' })[status] ?? tournamentStates[status] ?? status;
+const statusBadgeTone = {
+  REGISTRATION_CLOSED: 'border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200',
+  COMPLETED: 'border-emerald-300 bg-emerald-100 text-emerald-900 dark:border-emerald-700 dark:bg-emerald-950 dark:text-emerald-200',
+  ONGOING: 'border-blue-300 bg-blue-100 text-blue-900 dark:border-blue-700 dark:bg-blue-950 dark:text-blue-200',
+  REGISTRATION_OPEN: 'border-sky-300 bg-sky-100 text-sky-900 dark:border-sky-700 dark:bg-sky-950 dark:text-sky-200',
+  PAUSED: 'border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200',
+  CANCELLED: 'border-red-300 bg-red-100 text-red-900 dark:border-red-700 dark:bg-red-950 dark:text-red-200',
+};
+const displayDate = value => value ? day(value).split('-').reverse().join('/') : 'Chưa cấu hình';
+const dates = t => displayDate(t.startDate) + ' – ' + displayDate(t.endDate);
+const venue = t => t.venueName || 'Chưa chọn địa điểm';
 
-  return <section className="space-y-5 py-5" aria-label="Tournament & Registration">
-    <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="flex items-center gap-2 text-2xl font-bold"><Trophy className="text-primary" />{t?.name || 'Giải đấu SportHub'}</h1>{!id && mayCreate && <Button onClick={() => setEditing(true)}>Tạo giải đấu</Button>}{id && <Link className="text-sm underline" to={base}>Danh sách giải</Link>}</div>
+function Cover({ tournament, hero = false }) {
+  return <div className={hero ? 'relative aspect-video overflow-hidden rounded-3xl bg-muted' : 'relative aspect-[16/10] overflow-hidden bg-muted'}>
+    <img src={tournament.bannerUrl || coverImage} alt="" loading={hero ? 'eager' : 'lazy'}
+      className="size-full object-cover" onError={event => {
+        if (event.currentTarget.getAttribute('src') !== coverImage) event.currentTarget.src = coverImage;
+      }} />
+    {hero ? <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent px-5 pb-5 pt-14 text-white sm:px-7 sm:pb-7">
+      <p className="font-serif text-xl italic sm:text-3xl">Play Move Belong</p>
+      <p className="mt-1 font-bold sm:text-xl">Chinh phục đỉnh cao phong trào</p>
+    </div> : <span className="absolute right-3 top-3 rounded-full bg-black/80 px-3 py-1 text-xs font-bold text-white">{statusLabel(tournament.status)}</span>}
+  </div>;
+}
+
+function matchResult(match) {
+  if (match.status === 'CANCELLED') return 'Đã hủy';
+  if (match.status === 'COMPLETED' && match.team1Score != null && match.team2Score != null)
+    return match.team1Score + ' : ' + match.team2Score;
+  return 'Chưa có kết quả';
+}
+
+function pendingKnockout(groups, tournament) {
+  const final = { id: 'final', status: 'WAITING', team1Name: 'Thắng bán kết 1', team2Name: 'Thắng bán kết 2' };
+  if (groups.length === 2) {
+    const [a, b] = groups.map(round => round.groupName.replace(/^Group /, 'Bảng '));
+    return [
+      { id: 'semi', roundNumber: 1, name: 'Bán kết', matches: [
+        { id: 'semi-1', matchNumber: 1, status: 'WAITING', nextMatchId: final.id, nextMatchSlot: 'TEAM1', team1Name: 'Nhất ' + a, team2Name: 'Nhì ' + b },
+        { id: 'semi-2', matchNumber: 2, status: 'WAITING', nextMatchId: final.id, nextMatchSlot: 'TEAM2', team1Name: 'Nhất ' + b, team2Name: 'Nhì ' + a },
+      ] },
+      { id: 'final-round', roundNumber: 2, name: 'Chung kết', matches: [
+        final,
+        { id: 'third-place', status: 'WAITING', isThirdPlace: true, team1Name: 'Thua bán kết 1', team2Name: 'Thua bán kết 2' },
+      ] },
+    ];
+  }
+  if (groups.length === 1 && tournament.options?.hasFinal && [3, 5].includes(tournament.approvedTeamsCount))
+    return [{ id: 'final-round', roundNumber: 1, name: 'Chung kết', matches: [
+      { ...final, team1Name: 'Hạng nhất', team2Name: 'Hạng nhì' },
+    ] }];
+  return [];
+}
+
+function TournamentBracketView({ tournament, viewerKey, onBack }) {
+  const heading = useRef(null);
+  useEffect(() => {
+    heading.current?.focus();
+    heading.current?.scrollIntoView?.({ block: 'start' });
+  }, []);
+  const resource = useRemote(() => getTournamentBracket(tournament.id), [tournament.id]);
+  const rounds = resource.data ?? [];
+  const groups = rounds.filter(round => round.groupName);
+  const knockout = rounds.filter(round => !round.groupName);
+  const hasKnockout = tournament.bracketType !== 'ROUND_ROBIN' && knockout.length > 0;
+  const final = hasKnockout && tournament.status !== 'CANCELLED'
+    ? knockout.find(round => round.name?.trim().toLowerCase() === 'chung kết')?.matches?.[0]
+    : null;
+  const winnerSide = final?.status === 'COMPLETED' && final.winnerTeamId
+    ? final.winnerTeamId === final.team1Id ? 1 : final.winnerTeamId === final.team2Id ? 2 : null
+    : null;
+  const championName = winnerSide ? final[`team${winnerSide}Name`] : null;
+  const preview = !hasKnockout && tournament.status !== 'CANCELLED' ? pendingKnockout(groups, tournament) : [];
+  return <section className="min-w-0 space-y-7">
+    <div className="flex flex-wrap items-center justify-between gap-4">
+      <div>
+        <p className="inline-flex rounded-full border bg-card px-3 py-1 text-xs font-semibold uppercase text-muted-foreground">Vòng đấu, lịch &amp; kết quả</p>
+        <h2 ref={heading} tabIndex={-1} className="mt-2 scroll-mt-32 text-3xl font-extrabold tracking-tight">{tournament.name}</h2>
+      </div>
+      <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+        {championName && <ChampionCelebration key={`${viewerKey}:${tournament.id}:${final.id}:${final.winnerTeamId}`}
+          viewerKey={viewerKey}
+          tournamentId={tournament.id} finalId={final.id} teamId={final.winnerTeamId}
+          name={championName} logoUrl={final[`team${winnerSide}LogoUrl`]} />}
+        <Button variant="outline" className="rounded-full" onClick={onBack}><ArrowLeft className="size-4" /> Chi tiết giải</Button>
+      </div>
+    </div>
     <RemoteState resource={resource} />
-    {error && <p role="alert" className="rounded-lg border border-destructive p-3 text-destructive">{error}</p>}
-    {message && <p role="status" className="rounded-lg border border-primary p-3">{message}</p>}
-    {editing && <TournamentForm key={t?.id || 'new'} tournament={id ? t : null} onSaved={saved} onCancel={() => setEditing(false)} />}
-    {!id && resource.data && <><Field label="Tìm giải đấu" value={search} onChange={setSearch} /><div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{resource.data.tournaments.filter(item => item.name.toLowerCase().includes(search.toLowerCase())).map(item => <Card key={item.id}><CardContent className="space-y-3 p-5"><p className="text-xs uppercase tracking-wide text-primary">{item.sportName} · {labels[item.status] || item.status}</p><h2 className="text-xl font-semibold"><Link to={base + '/' + item.id}>{item.name}</Link></h2><p className="flex items-center gap-2 text-sm"><CalendarDays size={16} />{day(item.startDate)} — {day(item.endDate)}</p><p className="flex items-center gap-2 text-sm"><MapPin size={16} />{item.venueName || 'Chưa chọn địa điểm'}</p><p className="flex items-center gap-2 text-sm"><Users size={16} />{item.approvedTeamsCount ?? 0}/{item.maxTeams} đội đã duyệt · {item.registeredTeamsCount} hồ sơ</p><p className="text-sm">Lệ phí cấu hình: {formatVND(item.entryFee)}</p><Link className="font-medium text-primary underline" to={base + '/' + item.id}>Chi tiết và đăng ký</Link></CardContent></Card>)}</div>{resource.data.tournaments.length === 0 && <p>Chưa có giải đấu. Không sử dụng dữ liệu mock.</p>}</>}
-    {t && <>
-      <Card><CardContent className="space-y-3 p-5"><p>{t.description}</p><p>{t.sportName} · {t.venueName || 'Chưa chọn địa điểm'} · {labels[t.status] || t.status}</p><p>Thi đấu: {day(t.startDate)} — {day(t.endDate)}</p><p>Đăng ký: {day(t.registrationStart) || 'Chưa cấu hình'} — {day(t.registrationEnd) || 'Chưa cấu hình'} (giờ Việt Nam)</p><p>{resource.data.approved.length}/{t.maxTeams} đội đã duyệt · {t.registeredTeamsCount} hồ sơ · Lệ phí cấu hình {formatVND(t.entryFee)}</p><p className="text-sm text-muted-foreground">Không thu tiền qua màn hình này. Danh sách bị khóa khi đã có vòng đấu/trận đấu. Roster/rank thuộc module Nghĩa, chưa được xác nhận bởi đăng ký này.</p>{canManage && <Button disabled={t.registrationLocked} onClick={() => setEditing(true)}>Sửa cấu hình</Button>}{!management && <Button variant="outline" disabled={busy} onClick={async () => { setError(''); try { setBracket(await getTournamentBracket(id)); } catch (failure) { setError(apiError(failure)); } }}>Xem nhánh đấu</Button>}</CardContent></Card>
-      {!management && <Card><CardContent className="space-y-3 p-5"><h2 className="text-lg font-semibold">Đăng ký đội tham gia (UC09)</h2>{!claims.isAuthenticated ? <Link to="/login" className="underline">Đăng nhập để chọn đội và xem hồ sơ của bạn</Link> : <><p>{open ? 'Đang mở đăng ký' : 'Chưa mở, đã đóng, đủ đội hoặc danh sách đã khóa'}</p><label className="grid gap-1 text-sm">Đội bạn làm chủ/đội trưởng, đúng môn<select className={selectClass} value={selectedTeam} onChange={e => setSelectedTeam(e.target.value)}><option value="">Chọn đội</option>{selectable.map(team => <option key={team.id} value={team.id}>{team.name}</option>)}</select></label>{!selectable.length && <p className="text-sm">Không còn đội phù hợp chưa đăng ký. Quản lý đội tại <Link className="underline" to="/my-teams">My Teams</Link>.</p>}<Field label="Mã thành viên thi đấu (phân cách bằng dấu phẩy)" value={nominees} onChange={setNominees} /><Button disabled={busy || !open || !selectedTeam || !nominees.trim() || !claims.permissions.includes('REGISTER_TOURNAMENT') && !claims.roles.includes('ADMIN')} onClick={() => action(() => api.register(id, selectedTeam, nominatedUsers(nominees)))}>Gửi đăng ký</Button></>}</CardContent></Card>}
-      {claims.isAuthenticated && <Card><CardContent className="space-y-3 p-5"><h2 className="text-lg font-semibold">{canManage ? 'Xét duyệt hồ sơ' : 'Hồ sơ đội của bạn'}</h2><div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b"><th className="p-2">Đội</th><th className="p-2">Trạng thái</th><th className="p-2">Ngày gửi</th>{canManage && <th className="p-2">Xét duyệt</th>}</tr></thead><tbody>{resource.data.registrations.map(r => <tr key={r.id} className="border-b"><td className="p-2">{r.teamName}</td><td className="p-2">{labels[r.registrationStatus] || r.registrationStatus}</td><td className="p-2">{day(r.registeredAt)}</td>{canManage && <td className="flex gap-2 p-2"><Button size="sm" disabled={busy || t.registrationLocked || r.registrationStatus !== 'PENDING'} onClick={() => action(() => api.review(id, r.id, 'APPROVED'))}>Duyệt</Button><Button size="sm" variant="outline" disabled={busy || t.registrationLocked || r.registrationStatus !== 'PENDING'} onClick={() => action(() => api.review(id, r.id, 'REJECTED'))}>Từ chối</Button></td>}</tr>)}</tbody></table></div>{!resource.data.registrations.length && <p>Chưa có hồ sơ trong phạm vi quyền của bạn.</p>}</CardContent></Card>}
-      <Card><CardContent className="space-y-3 p-5"><h2 className="text-lg font-semibold">Đội đã được duyệt</h2><p className="text-sm text-muted-foreground">Chỉ APPROVED. tournamentId: {t.id}; Huy dùng teamId, còn ghép trận dùng id hồ sơ tournament_teams.</p><ul className="space-y-2">{resource.data.approved.map(r => <li key={r.id}>{r.teamName} · teamId {r.teamId} · tournamentTeamId {r.id}</li>)}</ul>{!resource.data.approved.length && <p>Chưa có đội APPROVED.</p>}</CardContent></Card>
-      {bracket && (bracket.length ? <Bracket tournamentId={Number(id)} bracketRounds={bracket} /> : <p>Chưa có nhánh đấu.</p>)}
+    {(hasKnockout || preview.length > 0) && <section className="min-w-0 overflow-hidden rounded-3xl border bg-card">
+      <h3 className="flex items-center gap-2 border-b bg-muted/35 px-5 py-5 font-semibold"><Trophy className="size-5 text-amber-500" /> Sơ đồ nhánh đấu loại trực tiếp</h3>
+      {!!preview.length && <p className="px-5 pt-4 text-sm text-muted-foreground">Vị trí dự kiến. Đội đi tiếp sẽ được xác định sau khi vòng bảng hoàn tất.</p>}
+      <Bracket bracketRounds={hasKnockout ? knockout : preview} />
+    </section>}
+    {resource.data && !rounds.length && <p className="rounded-3xl border bg-card p-6 text-muted-foreground">Chưa có lịch thi đấu.</p>}
+    {!!groups.length && <section className="min-w-0 overflow-hidden rounded-3xl border bg-card">
+      <h3 className="flex items-center gap-2 border-b bg-muted/35 px-5 py-5 font-semibold"><Trophy className="size-5 text-amber-500" /> Sơ đồ vòng bảng</h3>
+      <div className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(240px,1fr))]">
+        {groups.map(group => <div key={group.id} className="min-w-0 space-y-3 rounded-2xl border bg-muted/25 p-4">
+          <h4 className="font-semibold">{group.groupName.replace(/^Group /, 'Bảng ')}</h4>
+          {(group.matches ?? []).map(match => <div key={match.id} className="rounded-xl border bg-card p-3 text-sm">
+            <p className="break-words font-medium">{match.team1Name || 'Chờ xác định'} – {match.team2Name || 'Chờ xác định'}</p>
+            <p className="text-muted-foreground">{matchResult(match)}</p>
+          </div>)}
+        </div>)}
+      </div>
+    </section>}
+    {!!rounds.length && <section className="rounded-3xl border bg-card p-5 sm:p-7">
+      <h3 className="mb-4 font-semibold">Lịch và kết quả thi đấu</h3>
+      <div className="divide-y">
+        {rounds.flatMap(round => (round.matches ?? []).map(match => <article key={match.id} className="grid gap-1 py-3 text-sm sm:grid-cols-3">
+          <span className="text-muted-foreground">{round.name}</span>
+          <span className="font-medium">{match.team1Name || 'Chờ xác định'} – {match.team2Name || 'Chờ xác định'}</span>
+          <span className="text-muted-foreground">
+            {matchResult(match)}
+            {' · '}{match.scheduledStartAt ? new Date(match.scheduledStartAt).toLocaleString('vi-VN') : 'Chưa xếp lịch'}
+            {match.courtName && ' · ' + match.courtName}
+          </span>
+        </article>))}
+      </div>
+    </section>}
+  </section>;
+}
+
+function TournamentDetails({ id }) {
+  const claims = getAuthClaims();
+  const [view, setView] = useState('detail');
+  const [error, setError] = useState('');
+  const resource = useRemote(() => loadTournament(id), [id]);
+  const [current, setCurrent] = useState(null);
+  const data = current ?? resource.data;
+
+  async function refresh() {
+    setError('');
+    try { setCurrent(await loadTournament(id)); }
+    catch (failure) { setError(apiError(failure)); }
+  }
+
+  const t = data?.tournament;
+  if (!t) return <RemoteState resource={resource} />;
+  const occupancy = t.maxTeams > 0 ? Math.min(100, t.approvedTeamsCount / t.maxTeams * 100) : 0;
+  const registrationOpen = registrationIsOpen(t);
+  const completed = t.status === 'COMPLETED';
+  const resultsLabel = completed ? 'Xem kết quả' : 'Xem lịch thi đấu';
+  const format = { SINGLE_ELIMINATION: 'Loại trực tiếp', ROUND_ROBIN: 'Vòng tròn' }[t.bracketType] ?? t.bracketType;
+
+  return <>
+    {view === 'bracket' && <TournamentBracketView tournament={t}
+      viewerKey={claims.userId == null ? 'guest' : `user-${claims.userId}`}
+      onBack={() => setView('detail')} />}
+    <div hidden={view === 'bracket'} className="space-y-8">
+      <nav aria-label="Đường dẫn" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+        <Link className="hover:text-foreground" to="/tournaments">Giải đấu</Link>
+        <ChevronRight className="size-4" />
+        <span className="font-medium text-foreground">{t.name}</span>
+      </nav>
+      {error && <div role="alert" className="space-y-2"><p>{error}</p><Button variant="outline" onClick={refresh}>Đọc lại thông tin giải</Button></div>}
+      {t.cancellationReason && <p className="rounded-2xl border bg-card p-4">Lý do hủy giải: {t.cancellationReason}</p>}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 className="text-3xl font-extrabold tracking-tight sm:text-4xl">{t.name}</h2>
+          <div className="mt-2 flex flex-wrap gap-2 text-sm">
+            <span className="inline-flex items-center gap-1.5 rounded-full border bg-muted/60 px-3 py-1"><Trophy className="size-4 text-amber-500" />{t.sportName}</span>
+            <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-semibold ${statusBadgeTone[t.status] ?? 'bg-muted text-foreground'}`}>
+              <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+              {statusLabel(t.status)}
+            </span>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button variant={registrationOpen ? 'outline' : 'default'} className="h-11 rounded-full px-5 font-bold" onClick={() => setView('bracket')}>
+            {registrationOpen ? 'Sơ đồ nhánh đấu' : resultsLabel}
+          </Button>
+          {registrationOpen
+            ? <a href="#dang-ky-doi" className={actionClass + ' inline-flex h-11 items-center gap-2 px-5 text-sm'}><Trophy className="size-4" /> Đăng ký đội</a>
+            : <a href="#doi-da-duyet" className="inline-flex h-11 items-center gap-2 rounded-full border px-5 text-sm font-semibold hover:bg-muted"><Users className="size-4" /> Đội tham dự</a>}
+        </div>
+      </div>
+      <div className="grid items-start gap-7 lg:grid-cols-3">
+        <div className="min-w-0 space-y-6 lg:col-span-2">
+          <Cover tournament={t} hero />
+          <div className="flex flex-wrap gap-6 border-b text-sm font-bold">
+            <span className="border-b-2 border-foreground pb-3">Giới thiệu giải đấu</span>
+            <button type="button" className="pb-3 text-muted-foreground hover:text-foreground" onClick={() => setView('bracket')}>Vòng đấu, lịch &amp; kết quả</button>
+          </div>
+          {t.description && <p className="whitespace-pre-line text-sm leading-relaxed text-muted-foreground">{t.description}</p>}
+          <dl className="grid gap-4 rounded-2xl border bg-muted/40 p-4 text-sm sm:grid-cols-3">
+            <div><dt className="font-semibold">Thể thức</dt><dd>{format || 'Chưa cấu hình'}</dd></div>
+            <div><dt className="font-semibold">Địa điểm</dt><dd>{venue(t)}</dd></div>
+            <div><dt className="font-semibold">Thời lượng trận</dt><dd>{t.matchDurationMinutes} phút</dd></div>
+          </dl>
+        </div>
+        <aside className="space-y-6 rounded-3xl border bg-card p-6 shadow-xs">
+          {!registrationOpen && (
+            <p className={`rounded-xl border px-4 py-3 text-center text-sm font-semibold ${statusBadgeTone[t.status] ?? 'bg-muted text-foreground'}`}>
+              {completed ? 'Giải đấu đã kết thúc' : t.status === 'REGISTRATION_OPEN' ? 'Hiện không nhận đăng ký' : statusLabel(t.status)}
+            </p>
+          )}
+          <div className={registrationOpen ? undefined : 'text-center'}>
+            <p className="text-sm text-muted-foreground">Số đội đã duyệt</p>
+            <p className="font-mono text-2xl font-extrabold">{t.approvedTeamsCount} / {t.maxTeams} đội</p>
+            {registrationOpen && <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true"><div className="h-full rounded-full bg-foreground" style={{ width: occupancy + '%' }} /></div>}
+            <p className="mt-2 text-xs text-muted-foreground">{registrationOpen
+              ? `${t.registeredTeamsCount} hồ sơ · ${t.approvedTeamsCount}/${t.maxTeams} đội đã duyệt · ${Math.max(0, t.maxTeams - t.approvedTeamsCount)} chỗ còn lại`
+              : `${t.registeredTeamsCount} hồ sơ đã nhận`}
+            </p>
+          </div>
+          {registrationOpen && <div className="border-t pt-5">
+            <p className="text-sm text-muted-foreground">Lệ phí đăng ký</p>
+            <p className="font-mono text-2xl font-extrabold">{formatTournamentFee(t.entryFee)}</p>
+          </div>}
+          {registrationOpen && <a href="#dang-ky-doi" className={actionClass + ' flex h-11 items-center justify-center text-sm'}>Đăng ký đội</a>}
+          <div className="space-y-2 border-t pt-5 text-sm">
+            <p className="flex gap-2"><CalendarDays className="size-4 shrink-0 text-muted-foreground" /><span>Thời gian diễn ra: <strong>{dates(t)}</strong></span></p>
+            {registrationOpen && <p className="flex gap-2"><Clock className="size-4 shrink-0 text-muted-foreground" /><span>Hạn đăng ký: <strong>{displayDate(t.registrationEnd)}</strong> (giờ Việt Nam)</span></p>}
+            <p className="flex gap-2"><MapPin className="size-4 shrink-0 text-muted-foreground" /><span>Địa điểm: <strong>{venue(t)}</strong></span></p>
+          </div>
+        </aside>
+      </div>
+      <div id="dang-ky-doi" className="grid scroll-mt-24 gap-7 lg:grid-cols-3">
+        <div className="lg:col-span-2">
+          {!claims.isAuthenticated && <Link to="/login" className="underline">{registrationOpen ? 'Đăng nhập để đăng ký và xem hồ sơ' : 'Đăng nhập để xem hồ sơ của bạn'}</Link>}
+          {claims.isAuthenticated && (claims.permissions.includes('REGISTER_TOURNAMENT')
+            ? <MyRegistrations tournament={t} refresh={refresh} />
+            : registrationOpen && <p>Tài khoản của bạn chưa có quyền đăng ký giải đấu.</p>)}
+        </div>
+        <section id="doi-da-duyet" className="scroll-mt-24 rounded-3xl border bg-card p-6">
+          <h3 className="font-semibold">Đội đã được duyệt</h3>
+          {data.approved.length ? <ul className="mt-3 space-y-2 text-sm">{data.approved.map(row => <li key={row.id}>{row.teamName}</li>)}</ul> : <p className="mt-3 text-sm text-muted-foreground">Chưa có đội được duyệt.</p>}
+        </section>
+      </div>
+    </div>
+  </>;
+}
+
+const emptyFilters = { search: '', sport: '', status: '' };
+const filterClass = 'h-10 w-full rounded-full border bg-background px-4 text-sm';
+
+function TournamentList() {
+  const [draft, setDraft] = useState(emptyFilters);
+  const [filters, setFilters] = useState(emptyFilters);
+  const resource = useRemote(api.list);
+  const tournaments = resource.data;
+  const sports = new Map(tournaments?.map(t => [String(t.sportId), t.sportName]));
+  const statuses = [...new Set(tournaments?.map(t => t.status))];
+  const results = tournaments?.filter(t =>
+    t.name.toLowerCase().includes(filters.search.trim().toLowerCase()) &&
+    (!filters.sport || String(t.sportId) === filters.sport) &&
+    (!filters.status || t.status === filters.status));
+  const change = key => event => setDraft(previous => ({ ...previous, [key]: event.target.value }));
+  return <section className="space-y-6">
+    <RemoteState resource={resource} />
+    {results && <>
+      <form className="grid gap-3 rounded-3xl border bg-card p-3 shadow-xs sm:grid-cols-2 lg:grid-cols-4" onSubmit={event => { event.preventDefault(); setFilters(draft); }}>
+        <input className={filterClass} aria-label="Tên giải đấu" placeholder="Tên giải đấu..." value={draft.search} onChange={change('search')} />
+        <select className={filterClass} aria-label="Môn thể thao" value={draft.sport} onChange={change('sport')}>
+          <option value="">Tất cả môn</option>
+          {[...sports].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+        </select>
+        <select className={filterClass} aria-label="Trạng thái" value={draft.status} onChange={change('status')}>
+          <option value="">Tất cả trạng thái</option>
+          {statuses.map(status => <option key={status} value={status}>{statusLabel(status)}</option>)}
+        </select>
+        <Button type="submit" className={actionClass + ' h-10'}>Lọc giải đấu</Button>
+      </form>
+      {!results.length && <p className="rounded-3xl border bg-card p-6 text-muted-foreground">{tournaments.length ? 'Không tìm thấy giải phù hợp.' : 'Chưa có giải đấu.'}</p>}
+      <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        {results.map(t => <article key={t.id} className="flex min-w-0 flex-col overflow-hidden rounded-3xl border bg-card pt-4 shadow-xs">
+          <Cover tournament={t} />
+          <div className="flex flex-1 flex-col gap-3 p-5 sm:p-6">
+            <h2 className="text-lg font-bold"><Link to={'/tournaments/' + t.id} className="hover:underline">{t.name}</Link></h2>
+            <p className="flex items-center gap-2 text-sm text-muted-foreground"><Trophy className="size-4 text-amber-500" />{t.sportName}</p>
+            <div className="space-y-1 text-sm text-muted-foreground">
+              <p className="flex items-center gap-2"><CalendarDays className="size-4 shrink-0" />{dates(t)}</p>
+              <p className="flex items-center gap-2"><MapPin className="size-4 shrink-0" />{venue(t)}</p>
+              <RegistrationCounts tournament={t} />
+            </div>
+            <p className="font-mono text-sm font-bold">{formatTournamentFee(t.entryFee)}</p>
+            <Link to={'/tournaments/' + t.id} className={actionClass + ' mt-auto flex min-h-9 items-center justify-center px-3 text-center text-sm'}>Xem chi tiết &amp; Nhánh đấu →</Link>
+          </div>
+        </article>)}
+      </div>
     </>}
   </section>;
+}
+
+export default function TournamentWorkspace() {
+  const { id } = useParams();
+  return <div className="mx-auto max-w-[1440px] space-y-7 px-4 py-8 sm:px-6 lg:px-8">
+    <header className="border-b pb-6">
+      <span className="inline-flex rounded-full border bg-card px-3 py-1 text-xs font-bold uppercase text-muted-foreground">Giải đấu phong trào</span>
+      <h1 className="mt-2 text-2xl font-extrabold tracking-tight sm:text-3xl">Sẵn sàng cho thử thách mới?</h1>
+      <p className="mt-1 text-sm text-muted-foreground">Tham gia các giải đấu phong trào, theo dõi nhánh đấu và lịch thi đấu trên sân.</p>
+    </header>
+    {id ? <TournamentDetails key={id} id={id} /> : <TournamentList />}
+  </div>;
 }

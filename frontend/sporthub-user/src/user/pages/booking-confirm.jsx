@@ -1,3 +1,4 @@
+import { getDefaultCourtImage } from '@/services/venueService';
 import { useState } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { CheckCircle2, AlertCircle } from 'lucide-react';
@@ -188,11 +189,11 @@ export default function UserBookingConfirmPage() {
 
                 <div className="flex items-center gap-3 pb-4 border-b border-border">
                   <img
-                    src={court.image}
+                    src={court.image || getDefaultCourtImage()}
                     alt={court.name}
                     className="size-16 rounded-xl object-cover shrink-0 border border-border"
                     onError={(e) => {
-                      e.currentTarget.src = '/images/venue-football.png';
+                      if (!e.currentTarget.src.endsWith(getDefaultCourtImage())) e.currentTarget.src = getDefaultCourtImage();
                     }}
                   />
                   <div>

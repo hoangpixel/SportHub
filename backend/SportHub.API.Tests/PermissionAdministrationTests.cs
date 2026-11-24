@@ -42,21 +42,22 @@ public sealed class PermissionAdministrationTests
         Assert.NotEqual(Permissions.ManageRankSeasons,Permissions.FinalizeRankSeasons);
     }
     [Fact]
-    public async Task FreshAndRepeatedBootstrapAreIdempotentAndMatchExplicitLeastPrivilegeMatrix()
+    public async Task FreshAndRepeatedBootstrapGrantAdminAllPermissionsAndMatchRoleDefaults()
     {
         await using var db=Context();var roles=await RoleSeeder.SeedAsync(db);await PermissionSeeder.SeedAsync(db,roles);
         Assert.Equal(4,await db.Roles.CountAsync());Assert.Equal(43,await db.Permissions.CountAsync());
         foreach(var role in await db.Roles.ToListAsync())
         {
             var actual=await db.RolePermissions.Where(r=>r.RoleId==role.Id).Select(r=>r.Permission.Name).ToListAsync();
-            Assert.Equal(DefaultRolePermissions.Matrix[role.Name].Order(),actual.Order());Assert.DoesNotContain(Permissions.FinalizeRankSeasons,actual);Assert.DoesNotContain(Permissions.ManageRankSeasons,actual);
+            Assert.Equal(DefaultRolePermissions.Matrix[role.Name].Order(),actual.Order());if(role.Name=="ADMIN") Assert.Equal(Permissions.All.Order(),actual.Order());
+            else { Assert.DoesNotContain(Permissions.FinalizeRankSeasons,actual);Assert.DoesNotContain(Permissions.ManageRankSeasons,actual); }
         }
         var count=await db.RolePermissions.CountAsync();await PermissionSeeder.SeedAsync(db,roles);await PermissionSeeder.SeedAsync(db,await RoleSeeder.SeedAsync(db));
         Assert.Equal(count,await db.RolePermissions.CountAsync());Assert.Equal(43,await db.Permissions.CountAsync());
         Assert.DoesNotContain(Permissions.UpdateUserRoles,DefaultRolePermissions.Matrix["USER"]);Assert.DoesNotContain(Permissions.ManageRolePermissions,DefaultRolePermissions.Matrix["OWNER"]);
     }
     [Fact]
-    public async Task BootstrapRepairsMissingCatalogEntryButNeverExistingCustomGrantsOrManualFinalize()
+    public async Task BootstrapRepairsAdminGrantsAndCatalogWhilePreservingCustomGrants()
     {
         await using var db=Context();await PermissionSeeder.SeedAsync(db,await RoleSeeder.SeedAsync(db));
         var admin=await db.Roles.SingleAsync(r=>r.Name=="ADMIN");db.RolePermissions.RemoveRange(await db.RolePermissions.Where(rp=>rp.RoleId==admin.Id).ToListAsync());
@@ -65,7 +66,7 @@ public sealed class PermissionAdministrationTests
         db.RolePermissions.Add(new RolePermission{RoleId=manual.Id,Role=manual,PermissionId=finalize.Id,Permission=finalize});
         db.Permissions.Remove(await db.Permissions.SingleAsync(p=>p.Name==Permissions.ManageRankSeasons));await db.SaveChangesAsync();
         await PermissionSeeder.SeedAsync(db,await RoleSeeder.SeedAsync(db));
-        Assert.Empty(await db.RolePermissions.Where(rp=>rp.RoleId==admin.Id).ToListAsync());
+        Assert.Equal(Permissions.All.Order(),(await db.RolePermissions.Where(rp=>rp.RoleId==admin.Id).Select(rp=>rp.Permission.Name).ToListAsync()).Order());
         Assert.Single(await db.RolePermissions.Where(rp=>rp.RoleId==manual.Id&&rp.PermissionId==finalize.Id).ToListAsync());Assert.Equal(43,await db.Permissions.CountAsync());
         Assert.Empty(await db.Users.ToListAsync());
     }

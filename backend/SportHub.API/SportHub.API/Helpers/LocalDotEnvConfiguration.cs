@@ -29,6 +29,12 @@ public static class LocalDotEnvConfiguration
                 "ConnectionStrings__DefaultConnection" when development => "ConnectionStrings:DefaultConnection",
                 "DemoAccounts__AutoSeedOnFreshDatabase" when development => "DemoAccounts:AutoSeedOnFreshDatabase",
                 "DemoAccounts__SharedPassword" when development => "DemoAccounts:SharedPassword",
+                "RankSeasons__Finalization__Mode" when development => "RankSeasons:Finalization:Mode",
+                "RankSeasons__Finalization__SportId" when development => "RankSeasons:Finalization:SportId",
+                _ when development && name.StartsWith("RankSeasons__Finalization__SeasonIds__", StringComparison.Ordinal)
+                    && int.TryParse(name["RankSeasons__Finalization__SeasonIds__".Length..], out var seasonIndex) && seasonIndex >= 0
+                    => $"RankSeasons:Finalization:SeasonIds:{seasonIndex}",
+                "Mapbox__AccessToken" => "Mapbox:AccessToken",
                 "AzureStorage__ConnectionString" => "AzureStorage:ConnectionString",
                 "AzureStorage__ContainerName" => "AzureStorage:ContainerName",
                 "Jwt__Key" => "Jwt:Key",

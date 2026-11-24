@@ -38,7 +38,7 @@ public static class DevelopmentDemoAccountsCommand
     public static void RequireSafeDemoGrants(IEnumerable<string> grants)
     {
         if (grants.Any(p => p is Permissions.ManageRankSeasons or Permissions.FinalizeRankSeasons))
-            throw new InvalidOperationException("New demo accounts must not inherit season management/finalization grants; review role policy without rewriting it.");
+            throw new InvalidOperationException("New non-admin demo accounts must not inherit season management/finalization grants; review role policy without rewriting it.");
     }
 
     public static DemoAccountsJournal? LoadPrior(string path)
@@ -96,7 +96,7 @@ public static class DevelopmentDemoAccountsCommand
             journal.Save(); // durable intent before any DB writes
             await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, token);
             var newRoleIds = await RoleSeeder.SeedAsync(db);
-            await PermissionSeeder.SeedAsync(db, newRoleIds); // unchanged 43/default policy; existing assignments preserved
+            await PermissionSeeder.SeedAsync(db, newRoleIds);
             var roleNames = DefaultRolePermissions.Matrix.Keys.ToArray();
             var roleIds = await db.Roles.AsNoTracking().Where(r => roleNames.Contains(r.Name))
                 .ToDictionaryAsync(r => r.Name, r => r.Id, token);
@@ -115,7 +115,7 @@ public static class DevelopmentDemoAccountsCommand
             var created = DevelopmentSeeder.BuildMissingDemoAccounts(existing, roleIds,
                 _ => config[$"{Section}:SharedPassword"], new PasswordHasher<User>(), DateTime.UtcNow);
             var assignedRoleIds = created.SelectMany(u => u.UserRoles.Select(r => r.RoleId)).Distinct().ToArray();
-            RequireSafeDemoGrants(await db.RolePermissions.AsNoTracking().Where(r => assignedRoleIds.Contains(r.RoleId))
+            RequireSafeDemoGrants(await db.RolePermissions.AsNoTracking().Where(r => assignedRoleIds.Contains(r.RoleId) && r.Role.Name != "ADMIN")
                 .Select(r => r.Permission.Name).ToListAsync(token));
             db.Users.AddRange(created);
             await db.SaveChangesAsync(token);

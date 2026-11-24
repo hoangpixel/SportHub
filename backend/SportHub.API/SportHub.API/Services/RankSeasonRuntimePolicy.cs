@@ -10,6 +10,7 @@ namespace SportHub.API.Services;
 public sealed class RankSeasonRuntimePolicy
 {
     public const string Section = "RankSeasons:Finalization";
+    public const string LocalDevelopmentMode = "LocalDevelopment";
     public bool ControlledEnabled { get; }
     public string Mode { get; }
     public string Database { get; }
@@ -20,8 +21,13 @@ public sealed class RankSeasonRuntimePolicy
     {
         var mode = configuration?[$"{Section}:Mode"] ?? "Disabled";
         Mode = mode;
-        Database = mode == "ControlledManualSandbox" ? "sporthub_manual_test" : "sporthub_rs_e2e_phase143b";
-        if (mode is not ("Disabled" or "ControlledE2E" or "ControlledManualSandbox"))
+        Database = mode switch
+        {
+            "ControlledManualSandbox" => "sporthub_manual_test",
+            LocalDevelopmentMode => "sporthub_dotnet",
+            _ => "sporthub_rs_e2e_phase143b"
+        };
+        if (mode is not ("Disabled" or "ControlledE2E" or "ControlledManualSandbox" or LocalDevelopmentMode))
             throw new InvalidOperationException("Invalid Rank Seasons finalization mode.");
         ControlledEnabled = mode != "Disabled";
         var ids = configuration?.GetSection($"{Section}:SeasonIds").Get<int[]>() ?? [];
@@ -37,9 +43,21 @@ public sealed class RankSeasonRuntimePolicy
             ManualSportId = configuration.GetValue<int?>($"{Section}:SportId");
             if (ManualSportId is null or <= 0) throw new InvalidOperationException("Manual finalization requires explicit Sport scope.");
         }
+        else if (mode == LocalDevelopmentMode)
+        {
+            var localConfig = configuration!;
+            var target = new MySqlConnectionStringBuilder(localConfig.GetConnectionString("DefaultConnection"));
+            if (environment?.EnvironmentName != Environments.Development ||
+                target.Database != Database || !IsLoopback(target.Server))
+                throw new InvalidOperationException("Local finalization requires Development and local sporthub_dotnet.");
+        }
         else if (ControlledEnabled) RequireIsolatedTarget(configuration!, environment, ids);
         SeasonIds = ids.ToHashSet();
     }
+
+    public bool Allows(int seasonId, int? sportId = null) => ControlledEnabled && seasonId > 0 &&
+        (Mode == LocalDevelopmentMode || SeasonIds.Contains(seasonId) &&
+            (sportId is null || ManualSportId is null || ManualSportId == sportId));
 
     public static void RequireIsolatedTarget(IConfiguration configuration, IHostEnvironment? environment, IReadOnlyCollection<int> ids)
     {
@@ -53,9 +71,12 @@ public sealed class RankSeasonRuntimePolicy
         if(environment?.EnvironmentName!="Development")throw new InvalidOperationException("Controlled activation requires Development.");
         var target = new MySqlConnectionStringBuilder(configuration.GetConnectionString("DefaultConnection"));
         if (target.Database != "sporthub_rs_e2e_phase143b" || target.Port != 3306 ||
-            !new[] { "localhost", "127.0.0.1", "::1" }.Contains(target.Server, StringComparer.OrdinalIgnoreCase))
+            !IsLoopback(target.Server))
             throw new InvalidOperationException("Controlled activation refused: exact isolated E2E database required.");
     }
+
+    private static bool IsLoopback(string server) =>
+        server.Equals("localhost", StringComparison.OrdinalIgnoreCase) || server is "127.0.0.1" or "::1";
 
     public static void ValidateStartup(IConfiguration configuration, IHostEnvironment environment)
     {
@@ -69,8 +90,8 @@ public sealed class RankSeasonRuntimePolicy
 public sealed class ControlledSeasonCompletionGate(AppDbContext context, RankSeasonRuntimePolicy policy,
     MatchEvidenceCompletionGate candidate) : ISeasonMatchCompletionGate
 {
-    public bool Allows(int seasonId) => policy.ControlledEnabled && policy.SeasonIds.Contains(seasonId);
-    public bool Allows(int seasonId, int sportId) => Allows(seasonId) && (policy.ManualSportId is null || policy.ManualSportId == sportId);
+    public bool Allows(int seasonId) => policy.Allows(seasonId);
+    public bool Allows(int seasonId, int sportId) => policy.Allows(seasonId, sportId);
     public async Task ValidateEffectiveTargetAsync(CancellationToken token)
     {
         if (context.Database.CurrentTransaction is null) throw new InvalidOperationException("Controlled gate requires engine transaction.");
