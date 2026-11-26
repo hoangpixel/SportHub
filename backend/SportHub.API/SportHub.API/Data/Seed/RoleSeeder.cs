@@ -16,12 +16,17 @@ namespace SportHub.API.Data.Seed
                 "ADMIN"
             };
 
+            // Validate all persisted names before Add/Save; do not rely on provider collation.
+            var existingNames = await context.Roles.AsNoTracking().Select(r => r.Name).ToListAsync();
+            var canonical = roleNames.ToHashSet(StringComparer.Ordinal);
+            var caseInsensitive = roleNames.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (existingNames.Any(name => caseInsensitive.Contains(name) && !canonical.Contains(name)))
+                throw new InvalidOperationException("Role catalog casing drift requires owner review.");
+            var names = existingNames.ToHashSet(StringComparer.Ordinal);
+
             foreach (var roleName in roleNames)
             {
-                bool exists = await context.Roles
-                    .AnyAsync(r => r.Name == roleName);
-
-                if (!exists)
+                if (names.Add(roleName))
                 {
                     var role = new Role
                     {

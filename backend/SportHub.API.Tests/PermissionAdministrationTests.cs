@@ -35,7 +35,7 @@ public sealed class PermissionAdministrationTests
     {
         PermissionCatalog.Validate();
         var declared=typeof(Permissions).GetFields().Where(f=>f.IsLiteral&&f.FieldType==typeof(string)).Select(f=>(string)f.GetRawConstantValue()!).ToArray();
-        Assert.Equal(43,declared.Length);Assert.Equal(declared.Length,declared.Distinct().Count());Assert.Equal(declared.Order(),Permissions.All.Order());
+        Assert.Equal(45,declared.Length);Assert.Equal(declared.Length,declared.Distinct().Count());Assert.Equal(declared.Order(),Permissions.All.Order());
         foreach(var method in typeof(AdminRolesController).Assembly.GetTypes().Where(t=>typeof(ControllerBase).IsAssignableFrom(t)).SelectMany(t=>t.GetMethods()))
             foreach(var attribute in method.GetCustomAttributes<AuthorizeAttribute>())
                 if(attribute.Policy!=null)Assert.True(Permissions.All.Contains(attribute.Policy)||attribute.Policy==SportHub.API.Services.TournamentRegistrationService.RegistrationPolicy,attribute.Policy);
@@ -45,14 +45,14 @@ public sealed class PermissionAdministrationTests
     public async Task FreshAndRepeatedBootstrapAreIdempotentAndMatchExplicitLeastPrivilegeMatrix()
     {
         await using var db=Context();var roles=await RoleSeeder.SeedAsync(db);await PermissionSeeder.SeedAsync(db,roles);
-        Assert.Equal(4,await db.Roles.CountAsync());Assert.Equal(43,await db.Permissions.CountAsync());
+        Assert.Equal(4,await db.Roles.CountAsync());Assert.Equal(45,await db.Permissions.CountAsync());
         foreach(var role in await db.Roles.ToListAsync())
         {
             var actual=await db.RolePermissions.Where(r=>r.RoleId==role.Id).Select(r=>r.Permission.Name).ToListAsync();
             Assert.Equal(DefaultRolePermissions.Matrix[role.Name].Order(),actual.Order());Assert.DoesNotContain(Permissions.FinalizeRankSeasons,actual);Assert.DoesNotContain(Permissions.ManageRankSeasons,actual);
         }
         var count=await db.RolePermissions.CountAsync();await PermissionSeeder.SeedAsync(db,roles);await PermissionSeeder.SeedAsync(db,await RoleSeeder.SeedAsync(db));
-        Assert.Equal(count,await db.RolePermissions.CountAsync());Assert.Equal(43,await db.Permissions.CountAsync());
+        Assert.Equal(count,await db.RolePermissions.CountAsync());Assert.Equal(45,await db.Permissions.CountAsync());
         Assert.DoesNotContain(Permissions.UpdateUserRoles,DefaultRolePermissions.Matrix["USER"]);Assert.DoesNotContain(Permissions.ManageRolePermissions,DefaultRolePermissions.Matrix["OWNER"]);
     }
     [Fact]
@@ -66,7 +66,7 @@ public sealed class PermissionAdministrationTests
         db.Permissions.Remove(await db.Permissions.SingleAsync(p=>p.Name==Permissions.ManageRankSeasons));await db.SaveChangesAsync();
         await PermissionSeeder.SeedAsync(db,await RoleSeeder.SeedAsync(db));
         Assert.Empty(await db.RolePermissions.Where(rp=>rp.RoleId==admin.Id).ToListAsync());
-        Assert.Single(await db.RolePermissions.Where(rp=>rp.RoleId==manual.Id&&rp.PermissionId==finalize.Id).ToListAsync());Assert.Equal(43,await db.Permissions.CountAsync());
+        Assert.Single(await db.RolePermissions.Where(rp=>rp.RoleId==manual.Id&&rp.PermissionId==finalize.Id).ToListAsync());Assert.Equal(45,await db.Permissions.CountAsync());
         Assert.Empty(await db.Users.ToListAsync());
     }
     [Theory]
@@ -129,9 +129,19 @@ public sealed class PermissionAdministrationTests
     public void SupportEndpointsRequireAuthenticationAndSeparateReadFromManage()
     {
         Assert.NotNull(typeof(SupportChatController).GetCustomAttribute<AuthorizeAttribute>());
-        foreach(var name in new[]{"AssignConversation","UpdateConversationStatus","SendStaffMessage"})
-            Assert.Equal(Permissions.ManageSupport,typeof(SupportChatController).GetMethod(name)!.GetCustomAttribute<AuthorizeAttribute>()!.Policy);
-        Assert.Equal(Permissions.ViewSupport,typeof(SupportChatController).GetMethod("GetMessages")!.GetCustomAttribute<AuthorizeAttribute>()!.Policy);
+        foreach(var name in new[]{"AssignConversation","UpdateConversationStatus"})
+        {
+            Assert.Null(typeof(SupportChatController).GetMethod(name)!.GetCustomAttribute<AuthorizeAttribute>());
+            Assert.NotNull(typeof(SupportChatController).GetMethod(name)!.GetCustomAttribute<ServiceFilterAttribute>());
+        }
+        foreach(var name in new[]{"SendCustomerMessage","SendStaffMessage"})
+        {
+            Assert.Null(typeof(SupportChatController).GetMethod(name)!.GetCustomAttribute<AuthorizeAttribute>());
+            Assert.NotNull(typeof(SupportChatController).GetMethod(name)!.GetCustomAttribute<ServiceFilterAttribute>());
+        }
+        // Support read/write authorization runs fresh Policy B in the respective services.
+        Assert.Null(typeof(SupportChatController).GetMethod("GetMessages")!.GetCustomAttribute<AuthorizeAttribute>());
+        Assert.NotNull(typeof(SupportChatController).GetMethod("GetMessages")!.GetCustomAttribute<ServiceFilterAttribute>());
     }
     private static async Task Actor(AppDbContext db,string permission)
     {

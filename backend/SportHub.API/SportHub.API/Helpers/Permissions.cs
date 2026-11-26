@@ -100,6 +100,8 @@ namespace SportHub.API.Helpers
         // ==============================
         public const string ViewSupport = "VIEW_SUPPORT";
         public const string ManageSupport = "MANAGE_SUPPORT";
+        public const string ViewGeneralSupport = "VIEW_GENERAL_SUPPORT";
+        public const string ManageGeneralSupport = "MANAGE_GENERAL_SUPPORT";
 
         // ==============================
         // ALL PERMISSIONS
@@ -175,7 +177,9 @@ namespace SportHub.API.Helpers
 
             // Support
             ViewSupport,
-            ManageSupport
+            ManageSupport,
+            ViewGeneralSupport,
+            ManageGeneralSupport
         };
     }
 }

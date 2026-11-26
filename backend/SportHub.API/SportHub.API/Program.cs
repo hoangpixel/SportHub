@@ -90,8 +90,13 @@ builder.Services.AddSingleton<Microsoft.IdentityModel.Protocols.IConfigurationMa
 builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.AddScoped<IRoleService, RoleService>();
 builder.Services.AddScoped<ISportService, SportService>();
-builder.Services.AddScoped<ISupportChatService, SupportChatService>();
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
+// N3.3.1 infrastructure only. Existing Support controllers/workflows are not switched here.
+builder.Services.AddSupportInfrastructure();
+builder.Services.AddSupportReads();
+builder.Services.AddSupportCreation();
+builder.Services.AddSupportReplies();
+builder.Services.AddSupportAdministration();
 builder.Services.AddScoped<IEloRatingService, EloRatingService>();
 builder.Services.AddScoped<IUserSportRankService, UserSportRankService>();
 

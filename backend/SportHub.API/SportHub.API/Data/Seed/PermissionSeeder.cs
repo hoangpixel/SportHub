@@ -11,7 +11,14 @@ public static class PermissionSeeder
         PermissionCatalog.Validate();
         if(DefaultRolePermissions.Matrix.Values.Any(names=>names.Distinct().Count()!=names.Length||names.Any(name=>!Permissions.All.Contains(name))))
             throw new InvalidOperationException("Role defaults contain duplicate or unknown permissions.");
-        var names=(await context.Permissions.Select(p=>p.Name).ToListAsync()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // Read persisted names before staging anything. Database collation must not hide a
+        // case variant that ordinal authorization would reject. Never normalize existing rows.
+        var existingNames=await context.Permissions.AsNoTracking().Select(p=>p.Name).ToListAsync();
+        var canonical=Permissions.All.ToHashSet(StringComparer.Ordinal);
+        var caseInsensitive=Permissions.All.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if(existingNames.Any(name=>caseInsensitive.Contains(name)&&!canonical.Contains(name)))
+            throw new InvalidOperationException("Permission catalog casing drift requires owner review.");
+        var names=existingNames.ToHashSet(StringComparer.Ordinal);
         foreach(var name in Permissions.All)
             if(names.Add(name))context.Permissions.Add(new Permission {Name=name,Description=PermissionCatalog.Description(name,null),CreatedAt=DateTime.UtcNow});
         await context.SaveChangesAsync();

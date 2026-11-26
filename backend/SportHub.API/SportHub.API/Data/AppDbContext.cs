@@ -81,6 +81,8 @@ namespace SportHub.API.Data
             ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
+            Configurations.SupportDomainConfiguration.Configure(modelBuilder);
+            modelBuilder.ApplyConfiguration(new Configurations.SupportTournamentOwnershipConfiguration());
             modelBuilder.ApplyConfiguration(new Configurations.UserAuthProviderConfiguration());
             modelBuilder.ApplyConfiguration<PasswordResetChallenge>(new Configurations.PasswordResetConfiguration());
             modelBuilder.ApplyConfiguration<PasswordResetRateBucket>(new Configurations.PasswordResetConfiguration());
