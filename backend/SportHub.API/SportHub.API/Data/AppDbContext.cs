@@ -38,6 +38,7 @@ namespace SportHub.API.Data
         public DbSet<BookingDetail> BookingDetails { get; set; }
 
         public DbSet<Payment> Payments { get; set; }
+        public DbSet<PayOSWebhookEvent> PayOSWebhookEvents { get; set; }
         public DbSet<BookingRefund> BookingRefunds { get; set; }
 
         public DbSet<Voucher> Vouchers { get; set; }
@@ -311,6 +312,20 @@ namespace SportHub.API.Data
             modelBuilder.Entity<Review>().HasIndex(review => new { review.CourtId, review.IsHidden, review.CreatedAt });
             modelBuilder.Entity<Review>().HasOne<User>().WithMany().HasForeignKey(review => review.ModeratedByUserId).OnDelete(DeleteBehavior.Restrict);
             modelBuilder.Entity<VoucherUsage>().HasIndex(usage => usage.BookingId).IsUnique();
+            modelBuilder.Entity<Payment>().HasIndex(p => p.OrderCode).IsUnique();
+            modelBuilder.Entity<Payment>().HasIndex(p => p.PaymentLinkId).IsUnique();
+            modelBuilder.Entity<Payment>().Property(p => p.PaymentLinkId).HasMaxLength(100);
+            modelBuilder.Entity<Payment>().Property(p => p.CheckoutUrl).HasMaxLength(1000);
+            modelBuilder.Entity<Payment>().Property(p => p.ReconciliationReason).HasMaxLength(60);
+            modelBuilder.Entity<PayOSWebhookEvent>().HasIndex(e => e.EventKey).IsUnique();
+            modelBuilder.Entity<PayOSWebhookEvent>().Property(e => e.EventKey).HasMaxLength(64);
+            modelBuilder.Entity<PayOSWebhookEvent>().Property(e => e.PaymentLinkId).HasMaxLength(100);
+            modelBuilder.Entity<PayOSWebhookEvent>().Property(e => e.Reference).HasMaxLength(200);
+            modelBuilder.Entity<PayOSWebhookEvent>().Property(e => e.Code).HasMaxLength(30);
+            modelBuilder.Entity<PayOSWebhookEvent>().Property(e => e.Currency).HasMaxLength(10);
+            modelBuilder.Entity<PayOSWebhookEvent>().Property(e => e.ProviderTransactionTime).HasMaxLength(100);
+            modelBuilder.Entity<PayOSWebhookEvent>().Property(e => e.Outcome).HasMaxLength(60);
+            modelBuilder.Entity<PayOSWebhookEvent>().HasOne<Payment>().WithMany().HasForeignKey(e => e.PaymentId).OnDelete(DeleteBehavior.Restrict);
             modelBuilder.Entity<Payment>().Property(payment => payment.RequestId).HasMaxLength(36);
             modelBuilder.Entity<Payment>().HasIndex(payment => new { payment.BookingId, payment.RequestId }).IsUnique();
 

@@ -11,6 +11,7 @@ import AddressFilters from '@/components/shared/AddressFilters';
 import { getDistrict, getWard, sameLocation } from '@/services/venue-location';
 import { ScrollReveal } from '@/components/shared/ScrollReveal';
 import { VenueAreaMap } from '../components/venue-area-map';
+import { VenueRating } from '@/components/shared/venue-rating';
 
 const normalizeSearch = (value = '') =>
   value
@@ -70,8 +71,8 @@ export default function UserVenuesPage() {
             courtCount: v.totalCourts ?? 0,
             description: cleanVenueDescription(v.description),
             facilityList: getVenueActiveFacilityNames(v.id, v.description),
-            rating: null,
-            reviewCount: 0,
+            rating: v.averageRating ?? null,
+            reviewCount: v.publicReviewCount ?? 0,
           }));
           setVenuesList(apiVenues);
         } else {
@@ -380,6 +381,7 @@ export default function UserVenuesPage() {
                         <Link to={`/venues/${venue.id}`} className="font-bold text-base hover:underline block truncate">
                           {venue.name}
                         </Link>
+                        <VenueRating averageRating={venue.averageRating} publicReviewCount={venue.publicReviewCount} />
                         <p className="text-xs text-muted-foreground flex items-center gap-1">
                           <MapPin className="size-3.5 shrink-0 text-muted-foreground" />
                           {venue.district || venue.city || 'Việt Nam'}

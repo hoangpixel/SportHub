@@ -488,21 +488,48 @@ namespace SportHub.API.Migrations
                     b.Property<int>("BookingId")
                         .HasColumnType("int");
 
+                    b.Property<string>("CheckoutUrl")
+                        .HasMaxLength(1000)
+                        .HasColumnType("varchar(1000)");
+
                     b.Property<string>("InvalidationReason")
                         .HasMaxLength(30)
                         .HasColumnType("varchar(30)");
 
+                    b.Property<bool>("IsDemo")
+                        .HasColumnType("tinyint(1)");
+
                     b.Property<bool>("IsMock")
                         .HasColumnType("tinyint(1)");
 
+                    b.Property<long?>("OrderCode")
+                        .HasColumnType("bigint");
+
                     b.Property<DateTime?>("PaidAt")
                         .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("PaymentExpiresAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("PaymentLinkId")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
 
                     b.Property<int>("PaymentMethod")
                         .HasColumnType("int");
 
                     b.Property<int>("PriceRevision")
                         .HasColumnType("int");
+
+                    b.Property<string>("QrCode")
+                        .HasColumnType("longtext");
+
+                    b.Property<decimal>("ReceivedAmount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("ReconciliationReason")
+                        .HasMaxLength(60)
+                        .HasColumnType("varchar(60)");
 
                     b.Property<string>("RequestId")
                         .HasMaxLength(36)
@@ -512,6 +539,12 @@ namespace SportHub.API.Migrations
                         .HasColumnType("int");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("OrderCode")
+                        .IsUnique();
+
+                    b.HasIndex("PaymentLinkId")
+                        .IsUnique();
 
                     b.HasIndex("BookingId", "RequestId")
                         .IsUnique();
@@ -579,6 +612,9 @@ namespace SportHub.API.Migrations
 
                     b.Property<int>("Rating")
                         .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime(6)");
 
                     b.Property<int>("UserId")
                         .HasColumnType("int");
@@ -674,8 +710,8 @@ namespace SportHub.API.Migrations
 
                     b.Property<string>("Status")
                         .IsRequired()
-                        .HasMaxLength(30)
                         .ValueGeneratedOnAdd()
+                        .HasMaxLength(30)
                         .HasColumnType("varchar(30)")
                         .HasDefaultValueSql("('ACTIVE')");
 
@@ -1634,6 +1670,7 @@ namespace SportHub.API.Migrations
                 {
                     b.Navigation("VoucherUsages");
                 });
+
             modelBuilder.Entity("SportHub.API.Entities.RankSeason", b =>
                 {
                     b.Property<int>("Id")
@@ -2169,6 +2206,77 @@ namespace SportHub.API.Migrations
             modelBuilder.Entity("SportHub.API.Entities.RankSeason", b =>
                 {
                     b.Navigation("Results");
+                });
+
+            modelBuilder.Entity("SportHub.API.Entities.PayOSWebhookEvent", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("varchar(10)");
+
+                    b.Property<string>("EventKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<long>("OrderCode")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("varchar(60)");
+
+                    b.Property<int?>("PaymentId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PaymentLinkId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("ProviderTransactionTime")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<DateTime>("ReceivedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Reference")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EventKey")
+                        .IsUnique();
+
+                    b.HasIndex("PaymentId");
+
+                    b.ToTable("PayOSWebhookEvents");
+                });
+
+            modelBuilder.Entity("SportHub.API.Entities.PayOSWebhookEvent", b =>
+                {
+                    b.HasOne("SportHub.API.Entities.Payment", null)
+                        .WithMany()
+                        .HasForeignKey("PaymentId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 #pragma warning restore 612, 618
         }

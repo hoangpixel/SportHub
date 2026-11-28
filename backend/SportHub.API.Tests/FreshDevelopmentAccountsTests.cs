@@ -123,11 +123,11 @@ public sealed class FreshDevelopmentAccountsTests
     [Fact]
     public void FreshnessRequiresEveryBusinessTableIncludingSupplementalTablesToBeEmpty()
     {
-        var tables = Tables(); Assert.Equal(43, tables.Length);
+        var tables = Tables(); Assert.Equal(44, tables.Length);
         var counts = tables.Except(["Roles", "Permissions", "RolePermissions", "__EFMigrationsHistory"], StringComparer.OrdinalIgnoreCase)
             .ToDictionary(t => t, _ => 0L, StringComparer.OrdinalIgnoreCase);
         FreshDevelopmentAccountsInitializer.RequireFresh(tables, counts);
-        foreach (var table in new[] { "Users", "UserProfiles", "UserRoles", "Sports", "UserSportRanks", "RankSeasons", "Teams", "tournaments", "matches", "booking_match_occupancy", "Bookings", "Payments", "BookingRefunds", "Conversations" })
+        foreach (var table in new[] { "Users", "UserProfiles", "UserRoles", "Sports", "UserSportRanks", "RankSeasons", "Teams", "tournaments", "matches", "booking_match_occupancy", "Bookings", "Payments", "PayOSWebhookEvents", "BookingRefunds", "Conversations" })
         {
             counts[table] = 1;
             Assert.Throws<InvalidOperationException>(() => FreshDevelopmentAccountsInitializer.RequireFresh(tables, counts));

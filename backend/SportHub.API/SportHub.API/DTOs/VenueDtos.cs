@@ -19,6 +19,8 @@
         public string? PhoneNumber { get; set; }
         public bool IsActive { get; set; }
         public int TotalCourts { get; set; }
+        public decimal? AverageRating { get; set; }
+        public int PublicReviewCount { get; set; }
         public string? Ward { get; set; }
         public TimeSpan? OpenTime { get; set; }
         public TimeSpan? CloseTime { get; set; }

@@ -7,6 +7,8 @@
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../tools/SportHub.SchemaUpgrade/SchemaSnapshot.cs" Link="SchemaUpgrade/SchemaSnapshot.cs" />
+    <Compile Include="../../tools/SportHub.SchemaUpgrade/VerifiedMigrationsAssembly.cs" Link="SchemaUpgrade/VerifiedMigrationsAssembly.cs" />
     <Compile Include="../../tests/SportHub.RankSeasons.Phase11.Verify/E2EFixtureOwnership.cs" Link="Verification/E2EFixtureOwnership.cs" />
     <Compile Include="../../tests/SportHub.RankSeasons.Phase11.Verify/Harness*.cs" Link="Verification/%(Filename)%(Extension)" />
     <Compile Include="../../tests/SportHub.StageA.ReadOnly/StageAReadOnlyPolicy.cs" Link="Verification/StageAReadOnlyPolicy.cs" />

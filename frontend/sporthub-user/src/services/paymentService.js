@@ -19,3 +19,15 @@ export async function completeMockPayment(bookingId, paymentId, result) {
   return receipt((await axiosClient.post('/bookings/' + bookingId + '/payment/attempts/' + paymentId + '/mock-result', { result })).data);
 }
 
+
+export async function startPayOSPayment(bookingId, priceRevision, expectedTotal) {
+  return receipt((await axiosClient.post('/bookings/' + bookingId + '/payment/payos', { priceRevision, expectedTotal })).data);
+}
+
+export function newerPaymentReceipt(current, next) {
+  if (!current || current.bookingId !== next.bookingId) return next;
+  if ((current.priceRevision ?? 0) > (next.priceRevision ?? 0)) return current;
+  if (current.payment?.status === 'SUCCESS' && next.payment?.status !== 'SUCCESS') return current;
+  if (Date.parse(current.serverNowUtc) > Date.parse(next.serverNowUtc)) return current;
+  return next;
+}

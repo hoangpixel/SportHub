@@ -1,38 +1,233 @@
-import { useEffect, useState } from 'react';
+﻿import { useEffect, useRef, useState } from 'react';
+import { Eye, EyeOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { PageHeader } from '@/components/shared';
-import { getManagedReviews, setReviewVisibility, reviewError } from '@/services/reviewService';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { PageHeader, Stars, StatusBadge } from '@/components/shared';
+import { getCourtReviews, getManagedReviews, getManagedReviewFilters, setReviewVisibility, reviewError } from '@/services/reviewService';
+
+const PAGE_SIZE = 20;
+
+function CourtPublicSummary({ courtId, revision }) {
+  const [summary, setSummary] = useState({ loading: true, data: null, error: '' });
+  useEffect(() => {
+    let active = true;
+    setSummary({ loading: true, data: null, error: '' });
+    // The public endpoint computes total/average before paging. One item is sufficient.
+    getCourtReviews(Number(courtId), 0, 1)
+      .then(data => { if (active) setSummary({ loading: false, data, error: '' }); })
+      .catch(failure => { if (active) setSummary({ loading: false, data: null, error: reviewError(failure) }); });
+    return () => { active = false; };
+  }, [courtId, revision]);
+
+  return <div aria-label="Thống kê đánh giá công khai của sân" className="min-w-0 text-sm text-foreground sm:ml-auto" aria-live="polite" aria-busy={summary.loading}>
+    {summary.loading ? <p className="text-sm text-muted-foreground">Đang tải điểm đánh giá…</p>
+      : summary.error ? <p role="alert" className="text-sm text-destructive">Chưa tải được thống kê công khai. {summary.error}</p>
+      : summary.data.total > 0 ? <div className="flex flex-wrap items-center gap-1.5">
+        <span aria-hidden="true" className="text-base leading-none text-warning">★</span>
+        <strong className="font-mono font-bold">{Number(summary.data.averageRating).toLocaleString('vi-VN', { maximumFractionDigits: 2 })}/5</strong>
+        <span className="text-foreground">· {summary.data.total} đánh giá công khai</span>
+      </div> : <p className="text-sm text-foreground">Chưa có điểm đánh giá</p>}
+  </div>;
+}
 
 export default function ReviewsPage() {
   const [page, setPage] = useState({ items: [], total: 0 });
   const [skip, setSkip] = useState(0);
-  const [reasons, setReasons] = useState({});
-  const [busy, setBusy] = useState(null);
+  const [venueId, setVenueId] = useState('all');
+  const [courtId, setCourtId] = useState('all');
+  const [rating, setRating] = useState('all');
+  const [publicRevision, setPublicRevision] = useState(0);
+  const [options, setOptions] = useState({ venues: [], courts: [] });
+  const [optionsLoading, setOptionsLoading] = useState(true);
+  const [optionsError, setOptionsError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [selected, setSelected] = useState(null);
+  const [reason, setReason] = useState('');
+  const [expanded, setExpanded] = useState({});
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const load = () => getManagedReviews(skip).then(setPage);
-  useEffect(() => { let active = true; setError(''); getManagedReviews(skip).then(data => { if (active) setPage(data); }).catch(failure => { if (active) setError(reviewError(failure)); }); return () => { active = false; }; }, [skip]);
-  const moderate = async review => {
-    if (busy != null) return;
-    setBusy(review.id); setError('');
-    try { await setReviewVisibility(review.id, !review.isHidden, reasons[review.id]); await load(); }
-    catch (failure) { setError(reviewError(failure)); }
-    finally { setBusy(null); }
+  const [dialogError, setDialogError] = useState('');
+  const [notice, setNotice] = useState('');
+  const inFlight = useRef(false);
+  const opener = useRef(null);
+  const filters = {
+    ...(venueId !== 'all' ? { venueId: Number(venueId) } : {}),
+    ...(courtId !== 'all' ? { courtId: Number(courtId) } : {}),
+    ...(rating !== 'all' ? { rating: Number(rating) } : {}),
   };
+  const availableCourts = options.courts.filter(court => venueId === 'all' || String(court.venueId) === venueId);
+
+  useEffect(() => {
+    let active = true;
+    getManagedReviewFilters().then(data => { if (active) setOptions(data); })
+      .catch(failure => { if (active) setOptionsError('Chưa tải được bộ lọc cơ sở và sân. ' + reviewError(failure)); })
+      .finally(() => { if (active) setOptionsLoading(false); });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true); setError(''); setExpanded({});
+    getManagedReviews(skip, PAGE_SIZE, filters)
+      .then(data => { if (active) setPage(data); })
+      .catch(failure => { if (active) { setPage({ items: [], total: 0 }); setError(reviewError(failure)); } })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [skip, venueId, courtId, rating]);
+
+  const changeFilter = (field, value) => {
+    if (inFlight.current) return;
+    if (field === 'venue') { setVenueId(value); setCourtId('all'); }
+    if (field === 'court') setCourtId(value);
+    if (field === 'rating') setRating(value);
+    setSkip(0); setNotice('');
+  };
+
+  const openModeration = (review, event) => {
+    opener.current = event.currentTarget;
+    setSelected(review); setReason(''); setDialogError(''); setNotice('');
+  };
+  const closeModeration = () => {
+    if (inFlight.current) return;
+    setSelected(null); setReason(''); setDialogError('');
+  };
+  const moderate = async event => {
+    event.preventDefault();
+    const nextReason = reason.trim();
+    if (inFlight.current || !selected || !nextReason || nextReason.length > 500) return;
+    inFlight.current = true; setBusy(true); setDialogError(''); setError('');
+    try {
+      await setReviewVisibility(selected.id, !selected.isHidden, nextReason);
+      setPublicRevision(current => current + 1);
+      setNotice(selected.isHidden ? 'Đã hiển thị lại đánh giá.' : 'Đã ẩn đánh giá khỏi trang công khai.');
+      setSelected(null); setReason('');
+      try { setPage(await getManagedReviews(skip, PAGE_SIZE, filters)); }
+      catch (failure) { setError('Đã lưu thay đổi nhưng chưa tải lại được danh sách. ' + reviewError(failure)); }
+    } catch (failure) { setDialogError(reviewError(failure)); }
+    finally { inFlight.current = false; setBusy(false); }
+  };
+
   return <>
-    <PageHeader title="Kiểm duyệt đánh giá" description="Dữ liệu thật · quyền MODERATE_REVIEWS · ẩn/hiện không xóa đánh giá hoặc cho khách gửi lần hai" />
-    {error && <p role="alert" className="text-destructive mb-4">{error}</p>}
-    <p className="mb-4 text-sm">{page.total} đánh giá. Điểm công khai chỉ tính các đánh giá đang hiển thị; thống kê lấy lại từ server.</p>
-    <div className="space-y-4">{page.items.map(review => <Card key={review.id}><CardContent className="p-5 space-y-3 text-sm">
-      <div className="flex justify-between gap-3"><h2 className="font-bold">{review.venueName} · {review.courtName}</h2><span>{review.rating}/5 · {review.isHidden ? 'Đã ẩn' : 'Công khai'}</span></div>
-      <p className="font-mono text-xs">Review #{review.id} · Booking #{review.bookingId}</p>
-      <p className="whitespace-pre-wrap break-words">{review.comment || 'Không có nhận xét'}</p>
-      {review.moderationReason && <p className="text-muted-foreground">Lý do gần nhất: {review.moderationReason}</p>}
-      <label className="block">Lý do kiểm duyệt (1–500 ký tự)<Input maxLength={500} value={reasons[review.id] || ''} onChange={event => setReasons({ ...reasons, [review.id]: event.target.value })} /></label>
-      <Button variant="outline" disabled={busy != null || !reasons[review.id]?.trim()} onClick={() => moderate(review)}>{review.isHidden ? 'Hiện lại đánh giá' : 'Ẩn đánh giá'}</Button>
-    </CardContent></Card>)}</div>
-    {!page.items.length && <p>Chưa có đánh giá trong trang dữ liệu này.</p>}
-    <div className="flex gap-3 my-4"><Button variant="outline" disabled={!skip || busy != null} onClick={() => setSkip(skip - 20)}>Trước</Button><Button variant="outline" disabled={skip + 20 >= page.total || busy != null} onClick={() => setSkip(skip + 20)}>Sau</Button></div>
+    <PageHeader title="Kiểm duyệt đánh giá" description="Xem phản hồi của khách hàng và quản lý nội dung hiển thị công khai." />
+    {error && <p role="alert" className="mb-4 text-sm text-destructive">{error}</p>}
+    {notice && <p role="status" className="mb-4 text-sm text-success">{notice}</p>}
+    <Card className="min-w-0">
+      <CardHeader className="border-b">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+            Danh sách đánh giá
+            <span className="rounded-md bg-muted px-2 py-0.5 font-mono text-xs font-medium text-muted-foreground" aria-live="polite">{page.total} kết quả</span>
+          </CardTitle>
+          {courtId !== 'all' && <CourtPublicSummary key={courtId} courtId={courtId} revision={publicRevision} />}
+        </div>
+      </CardHeader>
+      <CardContent className="min-w-0 p-0">
+        <div className="grid gap-3 border-b px-4 py-4 sm:grid-cols-3" aria-label="Bộ lọc đánh giá">
+          <div className="min-w-0 space-y-2">
+            <Label htmlFor="review-venue-filter">Cơ sở</Label>
+            <Select value={venueId} onValueChange={value => changeFilter('venue', value)} disabled={busy || optionsLoading || !!optionsError}>
+              <SelectTrigger id="review-venue-filter" className="bg-card"><SelectValue>{venueId === 'all' ? 'Tất cả cơ sở' : options.venues.find(venue => String(venue.id) === venueId)?.name}</SelectValue></SelectTrigger>
+              <SelectContent><SelectItem value="all">Tất cả cơ sở</SelectItem>{options.venues.map(venue => <SelectItem key={venue.id} value={String(venue.id)}>{venue.name}</SelectItem>)}</SelectContent>
+            </Select>
+          </div>
+          <div className="min-w-0 space-y-2">
+            <Label htmlFor="review-court-filter">Sân</Label>
+            <Select value={courtId} onValueChange={value => changeFilter('court', value)} disabled={busy || optionsLoading || !!optionsError}>
+              <SelectTrigger id="review-court-filter" className="bg-card"><SelectValue>{courtId === 'all' ? 'Tất cả sân' : availableCourts.find(court => String(court.id) === courtId)?.name}</SelectValue></SelectTrigger>
+              <SelectContent><SelectItem value="all">Tất cả sân</SelectItem>{availableCourts.map(court => <SelectItem key={court.id} value={String(court.id)}>{court.name}</SelectItem>)}</SelectContent>
+            </Select>
+          </div>
+          <div className="min-w-0 space-y-2">
+            <Label htmlFor="review-rating-filter">Số sao</Label>
+            <Select value={rating} onValueChange={value => changeFilter('rating', value)} disabled={busy}>
+              <SelectTrigger id="review-rating-filter" className="bg-card"><SelectValue>{rating === 'all' ? 'Tất cả số sao' : rating + ' sao'}</SelectValue></SelectTrigger>
+              <SelectContent><SelectItem value="all">Tất cả số sao</SelectItem>{[1, 2, 3, 4, 5].map(stars => <SelectItem key={stars} value={String(stars)}>{stars} sao</SelectItem>)}</SelectContent>
+            </Select>
+          </div>
+          {optionsError && <p role="alert" className="text-sm text-destructive sm:col-span-3">{optionsError}</p>}
+        </div>
+        <Table className="min-w-[860px] table-fixed" aria-label="Danh sách đánh giá" aria-busy={loading || busy}>
+          <TableHeader><TableRow>
+            <TableHead className="w-[24%] pl-4">Cơ sở / Sân</TableHead>
+            <TableHead className="w-[34%]">Đánh giá</TableHead>
+            <TableHead className="w-[13%]">Mã đặt sân</TableHead>
+            <TableHead className="w-[12%]">Trạng thái</TableHead>
+            <TableHead className="w-[17%] pr-4 text-right">Thao tác</TableHead>
+          </TableRow></TableHeader>
+          <TableBody>
+            {loading ? <TableRow><TableCell colSpan={5} className="py-12 text-center text-muted-foreground" role="status">Đang tải đánh giá…</TableCell></TableRow>
+              : page.items.map(review => {
+                const isExpanded = !!expanded[review.id];
+                const isLong = review.comment && (review.comment.length > 180 || review.comment.split('\n').length > 3);
+                return <TableRow key={review.id}>
+                  <TableCell className="whitespace-normal py-4 pl-4 align-top">
+                    <p className="font-medium break-words">{review.venueName}</p>
+                    <p className="mt-1 text-xs text-muted-foreground break-words">{review.courtName}</p>
+                  </TableCell>
+                  <TableCell className="whitespace-normal py-4 align-top">
+                    <div className="mb-2 flex items-center gap-2"><Stars value={review.rating} /><span className="font-mono text-xs font-semibold">{review.rating}/5</span></div>
+                    <p id={'review-comment-' + review.id} className={'whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed' + (isLong && !isExpanded ? ' line-clamp-3' : '')}>{review.comment || 'Không có nhận xét'}</p>
+                    {review.updatedAtUtc && <p className="mt-1 text-xs text-muted-foreground">Đã chỉnh sửa</p>}
+                    {isLong && <Button variant="link" size="sm" className="mt-1 h-auto px-0 py-0 text-xs" aria-expanded={isExpanded} aria-controls={'review-comment-' + review.id}
+                      onClick={() => setExpanded(current => ({ ...current, [review.id]: !current[review.id] }))}>{isExpanded ? 'Thu gọn' : 'Xem thêm'}</Button>}
+                  </TableCell>
+                  <TableCell className="py-4 align-top font-mono text-xs font-semibold">{review.bookingCode || '#' + review.bookingId}</TableCell>
+                  <TableCell className="py-4 align-top"><StatusBadge tone={review.isHidden ? 'neutral' : 'success'}>{review.isHidden ? 'Đã ẩn' : 'Công khai'}</StatusBadge></TableCell>
+                  <TableCell className="py-4 pr-4 text-right align-top">
+                    <Button variant="outline" size="sm" disabled={busy} onClick={event => openModeration(review, event)}>
+                      {review.isHidden ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />}
+                      {review.isHidden ? 'Hiện lại' : 'Ẩn đánh giá'}
+                    </Button>
+                  </TableCell>
+                </TableRow>;
+              })}
+            {!loading && !page.items.length && <TableRow><TableCell colSpan={5} className="py-12 text-center text-muted-foreground">{error ? 'Chưa tải được danh sách đánh giá.' : 'Không có đánh giá phù hợp'}</TableCell></TableRow>}
+          </TableBody>
+        </Table>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3">
+          <p className="text-xs text-muted-foreground">{page.total ? `${skip + 1}–${Math.min(skip + PAGE_SIZE, page.total)} trên ${page.total} đánh giá` : '0 đánh giá'}</p>
+          <nav aria-label="Phân trang đánh giá" className="flex items-center gap-2">
+            <Button variant="outline" size="sm" disabled={!skip || busy || loading} onClick={() => setSkip(Math.max(0, skip - PAGE_SIZE))}>Trước</Button>
+            <span className="px-1 text-xs text-muted-foreground">Trang {Math.floor(skip / PAGE_SIZE) + 1}</span>
+            <Button variant="outline" size="sm" disabled={skip + PAGE_SIZE >= page.total || busy || loading} onClick={() => setSkip(skip + PAGE_SIZE)}>Sau</Button>
+          </nav>
+        </div>
+      </CardContent>
+    </Card>
+
+    <Dialog open={!!selected} onOpenChange={open => { if (!open) closeModeration(); }}>
+      <DialogContent finalFocus={opener} showCloseButton={!busy}>
+        <DialogHeader>
+          <DialogTitle>{selected?.isHidden ? 'Hiện lại đánh giá' : 'Ẩn đánh giá'}</DialogTitle>
+          <DialogDescription>{selected?.isHidden ? 'Đánh giá sẽ xuất hiện lại trên trang sân.' : 'Đánh giá sẽ tạm ngừng hiển thị trên trang sân.'} Nhập lý do để lưu thay đổi.</DialogDescription>
+        </DialogHeader>
+        {selected && <form onSubmit={moderate} className="space-y-4">
+          <div className="rounded-lg border bg-muted/30 p-3 text-sm">
+            <p className="font-medium">{selected.courtName}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{selected.venueName} · Đặt sân {selected.bookingCode || '#' + selected.bookingId} · {selected.rating}/5 sao</p>
+          </div>
+          {selected.moderationReason && <div className="space-y-1 text-sm">
+            <p className="font-medium">Lý do trước đó</p>
+            <p className="whitespace-pre-wrap break-words rounded-lg bg-muted p-3 text-muted-foreground">{selected.moderationReason}</p>
+          </div>}
+          <div className="space-y-2">
+            <Label htmlFor="review-moderation-reason">Lý do mới <span className="font-normal text-muted-foreground">(bắt buộc)</span></Label>
+            <Textarea id="review-moderation-reason" required maxLength={500} rows={4} disabled={busy} value={reason}
+              placeholder="Nhập lý do kiểm duyệt…" aria-describedby="review-reason-hint" onChange={event => setReason(event.target.value)} />
+            <p id="review-reason-hint" className="text-xs text-muted-foreground">1–500 ký tự · {reason.length}/500</p>
+          </div>
+          {dialogError && <p role="alert" className="text-sm text-destructive">{dialogError}</p>}
+          <DialogFooter>
+            <Button variant="outline" type="button" disabled={busy} onClick={closeModeration}>Hủy</Button>
+            <Button type="submit" disabled={busy || !reason.trim()}>{busy ? 'Đang lưu…' : selected.isHidden ? 'Hiện lại' : 'Ẩn đánh giá'}</Button>
+          </DialogFooter>
+        </form>}
+      </DialogContent>
+    </Dialog>
   </>;
 }

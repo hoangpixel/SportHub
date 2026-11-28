@@ -83,6 +83,7 @@ export default function UserMyBookingsPage() {
                 <p className="text-xs text-muted-foreground flex items-center gap-1"><MapPin className="size-3.5" />{booking.slots[0]?.venueName}</p>
                 <p className="text-xs font-mono flex gap-2 items-center"><Calendar className="size-3.5" />{booking.bookingDate?.slice(0, 10)} · {booking.status}</p>
                 {booking.review && <p className="text-xs">Đã đánh giá {booking.review.rating}/5 sao</p>}
+                {booking.review?.updatedAtUtc && <p className="text-xs text-muted-foreground">Đã chỉnh sửa</p>}
                 {booking.status === 'PENDING' && <BookingHold deadline={booking.holdExpiresAtUtc} serverNow={booking.serverNowUtc} onExpired={() => refreshBooking(booking.id)} />}
               </div>
               <div className="space-y-3 sm:text-right">
@@ -93,6 +94,7 @@ export default function UserMyBookingsPage() {
                   {['CONFIRMED', 'CANCELLED'].includes(booking.status) && <Button asChild size="sm" variant="outline"><Link to={'/payment?bookingId=' + booking.id}>Thanh toán / hủy và hoàn mô phỏng</Link></Button>}
                   {booking.status === 'EXPIRED' && <Button asChild size="sm" variant="outline"><Link to="/venues">Chọn lại slot</Link></Button>}
                   {(booking.canReview || booking.review) && <Button asChild size="sm" variant="outline"><Link to={'/review-court?bookingId=' + booking.id}>{booking.review ? 'Xem đánh giá' : 'Viết đánh giá'}</Link></Button>}
+                  {booking.review && <Button asChild size="sm" variant="outline"><Link to={'/review-court?bookingId=' + booking.id + '&edit=1'}>Sửa đánh giá</Link></Button>}
                   <Button size="sm" variant="ghost" onClick={() => detail(booking.id)}>Chi tiết <ChevronRight className="size-4" /></Button>
                 </div>
               </div>

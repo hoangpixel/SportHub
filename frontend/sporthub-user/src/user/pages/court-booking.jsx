@@ -9,8 +9,6 @@ import { cn } from '@/services/utils';
 import { showToast } from '@/services/toast';
 import { expandBookingCellGroups, getSelectedBookingSlots } from '@/services/bookingSelection';
 import './court-booking.css';
-import { CourtReviews } from '@/components/shared/court-reviews';
-import RecurringBookingPreview from '@/components/shared/recurring-booking-preview';
 
 // Sinh danh sách 7 ngày tiếp theo từ hôm nay
 function generateUpcomingDays(now) {
@@ -475,7 +473,7 @@ export default function UserCourtBookingPage() {
   }
 
   return (
-    <div className="py-6 bg-background select-none min-h-[85vh]">
+    <div className="court-booking-page py-6 bg-background select-none min-h-[85vh]">
       {availabilityError && <p role="alert" className="p-4 text-destructive">{availabilityError} <Button onClick={() => setRevision(value => value + 1)}>Thử lại</Button></p>}
       {!isLoadingAvail && !availabilityError && masterTimelineSlots.length === 0 && <p role="status" className="p-4">Chưa có khung giờ mở bán.</p>}
       <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8 space-y-5">
@@ -658,7 +656,7 @@ export default function UserCourtBookingPage() {
                 onTouchMove={handleTouchMove}
                 onTouchEnd={handleTouchEnd}
               >
-                <table className="schedule-matrix border-collapse min-w-max text-xs">
+                <table className="border-collapse min-w-max text-xs">
                   {/* Trục thời gian Header (5:00, 5:30, 6:00, 6:30, 7:00...) */}
                   <thead>
                     <tr className="bg-[#eaf6f7] dark:bg-[#132c30] border-b border-border/80">
@@ -670,27 +668,25 @@ export default function UserCourtBookingPage() {
                       {/* Các cột mốc thời gian 30 phút - Độ rộng cố định rõ ràng */}
                       {displayedSlots.map((slot) => {
                         const isCurrentSlot = currentDay.isToday && nowTimeStr >= slot.start && nowTimeStr < slot.end;
-                        const isPeak = allCourts.some(court => getCellData(court, slot.index).isPeak === true);
 
                         return (
                           <th
                             key={slot.index}
                             data-time-slot-id={slot.id}
                             data-current={isCurrentSlot || undefined}
-                            data-peak={isPeak || undefined}
                             style={{ minWidth: `${colWidth}px`, width: `${colWidth}px` }}
                             className={cn(
-                              "px-1 py-1.5 text-center font-mono text-xs border-r border-border/50 whitespace-nowrap overflow-hidden transition-colors",
-                              isPeak
-                                ? "schedule-peak-header font-extrabold"
-                                : "text-muted-foreground font-bold"
+                              "px-1 py-2 text-center font-mono text-xs border-r whitespace-nowrap overflow-hidden transition-all",
+                              isCurrentSlot
+                                ? "bg-emerald-600 text-white font-black border-r-emerald-500 shadow-sm"
+                                : "text-emerald-950 dark:text-emerald-200 border-border/50 font-bold"
                             )}
                             title={isCurrentSlot ? `Bây giờ (${slot.label})` : slot.label}
                           >
                             <div className="flex flex-col items-center justify-center leading-tight">
                               {isCurrentSlot && (
-                                <span className="text-[9px] uppercase tracking-wider bg-emerald-600 text-white font-black px-1.5 py-0.2 rounded-full flex items-center gap-1 mb-0.5">
-                                  <span className="size-1 rounded-full bg-white"></span>
+                                <span className="text-[9px] uppercase tracking-wider bg-white text-emerald-800 font-black px-1.5 py-0.5 rounded-full flex items-center gap-1 mb-0.5 shadow-2xs animate-pulse">
+                                  <span className="size-1.5 rounded-full bg-red-500"></span>
                                   Hiện tại
                                 </span>
                               )}
@@ -754,8 +750,7 @@ export default function UserCourtBookingPage() {
                                 style={{ minWidth: `${colWidth}px`, width: `${colWidth}px` }}
                                 className={cn(
                                   "p-0 border-r border-border/40 text-center relative h-14",
-                                  isPeak ? 'schedule-peak-cell'
-                                    : isCurrentSlot && !isSelected && !inDragRange && "bg-emerald-500/5 dark:bg-emerald-500/10"
+                                  isCurrentSlot && !isSelected && !inDragRange && "bg-emerald-500/5 dark:bg-emerald-500/10"
                                 )}
                               >
                                 {cell.status !== 'available' ? (
@@ -814,27 +809,20 @@ export default function UserCourtBookingPage() {
         <div className="flex flex-wrap items-center justify-between gap-4 text-xs text-muted-foreground pt-1">
           <div className="flex items-center gap-4 flex-wrap">
             <span className="flex items-center gap-1.5">
-              <span className="size-3 rounded-sm border border-emerald-400 bg-emerald-50 dark:bg-emerald-950"></span> Còn trống (+)
-            </span>
-            <span className="flex items-center gap-1.5" title="Giờ cao điểm do cơ sở cấu hình; giá hiển thị đã là giá của khung giờ, không cộng thêm phụ phí.">
-              <span className="schedule-peak-swatch size-2.5 rounded-full"></span> Cao điểm (đã lưu)
+              <span className="size-3 rounded-sm border border-border bg-card"></span> Còn trống
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="size-3 rounded-sm bg-emerald-700 text-white text-[9px] text-center">✓</span> Đang chọn
+              <span className="size-3 rounded-sm bg-emerald-600"></span> Đang chọn
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="size-3 rounded-sm border border-dashed border-white bg-emerald-700"></span> Đang kéo chuột
+              <span className="size-3 rounded-sm bg-blue-600"></span> Đang kéo chuột
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="size-3 rounded-sm bg-muted/80"></span> Đã có lịch
+              <span className="size-3 rounded-sm bg-muted/80"></span> Đã đặt
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="size-3 rounded-sm bg-muted/30 border border-border text-[9px] flex items-center justify-center text-muted-foreground/60 font-bold">✕</span> Đã qua giờ
+              <span className="size-3 rounded-sm bg-muted/30 border border-border text-[9px] flex items-center justify-center text-muted-foreground/60 font-bold">✕</span> Đã qua
             </span>
-            <span>Đang trong giờ</span>
-            <span>Không khả dụng / Không mở bán</span>
-            <span>Chưa có giá</span>
-            <span>Không có dữ liệu</span>
             <span className="flex items-center gap-1.5">
               <span className="size-3 rounded-sm bg-emerald-600 text-[8px] text-white flex items-center justify-center font-bold">●</span> Giờ hiện tại
             </span>
@@ -846,9 +834,6 @@ export default function UserCourtBookingPage() {
         </div>
 
         {/* THANH TỔNG KẾT ĐẶT SÂN & TIẾP TỤC (STICKY BOTTOM BAR) */}
-        <RecurringBookingPreview courts={allCourts} courtId={currentCourt.id} date={currentDay.dateStr} />
-        <CourtReviews courtId={currentCourt?.id} />
-
         <div className="sticky bottom-4 z-30 bg-card/95 backdrop-blur-md border border-border p-4 rounded-2xl shadow-xl flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div className="flex items-center gap-4">
             <div className="size-11 rounded-xl bg-primary/10 text-primary flex items-center justify-center font-bold text-lg shrink-0">

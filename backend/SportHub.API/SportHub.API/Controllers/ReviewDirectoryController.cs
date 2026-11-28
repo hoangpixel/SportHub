@@ -14,7 +14,10 @@ public sealed class ReviewDirectoryController(ReviewDirectoryService reviews) : 
     [AllowAnonymous, HttpGet("courts/{courtId:int}/reviews")]
     public Task<IActionResult> Public(int courtId, int skip = 0, int take = 10) => Execute(async () => await reviews.PublicAsync(courtId, skip, take));
     [Authorize(Policy = Permissions.ModerateReviews), HttpGet("admin/reviews")]
-    public Task<IActionResult> Managed(int skip = 0, int take = 20) => Execute(async () => await reviews.ManagedAsync(skip, take));
+    public Task<IActionResult> Managed(int skip = 0, int take = 20, int? venueId = null, int? courtId = null, int? rating = null) =>
+        Execute(async () => await reviews.ManagedAsync(skip, take, venueId, courtId, rating));
+    [Authorize(Policy = Permissions.ModerateReviews), HttpGet("admin/reviews/filters")]
+    public Task<IActionResult> Filters() => Execute(async () => await reviews.FilterOptionsAsync());
     [Authorize(Policy = Permissions.ModerateReviews), HttpPatch("admin/reviews/{id:int}/visibility")]
     public Task<IActionResult> Visibility(int id, ReviewVisibilityRequest request) => Execute(async () =>
     {

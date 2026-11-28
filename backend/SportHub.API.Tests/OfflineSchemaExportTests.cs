@@ -18,9 +18,9 @@ public sealed class OfflineSchemaExportTests
         var connection = context.Database.GetDbConnection();
         Assert.Equal(ConnectionState.Closed, connection.State);
         var migrations = context.Database.GetMigrations().ToArray();
-        Assert.Equal(29, migrations.Length);
-        Assert.Equal("20261119082232_PersistCourtPricePeakHours", migrations[^4]);
-        Assert.Equal("20261121120000_AddCourtBookingSchema", migrations[^1]);
+        Assert.Equal(31, migrations.Length);
+        Assert.Equal("20261119082232_PersistCourtPricePeakHours", migrations[^6]);
+        Assert.Equal("20261127093647_AddReviewEditTimestamp", migrations[^1]);
         var sql = context.GetService<IMigrator>().GenerateScript();
         Assert.Equal(ConnectionState.Closed, connection.State);
         Assert.DoesNotContain("CREATE DATABASE", sql, StringComparison.OrdinalIgnoreCase);

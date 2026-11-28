@@ -43,9 +43,11 @@ public sealed class DatabaseMigrationTests
             "20261115182749_CompletePrivateBookingModules",
             "20261119082232_PersistCourtPricePeakHours",
             "20261119110000_PreserveUc07MatchOccupancy",
-            "20261121120000_AddCourtBookingSchema"
+            "20261121120000_AddCourtBookingSchema",
+            "20261127064707_AddPayOSPayments",
+            "20261127093647_AddReviewEditTimestamp"
         }, context.Database.GetMigrations().Where(name => !name.EndsWith("_AddRankSeasonsAndSeasonResults") && !name.EndsWith("_AddSeasonEnrollmentsAndResultSequence") && !name.EndsWith("_AddSeasonEnrollmentActivationProof") && !name.EndsWith("_AddRankSeasonVoidLifecycle") && !name.EndsWith("_AddRankSeasonLifecycleAudits") && !name.EndsWith("_AddRankSeasonFinalizationAudit") && !name.EndsWith("_ManageSupplementalRankedSchema")));
-        Assert.Equal("20261121120000_AddCourtBookingSchema", context.Database.GetMigrations().Last());
+        Assert.Equal("20261127093647_AddReviewEditTimestamp", context.Database.GetMigrations().Last());
     }
 
     [Fact]

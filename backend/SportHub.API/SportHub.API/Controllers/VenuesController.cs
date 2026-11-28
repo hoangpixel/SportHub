@@ -34,7 +34,9 @@ public class VenuesController(AppDbContext context, CourtUsageReader usage) : Co
         if (!string.IsNullOrWhiteSpace(district)) query = query.Where(venue => venue.District == district);
         if (!string.IsNullOrWhiteSpace(ward)) query = query.Where(venue => venue.Ward == ward);
         if (!string.IsNullOrWhiteSpace(keyword)) query = query.Where(venue => venue.Name.Contains(keyword) || venue.Address.Contains(keyword));
-        return Ok(await query.OrderBy(venue => venue.Name).Select(Summary).ToListAsync());
+        var result = await query.OrderBy(venue => venue.Name).Select(Summary).ToListAsync();
+        await PopulatePublicReviewStatsAsync(result);
+        return Ok(result);
     }
 
     [AllowAnonymous]
@@ -42,7 +44,28 @@ public class VenuesController(AppDbContext context, CourtUsageReader usage) : Co
     public async Task<IActionResult> GetVenue(int id)
     {
         var venue = await context.Venues.Where(venue => venue.Id == id && venue.Status == "ACTIVE").Select(Summary).FirstOrDefaultAsync();
-        return venue == null ? NotFound() : Ok(venue);
+        if (venue == null) return NotFound();
+        await PopulatePublicReviewStatsAsync([venue]);
+        return Ok(venue);
+    }
+
+    private async Task PopulatePublicReviewStatsAsync(IReadOnlyList<VenueDto> venues)
+    {
+        if (venues.Count == 0) return;
+        var ids = venues.Select(venue => venue.Id).ToList();
+        // Group individual public reviews, never unweighted court averages. One batch for all venues.
+        var statistics = await (from review in context.Reviews.AsNoTracking()
+            join court in context.Courts on review.CourtId equals court.Id
+            where !review.IsHidden && ids.Contains(court.VenueId)
+            group review by court.VenueId into reviews
+            select new { VenueId = reviews.Key, Count = reviews.Count(), Average = reviews.Average(review => (double)review.Rating) })
+            .ToDictionaryAsync(row => row.VenueId);
+        foreach (var venue in venues)
+        {
+            if (!statistics.TryGetValue(venue.Id, out var stats)) continue;
+            venue.PublicReviewCount = stats.Count;
+            venue.AverageRating = decimal.Round((decimal)stats.Average, 2, MidpointRounding.AwayFromZero);
+        }
     }
 
     [Authorize(Policy = Permissions.ViewVenues)]
@@ -62,6 +85,7 @@ public class VenuesController(AppDbContext context, CourtUsageReader usage) : Co
             query = query.Where(venue => venue.Owner!.Username.Contains(ownerSearch)
                 || venue.Owner.Profile != null && venue.Owner.Profile.FullName != null && venue.Owner.Profile.FullName.Contains(ownerSearch));
         var result = await query.OrderByDescending(venue => venue.Id).Select(Summary).ToListAsync();
+        await PopulatePublicReviewStatsAsync(result);
         var ownerIds = result.Select(venue => venue.OwnerId).Distinct().ToList();
         var owners = await context.Users.Where(user => ownerIds.Contains(user.Id))
             .Select(user => new { user.Id, user.Username, Name = user.Profile == null ? null : user.Profile.FullName }).ToDictionaryAsync(user => user.Id);

@@ -32,6 +32,11 @@ public sealed class ReviewsController(PrivateBookingReviewService reviews) : Con
     public Task<IActionResult> Create(int bookingId, CreatePrivateReviewRequest request) => Execute(
         async userId => await reviews.CreateAsync(userId, bookingId, request.Rating, request.Comment), 201);
 
+    [Authorize(Policy = Permissions.CreateReview)]
+    [HttpPut("bookings/{bookingId:int}/review")]
+    public Task<IActionResult> Update(int bookingId, CreatePrivateReviewRequest request) => Execute(
+        async userId => await reviews.UpdateAsync(userId, bookingId, request.Rating, request.Comment));
+
     private async Task<IActionResult> Execute(Func<int, Task<object>> operation, int status = 200)
     {
         var userId = VenueAccess.UserId(User);

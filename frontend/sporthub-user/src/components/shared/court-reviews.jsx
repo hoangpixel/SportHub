@@ -19,7 +19,7 @@ export function CourtReviews({ courtId }) {
     {error && <p role="alert" className="text-destructive">{error}</p>}
     {!page && !error && <p role="status">Đang tải đánh giá…</p>}
     {page && <><p className="font-mono">{page.total ? page.averageRating + '/5' : 'Chưa có điểm'} · {page.total} đánh giá công khai</p>
-      {page.items.map(review => <Card key={review.id}><CardContent className="p-4 space-y-2"><p className="font-bold">{review.author} · {review.rating}/5</p><p className="text-xs text-muted-foreground">{review.createdAt.slice(0, 10)}</p><p className="text-sm whitespace-pre-wrap break-words">{review.comment || 'Không có nhận xét'}</p></CardContent></Card>)}
+      {page.items.map(review => <Card key={review.id}><CardContent className="p-4 space-y-2"><p className="font-bold">{review.author} · {review.rating}/5</p><p className="text-xs text-muted-foreground">{review.createdAt.slice(0, 10)}{review.updatedAtUtc && ' · Đã chỉnh sửa'}</p><p className="text-sm whitespace-pre-wrap break-words">{review.comment || 'Không có nhận xét'}</p></CardContent></Card>)}
       <div className="flex gap-2"><Button variant="outline" disabled={!skip} onClick={() => setSkip(skip - 5)}>Trước</Button><Button variant="outline" disabled={skip + 5 >= page.total} onClick={() => setSkip(skip + 5)}>Sau</Button></div>
     </>}
   </section>;

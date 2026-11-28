@@ -1,17 +1,16 @@
-.booking-timeline-cell {
-  --cell-free-bg: #ecfdf5;
-  --cell-free-hover: #d1fae5;
-  --cell-free-border: #6ee7b7;
-  --cell-free-text: #065f46;
-  --cell-disabled-bg: #e5e7eb;
-  --cell-disabled-text: #4b5563;
+.court-booking-page .booking-timeline-cell {
+  --cell-free-bg: var(--card);
+  --cell-free-hover: #ecfdf5;
+  --cell-free-text: var(--muted-foreground);
+  --cell-disabled-bg: color-mix(in srgb, var(--muted) 80%, transparent);
+  --cell-disabled-text: color-mix(in srgb, var(--muted-foreground) 60%, transparent);
   display: flex;
   align-items: center;
   justify-content: center;
   position: relative;
   width: 100%;
   height: 3.5rem;
-  border: 1px solid var(--cell-free-border);
+  border: 0;
   background: var(--cell-free-bg);
   color: var(--cell-free-text);
   font-weight: 700;
@@ -19,51 +18,46 @@
   touch-action: none;
 }
 
-:where(.dark, [data-theme='dark']) .booking-timeline-cell {
-  --cell-free-bg: #052e24;
-  --cell-free-hover: #064e3b;
-  --cell-free-border: #10b981;
-  --cell-free-text: #a7f3d0;
-  --cell-disabled-bg: #27272a;
-  --cell-disabled-text: #a1a1aa;
+:where(.dark, [data-theme='dark']) .court-booking-page .booking-timeline-cell {
+  --cell-free-hover: color-mix(in srgb, #022c22 30%, transparent);
 }
 
-.booking-timeline-cell[data-state='available']:hover {
+.court-booking-page .booking-timeline-cell[data-state='available']:hover {
   background: var(--cell-free-hover);
 }
 
-.booking-timeline-cell[data-state='selected'],
-.booking-timeline-cell[data-state='preview'] {
-  background: #047857;
+.court-booking-page .booking-timeline-cell[data-state='selected'] {
+  background: #059669;
   color: #fff;
-  border-color: #065f46;
 }
 
-.booking-timeline-cell[data-state='preview'] {
-  border-style: dashed;
+.court-booking-page .booking-timeline-cell[data-state='preview'] {
+  background: #2563eb;
+  color: #fff;
+  transform: scale(1.02);
 }
 
-.booking-timeline-cell[data-peak='true'] {
-  box-shadow: inset 0 3px var(--schedule-peak-color, #f59e0b);
-}
-
-.booking-timeline-cell[data-state='unavailable'],
-.booking-timeline-cell:disabled {
+.court-booking-page .booking-timeline-cell[data-state='unavailable'],
+.court-booking-page .booking-timeline-cell:disabled {
   background: var(--cell-disabled-bg);
-  border-color: var(--cell-disabled-text);
   color: var(--cell-disabled-text);
   font-size: 0.625rem;
   cursor: not-allowed;
 }
 
-.booking-timeline-cell:focus-visible {
+.court-booking-page .booking-timeline-cell[data-slot-status='past'] {
+  background: color-mix(in srgb, var(--muted) 30%, transparent);
+  font-weight: 500;
+}
+
+.court-booking-page .booking-timeline-cell:focus-visible {
   outline: 3px solid #2563eb;
   outline-offset: -3px;
   z-index: 1;
 }
 
-.booking-timeline-cell__plus {
+.court-booking-page .booking-timeline-cell__plus {
   color: inherit;
-  font-size: 1.25rem;
+  font-size: 0.75rem;
   line-height: 1;
 }

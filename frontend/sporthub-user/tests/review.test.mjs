@@ -95,3 +95,32 @@ test('history reads real bookings and links reviews only according to server eli
   assert.equal(nodes(confirmed, node => /complete-booking/.test(node.props?.to || '')).length, 0);
 });
 
+
+test('edit link opens a prefilled review form even for an old hidden review', async () => {
+  fixture.location.search = '?bookingId=921&edit=1';
+  fixture.booking = { ...booking, canReview: false, review: { ...saved, isHidden: true } }; fixture.reviews = [fixture.booking.review];
+  const tree = await loaded(); assert.equal(nodes(tree, node => node.type === 'form').length, 1);
+  assert.equal(nodes(tree, node => node.props?.maxLength === 2000)[0].props.value, 'Good session');
+  assert.equal(nodes(tree, node => node.props?.['aria-label'] === '4 sao')[0].props['aria-pressed'], true);
+  assert.match(text(tree), /Đánh giá đang bị ẩn/);
+});
+test('editing uses PUT on the existing review and reloads the edited label without creating a second review', async () => {
+  fixture.location.search = '?bookingId=921&edit=1'; fixture.booking = { ...booking, canReview: false, review: saved }; fixture.reviews = [saved];
+  await loaded(); nodes(render(), n => n.props?.['aria-label'] === '3 sao')[0].props.onClick();
+  nodes(render(), n => n.props?.maxLength === 2000)[0].props.onChange({ target: { value: 'Edited session' } });
+  client.defaults.adapter = async config => { fixture.calls.push(config); if(config.method === 'put') { const updated = { ...saved, rating: 3, comment: 'Edited session', updatedAtUtc: '2026-11-27T10:00:00Z' }; fixture.booking = { ...booking, canReview: false, review: updated }; fixture.reviews = [updated]; return response(config, updated); } return response(config, config.url === '/reviews/mine' ? fixture.reviews : fixture.booking); };
+  await nodes(render(), n => n.type === 'form')[0].props.onSubmit({ preventDefault() {} });
+  const write = fixture.calls.find(c => c.method === 'put'); assert.equal(write.url, '/bookings/921/review'); assert.deepEqual(JSON.parse(write.data), { rating: 3, comment: 'Edited session' });
+  assert.equal(fixture.calls.some(c => c.method === 'post'), false); assert.match(text(render()), /Đã chỉnh sửa/); assert.match(text(render()), /Edited session/);
+  assert.equal(nodes(render(), n => n.type === 'form').length, 0);
+});
+test('history exposes edit for an existing review and shows its edited label', async () => {
+  fixture.booking = { ...booking, canReview: false, review: { ...saved, updatedAtUtc: '2026-11-27T10:00:00Z' } };
+  const tree = await loaded(History);
+  assert.equal(nodes(tree, n => n.props?.to === '/review-court?bookingId=921&edit=1').length, 1); assert.match(text(tree), /Đã chỉnh sửa/);
+});
+test('canceling an edit makes no write and restores the saved view', async () => {
+  fixture.location.search = '?bookingId=921&edit=1'; fixture.booking = { ...booking, canReview: false, review: saved }; fixture.reviews = [saved];
+  await loaded(); const cancel=nodes(render(), n => n.props?.onClick && text(n) === 'Hủy chỉnh sửa')[0]; cancel.props.onClick();
+  assert.equal(nodes(render(), n => n.type === 'form').length, 0); assert.equal(fixture.calls.filter(c => ['put','post'].includes(c.method)).length, 0);
+});

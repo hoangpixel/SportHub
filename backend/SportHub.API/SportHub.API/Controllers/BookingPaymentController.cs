@@ -7,14 +7,19 @@ namespace SportHub.API.Controllers;
 
 public sealed record StartMockPaymentRequest(Guid RequestId, int? PriceRevision = null, decimal? ExpectedTotal = null);
 public sealed record MockPaymentResultRequest(string? Result);
+public sealed record StartPayOSPaymentRequest(int? PriceRevision = null, decimal? ExpectedTotal = null);
 
 [ApiController]
 [Authorize(Policy = Permissions.CreateBooking)]
 [Route("api/bookings/{bookingId:int}/payment")]
-public sealed class BookingPaymentController(MockPaymentService payments) : ControllerBase
+public sealed class BookingPaymentController(MockPaymentService payments, PayOSPaymentService? payOS = null) : ControllerBase
 {
     [HttpGet]
     public Task<IActionResult> Get(int bookingId) => Execute(userId => payments.GetAsync(userId, bookingId));
+
+    [HttpPost("payos")]
+    public Task<IActionResult> StartPayOS(int bookingId, StartPayOSPaymentRequest request) =>
+        Execute(userId => payOS!.StartAsync(userId, bookingId, request.PriceRevision, request.ExpectedTotal));
 
     [HttpPost("attempts")]
     public Task<IActionResult> Start(int bookingId, StartMockPaymentRequest request) =>

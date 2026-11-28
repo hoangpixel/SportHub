@@ -21,6 +21,7 @@ namespace SportHub.API.Entities
         [MaxLength(MaxCommentLength)]
         public string? Comment { get; set; }
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+        public DateTime? UpdatedAtUtc { get; set; }
         public bool IsHidden { get; set; }
         [MaxLength(500)]
         public string? ModerationReason { get; set; }

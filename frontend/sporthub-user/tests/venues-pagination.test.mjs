@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import { loadComponent, render, element, wrapper, icons } from './helpers/render-component.mjs';
 
 async function venuesPage() {
-  const venues = Array.from({ length: 13 }, (_, index) => ({ id: index + 1, name: `Venue ${String(index + 1).padStart(2, '0')}` }));
+  const { VenueRating } = loadComponent('components/shared/venue-rating.jsx', {});
+  const venues = Array.from({ length: 13 }, (_, index) => ({ id: index + 1, name: `Venue ${String(index + 1).padStart(2, '0')}`, averageRating: index === 0 ? 3.5 : null, publicReviewCount: index === 0 ? 4 : 0 }));
   const courts = venues.map(venue => ({ id: venue.id, venueId: venue.id, name: `Court ${String(venue.id).padStart(2, '0')}` }));
   const { default: Page } = loadComponent('user/pages/venues.jsx', {
+    '@/components/shared/venue-rating': { VenueRating },
     'react-router-dom': { useSearchParams: () => [new URLSearchParams()], Link: ({ to, children }) => element('a', { href: to }, children) },
     'lucide-react': icons,
     '@/components/ui/card': { Card: wrapper, CardContent: wrapper },
@@ -56,5 +58,15 @@ test('venue and court pagination stays below results and retains page navigation
     await view.event([...pagination().querySelectorAll('button')].find(button => button.textContent === 'Trước'), 'click');
     assert.match(pagination().textContent, /Trang 1 \/ 2/);
     assert.equal(links('/court-booking/').length, 12);
+  } finally { await view.cleanup(); }
+});
+
+test('venue cards show the aggregate returned with the list under the venue name', async () => {
+  const view = await venuesPage();
+  try {
+    const ratings = view.container.querySelectorAll('[aria-label="Đánh giá công khai của cơ sở"]');
+    assert.equal(ratings.length, 12); assert.match(ratings[0].textContent, /★3,5· 4 đánh giá/);
+    assert.equal(ratings[0].previousElementSibling.textContent.trim(), 'Venue 01');
+    assert.equal(ratings[1].textContent, 'Chưa có đánh giá');
   } finally { await view.cleanup(); }
 });

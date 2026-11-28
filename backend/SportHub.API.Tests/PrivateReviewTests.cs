@@ -210,5 +210,42 @@ public sealed class PrivateReviewTests
         Assert.Contains(entity.GetIndexes(), index => index.IsUnique && index.Properties.Single().Name == nameof(Review.BookingId));
         Assert.Equal(Review.MaxCommentLength, entity.FindProperty(nameof(Review.Comment))!.GetMaxLength());
     }
+
+    [Fact]
+    public async Task OwnerEditsExistingReviewAndKeepsCreationAndModerationMetadata()
+    {
+        await using var fixture = new Fixture(); await fixture.SeedAsync(); await using var context = fixture.Context();
+        var service = fixture.Service(context);
+        var original = await service.CreateAsync(1, 1, 5, "Before");
+        var row = await context.Reviews.SingleAsync(); row.CreatedAt = DateTime.UtcNow.AddYears(-2);
+        row.IsHidden = true; row.ModerationReason = "Admin reason"; row.ModeratedByUserId = 3; row.ModeratedAtUtc = DateTime.UtcNow.AddDays(-1);
+        await context.SaveChangesAsync(); var created = row.CreatedAt; var moderated = row.ModeratedAtUtc;
+        var edited = await service.UpdateAsync(1, 1, 3, "  Edited by owner  ");
+        Assert.Equal(original.Id, edited.Id); Assert.Equal(3, edited.Rating); Assert.Equal("Edited by owner", edited.Comment);
+        Assert.Equal(created, edited.CreatedAt); Assert.True(edited.IsHidden); Assert.NotNull(edited.UpdatedAtUtc);
+        Assert.Equal(DateTimeKind.Utc, edited.UpdatedAtUtc!.Value.Kind);
+        Assert.Single(await context.Reviews.ToListAsync()); Assert.Equal("Admin reason", row.ModerationReason);
+        Assert.Equal(moderated, row.ModeratedAtUtc); Assert.Equal(3, row.ModeratedByUserId);
+        Assert.Equal(0, (await new ReviewDirectoryService(context, TimeProvider.System).PublicAsync(1, 0, 20)).Total);
+        await new ReviewDirectoryService(context, TimeProvider.System).SetVisibilityAsync(3, row.Id, false, "Restored by admin");
+        var publicReview = Assert.Single((await new ReviewDirectoryService(context, TimeProvider.System).PublicAsync(1, 0, 20)).Items);
+        Assert.Equal(3, publicReview.Rating); Assert.Equal(edited.UpdatedAtUtc, publicReview.UpdatedAtUtc);
+        Assert.Equal(edited.UpdatedAtUtc, (await service.UpdateAsync(1, 1, 3, "Edited by owner")).UpdatedAtUtc);
+    }
+
+    [Fact]
+    public async Task EditRejectsOtherOwnersMissingReviewsAndInvalidValues()
+    {
+        await using var fixture = new Fixture(); await fixture.SeedAsync(); await using var context = fixture.Context(); var service = fixture.Service(context);
+        Assert.Equal(404, (await Assert.ThrowsAsync<BookingRequestException>(() => service.UpdateAsync(1, 1, 3, null))).StatusCode);
+        var saved = await service.CreateAsync(1, 1, 5, "Original");
+        Assert.Equal(403, (await Assert.ThrowsAsync<BookingRequestException>(() => service.UpdateAsync(2, 1, 3, "Not mine"))).StatusCode);
+        Assert.Equal(400, (await Assert.ThrowsAsync<BookingRequestException>(() => service.UpdateAsync(1, 1, 0, null))).StatusCode);
+        Assert.Equal(400, (await Assert.ThrowsAsync<BookingRequestException>(() => service.UpdateAsync(1, 1, 6, null))).StatusCode);
+        Assert.Equal(400, (await Assert.ThrowsAsync<BookingRequestException>(() => service.UpdateAsync(1, 1, 4, new string('x', 2001)))).StatusCode);
+        Assert.Null((await context.Reviews.SingleAsync()).UpdatedAtUtc);
+        Assert.Equal(Permissions.CreateReview, Assert.Single(typeof(ReviewsController).GetMethod(nameof(ReviewsController.Update))!
+            .GetCustomAttributes(typeof(AuthorizeAttribute), false).Cast<AuthorizeAttribute>()).Policy);
+    }
 }
 

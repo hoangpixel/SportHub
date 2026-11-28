@@ -103,7 +103,8 @@ test('admin voucher service creates edits disables and reads usage via actual AP
 });
 
 test('admin screens read API lists instead of mock collections', async () => {
-  client.defaults.adapter = async config => { fixture.calls.push(config); return response(config, { items: [], total: 0 }); };
+  client.defaults.adapter = async config => { fixture.calls.push(config); return response(config,
+    config.url === '/admin/reviews/filters' ? { venues: [], courts: [] } : { items: [], total: 0 }); };
   await loaded(AdminVouchers); assert.equal(fixture.calls[0].url, '/admin/vouchers');
   fixture.slots = []; fixture.effects.clear(); await loaded(AdminReviews); assert.equal(fixture.calls.at(-1).url, '/admin/reviews');
 });

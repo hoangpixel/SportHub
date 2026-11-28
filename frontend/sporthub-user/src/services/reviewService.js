@@ -1,13 +1,17 @@
 import axiosClient from '@/config/axiosClient';
 
 export const getCourtReviews = (courtId, skip = 0, take = 10) => axiosClient.get('/courts/' + courtId + '/reviews', { params: { skip, take } }).then(response => response.data);
-export const getManagedReviews = (skip = 0, take = 20) => axiosClient.get('/admin/reviews', { params: { skip, take } }).then(response => response.data);
+export const getManagedReviews = (skip = 0, take = 20, { venueId, courtId, rating } = {}) => axiosClient.get('/admin/reviews', {
+  params: { skip, take, ...(venueId != null ? { venueId } : {}), ...(courtId != null ? { courtId } : {}), ...(rating != null ? { rating } : {}) },
+}).then(response => response.data);
+export const getManagedReviewFilters = () => axiosClient.get('/admin/reviews/filters').then(response => response.data);
 export const setReviewVisibility = (id, isHidden, reason) => axiosClient.patch('/admin/reviews/' + id + '/visibility', { isHidden, reason }).then(response => response.data);
 
 export const getMyBookings = (skip = 0, take = 50) => axiosClient.get('/bookings/mine', { params: { skip, take } }).then(response => response.data);
 export const getMyBooking = bookingId => axiosClient.get('/bookings/' + bookingId).then(response => response.data);
 export const getMyReviews = (skip = 0, take = 50) => axiosClient.get('/reviews/mine', { params: { skip, take } }).then(response => response.data);
 export const createBookingReview = (bookingId, rating, comment) => axiosClient.post('/bookings/' + bookingId + '/review', { rating, comment }).then(response => response.data);
+export const updateBookingReview = (bookingId, rating, comment) => axiosClient.put('/bookings/' + bookingId + '/review', { rating, comment }).then(response => response.data);
 export const reviewError = failure => failure.response?.data?.message
   || Object.values(failure.response?.data?.errors || {}).flat().join(' ')
   || failure.message || 'Không tải được dữ liệu. Vui lòng thử lại.';

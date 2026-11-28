@@ -7,7 +7,11 @@ using SportHub.API.Enums;
 namespace SportHub.API.Services;
 
 public sealed record PrivateReviewReceipt(int Id, int BookingId, int CourtId, int UserId, int Rating, string? Comment,
-    DateTime CreatedAt, string? CourtName, string? BookingCode);
+    DateTime CreatedAt, string? CourtName, string? BookingCode)
+{
+    public DateTime? UpdatedAtUtc { get; init; }
+    public bool IsHidden { get; init; }
+}
 public sealed record PrivateBookingHistory(int Id, string? BookingCode, string Status, DateTime BookingDate,
     decimal Subtotal, decimal Discount, decimal TotalAmount, string? VoucherCode, DateTime? EndsAt,
     bool CanReview, string? ReviewBlockReason, IReadOnlyList<BookingPlayedSlot> Slots, PrivateReviewReceipt? Review)
@@ -85,6 +89,38 @@ public sealed class PrivateBookingReviewService(AppDbContext context, BookingLif
         finally { if (memory) MemoryGate.Release(); }
     }
 
+    public async Task<PrivateReviewReceipt> UpdateAsync(int userId, int bookingId, int rating, string? comment)
+    {
+        if (rating is < 1 or > 5 || comment?.Length > Review.MaxCommentLength)
+            throw new BookingRequestException(400, "Danh gia can 1-5 sao, nhan xet toi da 2000 ky tu.");
+        var memory = !context.Database.IsRelational();
+        if (memory) await MemoryGate.WaitAsync();
+        try
+        {
+            await using var transaction = memory ? null : await context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted);
+            var booking = await context.Bookings.AsNoTracking().SingleOrDefaultAsync(b => b.Id == bookingId);
+            RequireOwner(booking, userId);
+            var review = memory ? await context.Reviews.SingleOrDefaultAsync(r => r.BookingId == bookingId)
+                : (await context.Reviews.FromSqlInterpolated($"SELECT * FROM Reviews WHERE BookingId = {bookingId} FOR UPDATE").ToListAsync()).SingleOrDefault();
+            if (review == null) throw new BookingRequestException(404, "Don chua co danh gia de chinh sua.");
+            if (!memory) await context.Entry(review).ReloadAsync();
+            if (review.UserId != userId) throw new BookingRequestException(403, "Ban khong so huu danh gia nay.");
+            var normalized = string.IsNullOrWhiteSpace(comment) ? null : comment.Trim();
+            if (review.Rating != rating || review.Comment != normalized)
+            {
+                review.Rating = rating; review.Comment = normalized;
+                var now = DateTime.UtcNow;
+                review.UpdatedAtUtc = new DateTime(now.Ticks - now.Ticks % 10, DateTimeKind.Utc);
+                // Visibility and moderation metadata remain exclusively controlled by moderation.
+                await context.SaveChangesAsync();
+            }
+            var courtName = await context.Courts.Where(c => c.Id == review.CourtId).Select(c => c.Name).SingleOrDefaultAsync();
+            if (transaction != null) await transaction.CommitAsync();
+            return Receipt(review, courtName, booking!.BookingCode);
+        }
+        finally { if (memory) MemoryGate.Release(); }
+    }
+
     private async Task<PrivateBookingHistory> HistoryAsync(Booking booking)
     {
         var state = await lifecycle.ReadAsync(booking.Id);
@@ -103,7 +139,9 @@ public sealed class PrivateBookingReviewService(AppDbContext context, BookingLif
 
     private static PrivateReviewReceipt Receipt(Review review, string? courtName, string? bookingCode) =>
         new(review.Id, review.BookingId, review.CourtId, review.UserId, review.Rating, review.Comment,
-            DateTime.SpecifyKind(review.CreatedAt, DateTimeKind.Utc), courtName, bookingCode);
+            DateTime.SpecifyKind(review.CreatedAt, DateTimeKind.Utc), courtName, bookingCode)
+        { UpdatedAtUtc = review.UpdatedAtUtc.HasValue ? DateTime.SpecifyKind(review.UpdatedAtUtc.Value, DateTimeKind.Utc) : null,
+          IsHidden = review.IsHidden };
 
     private static void RequireOwner(Booking? booking, int userId)
     {

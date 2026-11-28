@@ -115,13 +115,14 @@ test('group expansion fails closed for unavailable or missing slots', () => {
 
 test('light and dark CSS keep the plus visible and hover only changes available cells', async () => {
   const css = await readFile(new URL('../src/user/pages/court-booking.css', import.meta.url), 'utf8');
-  assert.match(css, /--cell-free-bg: #ecfdf5/);
-  assert.match(css, /--cell-free-text: #065f46/);
+  assert.match(css, /--cell-free-bg: var\(--card\)/);
+  assert.match(css, /--cell-free-text: var\(--muted-foreground\)/);
   assert.match(css, /:where\(\.dark, \[data-theme='dark'\]\)/);
-  assert.match(css, /--cell-free-bg: #052e24/);
-  assert.match(css, /--cell-free-text: #a7f3d0/);
+  assert.match(css, /--cell-free-hover: color-mix\(in srgb, #022c22 30%, transparent\)/);
+  assert.match(css, /booking-timeline-cell__plus\s*\{\s*color: inherit;/);
   assert.match(css, /\[data-state='available'\]:hover/);
   assert.doesNotMatch(css, /\[data-state='selected'\]:hover|opacity:|transition:/);
-  assert.match(css, /background: #047857;\s+color: #fff;/);
+  assert.match(css, /background: #059669;\s+color: #fff;/);
+  assert.match(css, /\[data-state='preview'\]\s*\{\s*background: #2563eb;\s+color: #fff;/);
   assert.match(css, /:focus-visible/);
 });

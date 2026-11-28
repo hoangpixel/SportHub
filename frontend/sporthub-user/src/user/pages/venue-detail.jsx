@@ -3,6 +3,8 @@ import { useState, useEffect } from 'react';
 import { MapPin, Clock, Phone, ChevronRight, AlertCircle } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { CourtReviews } from '@/components/shared/court-reviews';
+import { VenueRating } from '@/components/shared/venue-rating';
 import { apiError, getVenue, getCourts, getSports, formatVND, getDefaultVenueImage, getDefaultCourtImage, getVenueActiveFacilityNames, cleanVenueDescription } from '@/services/venueService';
 
 
@@ -11,6 +13,7 @@ export default function UserVenueDetailPage() {
 
   const [venue, setVenue] = useState(null);
   const [venueCourts, setVenueCourts] = useState([]);
+  const [reviewCourtId, setReviewCourtId] = useState('');
   const [sportsList, setSportsList] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -19,6 +22,9 @@ export default function UserVenueDetailPage() {
     let active = true;
     setIsLoading(true);
     setError(null);
+    setVenue(null);
+    setVenueCourts([]);
+    setReviewCourtId('');
 
     Promise.allSettled([
       getVenue(id),
@@ -131,7 +137,9 @@ export default function UserVenueDetailPage() {
     };
   }, [id]);
 
-  if (isLoading) {
+  const reviewCourt = venueCourts.find(court => String(court.id) === reviewCourtId) || venueCourts[0];
+
+  if (isLoading || (venue && String(venue.id) !== String(id))) {
     return (
       <div className="py-20 text-center">
         <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-foreground mb-4"></div>
@@ -168,6 +176,7 @@ export default function UserVenueDetailPage() {
         {/* Venue Title & Info */}
         <div className="space-y-1.5">
           <h1 className="text-3xl font-extrabold tracking-tight text-foreground">{venue.name}</h1>
+          <VenueRating averageRating={venue.averageRating} publicReviewCount={venue.publicReviewCount} />
           <p className="text-xs text-muted-foreground max-w-2xl">{venue.description}</p>
         </div>
 
@@ -281,6 +290,25 @@ export default function UserVenueDetailPage() {
             </div>
           )}
         </div>
+
+        <section aria-labelledby="venue-reviews-title" className="space-y-4 pt-6 border-t border-border">
+          <h2 id="venue-reviews-title" className="text-xl font-bold tracking-tight text-foreground">Đánh giá theo sân</h2>
+          {reviewCourt ? <>
+            {venueCourts.length > 1 ? (
+              <label className="flex flex-col gap-2 text-sm font-semibold sm:max-w-md">
+                <span>Chọn sân để xem đánh giá</span>
+                <select
+                  value={String(reviewCourt.id)}
+                  onChange={event => setReviewCourtId(event.target.value)}
+                  className="h-10 rounded-lg border border-border bg-card px-3 text-foreground"
+                >
+                  {venueCourts.map(court => <option key={court.id} value={String(court.id)}>{court.name}</option>)}
+                </select>
+              </label>
+            ) : <p className="text-sm font-semibold">{reviewCourt.name}</p>}
+            <CourtReviews key={`${id}:${reviewCourt.id}`} courtId={reviewCourt.id} />
+          </> : <p className="text-sm text-muted-foreground">Chưa có sân để hiển thị đánh giá.</p>}
+        </section>
 
       </div>
     </div>

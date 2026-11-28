@@ -5,10 +5,19 @@ using SportHub.API.Entities;
 
 namespace SportHub.API.Services;
 
-public sealed record PublicReviewReceipt(int Id, int Rating, string? Comment, DateTime CreatedAt, string Author);
+public sealed record PublicReviewReceipt(int Id, int Rating, string? Comment, DateTime CreatedAt, string Author)
+{
+    public DateTime? UpdatedAtUtc { get; init; }
+}
 public sealed record PublicCourtReviews(int CourtId, decimal AverageRating, int Total, int Skip, int Take, IReadOnlyList<PublicReviewReceipt> Items);
 public sealed record ManagedReviewReceipt(int Id, int BookingId, int CourtId, string CourtName, string VenueName,
-    int Rating, string? Comment, bool IsHidden, string? ModerationReason, DateTime? ModeratedAtUtc);
+    int Rating, string? Comment, bool IsHidden, string? ModerationReason, DateTime? ModeratedAtUtc)
+{
+    public DateTime? UpdatedAtUtc { get; init; }
+}
+public sealed record ReviewVenueOption(int Id, string Name);
+public sealed record ReviewCourtOption(int Id, int VenueId, string Name);
+public sealed record ReviewFilterOptions(IReadOnlyList<ReviewVenueOption> Venues, IReadOnlyList<ReviewCourtOption> Courts);
 
 public sealed class ReviewDirectoryService(AppDbContext context, TimeProvider clock)
 {
@@ -24,23 +33,41 @@ public sealed class ReviewDirectoryService(AppDbContext context, TimeProvider cl
         var average = total == 0 ? 0 : decimal.Round((decimal)await query.AverageAsync(review => (double)review.Rating), 2, MidpointRounding.AwayFromZero);
         var items = await query.OrderByDescending(review => review.Id).Skip(skip).Take(take).Select(review => new PublicReviewReceipt(
             review.Id, review.Rating, review.Comment, review.CreatedAt,
-            review.User.Profile != null ? review.User.Profile.FullName ?? "Khach da choi" : "Khach da choi")).ToListAsync();
+            review.User.Profile != null ? review.User.Profile.FullName ?? "Khach da choi" : "Khach da choi")
+            { UpdatedAtUtc = review.UpdatedAtUtc.HasValue ? DateTime.SpecifyKind(review.UpdatedAtUtc.Value, DateTimeKind.Utc) : null }).ToListAsync();
         if (snapshot != null) await snapshot.CommitAsync();
         return new(courtId, average, total, skip, take, items);
     }
 
-    public async Task<ResultPage<ManagedReviewReceipt>> ManagedAsync(int skip, int take)
+    public async Task<ReviewFilterOptions> FilterOptionsAsync()
+    {
+        // Include inactive facilities too: historical/hidden reviews still need moderation.
+        var venues = await context.Venues.AsNoTracking().OrderBy(venue => venue.Name).ThenBy(venue => venue.Id)
+            .Select(venue => new ReviewVenueOption(venue.Id, venue.Name)).ToListAsync();
+        var courts = await context.Courts.AsNoTracking().OrderBy(court => court.Name).ThenBy(court => court.Id)
+            .Select(court => new ReviewCourtOption(court.Id, court.VenueId, court.Name)).ToListAsync();
+        return new(venues, courts);
+    }
+
+    public async Task<ResultPage<ManagedReviewReceipt>> ManagedAsync(int skip, int take,
+        int? venueId = null, int? courtId = null, int? rating = null)
     {
         VoucherAdminService.ValidatePage(skip, take);
+        if (venueId is <= 0 || courtId is <= 0 || rating is < 1 or > 5)
+            throw new BookingRequestException(400, "Bo loc co so/san phai la ID duong; so sao tu 1 den 5.");
         var query = from review in context.Reviews.AsNoTracking()
                     join court in context.Courts on review.CourtId equals court.Id
                     join venue in context.Venues on court.VenueId equals venue.Id
                     select new { Review = review, Court = court, Venue = venue };
+        if (venueId.HasValue) query = query.Where(row => row.Venue.Id == venueId.Value);
+        if (courtId.HasValue) query = query.Where(row => row.Court.Id == courtId.Value);
+        if (rating.HasValue) query = query.Where(row => row.Review.Rating == rating.Value);
         var total = await query.CountAsync();
         var items = await query.OrderByDescending(row => row.Review.Id).Skip(skip).Take(take)
             .Select(row => new ManagedReviewReceipt(row.Review.Id, row.Review.BookingId, row.Court.Id,
                 row.Court.Name, row.Venue.Name, row.Review.Rating, row.Review.Comment, row.Review.IsHidden,
-                row.Review.ModerationReason, row.Review.ModeratedAtUtc)).ToListAsync();
+                row.Review.ModerationReason, row.Review.ModeratedAtUtc)
+                { UpdatedAtUtc = row.Review.UpdatedAtUtc.HasValue ? DateTime.SpecifyKind(row.Review.UpdatedAtUtc.Value, DateTimeKind.Utc) : null }).ToListAsync();
         return new(items, total, skip, take);
     }
 

@@ -10,6 +10,14 @@ namespace SportHub.API.Services;
 public sealed record MockPaymentOptions(bool Enabled);
 public sealed record PaymentAttemptReceipt(int Id, string Status, decimal Amount, bool IsMock, DateTime? PaidAt)
 {
+    public long? OrderCode { get; init; }
+    public string? PaymentLinkId { get; init; }
+    public string? CheckoutUrl { get; init; }
+    public string? QrCode { get; init; }
+    public DateTime? ExpiresAtUtc { get; init; }
+    public bool IsDemo { get; init; }
+    public decimal ReceivedAmount { get; init; }
+    public string? ReconciliationReason { get; init; }
     public int PriceRevision { get; init; }
     public string? InvalidationReason { get; init; }
 }
@@ -17,6 +25,7 @@ public sealed record BookingPaymentReceipt(int BookingId, string? BookingCode, s
     DateTime BookingDate, decimal Subtotal, decimal Discount, decimal TotalAmount, string? VoucherCode,
     bool MockEnabled, PaymentAttemptReceipt? Payment)
 {
+    public bool PayOSEnabled { get; init; }
     public BookingRefundReceipt? Refund { get; init; }
     public DateTime? HoldExpiresAtUtc { get; init; }
     public DateTime ServerNowUtc { get; init; }
@@ -25,7 +34,7 @@ public sealed record BookingPaymentReceipt(int BookingId, string? BookingCode, s
     public int PriceRevision { get; init; }
 }
 
-public sealed class MockPaymentService(AppDbContext context, MockPaymentOptions options, PendingBookingPolicy? pendingPolicy = null)
+public sealed class MockPaymentService(AppDbContext context, MockPaymentOptions options, PendingBookingPolicy? pendingPolicy = null, PayOSPaymentOptions? payOSOptions = null)
 {
     private readonly PendingBookingPolicy policy = pendingPolicy ?? PendingBookingPolicy.Default;
 
@@ -155,8 +164,12 @@ public sealed class MockPaymentService(AppDbContext context, MockPaymentOptions 
             booking.Subtotal, booking.Discount, booking.TotalAmount, booking.VoucherCode, options.Enabled,
             payment == null ? null : new(payment.Id, payment.Status.ToString().ToUpperInvariant(), payment.Amount, payment.IsMock,
                 payment.PaidAt.HasValue ? DateTime.SpecifyKind(payment.PaidAt.Value, DateTimeKind.Utc) : null)
-                { PriceRevision = payment.PriceRevision, InvalidationReason = payment.InvalidationReason })
+                { PriceRevision = payment.PriceRevision, InvalidationReason = payment.InvalidationReason,
+                    OrderCode = payment.OrderCode, PaymentLinkId = payment.PaymentLinkId, CheckoutUrl = payment.CheckoutUrl,
+                    QrCode = payment.QrCode, ExpiresAtUtc = payment.PaymentExpiresAtUtc.HasValue ? DateTime.SpecifyKind(payment.PaymentExpiresAtUtc.Value, DateTimeKind.Utc) : null,
+                    IsDemo = payment.IsDemo, ReceivedAmount = payment.ReceivedAmount, ReconciliationReason = payment.ReconciliationReason })
         {
+            PayOSEnabled = payOSOptions?.Enabled ?? false,
             HoldExpiresAtUtc = booking.HoldExpiresAtUtc.HasValue ? DateTime.SpecifyKind(booking.HoldExpiresAtUtc.Value, DateTimeKind.Utc) : null,
             DeadlineSource = booking.DeadlineSource, ServerNowUtc = policy.UtcNow, PriceRevision = booking.PriceRevision, CancellationReason = booking.CancellationReason
         };
@@ -168,7 +181,7 @@ public sealed class MockPaymentService(AppDbContext context, MockPaymentOptions 
         if (booking.UserId != userId) throw new BookingRequestException(403, "Ban khong so huu don nay.");
     }
 
-    private async Task RequirePayableAsync(Booking booking)
+    internal async Task RequirePayableAsync(Booking booking)
     {
         policy.RequireLive(booking);
         var details = await context.BookingDetails.AsNoTracking().Where(detail => detail.BookingId == booking.Id).ToListAsync();

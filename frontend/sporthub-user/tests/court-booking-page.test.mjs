@@ -71,7 +71,7 @@ test('End-user marks explicit peak slots, not equal-price normal or expensive le
   try {
     const peak = view.container.querySelector('td[data-time-slot-id="41"]');
     assert.equal(peak.dataset.peak, 'true');
-    assert.ok(peak.classList.contains('schedule-peak-cell'));
+    assert.ok(!peak.classList.contains('schedule-peak-cell'));
     assert.ok(peak.querySelector('button.booking-timeline-cell[data-peak="true"]'));
     assert.doesNotMatch(view.container.textContent, /Có sân cao điểm/);
     assert.doesNotMatch(peak.textContent, /Cao điểm/);
@@ -81,7 +81,7 @@ test('End-user marks explicit peak slots, not equal-price normal or expensive le
     const legacy = view.container.querySelector('td[data-time-slot-id="43"]');
     assert.equal(legacy.dataset.peakUnknown, 'true');
     assert.doesNotMatch(legacy.textContent, /Cao điểm/);
-    assert.deepEqual([...view.container.querySelectorAll('th[data-peak="true"]')].map(node => node.dataset.timeSlotId), ['41']);
+    assert.equal(view.container.querySelectorAll('th[data-peak="true"]').length, 0);
     await view.event(peak.querySelector('button'), 'mousedown', { button: 0 });
     await view.event(view.window, 'mouseup', { button: 0 });
     assert.ok(peak.querySelector('button[data-state="selected"][aria-pressed="true"]'));
@@ -93,7 +93,7 @@ test('End-user marks explicit peak slots, not equal-price normal or expensive le
   } finally { await view.cleanup(); }
 });
 
-test('End-user uses Admin peak styling independently of current, past and occupied states', async () => {
+test('End-user retains peak metadata while availability and current time control visual states', async () => {
   const view = await bookingPage([
     slot(51, '11:00:00', '12:00:00', { isPeak: true, isPast: true, isAvailable: false }),
     slot(52, '12:30:00', '13:00:00', { isPeak: true }),
@@ -108,16 +108,16 @@ test('End-user uses Admin peak styling independently of current, past and occupi
     for (const id of [51, 52, 54]) {
       const cell = view.container.querySelector(`td[data-time-slot-id="${id}"]`);
       assert.equal(cell.querySelector('button'), null);
-      assert.ok(cell.classList.contains('schedule-peak-cell'));
+      assert.ok(!cell.classList.contains('schedule-peak-cell'));
+      assert.match(cell.title, /Cao điểm/);
       assert.doesNotMatch(cell.textContent, /Cao điểm/);
     }
     assert.match(view.container.querySelector('td[data-time-slot-id="52"]').textContent, /Đang trong giờ/);
     const current = view.container.querySelector('th[data-current="true"]');
     assert.equal(current.dataset.timeSlotId, '52');
-    assert.ok(current.classList.contains('schedule-peak-header'));
+    assert.ok(current.classList.contains('bg-emerald-600'));
     assert.match(current.textContent, /Hiện tại/);
     assert.ok(current.querySelector('.bg-white'));
-    assert.equal(current.querySelector('.animate-pulse'), null);
     assert.equal(view.container.querySelectorAll('th .schedule-peak-swatch').length, 0);
     assert.equal([...view.container.querySelectorAll('button')].find(button => button.textContent.includes('Tiếp tục đặt sân')).disabled, true);
   } finally { await view.cleanup(); }
