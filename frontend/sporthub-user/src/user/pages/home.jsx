@@ -366,9 +366,9 @@ export default function UserHomePage() {
 
             {/* Form Tìm kiếm sân */}
             <ScrollReveal animation="fade-up" delay={300} duration={700}>
-              <div className="mt-8 bg-card border border-border rounded-2xl p-4 sm:p-5 shadow-xs grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 items-end hover:border-foreground/30 transition-all">
+              <div className="mt-8 bg-card border border-border rounded-2xl p-4 sm:p-5 shadow-xs grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 items-start hover:border-foreground/30 transition-all">
                 <div className="space-y-1.5 min-w-0">
-                  <label id="home-sport-label" className="text-[11px] font-bold text-foreground uppercase tracking-wider block">
+                  <label id="home-sport-label" className="text-[11px] leading-4 font-bold text-foreground uppercase tracking-wider block">
                     Môn thể thao
                   </label>
                   <Select value={selectedSport} onValueChange={setSelectedSport}>
@@ -393,6 +393,8 @@ export default function UserHomePage() {
                 </div>
 
                 <AddressFilters
+                  controlClassName="bg-background text-xs font-medium h-10 rounded-xl border-border"
+                  labelClassName="text-[11px] leading-4 font-bold text-foreground uppercase tracking-wider block"
                   city={selectedCity}
                   district={selectedDistrict}
                   ward={selectedWard}
@@ -402,7 +404,7 @@ export default function UserHomePage() {
                 />
 
                 <div className="space-y-1.5 min-w-0">
-                  <label htmlFor="home-play-date" className="text-[11px] font-bold text-foreground uppercase tracking-wider block">
+                  <label htmlFor="home-play-date" className="text-[11px] leading-4 font-bold text-foreground uppercase tracking-wider block">
                     Ngày chơi
                   </label>
                   <input
@@ -416,7 +418,7 @@ export default function UserHomePage() {
 
                 <Button
                   onClick={() => handleSearch()}
-                  className="w-full bg-foreground hover:bg-foreground/90 text-background font-bold rounded-xl h-10 shadow-xs cursor-pointer text-xs transition-all hover:scale-[1.01] active:scale-[0.99]"
+                  className="w-full sm:mt-[22px] bg-foreground hover:bg-foreground/90 text-background font-bold rounded-xl h-10 shadow-xs cursor-pointer text-xs transition-all hover:scale-[1.01] active:scale-[0.99]"
                 >
                   <Search className="size-4 mr-1.5" /> Tìm sân ngay
                 </Button>

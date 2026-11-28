@@ -37,6 +37,7 @@ export const getManagedCourt = async (id) => {
 };
 export const deactivateVenue = (id) => axiosClient.put(`/owner/venues/${id}/status`, null, { params: { isActive: false } });
 export const deactivateCourt = (id) => axiosClient.put(`/owner/courts/${id}/status`, null, { params: { isActive: false } });
+export const deleteCourt = (id) => axiosClient.delete(`/owner/courts/${id}`);
 export const getCourt = async (id) => (await axiosClient.get(`/courts/${id}`)).data;
 export const getSports = async () => (await axiosClient.get('/sports')).data;
 export const getTimeSlots = async () => (await axiosClient.get('/timeslots')).data;

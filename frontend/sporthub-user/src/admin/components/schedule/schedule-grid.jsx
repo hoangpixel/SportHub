@@ -1,4 +1,4 @@
-import { buildCourtSlotColumns, slotMinutes, pricedSelection, gridCellState, venueDate, venueTime, shiftVenueDate, isCurrentVenueSlot, timelineFocusIndex, configuredPeakSlotIds } from '@/services/court-contract.mjs';
+import { buildCourtTimeline, courtTimelineSlots, slotMinutes, pricedSelection, gridCellState, venueDate, venueTime, shiftVenueDate, isCurrentVenueSlot, timelineFocusIndex, configuredPeakSlotIds } from '@/services/court-contract.mjs';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Lock, Clock, Check, } from 'lucide-react';
@@ -51,6 +51,7 @@ export function ScheduleGrid({ staffOnly = false }) {
   const [currentDate, setCurrentDate] = useState(() => venueDate());
   const [courtsList, setCourtsList] = useState([]);
   const [timeSlotsList, setTimeSlotsList] = useState([]);
+  const [courtSlotRows, setCourtSlotRows] = useState({});
   const [courtAvailability, setCourtAvailability] = useState({});
   const [courtSchedules, setCourtSchedules] = useState({});
   const [courtPeakSlots, setCourtPeakSlots] = useState({});
@@ -187,6 +188,7 @@ export function ScheduleGrid({ staffOnly = false }) {
   // 4. Khi courtsList hoặc currentDate thay đổi, load trạng thái phòng trống từng sân từ API
   useEffect(() => {
     setTimeSlotsList([]);
+    setCourtSlotRows({});
     setSelectedSlotIndices([]);
     setSelectedCourt(null);
     if (courtsList.length === 0 || !dateIso) {
@@ -239,9 +241,11 @@ export function ScheduleGrid({ staffOnly = false }) {
       const unknownMap = Object.fromEntries(results.map(row => [row.courtId,
         new Set((row.baseSlots ?? row.slots ?? []).filter(slot => typeof slot.isPeak !== 'boolean').map(slot => slot.timeSlotId))]));
       setCourtPeakUnknownSlots(unknownMap);
-      setTimeSlotsList(buildCourtSlotColumns(results).map(column => ({ ...column,
-        peakUnknown: results.some(row => unknownMap[row.courtId].has(column.id)),
-        peak: results.some(row => peakMap[row.courtId].has(column.id)) })));
+      const timeline = buildCourtTimeline(results);
+      setTimeSlotsList(timeline);
+      setCourtSlotRows(Object.fromEntries(results.map(row => [
+        row.courtId, courtTimelineSlots(row, timeline),
+      ])));
       setLoadingSlots(false);
       setCourtAvailability(availMap);
       setCourtSchedules(scheduleMap);
@@ -264,6 +268,8 @@ export function ScheduleGrid({ staffOnly = false }) {
         ? 'Chưa có cơ sở'
         : venue?.name?.trim() || 'Cơ sở không xác định';
 
+  const slotsFor = court => courtSlotRows[court.id] || [];
+
   // Helper tìm thông tin đặt sân cho 1 ô (court, slot)
   const cellFor = (court, slot) => {
     const key = `${dateIso}_${court.id}_${slot.id}`;
@@ -276,9 +282,9 @@ export function ScheduleGrid({ staffOnly = false }) {
   // Tính tỷ lệ lấp sân
   const activeCourts = courtsList.filter((c) => (c.status || 'AVAILABLE').toUpperCase() !== 'INACTIVE');
   const bookedCount = activeCourts.reduce((sum, c) => {
-    return sum + timeSlotsList.filter((s) => ['occupied', 'pending', 'confirmed'].includes(cellFor(c, s)?.status)).length;
+    return sum + slotsFor(c).filter((s) => ['occupied', 'pending', 'confirmed'].includes(cellFor(c, s)?.status)).length;
   }, 0);
-  const totalCapacity = activeCourts.length * timeSlotsList.length;
+  const totalCapacity = activeCourts.reduce((sum, court) => sum + slotsFor(court).length, 0);
   const occupancy = totalCapacity ? Math.round((bookedCount / totalCapacity) * 100) : 0;
 
   // Điều hướng ngày
@@ -297,7 +303,7 @@ export function ScheduleGrid({ staffOnly = false }) {
   // Click vào 1 ô: Cho phép chọn dải khung giờ liên tiếp sát nhau
   const handleCellClick = (court, slotIndex) => {
     if (staffOnly) return;
-    const slot = timeSlotsList[slotIndex];
+    const slot = slotsFor(court)[slotIndex];
     if (!slot) return;
     const booking = cellFor(court, slot);
     if (booking) return; // Khung giờ đã có người đặt
@@ -321,13 +327,13 @@ export function ScheduleGrid({ staffOnly = false }) {
     const maxIdx = Math.max(...selectedSlotIndices);
 
     // Bấm vào ô sát mép sau -> Mở rộng thêm 1 khung giờ liên tiếp
-    if (slot.start === timeSlotsList[maxIdx].end) {
+    if (slot.start === slotsFor(court)[maxIdx].end) {
       setSelectedSlotIndices([...selectedSlotIndices, slotIndex].sort((a, b) => a - b));
       return;
     }
 
     // Bấm vào ô sát mép trước -> Mở rộng thêm 1 khung giờ liên tiếp
-    if (slot.end === timeSlotsList[minIdx].start) {
+    if (slot.end === slotsFor(court)[minIdx].start) {
       setSelectedSlotIndices([slotIndex, ...selectedSlotIndices].sort((a, b) => a - b));
       return;
     }
@@ -351,7 +357,7 @@ export function ScheduleGrid({ staffOnly = false }) {
   const handleMouseDown = (court, slotIndex, e) => {
     if (staffOnly) return;
     if (e.button !== 0) return;
-    const slot = timeSlotsList[slotIndex];
+    const slot = slotsFor(court)[slotIndex];
     if (!slot || cellFor(court, slot)) return;
 
     setIsDragging(true);
@@ -395,7 +401,7 @@ export function ScheduleGrid({ staffOnly = false }) {
     // Chọn dải liên tiếp
     const validIndices = [];
     for (let i = start; i <= end; i++) {
-      const b = cellFor(court, timeSlotsList[i]);
+      const b = cellFor(court, slotsFor(court)[i]);
       if (b) {
         if (validIndices.length === 0) {
           showToast('Khung giờ bắt đầu không khả dụng!', 'error');
@@ -412,7 +418,7 @@ export function ScheduleGrid({ staffOnly = false }) {
     }
 
     try {
-      pricedSelection(validIndices.map(index => timeSlotsList[index]), courtAvailability[court.id], dateIso);
+      pricedSelection(validIndices.map(index => slotsFor(court)[index]), courtAvailability[court.id], dateIso);
       setSelectedCourt(court);
       setSelectedSlotIndices(validIndices);
     } catch (error) {
@@ -436,8 +442,8 @@ export function ScheduleGrid({ staffOnly = false }) {
   // Thông tin ca liên tiếp đang chọn
   const selectedSlots = useMemo(() => {
     if (!selectedCourt || selectedSlotIndices.length === 0) return [];
-    return selectedSlotIndices.map((idx) => timeSlotsList[idx]).filter(Boolean);
-  }, [selectedCourt, selectedSlotIndices, timeSlotsList]);
+    return selectedSlotIndices.map((idx) => slotsFor(selectedCourt)[idx]).filter(Boolean);
+  }, [selectedCourt, selectedSlotIndices, courtSlotRows]);
 
   const selectedRangeText = useMemo(() => {
     if (selectedSlots.length === 0) return '';
@@ -686,7 +692,7 @@ export function ScheduleGrid({ staffOnly = false }) {
               <CourtRow
                 key={court.id}
                 court={court}
-                timeSlots={timeSlotsList}
+                timeSlots={slotsFor(court)}
                 peakSlotIds={courtPeakSlots[court.id]}
                 unknownPeakSlotIds={courtPeakUnknownSlots[court.id]}
                 cellFor={cellFor}
@@ -860,7 +866,7 @@ function CourtRow({
 
   return (
     <>
-      <div className="sticky left-0 z-10 flex flex-col justify-center border-b border-r bg-card px-3 py-2 h-14 whitespace-nowrap shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)]" role="rowheader">
+      <div className="sticky left-0 z-10 flex flex-col justify-center border-b border-r bg-card px-3 py-2 h-14 whitespace-nowrap shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)]" role="rowheader" style={{ gridColumn: 1 }}>
         <div className="flex items-center gap-1.5">
           {isThisCourtFocused && <span className="size-2 rounded-full bg-primary animate-pulse"></span>}
           <span className="text-sm font-bold truncate text-foreground">{court.name}</span>
@@ -893,7 +899,8 @@ function CourtRow({
           <div
             key={slot.id}
             role="gridcell"
-            data-time-slot-id={slot.id}
+            data-time-slot-id={slot.id > 0 ? slot.id : undefined}
+            style={{ gridColumn: `${slot.columnStart} / span ${slot.columnSpan}` }}
             data-current={isCurrentSlot || undefined}
             data-peak={isPeak || undefined}
             data-peak-unknown={unknownPeakSlotIds?.has(slot.id) || undefined}

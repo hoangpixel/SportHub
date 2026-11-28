@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Field, RemoteState, selectClass, useRemote } from '@/components/shared/venue-api';
 import { getSports, getVenues, apiError } from '@/services/venueService';
 import { tournamentService as api } from '@/services/tournamentService';
@@ -32,10 +32,14 @@ export function TournamentForm({ tournament, onSaved, onCancel }) {
       onSaved(tournament?.id ?? saved.id);
     } catch (failure) { setError(apiError(failure)); } finally { setBusy(false); }
   };
-  return <Card><CardContent className="p-5 space-y-4">
-    <h2 className="text-xl font-semibold">{tournament ? 'Sửa cấu hình giải' : 'Tạo giải đấu'}</h2>
+  return <Dialog open onOpenChange={open => { if (!open && !busy) onCancel(); }}>
+    <DialogContent className="sm:max-w-3xl" showCloseButton={!busy}>
+    <DialogHeader className="pr-10">
+      <DialogTitle>{tournament ? 'Sửa cấu hình giải' : 'Tạo giải đấu'}</DialogTitle>
+    </DialogHeader>
     <RemoteState resource={options} />
-    <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
+    <form onSubmit={submit} aria-busy={busy}>
+    <fieldset disabled={busy} className="grid min-w-0 gap-4 sm:grid-cols-2">
       <Field label="Tên giải" value={form.name} onChange={set('name')} required maxLength={200} />
       <Field label="Mô tả" value={form.description} onChange={set('description')} maxLength={10000} />
       <label className="grid gap-1 text-sm">Môn thể thao<select className={selectClass} value={form.sportId} onChange={e => set('sportId')(e.target.value)} disabled={!!tournament} required><option value="">Chọn môn</option>{options.data?.sports.filter(s => s.status === 'ACTIVE' || s.id === tournament?.sportId).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
@@ -84,6 +88,8 @@ export function TournamentForm({ tournament, onSaved, onCancel }) {
       {Number(form.maxTeams) >= 5 && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.options.hasThirdPlace} onChange={event => option('hasThirdPlace', event.target.checked)} /> Tranh hạng ba sau vòng tròn 5 đội</label>}
       {error && <p role="alert" className="sm:col-span-2 text-destructive">{error}</p>}
       <div className="flex gap-2"><Button type="submit" disabled={busy || options.loading || !!options.error}>{busy ? 'Đang lưu...' : 'Lưu giải'}</Button><Button type="button" variant="outline" disabled={busy} onClick={onCancel}>Hủy</Button></div>
+    </fieldset>
     </form>
-  </CardContent></Card>;
+    </DialogContent>
+  </Dialog>;
 }

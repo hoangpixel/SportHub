@@ -347,6 +347,31 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
 
     [Authorize(Policy = Permissions.ManageOwnCourts)]
     [RequireOwnerEntitlement]
+    [HttpDelete("/api/owner/courts/{id:int}")]
+    public async Task<IActionResult> DeleteCourt(int id)
+    {
+        await using var transaction = await CourtWriteLock.BeginAsync(context, id);
+        var court = await context.Courts.Include(item => item.Venue)
+            .Include(item => item.CourtSchedules).Include(item => item.CourtPrices)
+            .SingleOrDefaultAsync(item => item.Id == id);
+        if (court is null) return NotFound();
+        if (!VenueAccess.CanManage(User, court.Venue!.OwnerId)) return Forbid();
+
+        var history = await usage.HasCourtHistoryAsync(id);
+        if (history is null) return StatusCode(503, new { message = CourtUsageReader.UnavailableMessage });
+        if (history.Value || await context.CourtUseSessions.AnyAsync(session => session.CourtId == id))
+            return Conflict(new { message = "Sân đã có dữ liệu đặt sân, thi đấu hoặc sử dụng nên không thể xóa." });
+
+        context.CourtSchedules.RemoveRange(court.CourtSchedules);
+        context.CourtPrices.RemoveRange(court.CourtPrices);
+        context.Courts.Remove(court);
+        await context.SaveChangesAsync();
+        if (transaction is not null) await transaction.CommitAsync();
+        return NoContent();
+    }
+
+    [Authorize(Policy = Permissions.ManageOwnCourts)]
+    [RequireOwnerEntitlement]
     [HttpPut("/api/owner/courts/{id:int}/status")]
     public async Task<IActionResult> ToggleCourtStatus(int id, [FromQuery] bool isActive)
     {

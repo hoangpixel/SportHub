@@ -112,6 +112,30 @@ export function buildCourtSlotColumns(courts) {
   return buildSlotColumns(courts.flatMap(court => court.baseSlots ?? court.slots ?? []));
 }
 
+export function buildCourtTimeline(courts) {
+  const slots = buildCourtSlotColumns(courts);
+  const boundaries = [...new Set(slots.flatMap(slot => [slot.start, slot.end]))].sort();
+  return boundaries.slice(0, -1).map((start, index) => ({
+    id: -(index + 1), start, end: boundaries[index + 1],
+    label: `${start} - ${boundaries[index + 1]}`, index,
+  }));
+}
+
+export function courtTimelineSlots(court, timeline) {
+  const slots = buildSlotColumns(court.baseSlots ?? court.slots ?? []);
+  const result = [];
+  let index = 0;
+  while (index < timeline.length) {
+    const column = timeline[index];
+    const slot = slots.find(item => item.start === column.start);
+    const endIndex = slot ? timeline.findIndex(item => item.end === slot.end) : -1;
+    const span = endIndex >= index ? endIndex - index + 1 : 1;
+    result.push({ ...(slot ?? column), columnStart: index + 2, columnSpan: span });
+    index += span;
+  }
+  return result;
+}
+
 export function buildSlotColumns(slots) {
   const unique = new Map();
   for (const slot of slots) {

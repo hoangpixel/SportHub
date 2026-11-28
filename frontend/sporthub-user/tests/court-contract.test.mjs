@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { validateAvailability, buildSlotColumns, pricedSelection, slotMinutes, deduplicatePrices } from '../src/services/court-contract.mjs';
+import { validateAvailability, buildSlotColumns, buildCourtTimeline, courtTimelineSlots, gridCellState, pricedSelection, slotMinutes, deduplicatePrices } from '../src/services/court-contract.mjs';
 
 const date = '2099-11-19';
 const slot = (id = 55, startTime = '09:00:00', endTime = '10:30:00', price = 270000) =>
@@ -26,6 +26,25 @@ test('90-minute slot maps to exactly one real ID, never 55/10/11', () => {
   assert.deepEqual(columns.map(column => column.id), [55]);
   assert.equal(slotMinutes(columns[0]), 90);
   assert.equal(pricedSelection(columns, [slot()], date, 0)[0].price, 270000);
+});
+
+test('mixed court durations share a timeline without adding foreign slots or prices to another court', () => {
+  const first = { baseSlots: [slot(55, '17:00:00', '18:30:00', 270000)] };
+  const second = { baseSlots: [
+    slot(7, '17:00:00', '17:30:00', 70000),
+    slot(8, '17:30:00', '18:00:00', 70000),
+    slot(9, '18:00:00', '18:30:00', 70000),
+  ] };
+  const timeline = buildCourtTimeline([first, second]);
+  assert.deepEqual(timeline.map(column => column.label), ['17:00 - 17:30', '17:30 - 18:00', '18:00 - 18:30']);
+  const firstRow = courtTimelineSlots(first, timeline);
+  const secondRow = courtTimelineSlots(second, timeline);
+  assert.deepEqual(firstRow.map(column => [column.id, column.columnStart, column.columnSpan]), [[55, 2, 3]]);
+  assert.deepEqual(secondRow.map(column => [column.id, column.columnStart, column.columnSpan]), [[7, 2, 1], [8, 3, 1], [9, 4, 1]]);
+  assert.equal(gridCellState(firstRow[0], first.baseSlots, date, 0), undefined);
+  assert.equal(pricedSelection(firstRow, first.baseSlots, date, 0)[0].price, 270000);
+  assert.equal(pricedSelection(secondRow, second.baseSlots, date, 0).length, 3);
+  assert.deepEqual(courtTimelineSlots(first, buildCourtTimeline([first])).map(column => column.id), [55]);
 });
 
 for (const [end, minutes, price] of [['09:30:00', 30, 70000], ['10:00:00', 60, 130000], ['10:30:00', 90, 180000]]) {
@@ -132,7 +151,7 @@ test('deactivation uses status endpoints, not incomplete update DTOs', async () 
 
 for (const [file, handler, api, setter] of [
   ['admin/pages/venues.jsx', 'handleDeleteClick', 'deactivateVenue', 'setVenueList'],
-  ['admin/pages/venue-detail.jsx', 'handleDeleteCourtClick', 'deactivateCourt', 'setCourtList']
+  ['admin/pages/venue-detail.jsx', 'handleDeleteCourtClick', 'deleteCourt', 'setCourtList']
 ]) {
   for (const fails of [true, false]) {
     test(`${handler}: ${fails ? 'failure preserves state and reports error' : 'success updates only after API resolves'}`, async () => {

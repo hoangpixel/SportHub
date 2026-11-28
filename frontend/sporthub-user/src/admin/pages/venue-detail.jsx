@@ -15,7 +15,7 @@ import { StatusBadge, Stars, courtStatusMeta, venueStatusMeta, FormModal } from 
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { CourtConfiguration } from '@/admin/components/schedule/court-configuration';
 import { VenueStaffManager, CourtOperations } from '@/admin/components/venue-operations';
-import { apiTime, timeText, formatVND, getManagedVenue, getAssignedVenues, getAssignedCourts, getAssignedCourtPrices, getTimeSlots, deactivateCourt, updateVenue, getOwnerCourts, createCourt, updateCourt, getSports, getCourtPrices, apiError, getDefaultVenueImage, getDefaultCourtImage, getAllFacilitiesCatalog, addCustomFacilityToCatalog, removeCustomFacilityFromCatalog, syncVenueFacilitiesFromDescription, packVenueDescriptionWithFacilities, cleanVenueDescription, updateVenueSafe } from '@/services/venueService';
+import { apiTime, timeText, formatVND, getManagedVenue, getAssignedVenues, getAssignedCourts, getAssignedCourtPrices, getTimeSlots, deleteCourt, updateVenue, getOwnerCourts, createCourt, updateCourt, getSports, getCourtPrices, apiError, getDefaultVenueImage, getDefaultCourtImage, getAllFacilitiesCatalog, addCustomFacilityToCatalog, removeCustomFacilityFromCatalog, syncVenueFacilitiesFromDescription, packVenueDescriptionWithFacilities, cleanVenueDescription, updateVenueSafe } from '@/services/venueService';
 import { cn } from '@/services/utils';
 import { showToast, confirmDeleteAlert } from '@/services/toast';
 import './venue-detail.css';
@@ -250,9 +250,9 @@ export default function VenueDetailPage() {
         const isConfirmed = await confirmDeleteAlert('Sân tập', c.name);
         if (isConfirmed) {
             try {
-                await deactivateCourt(c.id);
-                setCourtList(prev => prev.map(item => item.id === c.id ? { ...item, status: 'inactive' } : item));
-                showToast(`Đã ngừng hoạt động sân "${c.name}".`, 'success');
+                await deleteCourt(c.id);
+                setCourtList(prev => prev.filter(item => item.id !== c.id));
+                showToast(`Đã xóa sân "${c.name}".`, 'success');
             } catch (error) {
                 showToast(apiError(error), 'error');
             }

@@ -216,6 +216,33 @@ public sealed class Module2OperationsTests : IDisposable
     }
 
     [Fact]
+    public async Task DeleteRemovesCourtInsteadOfDeactivatingIt()
+    {
+        var controller = new CourtsController(context, usage);
+        Login(controller, 1, "OWNER");
+        var court = (await context.Courts.FindAsync(1))!;
+        context.CourtSchedules.Add(new CourtSchedule { Court = court, DayOfWeek = 1 });
+        await context.SaveChangesAsync();
+
+        Assert.IsType<NoContentResult>(await controller.DeleteCourt(1));
+        Assert.Null(await context.Courts.FindAsync(1));
+        Assert.Empty(context.CourtSchedules.Where(schedule => schedule.CourtId == 1));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(null)]
+    public async Task DeletePreservesCourtWhenHistoryExistsOrCannotBeVerified(bool? history)
+    {
+        var controller = new CourtsController(context, usage);
+        Login(controller, 1, "OWNER");
+        usage.History = history;
+        var response = Assert.IsAssignableFrom<ObjectResult>(await controller.DeleteCourt(1));
+        Assert.Equal(history == true ? 409 : 503, response.StatusCode);
+        Assert.NotNull(await context.Courts.FindAsync(1));
+    }
+
+    [Fact]
     public async Task CreationHonorsRequestedStatus()
     {
         var controller = new CourtsController(context, usage);
