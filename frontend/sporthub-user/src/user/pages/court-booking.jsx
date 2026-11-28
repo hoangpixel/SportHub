@@ -563,7 +563,7 @@ export default function UserCourtBookingPage() {
           <div className="court-booking-controls min-w-0">
             <div className="court-booking-control-section flex flex-col gap-1.5 min-w-0">
               <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1">
-                <Zap className="size-3.5 text-emerald-600" /> Chọn quy cách ca thi đấu:
+                <Zap className="size-3.5 text-primary" /> Chọn quy cách ca thi đấu:
               </span>
               <div className="flex flex-wrap gap-1.5">
                 {durationPresets.map((preset) => {
@@ -626,9 +626,9 @@ export default function UserCourtBookingPage() {
                       setOnlyFromCurrentTime(false);
                       scrollToCurrentTime(true);
                     }}
-                    className="h-8 px-2.5 rounded-lg border-emerald-500/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                    className="h-8 px-2.5 rounded-lg border-primary/40 text-primary hover:bg-primary/10 text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-2xs"
                   >
-                    <span className="size-2 rounded-full bg-red-500 animate-ping"></span>
+                    <span className="size-2 rounded-full bg-destructive animate-ping"></span>
                     <span>Bây giờ ({nowTimeStr})</span>
                   </Button>
                 )}
@@ -641,7 +641,7 @@ export default function UserCourtBookingPage() {
                     className={cn(
                       'h-8 px-2.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer flex items-center gap-1',
                       onlyFromCurrentTime
-                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                        ? 'bg-primary text-primary-foreground border-primary/30 shadow-xs'
                         : 'bg-card text-foreground border-border hover:bg-muted'
                     )}
                     title={onlyFromCurrentTime ? 'Đang chỉ hiện từ giờ hiện tại. Bấm để xem toàn bộ ngày' : 'Bấm để đưa giờ hiện tại lên đầu và ẩn các giờ đã qua'}
@@ -704,10 +704,10 @@ export default function UserCourtBookingPage() {
         </div>
 
         {/* THÔNG BÁO LƯU Ý MÀU ĐỎ (Khớp chính xác ảnh người dùng gửi) */}
-        <div className="text-red-600 text-xs font-semibold flex items-center gap-1.5 bg-red-50/60 dark:bg-red-950/20 border border-red-200 dark:border-red-900/40 px-3.5 py-2 rounded-xl">
-          <span className="size-2 rounded-full bg-red-600 shrink-0"></span>
+        <div className="text-destructive text-xs font-semibold flex items-center gap-1.5 bg-destructive/10 border border-destructive/30 border-destructive/40 px-3.5 py-2 rounded-xl">
+          <span className="size-2 rounded-full bg-destructive shrink-0"></span>
           <span>
-            <strong className="text-red-700 underline font-bold">Lưu ý:</strong> Khách hàng muốn đặt sân cố định vui lòng liên hệ trực tiếp với sân.
+            <strong className="text-destructive underline font-bold">Lưu ý:</strong> Khách hàng muốn đặt sân cố định vui lòng liên hệ trực tiếp với sân.
           </span>
         </div>
 
@@ -892,10 +892,10 @@ export default function UserCourtBookingPage() {
               <span className="size-3 rounded-sm border border-border bg-card"></span> Còn trống
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="size-3 rounded-sm bg-emerald-600"></span> Đang chọn
+              <span className="size-3 rounded-sm bg-primary"></span> Đang chọn
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="size-3 rounded-sm bg-blue-600"></span> Đang kéo chuột
+              <span className="size-3 rounded-sm bg-info"></span> Đang kéo chuột
             </span>
             <span className="flex items-center gap-1.5">
               <span className="size-3 rounded-sm bg-muted/80"></span> Đã đặt
@@ -904,7 +904,7 @@ export default function UserCourtBookingPage() {
               <span className="size-3 rounded-sm bg-muted/30 border border-border text-[9px] flex items-center justify-center text-muted-foreground/60 font-bold">✕</span> Đã qua
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="size-3 rounded-sm bg-emerald-600 text-[8px] text-white flex items-center justify-center font-bold">●</span> Giờ hiện tại
+              <span className="size-3 rounded-sm bg-primary text-[8px] text-primary-foreground flex items-center justify-center font-bold">●</span> Giờ hiện tại
             </span>
           </div>
           <div className="flex items-center gap-1 text-[11px] text-muted-foreground">

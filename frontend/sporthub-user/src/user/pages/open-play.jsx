@@ -162,7 +162,7 @@ export default function UserOpenPlayPage() {
                           ? 'bg-emerald-600 text-white border-emerald-400/40'
                           : full
                             ? 'bg-black/70 text-white/90 border-white/20'
-                            : 'bg-amber-500 text-slate-950 font-black border-amber-300/60 shadow-amber-500/20'
+                            : 'bg-warning text-warning-foreground font-black border-warning/60 shadow-amber-500/20'
                       )}>
                         {!hasJoined && !full && <Flame className="size-3.5 text-slate-950 fill-slate-950 shrink-0 animate-pulse" />}
                         {hasJoined ? 'Đã tham gia' : full ? 'Đã đủ người' : `Còn ${session.capacity - count} chỗ`}

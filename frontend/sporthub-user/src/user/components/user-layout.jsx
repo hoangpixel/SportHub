@@ -201,7 +201,7 @@ export function UserLayout({ children }) {
               className="flex size-9 items-center justify-center rounded-full hover:bg-muted transition-colors cursor-pointer text-muted-foreground hover:text-foreground"
               aria-label={isDark ? 'Chế độ sáng' : 'Chế độ tối'}
             >
-              {isDark ? <Sun className="size-5 text-amber-400" /> : <Moon className="size-5" />}
+              {isDark ? <Sun className="size-5 text-warning-text" /> : <Moon className="size-5" />}
             </button>
 
             {isAuthenticated ? (
@@ -262,7 +262,7 @@ export function UserLayout({ children }) {
                       {canAccessAdmin && (
                         <Link
                           to="/admin"
-                          className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent text-amber-800 dark:text-amber-400 cursor-pointer"
+                          className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent text-warning-text cursor-pointer"
                         >
                           <Shield className="size-4" /> Trang Quản trị (Admin)
                         </Link>
@@ -339,7 +339,7 @@ export function UserLayout({ children }) {
               <div className="border-t pt-4">
                 <Link
                   to="/admin"
-                  className="flex items-center gap-2 text-xs font-semibold text-amber-800 mb-2"
+                  className="flex items-center gap-2 text-xs font-semibold text-warning-text mb-2"
                 >
                   <Shield className="size-4" /> Chuyển sang Admin Portal
                 </Link>
@@ -373,7 +373,7 @@ export function UserLayout({ children }) {
             <svg viewBox="0 0 24 24" className="size-6 fill-current">
               <path d="M12 2C6.477 2 2 6.145 2 11.259c0 2.913 1.454 5.513 3.731 7.218v3.523l3.376-1.853c.928.257 1.905.394 2.893.394 5.523 0 10-4.145 10-9.282C22 6.145 17.523 2 12 2zm1.092 12.398l-2.553-2.724-4.981 2.724 5.48-5.817 2.617 2.724 4.917-2.724-5.48 5.817z" />
             </svg>
-            <span className="absolute -top-1 -right-1 flex size-2.5 rounded-full bg-amber-400 ring-2 ring-primary" />
+            <span className="absolute -top-1 -right-1 flex size-2.5 rounded-full bg-warning ring-2 ring-primary" />
           </div>
         )}
       </button>

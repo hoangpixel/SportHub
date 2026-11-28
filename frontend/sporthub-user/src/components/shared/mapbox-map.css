@@ -1,0 +1,25 @@
+.sporthub-map .mapboxgl-ctrl-group {
+  background: var(--card);
+  color: var(--card-foreground);
+}
+
+.sporthub-map .mapboxgl-ctrl-group button + button {
+  border-top-color: var(--border);
+}
+
+.sporthub-map .mapboxgl-ctrl-group button:hover {
+  background-color: var(--accent);
+}
+
+.dark .sporthub-map .mapboxgl-ctrl-icon {
+  filter: invert(1);
+}
+
+.sporthub-map .mapboxgl-ctrl-attrib {
+  background: var(--card);
+  color: var(--muted-foreground);
+}
+
+.sporthub-map .mapboxgl-ctrl-attrib a {
+  color: inherit;
+}

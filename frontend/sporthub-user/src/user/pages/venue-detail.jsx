@@ -237,7 +237,7 @@ export default function UserVenueDetailPage() {
                 <div className="flex flex-wrap gap-1.5">
                   {Array.isArray(venue.facilityList) && venue.facilityList.length > 0 ? (
                     venue.facilityList.map((name, i) => (
-                      <span key={i} className="rounded-full bg-emerald-500/10 border border-emerald-500/30 px-3 py-1 font-semibold text-foreground text-[11px]">
+                      <span key={i} className="rounded-full bg-primary/10 border border-primary/30 px-3 py-1 font-semibold text-foreground text-[11px]">
                         ✓ {name}
                       </span>
                     ))

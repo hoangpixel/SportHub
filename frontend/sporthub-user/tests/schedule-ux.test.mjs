@@ -129,7 +129,7 @@ test('actual ScheduleGrid scrolls only after slots load, highlights current head
     assert.equal(header.dataset.peak, 'true');
     assert.ok(header.classList.contains('schedule-peak-header'));
     assert.doesNotMatch(header.className, /ring-|bg-emerald|border-r-emerald/);
-    assert.ok(header.querySelector('span.bg-emerald-600'));
+    assert.ok(header.querySelector('span.bg-primary'));
     const peakCell = view.container.querySelector('[role="gridcell"][data-peak="true"][data-current="true"]');
     assert.ok(peakCell.classList.contains('schedule-peak-cell'));
     assert.ok(!peakCell.classList.contains('schedule-current-cell'));
@@ -163,8 +163,8 @@ test('actual ScheduleGrid recalculates date/venue focus and follows current slot
     const venue = view.container.querySelector('select');
     venue.value = '2';
     await view.event(venue, 'change');
-    assert.equal(view.scrolls.at(-1).left, 100);
-    assert.deepEqual([...view.container.querySelectorAll('[role="columnheader"][data-time-slot-id]')].map(node => node.dataset.timeSlotId), ['201', '202']);
+    assert.equal(view.scrolls.at(-1).left, 200);
+    assert.deepEqual([...view.container.querySelectorAll('[role="columnheader"][data-time-slot-id]')].map(node => node.dataset.timeSlotId), ['201', '-2', '202']);
     assert.deepEqual(view.writes, []);
   } finally { await view.cleanup(); }
 });

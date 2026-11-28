@@ -3,6 +3,7 @@
 using SportHub.API.Data;
 using SportHub.API.Entities;
 using SportHub.API.Enums;
+using SportHub.API.Services;
 
 namespace SportHub.API.Helpers;
 
@@ -28,8 +29,7 @@ public static class VenueAccess
         if (IsAdmin(user)) return context.Venues;
         if (HasRole(user, "OWNER")) return context.Venues.Where(venue => venue.OwnerId == userId);
         if (!HasRole(user, "STAFF")) return context.Venues.Where(venue => false);
-        return context.Venues.Where(venue => context.VenueStaffAssignments.Any(assignment => assignment.VenueId == venue.Id
-            && assignment.UserId == userId && assignment.IsActive && assignment.User.Status == UserStatus.Active
-            && assignment.User.UserRoles.Any(link => link.Role.Name == "STAFF")));
+        var venueIds = ContractVenueScope.StaffVenues(context, userId, DateTime.UtcNow);
+        return context.Venues.Where(venue => venueIds.Contains(venue.Id));
     }
 }

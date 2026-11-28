@@ -68,12 +68,12 @@ public sealed class LocalDotEnvConfigurationTests : IDisposable
     }
 
     [Fact]
-    public void CheckedInAppsettingsDoesNotMaskLocalAzureOrJwtValues()
+    public void CheckedInDevelopmentSettingsDoNotMaskLocalAzureOrJwtValues()
     {
         var directory=new DirectoryInfo(AppContext.BaseDirectory);
         while(directory is not null&&!File.Exists(Path.Combine(directory.FullName,"SportHub.sln")))directory=directory.Parent;
         Assert.NotNull(directory);
-        var settings=Path.Combine(directory.FullName,"backend","SportHub.API","SportHub.API","appsettings.json");
+        var settings=Path.Combine(directory.FullName,"backend","SportHub.API","SportHub.API","appsettings.Development.json");
         File.WriteAllText(Path.Combine(root,".env"),"AzureStorage__ConnectionString=synthetic-local\nJwt__Key=synthetic-signing-key\nJwt__Issuer=synthetic-issuer\nJwt__Audience=synthetic-audience\n");
         var config=new ConfigurationManager();config.AddJsonFile(settings);
         Assert.True(config.GetConnectionString("DefaultConnection") is null,"Tracked defaults must not contain database connection material.");

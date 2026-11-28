@@ -122,7 +122,7 @@ export function AnalyticsView() {
                     <CardContent className="flex flex-col gap-2 p-4">
                         <div className="flex items-center justify-between text-xs text-muted-foreground">
                             <span>Lượt đặt sân</span>
-                            <div className="flex size-7 items-center justify-center rounded-md bg-emerald-500/10 text-emerald-600">
+                            <div className="flex size-7 items-center justify-center rounded-md bg-primary/10 text-primary">
                                 <Calendar className="size-4" />
                             </div>
                         </div>
@@ -142,7 +142,7 @@ export function AnalyticsView() {
                     <CardContent className="flex flex-col gap-2 p-4">
                         <div className="flex items-center justify-between text-xs text-muted-foreground">
                             <span>Lấp đầy giờ cao điểm</span>
-                            <div className="flex size-7 items-center justify-center rounded-md bg-amber-500/10 text-amber-600">
+                            <div className="flex size-7 items-center justify-center rounded-md bg-warning/10 text-warning-text">
                                 <Flame className="size-4" />
                             </div>
                         </div>
@@ -245,7 +245,7 @@ export function AnalyticsView() {
                                                     <p className="font-mono text-sm font-bold text-primary">
                                                         Doanh thu: {formatVND(d.revenue)}
                                                     </p>
-                                                    <p className="font-mono text-xs text-emerald-600">
+                                                    <p className="font-mono text-xs text-primary">
                                                         Lượt đặt: {d.bookings} lượt
                                                     </p>
                                                 </div>
@@ -353,8 +353,8 @@ export function AnalyticsView() {
                                     Khung giờ cao điểm được đánh dấu nổi bật
                                 </CardDescription>
                             </div>
-                            <span className="flex items-center gap-1 text-xs font-semibold text-warning-foreground">
-                                <Flame className="size-3.5 text-amber-500" /> Giờ vàng 17h-21h
+                            <span className="flex items-center gap-1 text-xs font-semibold text-warning-text">
+                                <Flame className="size-3.5 text-warning-text" /> Giờ vàng 17h-21h
                             </span>
                         </div>
                     </CardHeader>

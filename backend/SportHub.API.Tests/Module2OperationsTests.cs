@@ -30,8 +30,9 @@ public sealed class Module2OperationsTests : IDisposable
         context.Sports.AddRange(new Sport { Id = 1, Name = "Tennis" }, new Sport { Id = 2, Name = "Badminton" });
         context.SaveChanges();
         usage = new(context);
-        assignments = new(context);
-        operations = new(context, usage);
+        var contracts = new ValidVenueContracts(context);
+        assignments = new(context, contracts);
+        operations = new(context, usage, contracts);
         Login(assignments, 1, "OWNER");
         Login(operations, 3, "STAFF");
     }
@@ -41,6 +42,19 @@ public sealed class Module2OperationsTests : IDisposable
     {
         Assert.IsType<ForbidResult>(await assignments.Assign(2, 3));
         Assert.Empty(context.VenueStaffAssignments);
+    }
+
+    [Fact]
+    public async Task StaffSearchUsesTheSelectedVenuesOwner()
+    {
+        var own = Assert.IsType<OkObjectResult>(await assignments.FindPeople(venueId: 1));
+        Assert.Single(Assert.IsAssignableFrom<System.Collections.IEnumerable>(own.Value));
+        Assert.IsType<ForbidResult>(await assignments.FindPeople(venueId: 2));
+
+        Login(assignments, 1, "ADMIN");
+        Assert.IsType<BadRequestObjectResult>(await assignments.FindPeople());
+        var other = Assert.IsType<OkObjectResult>(await assignments.FindPeople(venueId: 2));
+        Assert.Empty(Assert.IsAssignableFrom<System.Collections.IEnumerable>(other.Value));
     }
 
     [Fact]
@@ -202,6 +216,99 @@ public sealed class Module2OperationsTests : IDisposable
     }
 
     [Fact]
+    public async Task DeleteRemovesCourtInsteadOfDeactivatingIt()
+    {
+        var controller = new CourtsController(context, usage);
+        Login(controller, 1, "OWNER");
+        var court = (await context.Courts.FindAsync(1))!;
+        context.CourtSchedules.Add(new CourtSchedule { Court = court, DayOfWeek = 1 });
+        await context.SaveChangesAsync();
+
+        Assert.IsType<NoContentResult>(await controller.DeleteCourt(1));
+        Assert.Null(await context.Courts.FindAsync(1));
+        Assert.Empty(context.CourtSchedules.Where(schedule => schedule.CourtId == 1));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(null)]
+    public async Task DeletePreservesCourtWhenHistoryExistsOrCannotBeVerified(bool? history)
+    {
+        var controller = new CourtsController(context, usage);
+        Login(controller, 1, "OWNER");
+        usage.History = history;
+        var response = Assert.IsAssignableFrom<ObjectResult>(await controller.DeleteCourt(1));
+        Assert.Equal(history == true ? 409 : 503, response.StatusCode);
+        Assert.NotNull(await context.Courts.FindAsync(1));
+    }
+
+    [Fact]
+    public async Task CourtFormStatusCanChangeAndReturnToAvailable()
+    {
+        var controller = new CourtsController(context, usage);
+        Login(controller, 1, "OWNER");
+        foreach (var status in new[] { "MAINTENANCE", "AVAILABLE", "UNAVAILABLE", "AVAILABLE" })
+        {
+            Assert.IsType<NoContentResult>(await controller.UpdateCourt(1, new() { Name = "Updated", Status = status }));
+            context.ChangeTracker.Clear();
+            var saved = await context.Courts.FindAsync(1);
+            Assert.Equal(status, saved!.Status);
+            Assert.Equal("Updated", saved.Name);
+        }
+    }
+
+    [Theory]
+    [InlineData("MAINTENANCE")]
+    [InlineData("UNAVAILABLE")]
+    [InlineData("INACTIVE")]
+    public async Task UpdatingInformationWithoutStatusPreservesStoredState(string status)
+    {
+        (await context.Courts.FindAsync(1))!.Status = status;
+        await context.SaveChangesAsync();
+        var controller = new CourtsController(context, usage);
+        Login(controller, 1, "OWNER");
+        Assert.IsType<NoContentResult>(await controller.UpdateCourt(1, new() { Name = "Renamed" }));
+        Assert.Equal(status, (await context.Courts.FindAsync(1))!.Status);
+    }
+
+    [Theory]
+    [InlineData("MAINTENANCE")]
+    [InlineData("UNAVAILABLE")]
+    public async Task ConflictingBookingRejectsStatusAndOtherInformationTogether(string status)
+    {
+        usage.Reservations = [new(CourtUsageReader.LocalNow, CourtUsageReader.LocalNow.AddHours(1))];
+        var controller = new CourtsController(context, usage);
+        Login(controller, 1, "OWNER");
+        Assert.IsType<ConflictObjectResult>(await controller.UpdateCourt(1, new() { Name = "Rejected name", Status = status }));
+        Assert.Equal("First", (await context.Courts.FindAsync(1))!.Name);
+        Assert.Equal("AVAILABLE", (await context.Courts.FindAsync(1))!.Status);
+    }
+
+    [Fact]
+    public async Task CourtFormCannotChangeStatusDuringAnActiveSession()
+    {
+        await assignments.Assign(1, 3);
+        Assert.IsType<OkObjectResult>(await operations.CheckIn(1, new() { BookingCode = "BOOK1" }));
+        var controller = new CourtsController(context, usage);
+        Login(controller, 1, "OWNER");
+        Assert.IsType<ConflictObjectResult>(await controller.UpdateCourt(1,
+            new() { Name = "Rejected", Status = "MAINTENANCE" }));
+        Assert.Equal("First", (await context.Courts.FindAsync(1))!.Name);
+        Assert.Equal("AVAILABLE", (await context.Courts.FindAsync(1))!.Status);
+    }
+
+    [Fact]
+    public async Task InvalidStatusAndWrongOwnerCannotUpdateCourt()
+    {
+        var controller = new CourtsController(context, usage);
+        Login(controller, 1, "OWNER");
+        Assert.IsType<BadRequestObjectResult>(await controller.UpdateCourt(1, new() { Name = "Rejected", Status = "INVALID" }));
+        Assert.IsType<ForbidResult>(await controller.UpdateCourt(2, new() { Name = "Rejected", Status = "MAINTENANCE" }));
+        Assert.Equal("First", (await context.Courts.FindAsync(1))!.Name);
+        Assert.Equal("Other", (await context.Courts.FindAsync(2))!.Name);
+    }
+
+    [Fact]
     public async Task CreationHonorsRequestedStatus()
     {
         var controller = new CourtsController(context, usage);
@@ -227,5 +334,25 @@ public sealed class Module2OperationsTests : IDisposable
         public override Task<CourtUsageResult> ReadAsync(int courtId, DateTime from, DateTime? until = null) => Task.FromResult(new CourtUsageResult(Known, Reservations));
         public override Task<bool?> HasCourtHistoryAsync(int courtId) => Task.FromResult(History);
         public override Task<CurrentBookingResult> FindCurrentBookingAsync(int courtId, string bookingCode) => Task.FromResult(new CurrentBookingResult(Known, Booking));
+    }
+
+    // These tests isolate the court workflow after a valid contract has been established.
+    private sealed class ValidVenueContracts(AppDbContext db) : IContractVenueScope
+    {
+        public Task<bool> OwnerEntitled(int owner, DateTime now, CancellationToken token = default) => Task.FromResult(owner == 1);
+
+        public IQueryable<int> ActiveEmployees(int owner, DateTime now) => db.Users
+            .Where(user => owner == 1 && user.Status == UserStatus.Active && user.UserRoles.Any(role => role.Role.Name == "STAFF"))
+            .Select(user => user.Id);
+
+        public IQueryable<ContractVenueAssignment> StaffAssignments(DateTime now) => db.VenueStaffAssignments
+            .Where(assignment => assignment.IsActive && assignment.RevokedAt == null
+                && assignment.User.Status == UserStatus.Active
+                && assignment.User.UserRoles.Any(role => role.Role.Name == "STAFF"))
+            .Select(assignment => new ContractVenueAssignment(assignment.VenueId, assignment.UserId));
+
+        public Task<long?> FindAssignableContract(int owner, int staff, DateTime now) => Task.FromResult<long?>(1);
+
+        public Task BindAssignment(int venue, int staff, long contract) => Task.CompletedTask;
     }
 }

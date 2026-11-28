@@ -2,7 +2,8 @@ import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import mapboxgl from 'mapbox-gl';
 import 'mapbox-gl/dist/mapbox-gl.css';
-import { MAPBOX_TOKEN, MAPBOX_STYLE } from '@/services/mapbox.mjs';
+import { MAPBOX_TOKEN, MAPBOX_STYLE, MAPBOX_DARK_STYLE } from '@/services/mapbox.mjs';
+import './mapbox-map.css';
 import { VIETNAM_CENTER } from '@/services/venue-map.mjs';
 
 const MapContext = createContext(null);
@@ -25,9 +26,12 @@ export function MapboxMap({ children, className = '', label, scrollZoom = true }
     if (!MAPBOX_TOKEN) { setStatus('missing'); return; }
     let instance;
     let observer;
+    let themeObserver;
     try {
+      const root = document.documentElement;
+      let dark = root.classList.contains('dark');
       instance = new mapboxgl.Map({ container: container.current, accessToken: MAPBOX_TOKEN,
-        style: 'mapbox://styles/' + MAPBOX_STYLE, center: lngLat(VIETNAM_CENTER), zoom: 6,
+        style: 'mapbox://styles/' + (dark ? MAPBOX_DARK_STYLE : MAPBOX_STYLE), center: lngLat(VIETNAM_CENTER), zoom: 6,
         scrollZoom, language: 'vi', attributionControl: true });
       instance.addControl(new mapboxgl.NavigationControl({ showCompass: false }), 'bottom-right');
       instance.on('load', () => { setStatus('ready'); setMap(instance); });
@@ -35,13 +39,22 @@ export function MapboxMap({ children, className = '', label, scrollZoom = true }
       instance.on('idle', () => setStatus('ready'));
       observer = new ResizeObserver(() => instance.resize());
       observer.observe(container.current);
+      themeObserver = new MutationObserver(() => {
+        const nextDark = root.classList.contains('dark');
+        if (nextDark === dark) return;
+        dark = nextDark;
+        setStatus('loading');
+        instance.setStyle('mapbox://styles/' + (dark ? MAPBOX_DARK_STYLE : MAPBOX_STYLE));
+      });
+      themeObserver.observe(root, { attributes: true, attributeFilter: ['class'] });
     } catch { setStatus('error'); }
-    return () => { observer?.disconnect(); instance?.remove(); };
+    return () => { themeObserver?.disconnect(); observer?.disconnect(); instance?.remove(); };
   }, [scrollZoom]);
-  return <div className={'relative h-full w-full ' + className} aria-label={label}>
+  return <div className={'sporthub-map relative h-full w-full ' + className} aria-label={label}>
     <div ref={container} className="h-full w-full" />
     {map && <MapContext.Provider value={map}>{children}</MapContext.Provider>}
-    {status !== 'ready' && <p role={status === 'loading' ? 'status' : 'alert'} className="absolute bottom-8 left-3 right-12 rounded bg-background/95 p-2 text-xs">
+    {status !== 'ready' && <p role={status === 'loading' ? 'status' : 'alert'}
+      className={status === 'loading' ? 'sr-only' : 'absolute left-3 right-12 top-32 z-10 w-fit max-w-[calc(100%-4rem)] rounded border border-border bg-background/95 p-2 text-xs text-foreground shadow-sm'}>
       {status === 'missing' ? 'Chưa cấu hình token Mapbox.' : status === 'error' ? 'Không tải được bản đồ Mapbox. Kiểm tra kết nối và token.' : 'Đang tải bản đồ Mapbox…'}
     </p>}
   </div>;

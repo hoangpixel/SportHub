@@ -234,7 +234,7 @@ export function ModernAuthSlider({ initialSignUp = false }) {
             />
 
             {errorMessage && isActive && (
-              <p className="text-[11px] text-red-500 font-medium my-1 max-w-[280px]">
+              <p className="text-[11px] text-destructive font-medium my-1 max-w-[280px]">
                 {errorMessage}
               </p>
             )}
@@ -291,7 +291,7 @@ export function ModernAuthSlider({ initialSignUp = false }) {
             </a>
 
             {errorMessage && !isActive && (
-              <p className="text-[11px] text-red-500 font-medium my-1 max-w-[280px]">
+              <p className="text-[11px] text-destructive font-medium my-1 max-w-[280px]">
                 {errorMessage}
               </p>
             )}

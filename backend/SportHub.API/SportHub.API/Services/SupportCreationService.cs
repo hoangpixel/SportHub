@@ -23,13 +23,13 @@ public sealed class SupportCreationService(AppDbContext db, ISupportActorContext
     public Task<SupportConversationResponse> CreateCustomerAsync(CreateSupportConversationRequest request, CancellationToken token = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return CreateAsync(Text(request.Subject, 200), Text(request.InitialMessage, 10000), null, token);
+        return CreateAsync(Text(request.Subject, 200), Text(request.InitialMessage, 10000), null, null, token);
     }
     public Task<SupportConversationResponse> CreateOperatorAsync(CreateStaffSupportConversationRequest request, CancellationToken token = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (request.CustomerUserId <= 0) throw new ArgumentException("Invalid Support customer.");
-        return CreateAsync(Text(request.Subject, 200), Text(request.InitialMessage, 10000), request.CustomerUserId, token);
+        return CreateAsync(Text(request.Subject, 200), Text(request.InitialMessage, 10000), request.CustomerUserId, request.VenueId, token);
     }
     private static string Text(string? text, int maximum)
     {
@@ -49,11 +49,23 @@ public sealed class SupportCreationService(AppDbContext db, ISupportActorContext
             throw new ArgumentException("Invalid Support customer.");
         return summary ?? throw new SupportAccessDeniedException();
     }
-    private async Task<Authority> AuthorizeOperator(int actor, int customer, CancellationToken token)
+    private async Task<Authority> AuthorizeOperator(int actor, int customer, int? requestedVenue, CancellationToken token)
     {
         await SameActor(actor, token);
         await policy.RequireOperatorAsync(actor, token);
         var target = await Summary(customer, true, token);
+        var employmentVenues = await policy.ReadEmploymentContactVenuesAsync(actor, customer, token);
+        if (employmentVenues is not null)
+        {
+            if (employmentVenues.Count == 0) throw new SupportAccessDeniedException();
+            if (requestedVenue is null && employmentVenues.Count > 1)
+                throw new ConflictException("Chọn cơ sở để tạo cuộc hội thoại.");
+            var venueId = requestedVenue ?? employmentVenues[0];
+            if (!employmentVenues.Contains(venueId)) throw new SupportAccessDeniedException();
+            await SameActor(actor, token);
+            return new(new SupportScope(venueId, null), target);
+        }
+        if (requestedVenue.HasValue) throw new SupportAccessDeniedException();
         var grants = await store.Grants.Where(g => g.OperatorId == actor && g.CustomerId == customer).Take(2).ToArrayAsync(token);
         if (grants.Length > 1) throw new ConflictException("Ambiguous Support contact scope.");
         var grant = grants.SingleOrDefault();
@@ -85,13 +97,13 @@ public sealed class SupportCreationService(AppDbContext db, ISupportActorContext
         await SameActor(actor, token);
         return new(scope, target);
     }
-    private async Task<SupportConversationResponse> CreateAsync(string subject, string content, int? targetId, CancellationToken token)
+    private async Task<SupportConversationResponse> CreateAsync(string subject, string content, int? targetId, int? venueId, CancellationToken token)
     {
         // Only immutable request scalars are captured. No tracked entities or authority survive retry.
         var saved = await transaction.RunAsync(async attemptToken =>
         {
             var actor = await actors.RequireActiveActorIdAsync(attemptToken);
-            var authority = targetId.HasValue ? await AuthorizeOperator(actor, targetId.Value, attemptToken) :
+            var authority = targetId.HasValue ? await AuthorizeOperator(actor, targetId.Value, venueId, attemptToken) :
                 new Authority(new SupportScope(null, null), await Summary(actor, false, attemptToken));
             var actorSummary = targetId.HasValue ? await Summary(actor, false, attemptToken) : authority.Customer;
             var now = clock.GetUtcNow().UtcDateTime; now = new DateTime(now.Ticks - now.Ticks % 10, DateTimeKind.Utc);
@@ -115,7 +127,7 @@ public sealed class SupportCreationService(AppDbContext db, ISupportActorContext
             SupportUserSummary customerSummary;
             if (targetId.HasValue)
             {
-                var latest = await AuthorizeOperator(actor, targetId.Value, attemptToken);
+                var latest = await AuthorizeOperator(actor, targetId.Value, venueId, attemptToken);
                 if (latest.Scope != authority.Scope) throw new SupportAccessDeniedException();
                 customerSummary = latest.Customer;
                 actorSummary = await Summary(actor, false, attemptToken);

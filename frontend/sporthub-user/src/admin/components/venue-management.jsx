@@ -1,3 +1,4 @@
+import { courtStatusOptions, editableCourtStatus } from '@/services/court-contract.mjs';
 import { VenueLocationPanel } from '@/components/shared/venue-location-panel';
 import { venueCoordinatePayload } from '@/services/venue-map.mjs';
 import { useState, useEffect, useRef } from 'react';
@@ -33,10 +34,10 @@ import { Upload, MapPin, RefreshCw, X, Plus, Edit2, CalendarDays } from 'lucide-
 /**
  * Universal Modal Dialog (Cửa sổ nổi popup)
  */
-export function Modal({ isOpen, onClose, title, children, maxWidth = 'max-w-2xl' }) {
+export function Modal({ isOpen, onClose, title, children, busy = false, maxWidth = 'max-w-2xl' }) {
   useEffect(() => {
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape' && !busy) onClose();
     };
     if (isOpen) {
       document.body.style.overflow = 'hidden';
@@ -46,7 +47,7 @@ export function Modal({ isOpen, onClose, title, children, maxWidth = 'max-w-2xl'
       document.body.style.overflow = '';
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, busy]);
 
   if (!isOpen) return null;
 
@@ -55,7 +56,7 @@ export function Modal({ isOpen, onClose, title, children, maxWidth = 'max-w-2xl'
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-black/60 backdrop-blur-xs transition-opacity"
-        onClick={onClose}
+        onClick={() => { if (!busy) onClose(); }}
         aria-hidden="true"
       />
 
@@ -71,6 +72,7 @@ export function Modal({ isOpen, onClose, title, children, maxWidth = 'max-w-2xl'
           <button
             type="button"
             onClick={onClose}
+            disabled={busy}
             className="rounded-md p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
             aria-label="Đóng cửa sổ"
           >
@@ -670,6 +672,7 @@ function OwnerVenueDetail() {
 function ManagedCourts({ venue, courts, sports, reload }) {
   const [editingCourt, setEditingCourt] = useState(null);
   const [isAddingCourt, setIsAddingCourt] = useState(false);
+  const [courtSaving, setCourtSaving] = useState(false);
   const [selectedCourt, setSelectedCourt] = useState('');
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
@@ -698,7 +701,7 @@ function ManagedCourts({ venue, courts, sports, reload }) {
           Trạng thái
           <select className={selectClass} value={status} onChange={event => setStatus(event.target.value)}>
             <option value="">Tất cả</option>
-            {['AVAILABLE', 'MAINTENANCE', 'UNAVAILABLE', 'INACTIVE'].map(value => <option key={value}>{value}</option>)}
+            {courtStatusOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
           </select>
         </label>
       </div>
@@ -714,6 +717,7 @@ function ManagedCourts({ venue, courts, sports, reload }) {
       {/* Modal popup: Thêm sân */}
       <Modal
         isOpen={isAddingCourt}
+        busy={courtSaving}
         onClose={() => setIsAddingCourt(false)}
         title={`Thêm sân mới vào ${venue.name}`}
         maxWidth="max-w-2xl"
@@ -721,6 +725,7 @@ function ManagedCourts({ venue, courts, sports, reload }) {
         <CourtEditor
           key="new"
           initial={{}}
+          onSavingChange={setCourtSaving}
           venueId={venue.id}
           sports={sports}
           onCancel={() => setIsAddingCourt(false)}
@@ -734,6 +739,7 @@ function ManagedCourts({ venue, courts, sports, reload }) {
       {/* Modal popup: Sửa sân */}
       <Modal
         isOpen={Boolean(editingCourt)}
+        busy={courtSaving}
         onClose={() => setEditingCourt(null)}
         title={editingCourt ? `Sửa thông tin sân: ${editingCourt.name}` : 'Sửa sân'}
         maxWidth="max-w-2xl"
@@ -742,6 +748,7 @@ function ManagedCourts({ venue, courts, sports, reload }) {
           <CourtEditor
             key={editingCourt.id}
             initial={editingCourt}
+            onSavingChange={setCourtSaving}
             venueId={venue.id}
             sports={sports}
             onCancel={() => setEditingCourt(null)}
@@ -799,13 +806,13 @@ function ManagedCourts({ venue, courts, sports, reload }) {
       </div>
       {!visible.length && <p className="text-muted-foreground text-sm">Chưa có sân phù hợp.</p>}
 
-      <VenueStaffManager venueId={venue.id} />
+      <VenueStaffManager venue={venue} />
       <CourtOperations initialVenueId={venue.id} />
     </div>
   );
 }
 
-function CourtEditor({ initial, venueId, sports, onCancel, onSaved }) {
+function CourtEditor({ initial, venueId, sports, onCancel, onSaved, onSavingChange }) {
   const [form, setForm] = useState({
     name: '',
     courtType: '',
@@ -814,16 +821,20 @@ function CourtEditor({ initial, venueId, sports, onCancel, onSaved }) {
     description: '',
     ...initial,
     sportId: initial.sportId || '',
-    status: initial.status || 'AVAILABLE'
+    status: editableCourtStatus(initial.status)
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const saveLock = useRef(false);
 
   const change = (key, value) => setForm(current => ({ ...current, [key]: value }));
 
   const submit = async event => {
     event.preventDefault();
+    if (saveLock.current) return;
+    saveLock.current = true;
     setSaving(true);
+    onSavingChange?.(true);
     setError('');
     try {
       const payload = {
@@ -832,7 +843,7 @@ function CourtEditor({ initial, venueId, sports, onCancel, onSaved }) {
         venueId,
         sportId: Number(form.sportId),
         capacity: form.capacity ? Number(form.capacity) : null,
-        isActive: form.status !== 'INACTIVE'
+        status: editableCourtStatus(form.status)
       };
       if (initial.id) await updateCourt(initial.id, payload);
       else await createCourt(payload);
@@ -842,7 +853,9 @@ function CourtEditor({ initial, venueId, sports, onCancel, onSaved }) {
     } catch (failure) {
       setError(apiError(failure));
     } finally {
+      saveLock.current = false;
       setSaving(false);
+      onSavingChange?.(false);
     }
   };
 
@@ -879,7 +892,7 @@ function CourtEditor({ initial, venueId, sports, onCancel, onSaved }) {
         <label className="grid gap-1.5 text-sm font-medium">
           Trạng thái
           <select className={selectClass} value={form.status} onChange={event => change('status', event.target.value)}>
-            {['AVAILABLE', 'MAINTENANCE', 'UNAVAILABLE', 'INACTIVE'].map(value => <option key={value}>{value}</option>)}
+            {courtStatusOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
           </select>
         </label>
 
@@ -890,7 +903,7 @@ function CourtEditor({ initial, venueId, sports, onCancel, onSaved }) {
             Hủy
           </Button>
           <Button type="submit">
-            {saving ? 'Đang lưu...' : initial.id ? 'Cập nhật sân' : 'Tạo mới sân'}
+            {saving ? 'Đang lưu...' : initial.id ? 'Lưu thay đổi' : 'Tạo mới sân'}
           </Button>
         </div>
       </fieldset>

@@ -99,6 +99,8 @@ builder.Services.AddScoped<IPasswordResetMail, SmtpPasswordResetMail>();
 builder.Services.AddSingleton<PasswordResetQueue>();
 builder.Services.AddSingleton<IPasswordResetQueue>(sp => sp.GetRequiredService<PasswordResetQueue>());
 builder.Services.AddHostedService<PasswordResetMailWorker>();
+builder.Services.AddHostedService<StaffContractWorker>();
+builder.Services.AddScoped<IContractVenueScope, ContractVenueScope>();
 builder.Services.AddSingleton<IGoogleTokenVerifier, GoogleTokenVerifier>();
 builder.Services.AddHttpClient("GoogleIdentityMetadata", client => client.Timeout = TimeSpan.FromSeconds(10));
 builder.Services.AddSingleton<Microsoft.IdentityModel.Protocols.IConfigurationManager<Microsoft.IdentityModel.Protocols.OpenIdConnect.OpenIdConnectConfiguration>>(services =>

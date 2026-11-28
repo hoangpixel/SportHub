@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using SportHub.API.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SportHub.API.Data;
@@ -10,21 +11,39 @@ namespace SportHub.API.Controllers;
 
 [ApiController]
 [Authorize]
-public class VenueStaffController(AppDbContext context) : ControllerBase
+public class VenueStaffController(AppDbContext context, IContractVenueScope contractScope) : ControllerBase
 {
     [Authorize(Policy = Permissions.UpdateOwnVenue)]
     [HttpGet("/api/venue-people")]
-    public async Task<IActionResult> FindPeople([FromQuery] string role = "STAFF", [FromQuery] string? keyword = null)
+    public async Task<IActionResult> FindPeople([FromQuery] string role = "STAFF", [FromQuery] string? keyword = null, [FromQuery] int? venueId = null)
     {
         var isAdmin = VenueAccess.IsAdmin(User);
         var isOwner = VenueAccess.HasRole(User, "OWNER");
         if (!isAdmin && !isOwner) return Forbid();
-        if (role != "STAFF" && role != "OWNER") return BadRequest(new { message = "Vai trò tìm kiếm không hợp lệ." });
-        if (string.Equals(role, "OWNER", StringComparison.OrdinalIgnoreCase) && !isAdmin) return Forbid();
-
-        var roleUpper = role.ToUpperInvariant();
+        var roleUpper = role.Trim().ToUpperInvariant();
+        if (roleUpper is not ("STAFF" or "OWNER")) return BadRequest(new { message = "Vai trò tìm kiếm không hợp lệ." });
+        if (roleUpper == "OWNER" && !isAdmin) return Forbid();
         var query = context.Users.AsNoTracking().Where(user => user.Status == UserStatus.Active &&
             user.UserRoles.Any(link => link.Role.Name.ToUpper() == roleUpper || link.Role.Name.ToUpper() == "ROLE_" + roleUpper));
+
+        if (roleUpper == "STAFF")
+        {
+            var ownerId = VenueAccess.UserId(User);
+            if (venueId.HasValue)
+            {
+                var venue = await context.Venues.FindAsync(venueId.Value);
+                if (venue is null) return NotFound();
+                if (!VenueAccess.CanManage(User, venue.OwnerId)) return Forbid();
+                ownerId = venue.OwnerId;
+            }
+            else if (isAdmin)
+            {
+                return BadRequest(new { message = "Vui lòng chọn cơ sở để tìm nhân viên của chủ sở hữu." });
+            }
+            if (ownerId is null) return Forbid();
+            var employees = contractScope.ActiveEmployees(ownerId.Value, DateTime.UtcNow);
+            query = query.Where(user => employees.Contains(user.Id));
+        }
 
         if (!string.IsNullOrWhiteSpace(keyword))
         {
@@ -43,12 +62,17 @@ public class VenueStaffController(AppDbContext context) : ControllerBase
         var venue = await context.Venues.FindAsync(venueId);
         if (venue == null) return NotFound();
         if (!VenueAccess.CanManage(User, venue.OwnerId)) return Forbid();
-        return Ok(await context.VenueStaffAssignments.Where(assignment => assignment.VenueId == venueId)
+        var now = DateTime.UtcNow;
+        var staffScope = contractScope.StaffAssignments(now);
+        var employees = contractScope.ActiveEmployees(venue.OwnerId, now);
+        return Ok(await context.VenueStaffAssignments.Where(assignment => assignment.VenueId == venueId
+                && employees.Contains(assignment.UserId) && assignment.User.Status == UserStatus.Active
+                && assignment.User.UserRoles.Any(link => link.Role.Name == "STAFF" || link.Role.Name == "ROLE_STAFF"))
             .OrderBy(assignment => assignment.User.Username).Select(assignment => new
             {
                 assignment.UserId, assignment.User.Username, FullName = assignment.User.Profile == null ? null : assignment.User.Profile.FullName,
                 assignment.IsActive, assignment.AssignedAt, assignment.RevokedAt,
-                CanOperate = assignment.IsActive && assignment.User.Status == UserStatus.Active && assignment.User.UserRoles.Any(link => link.Role.Name == "STAFF")
+                CanOperate = staffScope.Any(scope => scope.VenueId == venueId && scope.StaffId == assignment.UserId)
             }).ToListAsync());
     }
 
@@ -62,8 +86,18 @@ public class VenueStaffController(AppDbContext context) : ControllerBase
         if (venue == null) return NotFound();
         if (!VenueAccess.CanManage(User, venue.OwnerId)) return Forbid();
         if (venue.Status != "ACTIVE") return Conflict(new { message = "Cơ sở đã ngừng hoạt động." });
-        if (!await context.Users.AnyAsync(user => user.Id == userId && user.Status == UserStatus.Active && user.UserRoles.Any(link => link.Role.Name == "STAFF")))
+        if (!await context.Users.AnyAsync(user => user.Id == userId && user.Status == UserStatus.Active
+            && user.UserRoles.Any(link => link.Role.Name == "STAFF" || link.Role.Name == "ROLE_STAFF")))
             return BadRequest(new { message = "Tài khoản phải là STAFF đang hoạt động." });
+        var now = DateTime.UtcNow;
+        var contract = await contractScope.FindAssignableContract(venue.OwnerId, userId, now);
+        if (!contract.HasValue)
+        {
+            var isEmployee = await contractScope.ActiveEmployees(venue.OwnerId, now).ContainsAsync(userId);
+            return StatusCode(403, new { message = isEmployee
+                ? "Chủ cơ sở chưa có kỳ phí nền tảng còn hiệu lực."
+                : "Nhân viên chưa có hợp đồng hiệu lực với chủ cơ sở này." });
+        }
         var assignment = await context.VenueStaffAssignments.FindAsync(venueId, userId);
         if (assignment == null)
         {
@@ -74,6 +108,7 @@ public class VenueStaffController(AppDbContext context) : ControllerBase
         assignment.IsActive = true;
         assignment.RevokedAt = null;
         await context.SaveChangesAsync();
+        await contractScope.BindAssignment(venueId, userId, contract.Value);
         if (transaction != null) await transaction.CommitAsync();
         return NoContent();
     }
@@ -87,8 +122,8 @@ public class VenueStaffController(AppDbContext context) : ControllerBase
         if (!VenueAccess.CanManage(User, venue.OwnerId)) return Forbid();
         var assignment = await context.VenueStaffAssignments.FindAsync(venueId, userId);
         if (assignment == null) return NotFound();
+        if (assignment.IsActive) assignment.RevokedAt = DateTime.UtcNow;
         assignment.IsActive = false;
-        assignment.RevokedAt = DateTime.UtcNow;
         await context.SaveChangesAsync();
         return NoContent();
     }
@@ -99,9 +134,8 @@ public class VenueStaffController(AppDbContext context) : ControllerBase
     {
         if (!VenueAccess.HasRole(User, "STAFF")) return Forbid();
         var userId = VenueAccess.UserId(User);
-        return Ok(await context.VenueStaffAssignments.Where(assignment => assignment.UserId == userId && assignment.IsActive
-                && assignment.User.Status == UserStatus.Active && assignment.User.UserRoles.Any(link => link.Role.Name == "STAFF"))
-            .Select(assignment => assignment.Venue).OrderBy(venue => venue.Name)
+        var venues = contractScope.StaffAssignments(DateTime.UtcNow).Where(scope => scope.StaffId == userId).Select(scope => scope.VenueId);
+        return Ok(await context.Venues.Where(venue => venues.Contains(venue.Id)).OrderBy(venue => venue.Name)
             .Select(VenuesController.Summary).ToListAsync());
     }
 }

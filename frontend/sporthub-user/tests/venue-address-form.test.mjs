@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { act } from 'react';
+import { act, useState } from 'react';
+import { courtStatusOptions } from '../src/services/court-contract.mjs';
 import { loadComponent, render, element, wrapper } from './helpers/render-component.mjs';
 
 const fields = [{ name: 'province', type: 'province', label: 'Tỉnh', required: true },
@@ -11,10 +12,11 @@ const values = { id: 1, province: 'Hà Nội', district: 'Ba Đình', ward: 'Kim
 const catalogue = [{ name: 'Hà Nội', districts: [{ name: 'Ba Đình' }, { name: 'Đống Đa' }] },
   { name: 'Hồ Chí Minh', districts: [{ name: 'Thủ Đức' }] }];
 
-async function addressForm(load, initialValues = values) {
+async function addressForm(load, initialValues = values, formFields = fields, failSubmission = false) {
   const submissions = [];
   const { FormModal } = loadComponent('components/shared/FormModal.jsx', {
     '@/components/shared/venue-location-panel': { VenueLocationPanel: () => null },
+    '@/components/shared/AddressFilters': { useAddressData: () => ({ data: [], loading: false, error: false, retry() {} }) },
     '@/services/toast': { showToast: () => {} },
     '@/components/ui/dialog': { Dialog: wrapper, DialogContent: wrapper, DialogHeader: wrapper,
       DialogTitle: wrapper, DialogFooter: wrapper },
@@ -34,10 +36,37 @@ async function addressForm(load, initialValues = values) {
     '@/services/venueService': { apiError: error => error.message, getDefaultSportImage: () => '',
       uploadImage: async () => { throw new Error('Unexpected upload during address loading'); } },
   });
-  const view = await render(FormModal, { isOpen: true, initialValues, fields,
-    onClose: () => {}, onSubmit: data => submissions.push(data) });
+  function FormFixture() {
+    const [error, setError] = useState('');
+    return element(FormModal, { isOpen: true, initialValues, fields: formFields, submitError: error,
+      onClose: () => {}, onSubmit: data => {
+        submissions.push(data);
+        if (failSubmission) setError('Sân còn lịch đặt chưa kết thúc.');
+      } });
+  }
+  const view = await render(FormFixture);
   return { ...view, submissions };
 }
+
+test('court status selection and edited information remain in the open form after a rejected save', async () => {
+  const view = await addressForm(async () => catalogue, { id: 1, name: 'Sân 1', status: 'AVAILABLE' }, [
+    { name: 'name', label: 'Tên sân', required: true },
+    { name: 'status', label: 'Trạng thái', type: 'select', required: true, options: courtStatusOptions },
+  ], true);
+  try {
+    const select = view.container.querySelector('select');
+    assert.equal(select.disabled, false);
+    assert.equal(select.value, 'AVAILABLE');
+    select.value = 'MAINTENANCE';
+    await view.event(select, 'change');
+    await view.event(view.container.querySelector('form'), 'submit');
+    assert.equal(view.submissions[0].status, 'MAINTENANCE');
+    assert.equal(view.container.querySelector('select').value, 'MAINTENANCE');
+    assert.equal(view.container.querySelector('#name').value, 'Sân 1');
+    assert.match(view.container.querySelector('[role="alert"]').textContent, /Sân còn lịch đặt/);
+    assert.ok(view.container.querySelector('form'));
+  } finally { await view.cleanup(); }
+});
 
 test('actual FormModal shows pending address request and preserves saved edit fields', async () => {
   let resolve;

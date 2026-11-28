@@ -183,6 +183,10 @@ public sealed class TournamentRegistrationDemoTests
         var db = fixture.Database;
         var request = fixture.Configure();
         request.IsRanked = true;
+        await db.Database.ExecuteSqlRawAsync("INSERT INTO Roles(Name,CreatedAt) VALUES('ADMIN',UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE Name='ADMIN'");
+        var adminRole = await db.Roles.SingleAsync(role => role.Name == "ADMIN");
+        db.UserRoles.Add(new UserRole { UserId = fixture.Manager.Id, RoleId = adminRole.Id });
+        await db.SaveChangesAsync();
         var actor = fixture.Manager.Id;
         var tournamentId = await fixture.Service.CreateAsync(request, actor);
         await fixture.Service.SetStatusAsync(tournamentId, "REGISTRATION_OPEN", actor);

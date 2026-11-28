@@ -3,7 +3,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { getVietnamProvinces, getVietnamWards } from '@/services/vietnam-address';
 import { sameLocation } from '@/services/venue-location';
 
-function useAddressData(load, key) {
+export function useAddressData(load, key) {
   const [state, setState] = useState({ key: null, data: [], loading: false, error: false });
   const [attempt, setAttempt] = useState(0);
 
@@ -26,14 +26,14 @@ function useAddressData(load, key) {
   };
 }
 
-function AddressField({ label, value, options, onChange, disabled, loading, error, onRetry, hint }) {
+function AddressField({ label, value, options, onChange, disabled, loading, error, onRetry, hint, controlClassName, labelClassName }) {
   const selected = options.find((option) => sameLocation(option.name, value));
   const displayValue = selected?.name || value;
   return (
     <div className="space-y-1.5 min-w-0">
-      <span className="text-[10px] font-semibold text-muted-foreground block uppercase">{label}</span>
+      <span className={labelClassName || "text-[10px] font-semibold text-muted-foreground block uppercase"}>{label}</span>
       <Select value={displayValue} onValueChange={onChange} disabled={disabled || loading || error}>
-        <SelectTrigger aria-label={label} className="bg-background text-xs font-bold">
+        <SelectTrigger aria-label={label} className={controlClassName || "bg-background text-xs font-bold"}>
           <SelectValue>{loading ? 'Đang tải...' : displayValue === 'all' ? 'Tất cả ' + label.toLowerCase() : displayValue}</SelectValue>
         </SelectTrigger>
         <SelectContent>
@@ -50,22 +50,23 @@ function AddressField({ label, value, options, onChange, disabled, loading, erro
   );
 }
 
-export default function AddressFilters({ city, district, ward, onCityChange, onDistrictChange, onWardChange }) {
+export default function AddressFilters({ city, district, ward, onCityChange, onDistrictChange, onWardChange, controlClassName, labelClassName }) {
   const provinces = useAddressData(getVietnamProvinces, 'all');
   const province = provinces.data.find((item) => sameLocation(item.name, city));
   const districts = province?.districts || [];
   const selectedDistrict = districts.find((item) => sameLocation(item.name, district));
   const wards = useAddressData(getVietnamWards, selectedDistrict?.code ?? null);
+  const fieldStyles = { controlClassName, labelClassName };
 
   return (
     <>
-      <AddressField label="Tỉnh / thành phố" value={city} options={provinces.data}
+      <AddressField {...fieldStyles} label="Tỉnh / thành phố" value={city} options={provinces.data}
         loading={provinces.loading} error={provinces.error} onRetry={provinces.retry}
         onChange={(value) => { onCityChange(value); onDistrictChange('all'); onWardChange('all'); }} />
-      <AddressField label="Quận / huyện" value={district} options={districts} disabled={!province}
+      <AddressField {...fieldStyles} label="Quận / huyện" value={district} options={districts} disabled={!province}
         hint={!province && !provinces.loading && !provinces.error ? 'Chọn tỉnh/thành phố trước' : ''}
         onChange={(value) => { onDistrictChange(value); onWardChange('all'); }} />
-      <AddressField label="Phường / xã" value={ward} options={wards.data} disabled={!selectedDistrict}
+      <AddressField {...fieldStyles} label="Phường / xã" value={ward} options={wards.data} disabled={!selectedDistrict}
         loading={wards.loading} error={wards.error} onRetry={wards.retry}
         hint={!selectedDistrict ? 'Chọn quận/huyện trước' : ''} onChange={onWardChange} />
     </>

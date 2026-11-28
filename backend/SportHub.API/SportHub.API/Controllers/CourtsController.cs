@@ -172,10 +172,8 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
     private IQueryable<Court> AssignedStaffCourts()
     {
         var userId = VenueAccess.UserId(User);
-        return context.Courts.Where(court => context.VenueStaffAssignments.Any(assignment =>
-            assignment.VenueId == court.VenueId && assignment.UserId == userId && assignment.IsActive
-            && assignment.User.Status == SportHub.API.Enums.UserStatus.Active
-            && assignment.User.UserRoles.Any(link => link.Role.Name == "STAFF")));
+        var venues = ContractVenueScope.StaffVenues(context, userId, DateTime.UtcNow);
+        return context.Courts.Where(court => venues.Contains(court.VenueId));
     }
 
     [Authorize(Policy = Permissions.ViewCourts)]
@@ -198,9 +196,12 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
     }
 
     [Authorize(Policy = Permissions.ManageOwnCourts)]
+    [RequireOwnerEntitlement]
     [HttpPost("/api/owner/courts")]
     public async Task<IActionResult> CreateCourt(CreateCourtDto dto)
     {
+        if (dto.Status is not ("AVAILABLE" or "MAINTENANCE" or "UNAVAILABLE" or "INACTIVE"))
+            return BadRequest(new { message = "Trạng thái sân không hợp lệ." });
         await using var transaction = context.Database.IsRelational()
             ? await context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable) : null;
         var venue = await context.Venues.FindAsync(dto.VenueId);
@@ -305,6 +306,7 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
     }
 
     [Authorize(Policy = Permissions.ManageOwnCourts)]
+    [RequireOwnerEntitlement]
     [HttpPut("/api/owner/courts/{id:int}")]
     public async Task<IActionResult> UpdateCourt(int id, UpdateCourtDto dto)
     {
@@ -320,11 +322,18 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
             if (!history.HasValue) return StatusCode(503, new { message = CourtUsageReader.UnavailableMessage });
             if (history.Value) return Conflict(new { message = "Khong doi mon cua san da co Booking/Match. Hay tao san moi de bao toan lich su." });
         }
-        var status = dto.Status ?? (dto.IsActive ? court.Status == "INACTIVE" ? "AVAILABLE" : court.Status : "INACTIVE");
-        if (status != court.Status && status != "AVAILABLE")
+        if (dto.Status is not null && dto.Status is not ("AVAILABLE" or "MAINTENANCE" or "UNAVAILABLE" or "INACTIVE"))
+            return BadRequest(new { message = "Trạng thái sân không hợp lệ." });
+        var status = dto.Status ?? court.Status;
+        if (status != court.Status)
         {
-            var error = await CheckUnused(id);
-            if (error != null) return error;
+            if (await context.CourtUseSessions.AnyAsync(session => session.ActiveCourtId == id))
+                return Conflict(new { message = "Cần kết thúc phiên sử dụng sân trước khi đổi trạng thái." });
+            if (status != "AVAILABLE")
+            {
+                var error = await CheckUnused(id);
+                if (error != null) return error;
+            }
         }
         if (dto.SportId.HasValue) court.SportId = dto.SportId.Value;
         court.Name = dto.Name.Trim(); court.Description = dto.Description; court.ImageUrl = FacilityImage.Resolve(dto.ImageUrl);
@@ -346,6 +355,32 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
     }
 
     [Authorize(Policy = Permissions.ManageOwnCourts)]
+    [RequireOwnerEntitlement]
+    [HttpDelete("/api/owner/courts/{id:int}")]
+    public async Task<IActionResult> DeleteCourt(int id)
+    {
+        await using var transaction = await CourtWriteLock.BeginAsync(context, id);
+        var court = await context.Courts.Include(item => item.Venue)
+            .Include(item => item.CourtSchedules).Include(item => item.CourtPrices)
+            .SingleOrDefaultAsync(item => item.Id == id);
+        if (court is null) return NotFound();
+        if (!VenueAccess.CanManage(User, court.Venue!.OwnerId)) return Forbid();
+
+        var history = await usage.HasCourtHistoryAsync(id);
+        if (history is null) return StatusCode(503, new { message = CourtUsageReader.UnavailableMessage });
+        if (history.Value || await context.CourtUseSessions.AnyAsync(session => session.CourtId == id))
+            return Conflict(new { message = "Sân đã có dữ liệu đặt sân, thi đấu hoặc sử dụng nên không thể xóa." });
+
+        context.CourtSchedules.RemoveRange(court.CourtSchedules);
+        context.CourtPrices.RemoveRange(court.CourtPrices);
+        context.Courts.Remove(court);
+        await context.SaveChangesAsync();
+        if (transaction is not null) await transaction.CommitAsync();
+        return NoContent();
+    }
+
+    [Authorize(Policy = Permissions.ManageOwnCourts)]
+    [RequireOwnerEntitlement]
     [HttpPut("/api/owner/courts/{id:int}/status")]
     public async Task<IActionResult> ToggleCourtStatus(int id, [FromQuery] bool isActive)
     {
@@ -375,6 +410,7 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
     }
 
     [Authorize(Policy = Permissions.ManageOwnCourts)]
+    [RequireOwnerEntitlement]
     [HttpPut("/api/owner/courts/{id:int}/schedule")]
     public async Task<IActionResult> UpdateCourtSchedule(int id, List<SetCourtScheduleDto> schedules)
     {
@@ -432,6 +468,7 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
     }
 
     [Authorize(Policy = Permissions.ManageOwnCourts)]
+    [RequireOwnerEntitlement]
     [HttpPut("/api/owner/courts/{id:int}/prices")]
     public async Task<IActionResult> UpdateCourtPrices(int id, List<SetCourtPriceDto> prices)
     {
@@ -495,6 +532,7 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
     }
 
     [Authorize(Policy = Permissions.ManageOwnCourts)]
+    [RequireOwnerEntitlement]
     [HttpPost("/api/owner/courts/{id:int}/auto-generate-prices")]
     public async Task<IActionResult> AutoGenerateCourtPrices(int id, [FromBody] AutoGenerateCourtPricesDto dto)
     {

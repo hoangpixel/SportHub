@@ -1,3 +1,5 @@
+import ContractsPage from '@/admin/pages/contracts';
+import { OwnerOperationsProvider } from '@/components/shared/owner-operations';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { lazy, Suspense } from 'react';
 import { RouteLoading, RouteLoadBoundary } from '@/components/shared/route-loading';
@@ -83,6 +85,7 @@ export default function App() {
       <Route path="/admin/rank-seasons/readiness" element={<SeasonAdminRoute><AdminShell><RankReadinessPage /></AdminShell></SeasonAdminRoute>} />
       <Route path="/admin/rank-seasons/scheduler" element={<SeasonAdminRoute><AdminShell><RankSchedulerPage /></AdminShell></SeasonAdminRoute>} />
       <Route path="/admin/rank-seasons/:id" element={<SeasonAdminRoute><AdminShell><RankSeasonDetailPage /></AdminShell></SeasonAdminRoute>} />
+      <Route path="/admin/contracts" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']}><AdminShell><OwnerOperationsProvider><ContractsPage /></OwnerOperationsProvider></AdminShell></AccessRoute>} />
       <Route path="/admin" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']}><AdminShell><DashboardPage /></AdminShell></AccessRoute>} />
       <Route path="/admin/bookings" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['MANAGE_BOOKINGS', 'VIEW_OWNER_BOOKINGS']}><AdminShell><BookingsPage /></AdminShell></AccessRoute>} />
       <Route path="/admin/messages" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']}><AdminShell><MessagesPage /></AdminShell></AccessRoute>} />

@@ -53,9 +53,10 @@ public sealed class DatabaseMigrationTests
             "20261126085235_AddSupportPolicyB",
             "20261127064707_AddPayOSPayments",
             "20261127093647_AddReviewEditTimestamp",
-            "20261128023345_AddSupportNotificationOutbox"
+            "20261128023345_AddSupportNotificationOutbox",
+            "20261128030000_AddOwnerContracts"
         }, context.Database.GetMigrations().Where(name => !name.EndsWith("_AddRankSeasonsAndSeasonResults") && !name.EndsWith("_AddSeasonEnrollmentsAndResultSequence") && !name.EndsWith("_AddSeasonEnrollmentActivationProof") && !name.EndsWith("_AddRankSeasonVoidLifecycle") && !name.EndsWith("_AddRankSeasonLifecycleAudits") && !name.EndsWith("_AddRankSeasonFinalizationAudit") && !name.EndsWith("_ManageSupplementalRankedSchema")));
-        Assert.Equal("20261128023345_AddSupportNotificationOutbox", context.Database.GetMigrations().Last());
+        Assert.Equal("20261128030000_AddOwnerContracts", context.Database.GetMigrations().Last());
     }
 
     [Fact]

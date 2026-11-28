@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import teamService from '@/services/teamService';
 import { getPublicSports } from '@/services/sportService';
 import { getAuthClaims, hasPermission } from '@/services/authz';
@@ -108,10 +109,16 @@ export default function TeamWorkspace({ admin = false }) {
   };
   const active = team?.status === 'ACTIVE';
   const showForm = view === 'create' || (teamId && team && view === 'edit');
+  const closeForm = () => {
+    if (busy) return;
+    setView('detail');
+    setLogoFile(null);
+    setError('');
+  };
 
   return <section className="space-y-6" aria-label={admin ? 'Quản lý đội thể thao' : 'Đội của tôi'}>
     <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-6">
-      <div><span className="text-[11px] font-bold text-muted-foreground uppercase tracking-widest">{admin ? 'ĐỘI THỂ THAO' : 'ĐỘI CỦA TÔI'}</span>
+      <div className={admin ? "subpage-heading-accent" : undefined}><span className="text-[11px] font-bold text-muted-foreground uppercase tracking-widest">{admin ? 'ĐỘI THỂ THAO' : 'ĐỘI CỦA TÔI'}</span>
         <h1 className="text-2xl font-black sm:text-3xl">{admin ? 'Quản lý đội thể thao' : 'Cùng đồng đội, tiến xa hơn.'}</h1>
         <p className="text-xs text-muted-foreground mt-1">Quản lý đội và thành viên lâu dài của SportHub.</p></div>
       <div className="flex gap-2">
@@ -119,21 +126,28 @@ export default function TeamWorkspace({ admin = false }) {
         {!teamId && view !== 'create' && canCreate && <Button onClick={() => { setForm(blank); setLogoFile(null); setView('create'); setError(''); setNotice(''); }}><Plus className="size-4" /> Tạo đội mới</Button>}
       </div>
     </div>
-    {error && <div role="alert" className="rounded-lg border border-destructive p-3 text-sm text-destructive">{error}<Button variant="ghost" onClick={() => setRevision(v => v + 1)} disabled={busy}>Thử tải lại</Button></div>}
-    {sportError && <p role="alert" className="text-sm text-destructive">Không tải được môn thể thao: {sportError}</p>}
+    {error && !showForm && <div role="alert" className="rounded-lg border border-destructive p-3 text-sm text-destructive">{error}<Button variant="ghost" onClick={() => setRevision(v => v + 1)} disabled={busy}>Thử tải lại</Button></div>}
+    {sportError && !showForm && <p role="alert" className="text-sm text-destructive">Không tải được môn thể thao: {sportError}</p>}
     {notice && <p role="alert" className="rounded-lg border p-3 text-sm">{notice}</p>}
     {!admin && !teamId && view !== 'create' && <TeamInvitations revision={revision} onChanged={() => setRevision(v => v + 1)} />}
-    {showForm ? <Card className="max-w-2xl rounded-2xl"><CardContent className="p-6">
-      <h2 className="font-bold text-xl mb-4">{view === 'create' ? 'Tạo đội mới' : 'Chỉnh sửa đội'}</h2>
-      <form onSubmit={submit} className="space-y-4">
+    <Dialog open={Boolean(showForm)} onOpenChange={open => { if (!open) closeForm(); }}>
+      <DialogContent className="sm:max-w-2xl" showCloseButton={!busy}>
+      <DialogHeader className="pr-10"><DialogTitle>{view === 'create' ? 'Tạo đội mới' : 'Chỉnh sửa đội'}</DialogTitle></DialogHeader>
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      {sportError && <p role="alert" className="text-sm text-destructive">Không tải được môn thể thao: {sportError}</p>}
+      <form onSubmit={submit} aria-busy={busy}>
+      <fieldset disabled={busy} className="space-y-4">
         <div className="space-y-1"><Label htmlFor="team-name">Tên đội *</Label><Input id="team-name" required maxLength={150} {...field('name')} /></div>
         {view === 'create' && <div className="space-y-1"><Label htmlFor="team-sport">Môn thể thao *</Label>
           <select id="team-sport" required className="w-full rounded-md border border-input bg-background p-2 text-sm" {...field('sportId')}><option value="">Chọn môn thể thao</option>{sports.filter(s => s.status === 'ACTIVE').map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>}
         <TeamLogoPicker currentUrl={view === 'create' ? null : team?.logoDisplayUrl} file={logoFile} onChange={setLogoFile} disabled={busy} />
         <div className="space-y-1"><Label htmlFor="team-description">Mô tả</Label><Textarea id="team-description" maxLength={10000} {...field('description')} /></div>
-        <div className="flex gap-2"><Button disabled={busy || (view === 'create' && !form.sportId)} type="submit">{busy ? (logoFile ? 'Đang lưu / upload logo…' : 'Đang lưu…') : 'Lưu đội'}</Button><Button variant="outline" type="button" disabled={busy} onClick={() => { setLogoFile(null); teamId ? setView('detail') : back(); }}>Hủy</Button></div>
+        <div className="flex gap-2"><Button disabled={busy || (view === 'create' && !form.sportId)} type="submit">{busy ? (logoFile ? 'Đang lưu / upload logo…' : 'Đang lưu…') : 'Lưu đội'}</Button><Button variant="outline" type="button" disabled={busy} onClick={closeForm}>Hủy</Button></div>
+      </fieldset>
       </form>
-    </CardContent></Card> : teamId ? <>
+      </DialogContent>
+    </Dialog>
+    {teamId ? <>
       {detailLoading ? <p role="status">Đang tải đội…</p> : team && <div className="grid gap-6 lg:grid-cols-3">
         <Card className="rounded-2xl"><CardContent className="p-6 space-y-4">
           <TeamLogo team={team} /><h2 className="text-xl font-bold">{team.name}</h2><p className="text-sm text-muted-foreground">{team.sportName} · {active ? 'Hoạt động' : 'Vô hiệu hóa'}</p>

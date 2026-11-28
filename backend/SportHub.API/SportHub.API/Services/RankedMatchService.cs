@@ -23,6 +23,8 @@ public sealed class RankedMatchService(AppDbContext context, MatchIntegrationRep
         await using var read=await ReadOnlyInspectionTransaction.BeginAsync(context,token);
         if(!await SeasonFinalizationAuthorization.HasAsync(context,actor,Permissions.ManageMatches,token))throw new SeasonAdminForbiddenException();
         var match=await store.FindAsync(id,false,token)??throw new KeyNotFoundException("Match not found.");
+        if (!await ContractVenueScope.CanOperateMatch(context, actor, id, UtcNow(), token))
+            throw new SeasonAdminForbiddenException();
         var roster=await store.RosterAsync(match,token,lockEligibility:false);var selected=await store.HistoryAsync(id,token);
         return new{MatchId=match.Id,match.TournamentId,match.Status,match.TournamentStatus,match.Ranked,match.BracketType,match.GroupName,match.UsesTournamentEngine,
             Team1Id=match.Team1,Team2Id=match.Team2,match.Kind,match.Outcome,match.Score1,match.Score2,match.Winner,
@@ -251,6 +253,8 @@ public sealed class RankedMatchService(AppDbContext context, MatchIntegrationRep
             RankSeason? season = null;
             if (seasonId is not null) season = (await context.RankSeasons.FromSqlInterpolated($"SELECT * FROM RankSeasons WHERE Id={seasonId} FOR UPDATE").AsTracking().ToListAsync(token)).SingleOrDefault();
             var m = await store.FindAsync(id, true, token);
+            if (m is not null && !await ContractVenueScope.CanOperateMatch(context, actor, id, UtcNow(), token))
+                return Fail("Forbidden");
             if (m is null || m.SportId != fresh.SportId || m.SeasonId != fresh.SeasonId) return Fail("InvalidProvenance");
             await using (var round = store.Command("SELECT COUNT(*) FROM tournament_rounds WHERE id=(SELECT round_id FROM matches WHERE id=@id) AND tournament_id=@t", ("@id", id), ("@t", m.TournamentId)))
                 if (Convert.ToInt32(await round.ExecuteScalarAsync(token)) != 1) return Fail("InvalidTournamentRound");

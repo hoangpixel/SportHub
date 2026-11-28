@@ -347,7 +347,7 @@ test('A0.1 arbitrary request options cannot override timeout, headers, URL or bu
 test('UI operator creation uses canonical route/body and strips client authority', async () => {
   answer = { status: 201, data: conversation(0) }; const result = await staff.createConversation({ customerUserId: 100, subject: ' Booking ', initialMessage: ' Hello ', actorId: 99, assignedStaffId: 99, venueId: 99 });
   assert.equal(result.id, answer.data.id); assert.equal(calls.length, 1); assert.equal(calls[0].method, 'post'); assert.equal(calls[0].args[0], '/staff/support/conversations');
-  assert.deepEqual(calls[0].args[1], { subject: 'Booking', initialMessage: 'Hello', customerUserId: 100 });
+  assert.deepEqual(calls[0].args[1], { subject: 'Booking', initialMessage: 'Hello', customerUserId: 100, venueId: 99 });
 });
 for (const customerUserId of [0, -1, '100', null]) test('UI operator creation rejects invalid customer ID before transport: ' + customerUserId, async () => {
   await rejected(() => staff.createConversation({ customerUserId, subject: 'Booking', initialMessage: 'Hello' }));

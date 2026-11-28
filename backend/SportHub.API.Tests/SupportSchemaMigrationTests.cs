@@ -44,7 +44,7 @@ public sealed class SupportSchemaMigrationTests : IDisposable
         var assembly = db.GetService<IMigrationsAssembly>(); var ids = assembly.Migrations.Keys.Order(StringComparer.Ordinal).ToArray();
         var position = Array.IndexOf(ids, Current);
         Assert.True(position > 0); Assert.Equal(Previous, ids[position - 1]);
-        Assert.Equal(new[] { "20261127064707_AddPayOSPayments", "20261127093647_AddReviewEditTimestamp", "20261128023345_AddSupportNotificationOutbox" }, ids.Skip(position + 1));
+        Assert.Equal(new[] { "20261127064707_AddPayOSPayments", "20261127093647_AddReviewEditTimestamp", "20261128023345_AddSupportNotificationOutbox", "20261128030000_AddOwnerContracts" }, ids.Skip(position + 1));
         Assert.IsType<AddSupportPolicyB>(assembly.CreateMigration(assembly.Migrations[Current], db.Database.ProviderName!));
     }
 

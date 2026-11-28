@@ -34,7 +34,7 @@ function BracketConnectors({ bracketRef, matches }) {
         cards.forEach(card => observer.observe(card));
         return () => observer.disconnect();
     }, [bracketRef, matches]);
-    return <svg aria-hidden="true" className="pointer-events-none absolute inset-0 size-full text-slate-400/80 dark:text-slate-500">
+    return <svg aria-hidden="true" className="pointer-events-none absolute inset-0 size-full text-muted-foreground">
         {paths.map(path => <path key={path.id} d={path.d} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />)}
     </svg>;
 }
@@ -82,8 +82,8 @@ export function Bracket({ bracketRounds, onSelectMatch }) {
                     <section className={cn('relative flex min-w-0 flex-col items-center justify-start gap-5 py-4',
                         rounds.length > 1 ? 'w-[280px] shrink-0 px-4' : 'w-full max-w-xs')}>
                         <div className="flex flex-col items-center gap-2">
-                            <Trophy className="size-12 animate-bounce text-amber-500 drop-shadow-[0_0_15px_rgba(245,158,11,0.5)] motion-reduce:animate-none" />
-                            <h3 className="text-center text-sm font-black uppercase tracking-widest text-amber-600 dark:text-amber-400">{finalRound.name || 'Chung kết'}</h3>
+                            <Trophy className="size-12 animate-bounce text-warning-text drop-shadow-[0_0_15px_rgba(245,158,11,0.5)] motion-reduce:animate-none" />
+                            <h3 className="text-center text-sm font-black uppercase tracking-widest text-warning-text">{finalRound.name || 'Chung kết'}</h3>
                         </div>
                         <div className="w-full space-y-3">
                             {finalMatches.length ? finalMatches.map(match => card(match, true))
@@ -126,10 +126,10 @@ function MatchCard({ match, isFinal, onSelect }) {
         <div 
             onClick={onSelect}
             className={cn(
-                "bg-card border border-slate-300 dark:border-slate-700 rounded-lg shadow-md overflow-hidden flex flex-col relative z-20",
+                "bg-card border border-border rounded-lg shadow-md overflow-hidden flex flex-col relative z-20",
                 onSelect && "cursor-pointer transition-all hover:scale-[1.02] hover:shadow-xl",
-                isFinal && "ring-2 ring-amber-500 shadow-amber-500/20",
-                isLive && "ring-2 ring-red-500"
+                isFinal && "ring-2 ring-warning shadow-amber-500/20",
+                isLive && "ring-2 ring-destructive"
             )}
             title={onSelect ? "Bấm để xếp lịch sân hoặc cập nhật tỉ số" : undefined}
         >
@@ -146,11 +146,11 @@ function MatchCard({ match, isFinal, onSelect }) {
                     )}
                 </span>
                 {isLive ? (
-                    <span className="flex items-center gap-1 text-[10px] font-bold text-red-500 uppercase tracking-wider animate-pulse">
+                    <span className="flex items-center gap-1 text-[10px] font-bold text-destructive uppercase tracking-wider animate-pulse">
                         <Radio className="size-3" /> Live
                     </span>
                 ) : isFinished ? (
-                    <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                    <span className="text-[10px] font-semibold text-primary">
                         Xong
                     </span>
                 ) : (
@@ -183,12 +183,12 @@ function TeamRow({ name, logoUrl, score, isWinner }) {
     return (
         <div className={cn(
             "flex items-center justify-between px-3 py-2 transition-colors",
-            isWinner ? "bg-amber-500/10 dark:bg-amber-400/10" : "bg-transparent"
+            isWinner ? "bg-warning/10" : "bg-transparent"
         )}>
             <div className="flex items-center gap-2 overflow-hidden">
                 <div className={cn(
                     "size-5 rounded-md overflow-hidden flex items-center justify-center text-[10px] font-bold shrink-0",
-                    isWinner ? "bg-amber-500 text-white" : "bg-muted text-muted-foreground"
+                    isWinner ? "bg-warning text-warning-foreground" : "bg-muted text-muted-foreground"
                 )}>
                     {logoUrl && failedUrl !== logoUrl
                         ? <img src={logoUrl} alt={`Logo ${name}`} className="size-full object-contain" onError={() => setFailedUrl(logoUrl)} />
@@ -196,7 +196,7 @@ function TeamRow({ name, logoUrl, score, isWinner }) {
                 </div>
                 <span className={cn(
                     "text-xs truncate min-w-0",
-                    isWinner ? "font-bold text-amber-700 dark:text-amber-300" : "font-medium text-foreground",
+                    isWinner ? "font-bold text-warning-text" : "font-medium text-foreground",
                     name === 'Chờ xác định' && "italic text-muted-foreground"
                 )}>
                     {name}
@@ -204,7 +204,7 @@ function TeamRow({ name, logoUrl, score, isWinner }) {
             </div>
             <span className={cn(
                 "text-xs font-mono font-bold w-6 shrink-0 text-right",
-                isWinner ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground",
+                isWinner ? "text-warning-text" : "text-muted-foreground",
                 score === null && "opacity-20"
             )}>
                 {score !== null ? score : '-'}

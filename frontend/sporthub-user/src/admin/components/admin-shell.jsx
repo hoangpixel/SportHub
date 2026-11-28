@@ -7,6 +7,7 @@ import {
   Check,
   ChevronDown,
   CircleDollarSign,
+  FileSignature,
   ExternalLink,
   Gamepad2,
   Goal,
@@ -45,6 +46,7 @@ const operations = [
   { title: 'Tin nhắn', href: '/admin/messages', icon: MessageCircle, permissions: ['VIEW_SUPPORT', 'MANAGE_SUPPORT'] },
   { title: 'Giải đấu', href: '/admin/tournaments', icon: Trophy, permissions: ['VIEW_TOURNAMENTS'] },
   { title: 'Đội thể thao', href: '/admin/teams', icon: Users, permissions: ['VIEW_TEAMS'] },
+  { title: 'Hợp đồng', href: '/admin/contracts', icon: FileSignature },
   { title: 'Thanh toán', href: '/admin/payments', icon: CircleDollarSign, permissions: ['VIEW_PAYMENTS'] },
   { title: 'Mã giảm giá', href: '/admin/vouchers', icon: Ticket, permissions: ['VIEW_VOUCHERS'] },
   { title: 'Người dùng', href: '/admin/users', icon: Shield, permissions: ['VIEW_USERS'] },
@@ -267,7 +269,7 @@ export function AdminShell({ children }) {
               aria-label={isDark ? 'Chuyển sang chế độ sáng' : 'Chuyển sang chế độ tối'}
               title={isDark ? 'Chuyển sang chế độ sáng' : 'Chuyển sang chế độ tối'}
             >
-              {isDark ? <Sun className="size-4 text-amber-400" /> : <Moon className="size-4" />}
+              {isDark ? <Sun className="size-4 text-warning-text" /> : <Moon className="size-4" />}
             </button>
 
             {/* Menu chuyển đổi ngôn ngữ */}

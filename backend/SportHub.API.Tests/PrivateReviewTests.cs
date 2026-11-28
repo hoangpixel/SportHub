@@ -43,7 +43,7 @@ public sealed class PrivateReviewTests
     }
     private static CourtOperationsController Operations(AppDbContext context, int userId, string role)
     {
-        var controller = new CourtOperationsController(context, new(context, NullLogger<CourtUsageReader>.Instance));
+        var controller = new CourtOperationsController(context, new(context, NullLogger<CourtUsageReader>.Instance), new ReviewVenueContracts(context));
         controller.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity([
             new Claim(ClaimTypes.NameIdentifier, userId.ToString()), new Claim(ClaimTypes.Role, role)], "test")) } };
         return controller;
@@ -246,6 +246,16 @@ public sealed class PrivateReviewTests
         Assert.Null((await context.Reviews.SingleAsync()).UpdatedAtUtc);
         Assert.Equal(Permissions.CreateReview, Assert.Single(typeof(ReviewsController).GetMethod(nameof(ReviewsController.Update))!
             .GetCustomAttributes(typeof(AuthorizeAttribute), false).Cast<AuthorizeAttribute>()).Policy);
+    }
+    private sealed class ReviewVenueContracts(AppDbContext db) : IContractVenueScope
+    {
+        public Task<bool> OwnerEntitled(int owner, DateTime now, CancellationToken token = default) => Task.FromResult(true);
+        public IQueryable<int> ActiveEmployees(int owner, DateTime now) => db.Users.Select(user => user.Id);
+        public IQueryable<ContractVenueAssignment> StaffAssignments(DateTime now) => db.VenueStaffAssignments
+            .Where(assignment => assignment.IsActive && assignment.RevokedAt == null)
+            .Select(assignment => new ContractVenueAssignment(assignment.VenueId, assignment.UserId));
+        public Task<long?> FindAssignableContract(int owner, int staff, DateTime now) => Task.FromResult<long?>(1);
+        public Task BindAssignment(int venue, int staff, long contract) => Task.CompletedTask;
     }
 }
 

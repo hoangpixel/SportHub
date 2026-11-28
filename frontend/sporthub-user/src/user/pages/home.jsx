@@ -366,9 +366,9 @@ export default function UserHomePage() {
 
             {/* Form Tìm kiếm sân */}
             <ScrollReveal animation="fade-up" delay={300} duration={700}>
-              <div className="mt-8 bg-card border border-border rounded-2xl p-4 sm:p-5 shadow-xs grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 items-end hover:border-foreground/30 transition-all">
+              <div className="mt-8 bg-card border border-border rounded-2xl p-4 sm:p-5 shadow-xs grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 items-start hover:border-foreground/30 transition-all">
                 <div className="space-y-1.5 min-w-0">
-                  <label id="home-sport-label" className="text-[11px] font-bold text-foreground uppercase tracking-wider block">
+                  <label id="home-sport-label" className="text-[11px] leading-4 font-bold text-foreground uppercase tracking-wider block">
                     Môn thể thao
                   </label>
                   <Select value={selectedSport} onValueChange={setSelectedSport}>
@@ -393,6 +393,8 @@ export default function UserHomePage() {
                 </div>
 
                 <AddressFilters
+                  controlClassName="bg-background text-xs font-medium h-10 rounded-xl border-border"
+                  labelClassName="text-[11px] leading-4 font-bold text-foreground uppercase tracking-wider block"
                   city={selectedCity}
                   district={selectedDistrict}
                   ward={selectedWard}
@@ -402,7 +404,7 @@ export default function UserHomePage() {
                 />
 
                 <div className="space-y-1.5 min-w-0">
-                  <label htmlFor="home-play-date" className="text-[11px] font-bold text-foreground uppercase tracking-wider block">
+                  <label htmlFor="home-play-date" className="text-[11px] leading-4 font-bold text-foreground uppercase tracking-wider block">
                     Ngày chơi
                   </label>
                   <input
@@ -416,14 +418,14 @@ export default function UserHomePage() {
 
                 <Button
                   onClick={() => handleSearch()}
-                  className="w-full bg-foreground hover:bg-foreground/90 text-background font-bold rounded-xl h-10 shadow-xs cursor-pointer text-xs transition-all hover:scale-[1.01] active:scale-[0.99]"
+                  className="w-full sm:mt-[22px] bg-foreground hover:bg-foreground/90 text-background font-bold rounded-xl h-10 shadow-xs cursor-pointer text-xs transition-all hover:scale-[1.01] active:scale-[0.99]"
                 >
                   <Search className="size-4 mr-1.5" /> Tìm sân ngay
                 </Button>
 
                 <div className="sm:col-span-2 lg:col-span-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground pt-2 border-t border-border">
                   <span className="flex items-center gap-1.5">
-                    <CheckCircle2 className="size-3.5 text-emerald-600 shrink-0" /> Giữ chỗ tức thì 100%
+                    <CheckCircle2 className="size-3.5 text-primary shrink-0" /> Giữ chỗ tức thì 100%
                   </span>
                   <span className="flex items-center gap-1.5">
                     <ShieldCheck className="size-3.5 text-foreground shrink-0" /> Bảng giá niêm yết minh bạch
@@ -564,7 +566,7 @@ export default function UserHomePage() {
                       PLAY MOVE BELONG
                     </div>
                     <div className="absolute top-3 right-3 bg-black/70 backdrop-blur-md rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white flex items-center gap-1 border border-white/20">
-                      <Star className="size-3 fill-amber-400 text-amber-400" />
+                      <Star className="size-3 fill-warning text-warning-text" />
                       <span>Chưa có đánh giá</span>
                     </div>
                   </Link>
@@ -732,7 +734,7 @@ export default function UserHomePage() {
                   {/* Badge giải thưởng nổi bật với tông vàng kim hoàng gia */}
                   <div className="absolute bottom-3.5 left-3.5 bg-gradient-to-r from-amber-400 via-amber-300 to-yellow-400 text-slate-950 px-3.5 py-1.5 rounded-full text-xs font-black shadow-[0_4px_18px_rgba(245,158,11,0.5)] border border-amber-200/90 flex items-center gap-2">
                     <div className="size-5 rounded-full bg-slate-950/15 flex items-center justify-center">
-                      <Trophy className="size-3.5 text-slate-950 fill-amber-700" />
+                      <Trophy className="size-3.5 text-slate-950 fill-warning" />
                     </div>
                     <span>
                       Giải thưởng <strong className="font-mono text-sm font-black text-slate-950">20.000.000đ</strong>
@@ -750,7 +752,7 @@ export default function UserHomePage() {
         <ScrollReveal animation="fade-up" duration={600}>
           <div className="text-center max-w-2xl mx-auto mb-10 space-y-2">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-muted border border-border text-xs font-bold uppercase tracking-wider text-muted-foreground">
-              <Sparkles className="size-3.5 text-amber-500" />
+              <Sparkles className="size-3.5 text-warning-text" />
               QUY TRÌNH ĐƠN GIẢN
             </div>
             <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
@@ -863,9 +865,9 @@ export default function UserHomePage() {
             >
               <Card className="rounded-2xl border-border bg-card p-6 shadow-xs hover:border-foreground/30 hover:shadow-sm transition-all h-full flex flex-col justify-between hover:-translate-y-1">
                 <div className="space-y-3">
-                  <div className="flex items-center gap-1 text-amber-500">
+                  <div className="flex items-center gap-1 text-warning-text">
                     {[...Array(review.rating)].map((_, i) => (
-                      <Star key={i} className="size-4 fill-amber-400 text-amber-400" />
+                      <Star key={i} className="size-4 fill-warning text-warning-text" />
                     ))}
                   </div>
                   <p className="text-xs text-muted-foreground leading-relaxed italic">

@@ -278,7 +278,7 @@ export default function UserProfilePage() {
                       <div className="relative">
                         <UserAvatar src={displayAvatar} name={displayName}
                           className={cn("size-20 rounded-full object-cover border-2 text-2xl",
-                            selectedAvatarFile ? "border-amber-500 ring-2 ring-amber-500/20" : "border-primary/30")} />
+                            selectedAvatarFile ? "border-warning/30 ring-2 ring-warning/20" : "border-primary/30")} />
                         <input
                           type="file"
                           ref={fileInputRef}
@@ -301,7 +301,7 @@ export default function UserProfilePage() {
                         <h3 className="text-lg font-bold flex items-center gap-2">
                           {displayName}
                           {selectedAvatarFile && (
-                            <span className="text-[10px] font-normal px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                            <span className="text-[10px] font-normal px-2 py-0.5 rounded-full bg-warning/10 text-warning-text border border-warning/20">
                               Ảnh mới chờ lưu
                             </span>
                           )}

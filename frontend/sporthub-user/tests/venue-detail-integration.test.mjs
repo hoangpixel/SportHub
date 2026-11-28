@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {act} from 'react';
 import {loadComponent, render, element, wrapper, icons} from './helpers/render-component.mjs';
+import { courtStatusOptions, editableCourtStatus } from '../src/services/court-contract.mjs';
 
 async function page(allowed, update) {
   const blocks = names => Object.fromEntries(names.split(' ').map(name => [name, wrapper]));
@@ -17,6 +18,7 @@ async function page(allowed, update) {
     'lucide-react':icons,
     '@/services/authz':{hasPermission:()=>allowed,hasRole:roles=>roles.includes('OWNER')},
     '@/services/venue-map.mjs':{venueCoordinatePayload:()=>({})},
+    '@/services/court-contract.mjs':{courtStatusOptions,editableCourtStatus},
     '@/services/timeSlotService':{getActiveManagedTimeSlots:async()=>[]},
     '@/services/venueService':service,
     '@/services/utils':{cn:(...parts)=>parts.filter(Boolean).join(' ')},

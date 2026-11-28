@@ -318,7 +318,7 @@ export function OpenPlayMarquee() {
                 </div>
 
                 <div className="flex items-center gap-2 pt-2 border-t border-border">
-                  <ShieldCheck className="size-4 text-emerald-600 shrink-0" />
+                  <ShieldCheck className="size-4 text-primary shrink-0" />
                   <span className="text-muted-foreground">{selectedMatch.perks}</span>
                 </div>
               </div>

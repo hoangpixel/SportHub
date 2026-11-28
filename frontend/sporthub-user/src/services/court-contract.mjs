@@ -1,3 +1,16 @@
+export const courtStatusOptions = [
+  { value: 'AVAILABLE', label: 'Hoạt động' },
+  { value: 'MAINTENANCE', label: 'Bảo trì' },
+  { value: 'UNAVAILABLE', label: 'Tạm ngưng' },
+];
+
+export function editableCourtStatus(value) {
+  const status = String(value || 'AVAILABLE').trim().toUpperCase();
+  if (status === 'ACTIVE') return 'AVAILABLE';
+  if (status === 'INACTIVE' || status === 'CLOSED') return 'UNAVAILABLE';
+  return status;
+}
+
 export function slotTime(value) {
   if (value === '1.00:00:00') return '24:00:00';
   return typeof value === 'string' ? value : '';
@@ -141,6 +154,36 @@ function splitTimelineColumns(columns) {
 
 export function buildBookingTimelineColumns(courts) {
   return splitTimelineColumns(buildSlotColumns(courts.flatMap(court => court.baseSlots ?? court.slots ?? [])));
+}
+
+export function buildCourtTimeline(courts) {
+  const slots = buildCourtSlotColumns(courts);
+  const boundaries = [...new Set(slots.flatMap(slot => [slot.start, slot.end]))].sort();
+  const source = courts.flatMap(court => court.baseSlots ?? court.slots ?? []);
+  return boundaries.slice(0, -1).map((start, index) => {
+    const end = boundaries[index + 1];
+    const exact = slots.find(slot => slot.start === start && slot.end === end);
+    const covering = source.filter(slot => slotTime(slot.startTime).slice(0, 5) <= start
+      && slotTime(slot.endTime).slice(0, 5) >= end);
+    return { id: exact?.id ?? -(index + 1), start, end, label: `${start} - ${end}`, index,
+      peak: covering.some(slot => slot.isPeak === true),
+      peakUnknown: covering.some(slot => typeof slot.isPeak !== 'boolean') };
+  });
+}
+
+export function courtTimelineSlots(court, timeline) {
+  const slots = buildSlotColumns(court.baseSlots ?? court.slots ?? []);
+  const result = [];
+  let index = 0;
+  while (index < timeline.length) {
+    const column = timeline[index];
+    const slot = slots.find(item => item.start === column.start);
+    const endIndex = slot ? timeline.findIndex(item => item.end === slot.end) : -1;
+    const span = endIndex >= index ? endIndex - index + 1 : 1;
+    result.push({ ...(slot ?? column), columnStart: index + 2, columnSpan: span });
+    index += span;
+  }
+  return result;
 }
 
 export function buildSlotColumns(slots) {

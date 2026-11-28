@@ -24,6 +24,66 @@ public sealed class MySqlVerificationFactAttribute : FactAttribute
 public sealed class Module2MySqlTests
 {
     [MySqlVerificationFact]
+    public async Task ContractsFlowFromPlanToStaffSalaryAndRejectDuplicateAcceptance()
+    {
+        var connection = Environment.GetEnvironmentVariable("SPORTHUB_TEST_MYSQL")!;
+        Assert.StartsWith("sporthub_module2_verify_", new MySqlConnectionStringBuilder(connection).Database);
+        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseMySQL(connection).Options);
+        var suffix = Guid.NewGuid().ToString("N");
+        var admin = new User { Username = $"admin_{suffix}", Email = $"admin_{suffix}@example.test" };
+        var owner = new User { Username = $"owner_{suffix}", Email = $"owner_{suffix}@example.test" };
+        var role = await db.Roles.FirstOrDefaultAsync(role => role.Name == "STAFF") ?? new Role { Name = "STAFF" };
+        var staff = new User
+        {
+            Username = $"staff_{suffix}", Email = $"staff_{suffix}@example.test",
+            UserRoles = [new UserRole { Role = role }]
+        };
+        db.Users.AddRange(admin, owner, staff);
+        await db.SaveChangesAsync();
+        var api = new ContractsController(db);
+        Login(api, admin.Id, "ADMIN");
+        Assert.IsType<NoContentResult>(await api.CreatePlan(new(suffix, 100, "MONTHLY", "VND", "Test terms", "1", 2, 1)));
+
+        Login(api, owner.Id, "OWNER");
+        var plans = Assert.IsType<List<Dictionary<string, object?>>>(Assert.IsType<OkObjectResult>(await api.Plans()).Value);
+        var plan = Assert.Single(plans, item => Equals(item["name"], suffix));
+        var start = DateTimeOffset.UtcNow.AddDays(-3);
+        Assert.IsType<NoContentResult>(await api.Subscribe(new(Convert.ToInt64(plan["id"]), start, 2, true,
+            (string)plan["terms_hash"]!, (string)plan["selection_hash"]!)));
+        var contractId = await db.Database.SqlQuery<long>($"SELECT id AS Value FROM owner_platform_contracts WHERE owner_user_id={owner.Id}").SingleAsync();
+        Assert.False(await new ContractVenueScope(db).OwnerEntitled(owner.Id, DateTime.UtcNow));
+        Assert.IsType<ObjectResult>(await api.Offer(new(staff.Id, start, 1, 50, "VND", "Staff terms")));
+
+        Login(api, admin.Id, "ADMIN");
+        Assert.IsType<NoContentResult>(await api.Approve(contractId));
+        var invoiceId = await db.Database.SqlQuery<long>($"SELECT id AS Value FROM platform_invoices WHERE contract_id={contractId}").SingleAsync();
+        var platformReceipt = new ContractsController.Receipt(100, "VND", suffix);
+        Assert.IsType<NoContentResult>(await api.Verify(invoiceId, platformReceipt));
+        Assert.IsType<NoContentResult>(await api.Verify(invoiceId, platformReceipt));
+        Assert.True(await new ContractVenueScope(db).OwnerEntitled(owner.Id, DateTime.UtcNow));
+
+        Login(api, owner.Id, "OWNER");
+        Assert.IsType<NoContentResult>(await api.Offer(new(staff.Id, start, 1, 50, "VND", "Staff terms")));
+        Assert.IsType<NoContentResult>(await api.Offer(new(staff.Id, start, 1, 50, "VND", "Overlapping offer")));
+        var staffContracts = await db.Database.SqlQuery<long>(
+            $"SELECT id AS Value FROM owner_staff_contracts WHERE owner_user_id={owner.Id} ORDER BY id").ToListAsync();
+        Login(api, staff.Id, "STAFF");
+        Assert.IsType<NoContentResult>(await api.Accept(staffContracts[0]));
+        Assert.Equal(409, Assert.IsType<ObjectResult>(await api.Accept(staffContracts[1])).StatusCode);
+
+        Login(api, owner.Id, "OWNER");
+        Assert.IsType<NoContentResult>(await api.FinalizePayroll(staffContracts[0],
+            new(start.AddHours(1), start.AddDays(1), start.AddDays(2), 50, 0)));
+        var payrollId = await db.Database.SqlQuery<long>(
+            $"SELECT id AS Value FROM staff_payroll_periods WHERE staff_contract_id={staffContracts[0]}").SingleAsync();
+        var salary = new ContractsController.Receipt(30, "VND", $"salary_{suffix}");
+        Assert.IsType<NoContentResult>(await api.Salary(payrollId, salary));
+        Assert.IsType<NoContentResult>(await api.Salary(payrollId, salary));
+        Assert.Equal(409, Assert.IsType<ObjectResult>(await api.Salary(payrollId,
+            new(21, "VND", $"salary_other_{suffix}"))).StatusCode);
+    }
+
+    [MySqlVerificationFact]
     public async Task MySqlReservationConcurrencyStaffScopeAndCheckIn()
     {
         var connection = Environment.GetEnvironmentVariable("SPORTHUB_TEST_MYSQL")!;
@@ -42,12 +102,15 @@ public sealed class Module2MySqlTests
         var existingSlots = await context.TimeSlots.ToListAsync();
         var slot = existingSlots.FirstOrDefault(slot => slot.StartTime == TimeSpan.Zero && slot.EndTime == TimeSpan.FromDays(1))
             ?? new TimeSlot { StartTime = TimeSpan.Zero, EndTime = TimeSpan.FromDays(1) };
+        var originalSlotStatus = slot.Status;
+        slot.Status = "ACTIVE";
         context.Users.Add(staff);
         context.Users.Add(admin);
         context.Courts.Add(court);
         context.CourtPrices.Add(new CourtPrice { Court = court, TimeSlot = slot, Price = 100 });
         for (var day = 1; day <= 7; day++) context.CourtSchedules.Add(new CourtSchedule { Court = court, DayOfWeek = day, OpenTime = TimeSpan.Zero, CloseTime = TimeSpan.FromDays(1) });
         await context.SaveChangesAsync();
+        var reservationErrors = new System.Collections.Concurrent.ConcurrentBag<string>();
         var date = CourtUsageReader.LocalNow.Date.AddDays(2);
 
         async Task<int> Reserve()
@@ -59,25 +122,77 @@ public sealed class Module2MySqlTests
             try
             {
                 var result = await controller.Reserve(court.Id, new() { Date = date, TimeSlotIds = [slot.Id], RequestId = Guid.NewGuid(), ExpectedTotal = 100 });
+                if (result is ObjectResult failure && failure.StatusCode == 409) reservationErrors.Add(System.Text.Json.JsonSerializer.Serialize(failure.Value));
                 return Assert.IsAssignableFrom<ObjectResult>(result).StatusCode ?? 200;
             }
             catch (MySqlException exception) when (exception.Number is 1205 or 1213) { return 409; }
         }
 
         var outcomes = await Task.WhenAll(Reserve(), Reserve());
-        Assert.Single(outcomes, status => status == 201);
+        Assert.True(outcomes.Count(status => status == 201) == 1, string.Join("; ", reservationErrors));
         Assert.Single(outcomes, status => status == 409);
         var usageReader = new CourtUsageReader(context, NullLogger<CourtUsageReader>.Instance);
         var occupied = await usageReader.ReadAsync(court.Id, date, date.AddDays(1));
         Assert.True(occupied.IsKnown);
         Assert.Single(occupied.Reservations);
 
-        var assignments = new VenueStaffController(context);
+        var now = DateTime.UtcNow;
+        var start = now.AddDays(-1);
+        var end = now.AddMonths(1);
+        await context.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO platform_plans(code,name,fee_amount,billing_cycle,currency) VALUES({suffix},{suffix},0,'MONTHLY','VND')
+            """);
+        var plan = await context.Database.SqlQuery<long>($"SELECT id AS Value FROM platform_plans WHERE code={suffix}").SingleAsync();
+        await context.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO owner_platform_contracts(owner_user_id,plan_id,term_start_at,term_end_at,agreed_fee,currency,billing_cycle,status,owner_accepted_at)
+            VALUES({owner.Id},{plan},{start},{end},0,'VND','MONTHLY','ACTIVE',{now})
+            """);
+        var platform = await context.Database.SqlQuery<long>($"SELECT id AS Value FROM owner_platform_contracts WHERE plan_id={plan}").SingleAsync();
+        await context.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO platform_invoices(contract_id,period_start_at,period_end_at,amount_due,status)
+            VALUES({platform},{start},{end},0,'PAID')
+            """);
+        var invoice = await context.Database.SqlQuery<long>($"SELECT id AS Value FROM platform_invoices WHERE contract_id={platform}").SingleAsync();
+        await context.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO platform_payments(invoice_id,amount,currency,provider_ref,verified_by,verified_at)
+            VALUES({invoice},0,'VND',{suffix},{owner.Id},{now})
+            """);
+        await context.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO owner_staff_contracts(owner_user_id,staff_user_id,start_at,end_at,agreed_rate,currency,terms,status,owner_signed_at,staff_signed_at)
+            VALUES({owner.Id},{staff.Id},{start},{end},0,'VND','Test','ACTIVE',{now},{now})
+            """);
+        var contracts = new ContractVenueScope(context);
+        var assignments = new VenueStaffController(context, contracts);
         Login(assignments, owner.Id, "OWNER");
         Assert.IsType<NoContentResult>(await assignments.Assign(venue.Id, staff.Id));
-        var operations = new CourtOperationsController(context, usageReader);
+        Assert.True(await ContractVenueScope.CanOperateVenue(context, staff.Id, venue.Id, DateTime.UtcNow));
+        var otherVenue = new Venue { Owner = owner, Name = "Other_" + suffix, Address = "Test" };
+        context.Venues.Add(otherVenue);
+        await context.SaveChangesAsync();
+        Assert.False(await ContractVenueScope.CanOperateVenue(context, staff.Id, otherVenue.Id, DateTime.UtcNow));
+
+        var manageSupport = await context.Permissions.SingleOrDefaultAsync(permission => permission.Name == "MANAGE_SUPPORT")
+            ?? new Permission { Name = "MANAGE_SUPPORT" };
+        var manageMatches = await context.Permissions.SingleOrDefaultAsync(permission => permission.Name == "MANAGE_MATCHES")
+            ?? new Permission { Name = "MANAGE_MATCHES" };
+        var supportRole = new Role { Name = "support_" + suffix, RolePermissions = [
+            new RolePermission { Permission = manageSupport }, new RolePermission { Permission = manageMatches }
+        ] };
+        staff.UserRoles.Add(new UserRole { Role = supportRole });
+        var conversation = new Conversation { CustomerId = owner.Id, VenueId = venue.Id, Subject = "Test" };
+        var unrelated = new Conversation { CustomerId = owner.Id, VenueId = otherVenue.Id, Subject = "Other venue" };
+        context.Conversations.AddRange(conversation, unrelated);
+        await context.SaveChangesAsync();
+        var support = new SupportAccessPolicy(context, new SportHub.API.Repositories.SupportResourceOwnershipReader(context.Database.GetDbConnection()));
+        Assert.Equal(new[] { venue.Id }, await support.ReadEmploymentContactVenuesAsync(staff.Id, owner.Id));
+        Assert.True(await support.CanReplyConversationAsync(staff.Id, conversation.Id));
+        Assert.False(await support.CanViewConversationAsync(staff.Id, unrelated.Id));
+        var visible = await support.ApplyVisibleToAsync(context.Conversations.AsNoTracking(), staff.Id);
+        Assert.Equal(new[] { conversation.Id }, await visible.Select(item => item.Id).ToListAsync());
+        var operations = new CourtOperationsController(context, usageReader, contracts);
         Login(operations, staff.Id, "STAFF");
         Assert.Single(Assert.IsType<List<object>>(Assert.IsType<OkObjectResult>(await operations.List(venue.Id)).Value));
+        Assert.Equal(new[] { venue.Id }, await SportHub.API.Helpers.VenueAccess.OperationalVenues(context, operations.User).Select(item => item.Id).ToArrayAsync());
         Assert.IsType<ConflictObjectResult>(await operations.ChangeStatus(court.Id, new() { Status = "MAINTENANCE" }));
 
         CourtBookingReceipt receipt;
@@ -114,17 +229,37 @@ public sealed class Module2MySqlTests
         session.ScheduledEndAt = originalEnd;
         await context.SaveChangesAsync();
         Assert.IsType<NoContentResult>(await assignments.Revoke(venue.Id, staff.Id));
+        Assert.Empty(await SportHub.API.Helpers.VenueAccess.OperationalVenues(context, operations.User).ToListAsync());
+        Assert.Empty((await support.ReadEmploymentContactVenuesAsync(staff.Id, owner.Id))!);
+        Assert.False(await support.CanViewConversationAsync(staff.Id, conversation.Id));
         Assert.IsType<NotFoundResult>(await operations.Finish(court.Id, session.Id));
         Login(operations, owner.Id, "OWNER");
         Assert.IsType<NoContentResult>(await operations.Finish(court.Id, session.Id));
         Assert.Null(session.ActiveCourtId);
 
         var matchDate = date.AddDays(1);
+        int scheduledMatch;
         await using (var transaction = await CourtWriteLock.BeginAsync(context, court.Id))
         {
-            await context.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO booking_match_occupancy (court_id,scheduled_start_at,scheduled_end_at,status) VALUES ({court.Id},{matchDate.AddHours(8)},{matchDate.AddHours(9)},'SCHEDULED')");
+            var tournamentName = "Match fixture " + suffix;
+            await context.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO tournaments (sport_id,venue_id,created_by,name,start_date,end_date) VALUES ({sport.Id},{venue.Id},{owner.Id},{tournamentName},{matchDate},{matchDate})");
+            var tournamentId = await context.Database.SqlQuery<int>($"SELECT id AS Value FROM tournaments WHERE name={tournamentName}").SingleAsync();
+            await context.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO tournament_rounds (tournament_id,round_number) VALUES ({tournamentId},1)");
+            var roundId = await context.Database.SqlQuery<int>($"SELECT id AS Value FROM tournament_rounds WHERE tournament_id={tournamentId}").SingleAsync();
+            await context.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO matches (tournament_id,round_id,court_id,match_number,scheduled_start_at,scheduled_end_at,status) VALUES ({tournamentId},{roundId},{court.Id},1,{matchDate.AddHours(8)},{matchDate.AddHours(9)},'SCHEDULED')");
+            scheduledMatch = await context.Database.SqlQuery<int>($"SELECT id AS Value FROM matches WHERE tournament_id={tournamentId}").SingleAsync();
             await transaction!.CommitAsync();
         }
+        Assert.False(await ContractVenueScope.CanOperateMatch(context, staff.Id, scheduledMatch, DateTime.UtcNow));
+        Login(assignments, owner.Id, "OWNER");
+        Assert.IsType<NoContentResult>(await assignments.Assign(venue.Id, staff.Id));
+        Assert.True(await ContractVenueScope.CanOperateMatch(context, staff.Id, scheduledMatch, DateTime.UtcNow));
+        var outOfScopeCourt = new Court { Venue = otherVenue, Sport = sport, Name = "Other court" };
+        context.Courts.Add(outOfScopeCourt);
+        await context.SaveChangesAsync();
+        var deniedMove = await new TournamentBracketStore(context).ScheduleMatchAsync(scheduledMatch, outOfScopeCourt.Id,
+            matchDate.AddHours(8), matchDate.AddHours(9), staff.Id);
+        Assert.Equal(403, deniedMove.StatusCode);
         var matchUsage = await usageReader.ReadAsync(court.Id, matchDate, matchDate.AddDays(1));
         Assert.True(matchUsage.IsKnown);
         Assert.Single(matchUsage.Reservations);
@@ -132,7 +267,7 @@ public sealed class Module2MySqlTests
         Login(reservationController, owner.Id, "USER");
         Assert.IsType<ConflictObjectResult>(await reservationController.Reserve(court.Id,
             new() { Date = matchDate, TimeSlotIds = [slot.Id], ExpectedTotal = 100, RequestId = Guid.NewGuid() }));
-        await context.Database.ExecuteSqlInterpolatedAsync($"UPDATE booking_match_occupancy SET status='CANCELLED' WHERE court_id={court.Id}");
+        await context.Database.ExecuteSqlInterpolatedAsync($"UPDATE matches SET status='CANCELLED' WHERE id={scheduledMatch}");
         Assert.Empty((await usageReader.ReadAsync(court.Id, matchDate, matchDate.AddDays(1))).Reservations);
 
         var raceDate = date.AddDays(3);
@@ -178,7 +313,7 @@ public sealed class Module2MySqlTests
         Assert.Single(slotOutcomes, status => status == 409);
         var createdSlot = await context.TimeSlots.SingleAsync(item => item.StartTime == sharedStart);
         createdSlot.Status = "INACTIVE";
-        slot.Status = "ACTIVE";
+        slot.Status = originalSlotStatus;
         await context.SaveChangesAsync();
     }
 
