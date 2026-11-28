@@ -49,6 +49,8 @@ public static class PermissionCatalog
             [Permissions.FinalizeRankSeasons]=("Rank Seasons","Chốt snapshot và reset Elo 50% khi có quyền riêng, dữ liệu hợp lệ và runtime cho phép. Cấp mặc định cho ADMIN."),
             [Permissions.ViewSupport]=("Support","Xem hội thoại hỗ trợ theo phạm vi được phép."),
             [Permissions.ManageSupport]=("Support","Tiếp nhận và xử lý hội thoại hỗ trợ."),
+            [Permissions.ViewGeneralSupport]=("Support","Xem hội thoại hỗ trợ GENERAL với vai trò STAFF; không cho phép trả lời."),
+            [Permissions.ManageGeneralSupport]=("Support","Xem và trả lời hội thoại GENERAL với vai trò STAFF; không tự cấp quyền quản trị phân công hoặc mở lại."),
         };
     public static void Validate()
     {

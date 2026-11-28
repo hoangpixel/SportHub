@@ -1,58 +1,59 @@
+import axiosClient from '@/config/axiosClient';
+import customerChatService, { supportSessionRequest as supportRequest } from './customerChatService.js';
+import { supportId, supportPagination, supportKeyword, supportStatus, supportReplyRequest, supportAssignRequest,
+  supportStatusRequest, supportCreateRequest, supportConversation, supportCustomer, supportPage, supportReply } from './support-contract.js';
 
-import axiosClient from "@/config/axiosClient";
-
-const BASE_URL = "/staff/conversations";
-
+const base = '/staff/support/conversations';
 const staffChatService = {
-  // GET /api/staff/conversations/unassigned
-  async getUnassignedConversations() {
-    const response = await axiosClient.get(`${BASE_URL}/unassigned`);
-    return response.data;
+  async createConversation(input, requestOptions = {}) {
+    // Final scope/assignee/actor remain backend-derived, exactly as the canonical DTO requires.
+    const body = { ...supportCreateRequest(input), customerUserId: supportId(input.customerUserId) };
+    return supportRequest(config => axiosClient.post(base, body, config),
+      { success: 201, decode: data => {
+        supportConversation(data);
+        if (data.customer.id !== body.customerUserId) throw new Error();
+        return data;
+      }, mutation: true, requestOptions });
   },
-
-  // GET /api/staff/conversations/assigned-to-me
-  async getAssignedConversations() {
-    const response = await axiosClient.get(`${BASE_URL}/assigned-to-me`);
-    return response.data;
+  async getConversations(options = {}) {
+    const params = supportPagination(options);
+    if (options.status != null) params.status = supportStatus(options.status);
+    return supportRequest(config => axiosClient.get(base, { ...config, params }),
+      { decode: data => supportPage(data, supportConversation, params), requestOptions: options });
   },
-
-  // POST /api/staff/conversations/{id}/assign
-  async assignConversation(id) {
-    const response = await axiosClient.post(`${BASE_URL}/${id}/assign`);
-    return response.data;
+  async searchCustomers(options = {}) {
+    const params = supportPagination(options), keyword = supportKeyword(options.keyword);
+    if (keyword !== undefined) params.keyword = keyword;
+    return supportRequest(config => axiosClient.get(`${base}/customers`, { ...config, params }),
+      { decode: data => supportPage(data, supportCustomer, params), requestOptions: options });
   },
-
-  // PATCH /api/staff/conversations/{id}/status
-  async updateConversationStatus(id, status) {
-    const response = await axiosClient.patch(
-      `${BASE_URL}/${id}/status`,
-      { status }
-    );
-
-    return response.data;
+  getConversation: customerChatService.getConversation,
+  getMessages: customerChatService.getMessages,
+  async sendMessage(id, input, requestOptions = {}) {
+    const path = `${base}/${supportId(id)}/messages`, body = supportReplyRequest(input);
+    return supportRequest(config => axiosClient.post(path, body, config),
+      { success: 201, decode: data => supportReply(data, id), mutation: true, requestOptions });
   },
-
-  // GET /api/staff/conversations/{id}/messages
-  async getMessages(id, page = 1, pageSize = 20) {
-    const response = await axiosClient.get(
-      `${BASE_URL}/${id}/messages`,
-      {
-        params: { page, pageSize },
-      }
-    );
-
-    return response.data;
+  // Optional context is a UI snapshot for reason validation ONLY, never sent as authority.
+  // Backend enforces transitions independently, including omitted or stale context.
+  // Fourth argument keeps cancellation separate from the existing non-authoritative context.
+  async assignConversation(id, input, context, requestOptions = {}) {
+    const path = `${base}/${supportId(id)}/assign`, body = supportAssignRequest(input, context);
+    return supportRequest(config => axiosClient.put(path, body, config), { decode: data => {
+      supportConversation(data, id);
+      if (data.assignedStaff?.id !== body.staffId) throw new Error();
+      return data;
+    }, mutation: true, requestOptions });
   },
-
-  // POST /api/staff/conversations/{id}/messages
-  async sendMessage(id, content) {
-    const response = await axiosClient.post(
-      `${BASE_URL}/${id}/messages`,
-      { content }
-    );
-
-    return response.data;
+  async updateConversationStatus(id, input, context, requestOptions = {}) {
+    const path = `${base}/${supportId(id)}/status`, body = supportStatusRequest(input, context);
+    return supportRequest(config => axiosClient.put(path, body, config), { decode: data => {
+      supportConversation(data, id);
+      if (data.status !== body.status) throw new Error();
+      return data;
+    }, mutation: true, requestOptions });
   },
+  // Old unassigned/assigned-to-me methods removed: canonical inbox has no assignment filter.
+  // Filtering one page locally would misrepresent totals; no active callers existed.
 };
-
 export default staffChatService;

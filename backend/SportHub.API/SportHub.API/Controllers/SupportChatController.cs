@@ -3,6 +3,8 @@ using Microsoft.AspNetCore.Mvc;
 using SportHub.API.DTOs;
 using SportHub.API.Services.Interfaces;
 using SportHub.API.Helpers;
+using SportHub.API.DTOs.Support;
+using SportHub.API.Domain.Support;
 
 namespace SportHub.API.Controllers;
 
@@ -10,15 +12,21 @@ namespace SportHub.API.Controllers;
 [Authorize]
 public class SupportChatController : ControllerBase
 {
-    private readonly ISupportChatService _supportChatService;
-    private readonly ICurrentUserService _currentUserService;
+    private readonly ISupportConversationAdminService _administration;
+    private readonly ISupportReadService _reads;
+    private readonly ISupportCreationService _creations;
+    private readonly ISupportReplyService _replies;
 
     public SupportChatController(
-        ISupportChatService supportChatService,
-        ICurrentUserService currentUserService)
+        ISupportConversationAdminService administration,
+        ISupportReadService reads,
+        ISupportCreationService creations,
+        ISupportReplyService replies)
     {
-        _supportChatService = supportChatService;
-        _currentUserService = currentUserService;
+        _administration = administration;
+        _reads = reads;
+        _creations = creations;
+        _replies = replies;
     }
 
 
@@ -28,68 +36,50 @@ public class SupportChatController : ControllerBase
 
     // POST /api/customer/conversations
     [HttpPost("api/customer/conversations")]
-    [Authorize(Roles = "USER", Policy = Permissions.ViewSupport)]
+    [ServiceFilter(typeof(SupportExceptionFilter))]
     public async Task<ActionResult<ConversationDto>> 
-        CreateCustomerConversation()
+        CreateCustomerConversation([FromBody] CreateSupportConversationRequest request)
     {
-        var customerId = _currentUserService.UserId;
-
-        var conversation = 
-            await _supportChatService
-                .CreateConversationAsync(customerId);
-
-        return Ok(conversation);
+        // Legacy response/status retained; validated subject + initialMessage now required.
+        var c = await _creations.CreateCustomerAsync(request, HttpContext.RequestAborted);
+        return Ok(new ConversationDto { Id = c.Id, CustomerId = c.Customer.Id, CustomerName = c.Customer.Username,
+            AssignedStaffId = c.AssignedStaff?.Id, AssignedStaffName = c.AssignedStaff?.Username,
+            Status = SupportStatusContract.ToStored(c.Status, c.AssignedStaff?.Id), CreatedAt = c.CreatedAt, UpdatedAt = c.UpdatedAt });
     }
 
     // GET /api/customer/conversations
     [HttpGet("api/customer/conversations/my")]
-    [Authorize(Roles = "USER", Policy = Permissions.ViewSupport)]
+    [ServiceFilter(typeof(SupportExceptionFilter))]
     public async Task<ActionResult<ConversationDto>> 
         GetCustomerConversations()
     {
-        var customerId = _currentUserService.UserId;
-
-        var conversation = 
-            await _supportChatService
-                .GetCustomerConversationsAsync(customerId);
+        var conversation = await _reads.LegacyMyAsync(HttpContext.RequestAborted);
 
         return Ok(conversation);
     }
 
     // GET /api/customer/conversation/{id}/messages
     [HttpGet("api/customer/conversations/{id}/messages")]
-    [Authorize(Policy = Permissions.ViewSupport)]
+    [ServiceFilter(typeof(SupportExceptionFilter))]
     public async Task<IActionResult> GetMessages(
         int id,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20)
     {
-        var userId = _currentUserService.UserId;
-
-        var result = await _supportChatService.GetMessagesAsync(
-            id, userId, page, pageSize);
+        var result = await _reads.LegacyMessagesAsync(id, page, pageSize, HttpContext.RequestAborted);
 
         return Ok(result);
     }
 
     // POST /api/customer/conversations/{id}/messages
     [HttpPost("api/customer/conversations/{id}/messages")]
-    [Authorize(Roles = "USER", Policy = Permissions.ViewSupport)]
-    public async Task<ActionResult<MessageDto>>
+    [ServiceFilter(typeof(SupportExceptionFilter))]
+    public async Task<ActionResult<SupportLegacyReplyResponse>>
         SendCustomerMessage(
             int id, 
-            [FromBody] SendMessageRequest request)
+            [FromBody] SendSupportMessageRequest request)
     {
-        var customerId = _currentUserService.UserId;
-
-        var message = 
-            await _supportChatService
-                .SendMessageAsync(
-                    id,
-                    customerId,
-                    request.Content);
-
-        return Ok(message);
+        return Ok(SupportLegacyReplyResponse.From(await _replies.ReplyAsync(id, request, HttpContext.RequestAborted)));
     }
 
     // =========================================================
@@ -98,94 +88,79 @@ public class SupportChatController : ControllerBase
 
     // GET /api/staff/conversations/unassigned
     [HttpGet("api/staff/conversations/unassigned")]
-    [Authorize(Roles = "STAFF, ADMIN", Policy = Permissions.ViewSupport)]
+    [ServiceFilter(typeof(SupportExceptionFilter))]
     public async Task<ActionResult<List<ConversationDto>>>
         GetUnassignedConversations()
     {
-        var conversations = 
-            await _supportChatService
-                .GetUnassignedConversationsAsync();
+        var conversations = await _reads.LegacyInboxAsync(false, HttpContext.RequestAborted);
 
         return Ok(conversations);
     }
 
     // GET /api/staff/conversations/assigned-to-me
     [HttpGet("api/staff/conversations/assigned-to-me")]
-    [Authorize(Roles = "STAFF, ADMIN", Policy = Permissions.ViewSupport)]
+    [ServiceFilter(typeof(SupportExceptionFilter))]
     public async Task<ActionResult<List<ConversationDto>>>
         GetAssignedConversations()
     {
-        var staffId = _currentUserService.UserId;
-
-        var conversations = 
-            await _supportChatService
-                .GetAssignedConversationsAsync(staffId);
+        var conversations = await _reads.LegacyInboxAsync(true, HttpContext.RequestAborted);
 
         return Ok(conversations);
     }
 
     // GET /api/staff/conversations/{id}/messages
     [HttpGet("api/staff/conversations/{id}/messages")]
-    [Authorize(Roles = "STAFF,ADMIN", Policy = Permissions.ViewSupport)]
+    [ServiceFilter(typeof(SupportExceptionFilter))]
     public async Task<ActionResult<List<MessageDto>>>
         GetStaffMessages(
         int id,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20)
     {
-        var userId = _currentUserService.UserId;
-
-        var result = await _supportChatService.GetMessagesAsync(
-            id, userId, page, pageSize);
+        var result = await _reads.LegacyMessagesAsync(id, page, pageSize, HttpContext.RequestAborted);
 
         return Ok(result);
     }
 
     // POST /api/staff/conversations/{id}/assign
     [HttpPost("api/staff/conversations/{id}/assign")]
-    [Authorize(Roles = "STAFF,ADMIN", Policy = Permissions.ManageSupport)]
+    [ServiceFilter(typeof(SupportExceptionFilter))]
     public async Task<IActionResult>
-        AssignConversation(int id)
+        AssignConversation(int id, [FromBody] ClaimSupportConversationRequest request)
     {
-        var staffId = _currentUserService.UserId;
-
-        await _supportChatService
-            .AssignStaffAsync(id, staffId);
+        await _administration.ClaimAsync(id, request, HttpContext.RequestAborted);
 
         return NoContent();
     }
 
-    // POST /api/staff/conversations/{id}/status
+    // PATCH /api/staff/conversations/{id}/status
     [HttpPatch("api/staff/conversations/{id}/status")]
-    [Authorize(Roles = "STAFF, ADMIN", Policy = Permissions.ManageSupport)]
+    [ServiceFilter(typeof(SupportExceptionFilter))]
     public async Task<IActionResult>
         UpdateConversationStatus(
             int id,
             [FromBody] UpdateStatusRequest request)
     {
-        await _supportChatService
-            .UpdateStatusAsync(id, request.Status);
+        ArgumentNullException.ThrowIfNull(request);
+        if (request.Status is null || !Enum.IsDefined(request.Status.Value))
+            throw new ArgumentException("Invalid Support status.");
+        await _administration.ChangeStatusAsync(id, new UpdateSupportConversationStatusRequest
+        {
+            Status = SupportStatusContract.ToApi(request.Status.Value),
+            ExpectedVersion = request.ExpectedVersion, Reason = request.Reason
+        }, HttpContext.RequestAborted);
 
         return NoContent();
     }
 
     // POST /api/staff/conversations/{id}/messages
     [HttpPost("api/staff/conversations/{id}/messages")]
-    [Authorize(Roles = "STAFF,ADMIN", Policy = Permissions.ManageSupport)]
-    public async Task<ActionResult<MessageDto>>
+    [ServiceFilter(typeof(SupportExceptionFilter))]
+    public async Task<ActionResult<SupportLegacyReplyResponse>>
         SendStaffMessage(
             int id,
-            [FromBody] SendMessageRequest request)
+            [FromBody] SendSupportMessageRequest request)
     {
-        var staffId = _currentUserService.UserId;
-
-        var message =
-            await _supportChatService
-                .SendMessageAsync(
-                    id,
-                    staffId,
-                    request.Content);
-
-        return Ok(message);
+        return Ok(SupportLegacyReplyResponse.From(await _replies.ReplyAsync(id, request, HttpContext.RequestAborted)));
     }
 }

@@ -14,7 +14,7 @@ const footerGroups = [
   ] },
 ];
 
-export function UserFooter() {
+export function UserFooter({ onOpenSupport }) {
   return (
     <footer className="mt-auto border-t border-border bg-card">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -43,9 +43,9 @@ export function UserFooter() {
           <div className="space-y-4">
             <h2 className="text-sm font-bold">Cần hỗ trợ?</h2>
             <p className="text-sm leading-6 text-muted-foreground">Bạn có câu hỏi về đặt sân hoặc tài khoản? Gửi tin nhắn cho đội ngũ SportHub.</p>
-            <Link to="/chat-support" className="inline-flex items-center gap-2 rounded-xl border border-border bg-foreground text-background px-4 py-2.5 text-xs font-extrabold transition-all hover:opacity-90 shadow-sm">
+            <button type="button" onClick={onOpenSupport} className="inline-flex items-center gap-2 rounded-xl border border-border bg-foreground text-background px-4 py-2.5 text-xs font-extrabold transition-all hover:opacity-90 shadow-sm">
               <MessageCircle className="size-4" aria-hidden="true" /> Liên hệ hỗ trợ <ArrowRight className="size-4" aria-hidden="true" />
-            </Link>
+            </button>
           </div>
         </div>
         <div className="flex flex-col gap-2 border-t border-border py-5 pb-24 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:pb-5 sm:pr-16">

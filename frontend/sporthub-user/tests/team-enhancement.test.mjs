@@ -53,12 +53,13 @@ before(async()=>{
   actions=await server.ssrLoadModule('/src/services/teamActions.js');
   ({default:service}=await server.ssrLoadModule('/src/services/teamService.js'));
 });
-after(async()=>{await server?.close();delete globalThis.__teamTest;});
+after(async()=>{await server?.close();delete globalThis.__teamTest;delete globalThis.window;});
 beforeEach(()=>{
   fixture={index:0,slots:[],effects:[],cleanups:[],search:'team=17',calls:[],notifications:[],team:structuredClone(ownerTeam),invites:[{id:8,teamId:17,teamName:'Saigon Smash',sportName:'Cầu lông',inviterName:'Owner',inviteeName:'Member',createdAt:'2026-11-10T00:00:00',canAccept:true}]};
   fixture.useState=initial=>{const i=fixture.index++;if(!(i in fixture.slots))fixture.slots[i]=typeof initial==='function'?initial():initial;return [fixture.slots[i],value=>{fixture.slots[i]=typeof value==='function'?value(fixture.slots[i]):value}];};
   fixture.useRef=initial=>{const i=fixture.index++;return fixture.slots[i]??=( {current:initial} );};
   globalThis.__teamTest=fixture;
+  fixture.events=[]; globalThis.window={dispatchEvent:event=>{fixture.events.push(event.type);return true;}};
   storage.clear();storage.set('accessToken',`e30.${Buffer.from(JSON.stringify({exp:Date.now()/1000+3600,nameid:'2',permission:['VIEW_TEAMS','CREATE_TEAM']})).toString('base64url')}.signature`);
   globalThis.localStorage={getItem:k=>storage.get(k)??null,removeItem:k=>storage.delete(k)};
   client.defaults.adapter=async config=>{
@@ -106,7 +107,7 @@ test('my invitations show pending badge, accept action and refresh callback',asy
   let changed=0;const props={revision:0,onChanged:()=>changed++};const tree=await mount(Invitations,props);
   assert.ok(text(tree).includes('Bạn được mời tham gia đội Saigon Smash — Cầu lông.'));
   assert.equal(nodes(tree,n=>n.props?.['aria-label']==='Số lời mời đang chờ')[0].props.children,1);
-  button(tree,'Chấp nhận').props.onClick();await tick();assert.ok(fixture.calls.some(c=>c.url==='/team-invitations/8/accept'));assert.equal(changed,1);
+  button(tree,'Chấp nhận').props.onClick();await tick();assert.ok(fixture.calls.some(c=>c.url==='/team-invitations/8/accept'));assert.equal(changed,1);assert.deepEqual(fixture.events,['team-invitations-changed']);
 });
 test('decline and owner cancel use their own invitation endpoints',async()=>{
   let tree=await mount(Invitations,{onChanged:()=>{}});button(tree,'Từ chối').props.onClick();await tick();assert.ok(fixture.calls.some(c=>c.url==='/team-invitations/8/decline'));

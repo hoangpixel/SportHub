@@ -28,6 +28,7 @@ async function bookingPage(slots, { now = '2026-11-19T05:31:00Z', availability =
         if (availability instanceof Error) throw availability;
         return typeof availability === 'function' ? availability(id, date) : availability; },
       apiError: error => error.message,
+      getDefaultCourtImage: () => '/images/court_default.jpg',
     },
     '@/services/utils': { cn: (...values) => values.filter(Boolean).join(' ') },
     '@/services/toast': { showToast: () => {} },

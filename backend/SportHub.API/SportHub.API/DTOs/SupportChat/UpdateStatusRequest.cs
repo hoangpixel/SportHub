@@ -5,6 +5,8 @@ using SportHub.API.Enums;
 
 public class UpdateStatusRequest
 {
-    [Required]
-    public ConversationStatus Status { get; set; }
+    [Required, EnumDataType(typeof(ConversationStatus))]
+    public ConversationStatus? Status { get; set; }
+    [Required, Range(0, long.MaxValue)] public long? ExpectedVersion { get; set; }
+    [StringLength(500)] public string? Reason { get; set; }
 }

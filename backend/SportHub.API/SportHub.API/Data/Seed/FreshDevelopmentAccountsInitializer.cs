@@ -78,7 +78,7 @@ public static class FreshDevelopmentAccountsInitializer
         return new Target(database, value.Port, value.UserID, value.ConnectionString);
     }
 
-    public static string[] ExpectedTables(AppDbContext db) => db.Model.GetEntityTypes().Select(e => e.GetTableName()!)
+    public static string[] ExpectedTables(AppDbContext db) => db.Model.GetEntityTypes().Select(e => e.GetTableName()).OfType<string>()
         .Concat(SupplementalTables).Append("__EFMigrationsHistory").Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
 
     public static void RequireSchema(IEnumerable<string> expected, IEnumerable<(string Name, string Kind, string Engine)> actual)

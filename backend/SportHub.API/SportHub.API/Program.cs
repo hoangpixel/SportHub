@@ -90,8 +90,14 @@ builder.Services.AddSingleton<Microsoft.IdentityModel.Protocols.IConfigurationMa
 builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.AddScoped<IRoleService, RoleService>();
 builder.Services.AddScoped<ISportService, SportService>();
-builder.Services.AddScoped<ISupportChatService, SupportChatService>();
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
+// N3.3.1 infrastructure only. Existing Support controllers/workflows are not switched here.
+builder.Services.AddSupportInfrastructure();
+builder.Services.AddSupportReads();
+builder.Services.AddSupportCreation();
+builder.Services.AddSupportReplies();
+builder.Services.AddSupportAdministration();
+builder.Services.AddSupportNotifications();
 builder.Services.AddScoped<IEloRatingService, EloRatingService>();
 builder.Services.AddScoped<IUserSportRankService, UserSportRankService>();
 
@@ -202,6 +208,8 @@ builder.Services.AddPermissionPolicies();
 
 var app = builder.Build();
 app.UseMiddleware<DatabaseConflictMiddleware>();
+// Inside the global conflict handler, outside authentication/MVC. Path matching needs no route metadata.
+app.UseMiddleware<SupportExceptionMiddleware>();
 
 if (app.Environment.IsDevelopment())
 {
@@ -220,7 +228,7 @@ if (autoFreshDemoAccounts)
 }
 else
 {
-    try
+    await PermissionBootstrap.RunAsync(async () =>
     {
         using var scope = app.Services.CreateScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -234,12 +242,7 @@ else
 
         // Demo accounts/history/venues require a separate approved sandbox command.
         // Normal startup never runs DevelopmentSeeder or DataSeeder.
-    }
-    catch (Exception ex)
-    {
-        app.Logger.LogError(ex, "Không thể khởi tạo dữ liệu nền Auth/Role/Permission.");
-        if (!app.Environment.IsDevelopment()) throw;
-    }
+    }, app.Logger);
 }
 
 // ==============================
@@ -266,5 +269,6 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapHub<SupportHub>("/hubs/support", options => options.CloseOnAuthenticationExpiration = true);
 
 app.Run();

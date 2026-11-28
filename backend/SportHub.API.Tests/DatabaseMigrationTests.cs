@@ -39,9 +39,11 @@ public sealed class DatabaseMigrationTests
             "20261123082459_AddGoogleAuthentication",
             "20261123130131_AddPasswordReset",
             "20261124120000_AllowVoidExpiredUpcomingRankSeason",
-            "20261124123000_AddTournamentCancellationReason"
+            "20261124123000_AddTournamentCancellationReason",
+            "20261126085235_AddSupportPolicyB",
+            "20261128023345_AddSupportNotificationOutbox"
         }, context.Database.GetMigrations().Where(name => !name.EndsWith("_AddRankSeasonsAndSeasonResults") && !name.EndsWith("_AddSeasonEnrollmentsAndResultSequence") && !name.EndsWith("_AddSeasonEnrollmentActivationProof") && !name.EndsWith("_AddRankSeasonVoidLifecycle") && !name.EndsWith("_AddRankSeasonLifecycleAudits") && !name.EndsWith("_AddRankSeasonFinalizationAudit") && !name.EndsWith("_ManageSupplementalRankedSchema")));
-        Assert.Equal("20261124123000_AddTournamentCancellationReason", context.Database.GetMigrations().Last());
+        Assert.Equal("20261128023345_AddSupportNotificationOutbox", context.Database.GetMigrations().Last());
     }
 
     [Fact]
