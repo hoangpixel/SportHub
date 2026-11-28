@@ -18,10 +18,11 @@ public sealed class OfflineSchemaExportTests
         var connection = context.Database.GetDbConnection();
         Assert.Equal(ConnectionState.Closed, connection.State);
         var migrations = context.Database.GetMigrations().ToArray();
-        Assert.Equal(27, migrations.Length);
-        Assert.Equal("20261119082232_PersistCourtPricePeakHours", migrations[^10]);
-        Assert.Equal("20261119120000_ManageSupplementalRankedSchema", migrations[^9]);
-        Assert.Equal("20261128023345_AddSupportNotificationOutbox", migrations[^1]);
+        Assert.Equal(28, migrations.Length);
+        Assert.Equal("20261119082232_PersistCourtPricePeakHours", migrations[^11]);
+        Assert.Equal("20261119120000_ManageSupplementalRankedSchema", migrations[^10]);
+        Assert.Equal("20261128023345_AddSupportNotificationOutbox", migrations[^2]);
+        Assert.Equal("20261128030000_AddOwnerContracts", migrations[^1]);
         var sql = context.GetService<IMigrator>().GenerateScript();
         Assert.Equal(ConnectionState.Closed, connection.State);
         Assert.DoesNotContain("CREATE DATABASE", sql, StringComparison.OrdinalIgnoreCase);

@@ -75,6 +75,7 @@ public class VenuesController(AppDbContext context, CourtUsageReader usage) : Co
     }
 
     [Authorize(Policy = Permissions.CreateVenue)]
+    [RequireOwnerEntitlement]
     [HttpPost("/api/owner/venues")]
     public async Task<IActionResult> CreateVenue(CreateVenueDto dto)
     {
@@ -85,6 +86,23 @@ public class VenuesController(AppDbContext context, CourtUsageReader usage) : Co
         if (!await context.Users.AnyAsync(user => user.Id == ownerId && user.UserRoles.Any(role => role.Role.Name.ToUpper() == "OWNER" || role.Role.Name.ToUpper() == "ROLE_OWNER" || role.Role.Name.ToUpper() == "ADMIN" || role.Role.Name.ToUpper() == "ROLE_ADMIN")))
             return BadRequest(new { message = "Chủ cơ sở phải là tài khoản có vai trò OWNER." });
         if (!ValidHours(dto.OpenTime, dto.CloseTime)) return BadRequest(new { message = "Giờ mở/đóng cửa không hợp lệ." });
+        await using var transaction = context.Database.IsRelational()
+            ? await context.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted) : null;
+        if (transaction is not null)
+        {
+            await context.Database.SqlQuery<int>($"""
+                SELECT Id AS Value FROM Users WHERE Id={ownerId} FOR UPDATE
+                """).ToListAsync();
+            var now = DateTime.UtcNow;
+            var limits = await context.Database.SqlQuery<int>($"""
+                SELECT max_venues AS Value FROM owner_platform_contracts
+                WHERE owner_user_id={ownerId} AND term_end_at>{now} AND max_venues IS NOT NULL
+                  AND status IN ('PENDING_APPROVAL','PENDING_PAYMENT','ACTIVE')
+                """).ToListAsync();
+            if (limits.Count > 0 && await context.Venues.CountAsync(venue => venue.OwnerId == ownerId) >= limits.Min())
+                return Conflict(new { message = "Đã đạt hạn mức cơ sở của gói hợp đồng." });
+        }
+
         var venue = new Venue
         {
             OwnerId = ownerId, Name = dto.Name.Trim(), Address = dto.Address.Trim(), City = dto.City,
@@ -94,10 +112,12 @@ public class VenuesController(AppDbContext context, CourtUsageReader usage) : Co
         };
         context.Venues.Add(venue);
         await context.SaveChangesAsync();
+        if (transaction is not null) await transaction.CommitAsync();
         return CreatedAtAction(nameof(GetVenue), new { id = venue.Id }, await context.Venues.Where(item => item.Id == venue.Id).Select(Summary).SingleAsync());
     }
 
     [Authorize(Policy = Permissions.UpdateOwnVenue)]
+    [RequireOwnerEntitlement]
     [HttpPut("/api/owner/venues/{id:int}")]
     public async Task<IActionResult> UpdateVenue(int id, UpdateVenueDto dto)
     {
@@ -128,6 +148,7 @@ public class VenuesController(AppDbContext context, CourtUsageReader usage) : Co
     }
 
     [Authorize(Policy = Permissions.UpdateOwnVenue)]
+    [RequireOwnerEntitlement]
     [HttpPut("/api/owner/venues/{id:int}/status")]
     public async Task<IActionResult> ToggleVenueStatus(int id, [FromQuery] bool isActive)
     {

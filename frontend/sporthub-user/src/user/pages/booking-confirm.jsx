@@ -172,7 +172,7 @@ export default function UserBookingConfirmPage() {
 
                   {appliedVoucher && (
                     <div className="flex items-center gap-1.5 text-xs text-foreground bg-muted px-3 py-1.5 rounded-full border border-border">
-                      <CheckCircle2 className="size-4 text-emerald-600" />
+                      <CheckCircle2 className="size-4 text-primary" />
                       <span className="font-semibold">Giảm 20% thành công!</span>
                     </div>
                   )}
@@ -225,7 +225,7 @@ export default function UserBookingConfirmPage() {
                     <span className="font-bold text-foreground font-mono">{subtotal.toLocaleString('vi-VN')}đ</span>
                   </div>
                   {appliedVoucher && (
-                    <div className="flex justify-between text-emerald-600 font-bold">
+                    <div className="flex justify-between text-primary font-bold">
                       <span>Giảm giá (SPORT20)</span>
                       <span className="font-mono">-{discount.toLocaleString('vi-VN')}đ</span>
                     </div>

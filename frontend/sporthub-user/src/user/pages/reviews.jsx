@@ -53,7 +53,7 @@ export default function UserReviewPage() {
                   <div>
                     <h4 className="font-bold text-sm text-foreground">Sân bóng đá An Phú</h4>
                     <p className="text-xs text-muted-foreground">Sân bóng đá An Phú</p>
-                    <span className="inline-block rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-bold text-emerald-600 mt-1">
+                    <span className="inline-block rounded-full bg-primary/10 px-2.5 py-0.5 text-[10px] font-bold text-primary mt-1">
                       ✓ Hoàn tất
                     </span>
                   </div>

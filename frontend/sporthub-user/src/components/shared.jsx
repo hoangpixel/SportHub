@@ -43,10 +43,10 @@ export function StatCard({ label, value, delta, hint, icon: Icon, }) {
 }
 const toneClass = {
     success: 'bg-success/12 text-success border-success/20',
-    warning: 'bg-warning/25 text-warning-foreground border-warning/40',
+    warning: 'bg-warning/15 text-warning-text border-warning/40',
     destructive: 'bg-destructive/10 text-destructive border-destructive/20',
     neutral: 'bg-muted text-muted-foreground border-border',
-    info: 'bg-chart-4/15 text-chart-4 border-chart-4/25',
+    info: 'bg-info/10 text-info border-info/25',
     primary: 'bg-primary text-primary-foreground border-primary',
 };
 export function StatusBadge({ tone, children, dot = true, className }) {

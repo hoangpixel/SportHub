@@ -332,6 +332,7 @@ function OperatorSupport({ session }) {
 
 function CreateOperatorConversation({ session, onClose, onCreated, onDenied, onReconcile }) {
   const [query, setQuery] = useState(''), [contacts, setContacts] = useState(null), [customer, setCustomer] = useState(null);
+  const [venueScope, setVenueScope] = useState(null), [venueId, setVenueId] = useState('');
   const [subject, setSubject] = useState('Đặt sân'), [heading, setHeading] = useState(''), [content, setContent] = useState('');
   const [pending, setPending] = useState(false), [loading, setLoading] = useState(false), [notice, setNotice] = useState('');
   const [uncertain, setUncertain] = useState(false), [checked, setChecked] = useState(false), [contactPage, setContactPage] = useState(0);
@@ -367,13 +368,35 @@ function CreateOperatorConversation({ session, onClose, onCreated, onDenied, onR
     }, 200);
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [query, contactPage]);
+  const claims = getAuthClaims();
+  const checkVenueScope = role(claims, 'STAFF') && !role(claims, 'ADMIN') && !role(claims, 'OWNER');
+  useEffect(() => {
+    if (!checkVenueScope || !customer) return;
+    const controller = new AbortController();
+    staffChatService.contactVenues(customer.id, { signal: controller.signal }).then(scope => {
+      if (!controller.signal.aborted && live()) {
+        setVenueScope({ ...scope, customerId: customer.id });
+        setVenueId(scope.venues.length === 1 ? String(scope.venues[0].id) : '');
+      }
+    }).catch(error => {
+      if (!controller.signal.aborted && live()) {
+        setVenueScope({ customerId: customer.id, error: true });
+        if ([401, 403].includes(error?.status)) { denied.current = true; onDenied(error); }
+      }
+    });
+    return () => controller.abort();
+  }, [customer, checkVenueScope]);
+  const currentScope = venueScope?.customerId === customer?.id ? venueScope : null;
+  const venueReady = !checkVenueScope || (currentScope && !currentScope.error &&
+    (!currentScope.requiresVenue || currentScope.venues.some(venue => String(venue.id) === venueId)));
   const finalSubject = heading.trim() ? `${subject} — ${heading}` : subject;
-  const valid = !!customer && content.trim().length > 0 && content.length <= 10000 && finalSubject.length <= 200;
+  const valid = !!customer && venueReady && content.trim().length > 0 && content.length <= 10000 && finalSubject.length <= 200;
   async function submit(event) {
     event.preventDefault(); if (!live() || lock.current || unknown.current || !valid) return;
     const claims = getAuthClaims();
     if (!(role(claims, 'ADMIN') || permission(claims, 'MANAGE_SUPPORT') || (role(claims, 'STAFF') && permission(claims, 'MANAGE_GENERAL_SUPPORT')))) return;
     let body; try { body = { customerUserId: customer.id, subject: supportText(finalSubject, 200), initialMessage: supportText(content, 10000) }; } catch { setNotice('Kiểm tra chủ đề và nội dung tin nhắn.'); return; }
+    if (currentScope?.requiresVenue) body.venueId = Number(venueId);
     lock.current = true; setPending(true); setNotice('');
     let completed = false;
     try { const result = await staffChatService.createConversation(body); if (live()) { completed = true; onCreated(result); } }
@@ -393,9 +416,17 @@ function CreateOperatorConversation({ session, onClose, onCreated, onDenied, onR
       <div className="support-field"><label htmlFor="support-customer-search">Khách hàng <span aria-hidden="true">*</span></label><div className="support-search"><SupportIcon name="search" /><input id="support-customer-search" aria-label="Tìm khách hàng" className={input} maxLength={100} placeholder="Tìm tên hoặc username…" disabled={pending || uncertain} value={query} onChange={event => { setQuery(event.target.value); setContactPage(0); }} /></div>
         {customer && <span className="support-field-hint">Đã chọn: {supportName(customer)} · Khách hàng #{customer.id}</span>}
         {loading && <p role="status" className="support-field-hint">Đang tìm khách hàng…</p>}
-        {contacts && <div role="listbox" aria-label="Khách hàng có thể liên hệ" className="support-customer-options">{contacts.content.map(item => <button type="button" role="option" aria-selected={customer?.id === item.id} key={item.id} disabled={pending || uncertain} className="support-customer-option" onClick={() => setCustomer(item)}><SupportAvatar person={item} /><span>{supportName(item)}<small>@{item.username} · Khách hàng #{item.id}</small></span></button>)}{contacts.empty && <p className="p-3 text-xs text-muted-foreground">Không tìm thấy khách hàng được phép liên hệ.</p>}</div>}
+        {contacts && <div role="listbox" aria-label="Khách hàng có thể liên hệ" className="support-customer-options">{contacts.content.map(item => <button type="button" role="option" aria-selected={customer?.id === item.id} key={item.id} disabled={pending || uncertain} className="support-customer-option" onClick={() => { setVenueScope(null); setVenueId(''); setCustomer({ ...item }); }}><SupportAvatar person={item} /><span>{supportName(item)}<small>@{item.username} · Khách hàng #{item.id}</small></span></button>)}{contacts.empty && <p className="p-3 text-xs text-muted-foreground">Không tìm thấy khách hàng được phép liên hệ.</p>}</div>}
         {contacts && (!contacts.first || !contacts.last) && <div className="flex gap-2"><button type="button" className={button} disabled={loading || pending || uncertain || contacts.first} onClick={() => setContactPage(value => value - 1)}>Khách hàng trước</button><button type="button" className={button} disabled={loading || pending || uncertain || contacts.last} onClick={() => setContactPage(value => value + 1)}>Khách hàng sau</button></div>}
       </div>
+      {checkVenueScope && customer && !currentScope && <p role="status" className="support-field-hint">Đang kiểm tra cơ sở của khách hàng…</p>}
+      {currentScope?.error && <p role="alert" className="support-field-hint">Không tải được cơ sở. Chọn lại khách hàng hoặc tải lại trang.</p>}
+      {currentScope?.requiresVenue && <label className="support-field">Cơ sở hỗ trợ
+        <select className={input} value={venueId} onChange={event => setVenueId(event.target.value)} disabled={pending || uncertain || !currentScope.venues.length}>
+          <option value="">{currentScope.venues.length ? 'Chọn cơ sở' : 'Khách chưa đặt sân tại cơ sở được phân công'}</option>
+          {currentScope.venues.map(venue => <option key={venue.id} value={venue.id}>{venue.name}</option>)}
+        </select>
+      </label>}
       <label className="support-field"><span>Chủ đề <span aria-hidden="true">*</span></span><select aria-label="Chủ đề hội thoại mới" className={input} disabled={pending || uncertain} value={subject} onChange={event => setSubject(event.target.value)}>{supportSubjects.map(value => <option key={value}>{value}</option>)}</select></label>
       <label className="support-field">Tiêu đề chi tiết (tùy chọn)<input aria-label="Tiêu đề chi tiết" className={input} maxLength={Math.max(0, 200 - subject.length - 3)} value={heading} disabled={pending || uncertain} onChange={event => setHeading(event.target.value)} placeholder="Thêm thông tin ngắn về yêu cầu" /></label>
       <label className="support-field"><span>Nội dung tin nhắn <span aria-hidden="true">*</span></span><textarea aria-label="Tin nhắn đầu tiên của operator" className={input} maxLength={10000} value={content} disabled={pending || uncertain} onChange={event => setContent(event.target.value)} placeholder="Nhập lời nhắn đầu tiên…" /><span className="support-field-hint">{content.length.toLocaleString('vi-VN')} / 10.000 ký tự</span></label>

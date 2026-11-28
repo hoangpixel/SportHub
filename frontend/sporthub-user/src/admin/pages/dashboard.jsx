@@ -51,8 +51,10 @@ export default function DashboardPage() {
           <div className="league-ball">
             <Trophy className="size-10 text-emerald-300 drop-shadow-sm" strokeWidth={1.8}/>
           </div>
-          <p className="eyebrow">SPORTHUB ADMIN</p>
-          <h1>Quản lý Sân &amp; Giải đấu</h1>
+          <div className="subpage-heading-accent">
+            <p className="eyebrow">SPORTHUB ADMIN</p>
+            <h1>Quản lý Sân &amp; Giải đấu</h1>
+          </div>
           <button className={cn('follow-button', followed && 'follow-button-active')} onClick={() => setFollowed(!followed)}>
             {followed ? 'Đang theo dõi' : 'Theo dõi'}
           </button>
@@ -95,7 +97,7 @@ export default function DashboardPage() {
             >
               <div className="relative">
                 <MessageSquare className="size-4" />
-                <span className="absolute -top-1 -right-2 flex size-3.5 items-center justify-center rounded-full bg-amber-500 font-mono text-[8px] font-bold text-white">
+                <span className="absolute -top-1 -right-2 flex size-3.5 items-center justify-center rounded-full bg-warning font-mono text-[8px] font-bold text-warning-foreground">
                   3
                 </span>
               </div>

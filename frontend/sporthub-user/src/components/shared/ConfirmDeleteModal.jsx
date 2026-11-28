@@ -32,16 +32,16 @@ export const ConfirmDeleteModal = ({
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="sm:max-w-[425px]">
         <DialogHeader className="flex flex-col items-center text-center pt-4">
-          <div className="w-12 h-12 rounded-full bg-red-100 text-red-600 flex items-center justify-center mb-3">
+          <div className="w-12 h-12 rounded-full bg-destructive/10 text-destructive flex items-center justify-center mb-3">
             <AlertTriangle className="w-6 h-6" />
           </div>
-          <DialogTitle className="text-lg font-bold text-slate-900">
+          <DialogTitle className="text-lg font-bold text-foreground">
             Xác nhận xóa {title}?
           </DialogTitle>
-          <DialogDescription className="text-sm text-slate-500 mt-1">
+          <DialogDescription className="text-sm text-muted-foreground mt-1">
             Bạn có chắc chắn muốn xóa{' '}
             {itemName ? (
-              <span className="font-semibold text-slate-800">"{itemName}"</span>
+              <span className="font-semibold text-foreground">"{itemName}"</span>
             ) : (
               title
             )}
@@ -58,7 +58,7 @@ export const ConfirmDeleteModal = ({
             variant="destructive"
             onClick={onConfirm}
             disabled={isLoading}
-            className="bg-red-600 hover:bg-red-700 text-white"
+            className="bg-destructive hover:bg-destructive/90 text-destructive-foreground"
           >
             {isLoading ? 'Đang xóa...' : 'Xóa dữ liệu'}
           </Button>

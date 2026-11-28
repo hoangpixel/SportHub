@@ -130,12 +130,12 @@ export default function ReviewsPage() {
                         </Card>
                         <Card className={cn('bg-card/70', totalAllUnreplied > 0 && 'border-warning/50')}>
                             <CardContent className="flex items-center gap-4 py-4">
-                                <div className="flex size-11 items-center justify-center rounded-lg bg-warning/15 text-warning-foreground">
+                                <div className="flex size-11 items-center justify-center rounded-lg bg-warning/15 text-warning-text">
                                     <MessageSquareReply className="size-6" />
                                 </div>
                                 <div>
                                     <p className="text-xs text-muted-foreground">Đang chờ phản hồi</p>
-                                    <p className="font-mono text-2xl font-bold text-warning-foreground">
+                                    <p className="font-mono text-2xl font-bold text-warning-text">
                                         {totalAllUnreplied}
                                     </p>
                                 </div>
@@ -445,7 +445,7 @@ export default function ReviewsPage() {
                                                                 {r.createdAt.split('-').reverse().join('/')}
                                                             </span>
                                                             {!r.replied ? (
-                                                                <span className="ml-auto rounded bg-warning/20 px-2 py-0.5 text-[11px] font-semibold text-warning-foreground">
+                                                                <span className="ml-auto rounded bg-warning/20 px-2 py-0.5 text-[11px] font-semibold text-warning-text">
                                                                     Chưa phản hồi
                                                                 </span>
                                                             ) : (

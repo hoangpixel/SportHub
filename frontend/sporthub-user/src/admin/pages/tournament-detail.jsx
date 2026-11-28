@@ -177,7 +177,7 @@ export default function TournamentDetailPage() {
           <ArrowLeft className="size-4"/> Tất cả giải đấu
         </Link>
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-          <div className="flex items-start gap-4">
+          <div className="subpage-heading-accent flex items-start gap-4">
             <div className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-lg shadow-primary/20">
               <Trophy className="size-7"/>
             </div>
@@ -214,7 +214,7 @@ export default function TournamentDetailPage() {
             <Button 
                 onClick={handleGenerateBracket} 
                 disabled={generating||hasBracket||!canManageTournaments||t.status!=='REGISTRATION_CLOSED'}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+                className="bg-primary hover:bg-primary/90 text-primary-foreground font-semibold"
             >
               <Trophy className="size-4 mr-1"/>
               {generating ? 'Đang khởi tạo...' : hasBracket ? 'Lịch đã được tạo' : 'Sinh lịch thi đấu'}
@@ -242,7 +242,7 @@ export default function TournamentDetailPage() {
         <Card>
           <CardContent className="flex flex-col gap-1 p-5">
             <span className="text-sm text-muted-foreground">Tổng số trận đấu</span>
-            <span className="font-mono text-2xl font-semibold text-emerald-600 dark:text-emerald-400">
+            <span className="font-mono text-2xl font-semibold text-primary">
               {t.matchesCount} trận
             </span>
           </CardContent>
@@ -349,7 +349,7 @@ export default function TournamentDetailPage() {
                         <TableCell className="font-medium">{m.team2Name || <span className="italic text-muted-foreground text-xs">Chờ xác định</span>}</TableCell>
                         <TableCell>
                           {m.winnerTeamName ? (
-                            <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                            <span className="text-xs font-bold text-primary flex items-center gap-1">
                               <CheckCircle2 className="size-3"/> {m.winnerTeamName}
                             </span>
                           ) : (

@@ -13,9 +13,9 @@ import { ChampionCelebration } from './ChampionCelebration';
 
 const day = value => value?.slice(0, 10) || 'Chưa cấu hình';
 const registrationTone = {
-  PENDING: 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200',
-  APPROVED: 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-700 dark:bg-emerald-950 dark:text-emerald-200',
-  REJECTED: 'border-red-300 bg-red-50 text-red-900 dark:border-red-700 dark:bg-red-950 dark:text-red-200',
+  PENDING: 'border-warning/30 bg-warning/10 text-warning-text',
+  APPROVED: 'border-primary/30 bg-primary/10 text-primary',
+  REJECTED: 'border-destructive/30 bg-destructive/10 text-destructive',
 };
 async function loadTournament(id) {
   const [tournament, approved] = await Promise.all([api.details(id), api.approvedTeams(id)]);
@@ -154,12 +154,12 @@ const actionClass = 'rounded-full bg-foreground font-bold text-background hover:
 const coverImage = '/images/venue-badminton.png';
 const statusLabel = status => ({ ONGOING: 'Đang diễn ra', COMPLETED: 'Đã kết thúc', UPCOMING: 'Sắp diễn ra' })[status] ?? tournamentStates[status] ?? status;
 const statusBadgeTone = {
-  REGISTRATION_CLOSED: 'border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200',
-  COMPLETED: 'border-emerald-300 bg-emerald-100 text-emerald-900 dark:border-emerald-700 dark:bg-emerald-950 dark:text-emerald-200',
-  ONGOING: 'border-blue-300 bg-blue-100 text-blue-900 dark:border-blue-700 dark:bg-blue-950 dark:text-blue-200',
-  REGISTRATION_OPEN: 'border-sky-300 bg-sky-100 text-sky-900 dark:border-sky-700 dark:bg-sky-950 dark:text-sky-200',
-  PAUSED: 'border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200',
-  CANCELLED: 'border-red-300 bg-red-100 text-red-900 dark:border-red-700 dark:bg-red-950 dark:text-red-200',
+  REGISTRATION_CLOSED: 'border-warning/30 bg-warning/10 text-warning-text',
+  COMPLETED: 'border-primary/30 bg-primary/10 text-primary',
+  ONGOING: 'border-info/30 bg-info/10 text-info',
+  REGISTRATION_OPEN: 'border-info/30 bg-info/10 text-info',
+  PAUSED: 'border-warning/30 bg-warning/10 text-warning-text',
+  CANCELLED: 'border-destructive/30 bg-destructive/10 text-destructive',
 };
 const displayDate = value => value ? day(value).split('-').reverse().join('/') : 'Chưa cấu hình';
 const dates = t => displayDate(t.startDate) + ' – ' + displayDate(t.endDate);
@@ -242,13 +242,13 @@ function TournamentBracketView({ tournament, viewerKey, onBack }) {
     </div>
     <RemoteState resource={resource} />
     {(hasKnockout || preview.length > 0) && <section className="min-w-0 overflow-hidden rounded-3xl border bg-card">
-      <h3 className="flex items-center gap-2 border-b bg-muted/35 px-5 py-5 font-semibold"><Trophy className="size-5 text-amber-500" /> Sơ đồ nhánh đấu loại trực tiếp</h3>
+      <h3 className="flex items-center gap-2 border-b bg-muted/35 px-5 py-5 font-semibold"><Trophy className="size-5 text-warning-text" /> Sơ đồ nhánh đấu loại trực tiếp</h3>
       {!!preview.length && <p className="px-5 pt-4 text-sm text-muted-foreground">Vị trí dự kiến. Đội đi tiếp sẽ được xác định sau khi vòng bảng hoàn tất.</p>}
       <Bracket bracketRounds={hasKnockout ? knockout : preview} />
     </section>}
     {resource.data && !rounds.length && <p className="rounded-3xl border bg-card p-6 text-muted-foreground">Chưa có lịch thi đấu.</p>}
     {!!groups.length && <section className="min-w-0 overflow-hidden rounded-3xl border bg-card">
-      <h3 className="flex items-center gap-2 border-b bg-muted/35 px-5 py-5 font-semibold"><Trophy className="size-5 text-amber-500" /> Sơ đồ vòng bảng</h3>
+      <h3 className="flex items-center gap-2 border-b bg-muted/35 px-5 py-5 font-semibold"><Trophy className="size-5 text-warning-text" /> Sơ đồ vòng bảng</h3>
       <div className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(240px,1fr))]">
         {groups.map(group => <div key={group.id} className="min-w-0 space-y-3 rounded-2xl border bg-muted/25 p-4">
           <h4 className="font-semibold">{group.groupName.replace(/^Group /, 'Bảng ')}</h4>
@@ -314,7 +314,7 @@ function TournamentDetails({ id }) {
         <div>
           <h2 className="text-3xl font-extrabold tracking-tight sm:text-4xl">{t.name}</h2>
           <div className="mt-2 flex flex-wrap gap-2 text-sm">
-            <span className="inline-flex items-center gap-1.5 rounded-full border bg-muted/60 px-3 py-1"><Trophy className="size-4 text-amber-500" />{t.sportName}</span>
+            <span className="inline-flex items-center gap-1.5 rounded-full border bg-muted/60 px-3 py-1"><Trophy className="size-4 text-warning-text" />{t.sportName}</span>
             <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-semibold ${statusBadgeTone[t.status] ?? 'bg-muted text-foreground'}`}>
               <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
               {statusLabel(t.status)}
@@ -423,7 +423,7 @@ function TournamentList() {
           <Cover tournament={t} />
           <div className="flex flex-1 flex-col gap-3 p-5 sm:p-6">
             <h2 className="text-lg font-bold"><Link to={'/tournaments/' + t.id} className="hover:underline">{t.name}</Link></h2>
-            <p className="flex items-center gap-2 text-sm text-muted-foreground"><Trophy className="size-4 text-amber-500" />{t.sportName}</p>
+            <p className="flex items-center gap-2 text-sm text-muted-foreground"><Trophy className="size-4 text-warning-text" />{t.sportName}</p>
             <div className="space-y-1 text-sm text-muted-foreground">
               <p className="flex items-center gap-2"><CalendarDays className="size-4 shrink-0" />{dates(t)}</p>
               <p className="flex items-center gap-2"><MapPin className="size-4 shrink-0" />{venue(t)}</p>

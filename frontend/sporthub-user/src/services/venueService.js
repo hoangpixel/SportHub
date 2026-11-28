@@ -64,10 +64,10 @@ export const setCourtSchedule = (id, data) => axiosClient.put(`/owner/courts/${i
 export const getCourtPrices = async (id) => (await axiosClient.get(`/owner/courts/${id}/prices`)).data;
 export const setCourtPrices = (id, data) => axiosClient.put(`/owner/courts/${id}/prices`, data);
 export const autoGenerateCourtPrices = async (id, data) => (await axiosClient.post(`/owner/courts/${id}/auto-generate-prices`, data)).data;
-export const findVenuePeople = async (role, keyword = '') => (await axiosClient.get('/venue-people', { params: { role, keyword } })).data;
-export const getVenueStaff = async (id) => (await axiosClient.get(`/owner/venues/${id}/staff`)).data;
-export const assignVenueStaff = (id, userId) => axiosClient.put(`/owner/venues/${id}/staff/${userId}`);
-export const revokeVenueStaff = (id, userId) => axiosClient.delete(`/owner/venues/${id}/staff/${userId}`);
+export const findVenuePeople = async (role, keyword = '', signal, venueId) => (await axiosClient.get('/venue-people', { params: { role, keyword, venueId }, signal })).data;
+export const getVenueStaff = async (id, signal) => (await axiosClient.get(`/owner/venues/${id}/staff`, { signal })).data;
+export const assignVenueStaff = (id, userId, signal) => axiosClient.put(`/owner/venues/${id}/staff/${userId}`, null, { signal });
+export const revokeVenueStaff = (id, userId, signal) => axiosClient.delete(`/owner/venues/${id}/staff/${userId}`, { signal });
 export const getAssignedCourts = async (venueId) => (await axiosClient.get('/staff/courts', { params: { venueId } })).data;
 export const getAssignedCourtPrices = async (id) => (await axiosClient.get(`/staff/courts/${id}/prices`)).data;
 export const getAssignedVenues = async () => (await axiosClient.get('/staff/venues')).data;

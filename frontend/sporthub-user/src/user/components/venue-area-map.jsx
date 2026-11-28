@@ -44,7 +44,7 @@ export function VenueAreaMap({ venues, loading = false, error = '', area }) {
     <div className="flex flex-wrap items-end justify-between gap-2">
       <div><h2 className="text-xl sm:text-2xl font-extrabold tracking-tight">Khám phá sân theo khu vực sôi động</h2>
         <p className="text-xs text-muted-foreground mt-1">Chọn nơi chơi, tìm trận đấu tiếp theo.</p></div>
-      <span className="text-[10px] font-semibold uppercase tracking-widest text-emerald-700 dark:text-emerald-400">Bản đồ cơ sở SportHub</span>
+      <span className="text-[10px] font-semibold uppercase tracking-widest text-primary">Bản đồ cơ sở SportHub</span>
     </div>
     <div className="venue-explorer" onKeyDown={event => { if (event.key === 'Escape') setPanel(null); }}>
       {!loading && !error && <PublicMapBoundary>

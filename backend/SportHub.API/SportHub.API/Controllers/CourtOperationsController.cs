@@ -31,7 +31,7 @@ public class CourtReservationDecision : CourtCheckIn
 [ApiController]
 [Authorize(Policy = Permissions.ViewCourts)]
 [Route("api/operations/courts")]
-public class CourtOperationsController(AppDbContext context, CourtUsageReader usage) : ControllerBase
+public class CourtOperationsController(AppDbContext context, CourtUsageReader usage, IContractVenueScope contractScope) : ControllerBase
 {
     private IQueryable<Court> ScopedCourts()
     {
@@ -40,9 +40,8 @@ public class CourtOperationsController(AppDbContext context, CourtUsageReader us
         if (VenueAccess.IsAdmin(User)) return query;
         if (VenueAccess.HasRole(User, "OWNER")) return query.Where(court => court.Venue!.OwnerId == userId);
         if (!VenueAccess.HasRole(User, "STAFF")) return query.Where(court => false);
-        return query.Where(court => context.VenueStaffAssignments.Any(assignment => assignment.VenueId == court.VenueId
-            && assignment.UserId == userId && assignment.IsActive && assignment.User.Status == UserStatus.Active
-            && assignment.User.UserRoles.Any(link => link.Role.Name == "STAFF")));
+        var venues = contractScope.StaffAssignments(DateTime.UtcNow).Where(scope => scope.StaffId == userId).Select(scope => scope.VenueId);
+        return query.Where(court => venues.Contains(court.VenueId));
     }
 
     [HttpGet]
@@ -74,6 +73,7 @@ public class CourtOperationsController(AppDbContext context, CourtUsageReader us
     }
 
     [Authorize(Policy = Permissions.OperateCourts)]
+    [RequireOwnerEntitlement]
     [HttpPost("{id:int}/reservation-decision")]
     public async Task<IActionResult> DecideReservation(int id, CourtReservationDecision dto, [FromServices] CourtBookingStore store)
     {
@@ -98,6 +98,7 @@ public class CourtOperationsController(AppDbContext context, CourtUsageReader us
     }
 
     [Authorize(Policy = Permissions.OperateCourts)]
+    [RequireOwnerEntitlement]
     [HttpPut("{id:int}/status")]
     public async Task<IActionResult> ChangeStatus(int id, CourtStatusUpdate dto)
     {
@@ -120,6 +121,7 @@ public class CourtOperationsController(AppDbContext context, CourtUsageReader us
     }
 
     [Authorize(Policy = Permissions.OperateCourts)]
+    [RequireOwnerEntitlement]
     [HttpPost("{id:int}/check-in")]
     public async Task<IActionResult> CheckIn(int id, CourtCheckIn dto)
     {
@@ -144,6 +146,7 @@ public class CourtOperationsController(AppDbContext context, CourtUsageReader us
     }
 
     [Authorize(Policy = Permissions.OperateCourts)]
+    [RequireOwnerEntitlement]
     [HttpPost("{id:int}/sessions/{sessionId:int}/finish")]
     public async Task<IActionResult> Finish(int id, int sessionId)
     {
