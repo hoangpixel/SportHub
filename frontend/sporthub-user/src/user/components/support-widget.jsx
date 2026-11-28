@@ -2,13 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import customerChatService from '@/services/support-chat/customerChatService';
 import { supportText } from '@/services/support-chat/support-contract';
+import { subscribeSupportRealtime } from '@/services/support-chat/support-realtime';
 import { getAuthClaims } from '@/services/authz';
+import { SupportIcon, SupportStatus, SupportTime, SupportEmpty, SupportBubble, SupportMessageList, SupportQuickReplies, SupportSubjectPicker } from '@/components/support/support-ui';
 
 // UI session hints are never authority. Every API operation is authorized by Policy B.
 const sessionNow = () => getAuthClaims().isAuthenticated ? localStorage.getItem('accessToken') : null;
 const validVersion = value => Number.isSafeInteger(value) && value >= 0;
-const button = 'rounded-lg border border-border px-3 py-2 text-xs hover:bg-muted disabled:opacity-50';
-const input = 'w-full rounded-lg border border-border bg-background p-2 text-sm';
+const button = 'support-button';
+const input = 'support-input';
 const statusLabel = { OPEN: 'Đang mở', RESOLVED: 'Đã xử lý', CLOSED: 'Đã đóng' };
 const safeError = error => ({
   400: 'Thông tin không hợp lệ. Hãy kiểm tra nội dung đã nhập.',
@@ -35,6 +37,9 @@ export function SupportWidget({ open, onClose, inert = false }) {
 }
 
 function SupportSessionWidget({ session, open, onClose, inert }) {
+  const [unread, setUnread] = useState({}), [previews, setPreviews] = useState({});
+  const realtime = useRef(null), realtimeDirty = useRef(false);
+  const notificationsDenied = useRef(false);
   const [list, setList] = useState(null);
   const [conversation, setConversation] = useState(null);
   const [messages, setMessages] = useState(null);
@@ -45,6 +50,7 @@ function SupportSessionWidget({ session, open, onClose, inert }) {
   const [notice, setNotice] = useState('');
   const [denied, setDenied] = useState(false);
   const [subject, setSubject] = useState('');
+  const [heading, setHeading] = useState(''), [historyOpen, setHistoryOpen] = useState(false), [historySearch, setHistorySearch] = useState('');
   const [initialMessage, setInitialMessage] = useState('');
   const [draft, setDraft] = useState('');
   const [uncertain, setUncertainState] = useState(null);
@@ -79,10 +85,14 @@ function SupportSessionWidget({ session, open, onClose, inert }) {
     setNotice(safeError(error));
     setLoading(false);
     if (error?.status === 401) {
+      notificationsDenied.current = true;
+      setUnread({}); setPreviews({});
       blockedSession.current = identity;
-      invalidate(); clearProtected(); setSubject(''); setInitialMessage(''); setDraft('');
+      invalidate(); clearProtected(); setSubject(''); setHeading(''); setInitialMessage(''); setDraft('');
       setUncertain(null); setDenied(true); setMode('list');
     } else if (error?.status === 403 || error?.status === 404) {
+      notificationsDenied.current = true;
+      setUnread({}); setPreviews({});
       invalidate(); clearProtected(); setDraft(''); setMode('list'); setDenied(error.status === 403);
     } else if (write && error?.outcomeUnknown) {
       setUncertain({ kind: id === null ? 'create' : 'reply', id }); setReconciled(false);
@@ -96,13 +106,13 @@ function SupportSessionWidget({ session, open, onClose, inert }) {
     try {
       if (!current(generation, identity, null)) return;
       const data = await customerChatService.getMyConversations({ page, size: 10, signal: controller.signal });
-      if (current(generation, identity, null)) { setList(data); setDenied(false); return true; }
+      if (current(generation, identity, null)) { setList(data); setDenied(false); notificationsDenied.current = false; return true; }
     } catch (error) { failure(error, generation, identity, null); }
     finally { controllers.current.delete(controller); if (current(generation, identity, null)) setLoading(false); }
   }
   async function readConversation(id, page = 0) {
     invalidate(); selected.current = id;
-    setMode('detail'); setConversation(null); setMessages(null); setRecentReplies([]); setLoading(true);
+    setMode('detail'); setHistoryOpen(false); setConversation(null); setMessages(null); setRecentReplies([]); setLoading(true);
     const generation = epoch.current, identity = live.current.session;
     const controller = new AbortController(); controllers.current.add(controller);
     try {
@@ -126,7 +136,7 @@ function SupportSessionWidget({ session, open, onClose, inert }) {
   useEffect(() => {
     blockedSession.current = null; mutation.current = null;
     setPending(false); setUncertain(null); setReconciled(false);
-    setSubject(''); setInitialMessage(''); setDraft(''); setNotice(''); setDenied(false);
+    setSubject(''); setHeading(''); setInitialMessage(''); setDraft(''); setNotice(''); setDenied(false);
   }, [session]);
   useEffect(() => {
     invalidate(); clearProtected(); setLoading(false);
@@ -140,7 +150,7 @@ function SupportSessionWidget({ session, open, onClose, inert }) {
   function newConversation() {
     if (mutation.current || uncertainRef.current) return;
     invalidate(); selected.current = null; setConversation(null); setMessages(null);
-    setMode('create'); setNotice(''); setLoading(false); setDraft('');
+    setMode('create'); setNotice(''); setLoading(false); setDraft(''); setHeading(''); setHistoryOpen(false); setSubject(value => value || 'Đặt sân');
   }
   async function submit(event) {
     event.preventDefault();
@@ -149,7 +159,7 @@ function SupportSessionWidget({ session, open, onClose, inert }) {
     const creating = mode === 'create';
     let payload;
     try {
-      if (creating) payload = { subject: supportText(subject, 200), initialMessage: supportText(initialMessage, 10000) };
+      if (creating) payload = { subject: supportText(heading.trim() ? `${subject} — ${heading}` : subject, 200), initialMessage: supportText(initialMessage, 10000) };
       else {
         if (!conversation || conversation.id !== id || conversation.status === 'CLOSED' || !validVersion(conversation.version)) return;
         payload = { content: supportText(draft, 10000), expectedVersion: conversation.version };
@@ -168,7 +178,7 @@ function SupportSessionWidget({ session, open, onClose, inert }) {
         return;
       }
       if (creating) {
-        setSubject(''); setInitialMessage(''); setDraft('');
+        setSubject(''); setHeading(''); setInitialMessage(''); setDraft('');
         await readConversation(result.id);
       } else {
         setConversation(result.conversation); setDraft('');
@@ -199,81 +209,98 @@ function SupportSessionWidget({ session, open, onClose, inert }) {
     if (ok) setReconciled(true);
   }
 
-  if (!open) return null;
+  realtime.current = async event => {
+    if (!mounted.current || sessionNow() !== session || blockedSession.current === session || notificationsDenied.current) return;
+    if (event.type === 'message' && (!open || event.conversationId !== selected.current))
+      setUnread(value => ({ ...value, [event.conversationId]: (value[event.conversationId] || 0) + 1 }));
+    if (!open || mutation.current || uncertainRef.current || loading) { realtimeDirty.current = true; return; }
+    realtimeDirty.current = false;
+    const activeId = selected.current;
+    if (activeId && (event.type === 'resync' || event.conversationId === activeId))
+      await readConversation(activeId, messages?.number ?? 0);
+    if (!mounted.current || notificationsDenied.current || sessionNow() !== session || mutation.current || uncertainRef.current) return;
+    const generation = epoch.current, controller = new AbortController(); controllers.current.add(controller);
+    try {
+      const result = await customerChatService.getMyConversations({ page: list?.number ?? 0, size: 10, signal: controller.signal });
+      if (current(generation, session, activeId) && !mutation.current && !uncertainRef.current) setList(result);
+      if (event.type === 'message' && current(generation, session, activeId) && !mutation.current && !uncertainRef.current) {
+        const latest = await customerChatService.getMessages(event.conversationId, { page: 0, size: 1, signal: controller.signal });
+        if (current(generation, session, activeId) && !mutation.current && !uncertainRef.current)
+          setPreviews(value => ({ ...value, [event.conversationId]: latest.content[0]?.content || '' }));
+      }
+    } catch (error) { failure(error, generation, session, activeId); }
+    finally { controllers.current.delete(controller); }
+  };
+  useEffect(() => subscribeSupportRealtime(session, event => void realtime.current?.(event)), [session]);
+  useEffect(() => {
+    if (open && conversation?.id) setUnread(value => { if (!value[conversation.id]) return value; const next = { ...value }; delete next[conversation.id]; return next; });
+  }, [open, conversation?.id]);
+  useEffect(() => {
+    if (open && !pending && !uncertain && !loading && realtimeDirty.current) void realtime.current?.({ type: 'resync' });
+  }, [open, pending, uncertain, loading]);
+
+  if (!open) return session && sessionNow() === session && blockedSession.current !== session && Object.values(unread).some(Boolean)
+    ? <span className="support-unread-floating" role="status" aria-label="Tin nhắn hỗ trợ chưa đọc">{Object.values(unread).reduce((sum, value) => sum + value, 0)}</span> : null;
   const authenticated = session && session === sessionNow() && blockedSession.current !== session;
   const visibleMessages = messages ? [...new Map([
     ...(messages.number === 0 ? recentReplies : []), ...messages.content,
   ].map(item => [item.id, item])).values()].slice(0, messages.size).reverse() : [];
+  const historyItems = (list?.content || []).filter(item => `${item.id} ${item.subject || ''} ${statusLabel[item.status]}`.toLocaleLowerCase('vi').includes(historySearch.toLocaleLowerCase('vi')));
+  const creatingSubject = heading.trim() ? `${subject} — ${heading}` : subject;
+  const createValid = !!subject.trim() && creatingSubject.length <= 200 && !!initialMessage.trim() && initialMessage.length <= 10000;
+  const historyRows = <>
+    {list && historyItems.map(item => <button key={item.id} type="button" disabled={pending || uncertain?.kind === 'reply'} className="support-conversation-row" aria-current={conversation?.id === item.id} onClick={() => { setNotice(''); setDraft(''); void readConversation(item.id); }}>
+      <div className="support-row-copy"><span className="text-xs font-semibold">#{item.id} — {item.subject ?? 'Không có chủ đề'}</span><span className="support-row-subject">{item.assignedStaff?.fullName || item.assignedStaff?.username || 'Chưa phân công'}</span>{previews[item.id] && <span className="support-row-subject">{previews[item.id]}</span>}<span className="support-row-heading"><SupportStatus status={item.status} /><SupportTime value={item.lastMessageAt ?? item.updatedAt} /></span>{unread[item.id] > 0 && <span className="support-status" aria-label="Tin nhắn chưa đọc">{unread[item.id]} mới</span>}</div>
+    </button>)}
+    {list && (list.empty || historyItems.length === 0) && <SupportEmpty title={list.empty ? 'Chưa có yêu cầu hỗ trợ.' : 'Không tìm thấy yêu cầu'}>Tạo một cuộc trò chuyện để SportHub hỗ trợ bạn.</SupportEmpty>}
+    {list && <div className="support-pagination"><button disabled={loading || list.first || pending} className={button} onClick={() => void readList(list.number - 1)}>Trang trước</button><span>Trang {list.number + 1} · {list.totalElements} yêu cầu</span><button disabled={loading || list.last || pending} className={button} onClick={() => void readList(list.number + 1)}>Trang sau</button></div>}
+  </>;
   return (
-    <section inert={inert} role="region" aria-label="SportHub Support" className="fixed bottom-20 right-4 z-50 flex h-[min(600px,75dvh)] w-[calc(100%-2rem)] max-w-96 flex-col overflow-hidden rounded-2xl border border-border bg-card text-foreground shadow-2xl">
-      <header className="flex items-center justify-between bg-primary p-3 text-primary-foreground">
-        <h2 className="text-sm font-bold">SportHub Support</h2>
-        <button type="button" onClick={onClose} aria-label="Đóng hỗ trợ" className={button}>Đóng</button>
+    <section inert={inert} role="region" aria-label="SportHub Support" className="support-widget">
+      <header className="support-widget-header">
+        <div><h2>SportHub Support</h2><p>{mode === 'create' ? 'Yêu cầu mới' : conversation ? statusLabel[conversation.status] : 'Luôn sẵn sàng lắng nghe bạn'}</p></div>
+        <button type="button" onClick={onClose} aria-label="Đóng hỗ trợ" className={button}><SupportIcon name="close" /><span className="sr-only">Đóng</span></button>
       </header>
-      {!authenticated ? <p className="p-4 text-sm">Vui lòng <Link to="/login">đăng nhập</Link> để được hỗ trợ.</p> : <>
-        <div className="flex gap-2 border-b border-border p-2">
-          <button type="button" disabled={pending} onClick={() => { setNotice(''); void readList(); }} className={button}>Danh sách</button>
-          <button type="button" disabled={pending || !!uncertain || denied} onClick={newConversation} className={button}>Yêu cầu mới</button>
+      {!authenticated ? <SupportEmpty title="Chào bạn!"><span>Vui lòng <Link to="/login" className="font-semibold text-primary underline">đăng nhập</Link> để được hỗ trợ.</span></SupportEmpty> : <>
+        <div className="support-widget-nav">
+          <div className="support-widget-nav-heading"><span className="mr-auto">Lịch sử hội thoại</span><button type="button" className={button} aria-label="Danh sách" title="Về danh sách hội thoại" disabled={pending} onClick={() => { setHistoryOpen(false); setNotice(''); void readList(); }}><SupportIcon name="refresh" /><span className="sr-only">Danh sách</span></button><button type="button" disabled={pending || !!uncertain || denied} onClick={newConversation} className={`${button} support-button-primary`}><SupportIcon name="plus" />Yêu cầu mới</button></div>
+          <button type="button" className="support-history-trigger" aria-expanded={historyOpen} aria-controls="support-history-options" disabled={pending} onClick={() => setHistoryOpen(value => !value)}><span>{mode === 'create' ? 'Đang tạo yêu cầu mới' : conversation ? `#${conversation.id} · ${conversation.subject ?? 'Yêu cầu hỗ trợ'}` : 'Chọn cuộc hội thoại'}</span><SupportIcon name="chevron" /></button>
+          {conversation && mode === 'detail' && <p className="support-field-hint mt-2">Người phụ trách: <strong>{conversation.assignedStaff?.fullName || conversation.assignedStaff?.username || 'Chưa phân công'}</strong></p>}
+          {historyOpen && <div id="support-history-options" className="support-history-menu"><div className="support-search"><SupportIcon name="search" /><input aria-label="Tìm lịch sử trong trang" className={input} placeholder="Tìm chủ đề, mã hoặc trạng thái…" maxLength={100} value={historySearch} onChange={event => setHistorySearch(event.target.value)} /></div><p className="support-field-hint px-2 py-1">Tìm trong trang lịch sử hiện tại.</p>{historyRows}<button type="button" className={button} disabled={pending} onClick={() => { setHistoryOpen(false); setNotice(''); void readList(); }}>Danh sách</button></div>}
+
         </div>
-        {notice && <p role="alert" className="p-3 text-xs">{notice}</p>}
-        {uncertain && <div role="alert" className="border-b border-border p-3 text-xs">
-          <p>Chưa xác nhận kết quả gửi. Giữ nguyên bản nháp; không tự động gửi lại. Hãy đối chiếu yêu cầu và tin nhắn trước khi quyết định gửi tiếp.</p>
-          <button type="button" disabled={pending} onClick={reconcile} className={button}>Tải lại để đối soát</button>
-          {reconciled && <button type="button" onClick={() => { setUncertain(null); setReconciled(false); }} className={button}>Tôi đã kiểm tra, cho phép gửi tiếp</button>}
-        </div>}
-        <div className="flex-1 space-y-3 overflow-y-auto p-3 text-sm" aria-busy={loading || pending}>
-          {loading && <p role="status">Đang tải hỗ trợ…</p>}
-          {pending && <p role="status">Đang gửi…</p>}
-          {mode === 'list' && list && <>
-            {list.empty && <p>Chưa có yêu cầu hỗ trợ.</p>}
-            {list.content.map(item => <button key={item.id} type="button" disabled={pending || uncertain?.kind === 'reply'} className="block w-full rounded-lg border border-border p-3 text-left" onClick={() => { setNotice(''); setDraft(''); void readConversation(item.id); }}>
-              <span>#{item.id} — {item.subject ?? 'Không có chủ đề'}</span>
-              <span className="block text-xs">{statusLabel[item.status]} · {item.assignedStaff?.fullName || item.assignedStaff?.username || 'Chưa phân công'}</span>
-              <time className="text-xs">{item.lastMessageAt ?? item.updatedAt}</time>
-            </button>)}
-            <div className="flex items-center gap-2">
-              <button disabled={loading || list.first || pending} className={button} onClick={() => void readList(list.number - 1)}>Trang trước</button>
-              <span>Trang {list.number + 1} · {list.totalElements} yêu cầu</span>
-              <button disabled={loading || list.last || pending} className={button} onClick={() => void readList(list.number + 1)}>Trang sau</button>
-            </div>
-          </>}
-          {mode === 'detail' && conversation && <>
-            <h3>#{conversation.id} — {conversation.subject ?? 'Không có chủ đề'}</h3>
-            <p>{statusLabel[conversation.status]} · {conversation.assignedStaff?.fullName || conversation.assignedStaff?.username || 'Chưa phân công'}</p>
+        {notice && <p role="alert" className="support-widget-notice">{notice}</p>}
+        {uncertain && <div role="alert" className="support-widget-notice"><p>Chưa xác nhận kết quả gửi. Giữ nguyên bản nháp; không tự động gửi lại. Hãy đối chiếu yêu cầu và tin nhắn trước khi quyết định gửi tiếp.</p><button type="button" disabled={pending} onClick={reconcile} className={button}>Tải lại để đối soát</button>{reconciled && <button type="button" onClick={() => { setUncertain(null); setReconciled(false); }} className={button}>Tôi đã kiểm tra, cho phép gửi tiếp</button>}</div>}
+        {loading && <p role="status" className="support-widget-notice">Đang tải hỗ trợ…</p>}
+        {pending && <p role="status" className="support-widget-notice">Đang gửi…</p>}
+        {mode === 'list' && <div className="support-message-scroll" aria-busy={loading}><div className="support-search mb-2"><SupportIcon name="search" /><input aria-label="Tìm yêu cầu trong trang" className={input} placeholder="Tìm yêu cầu hỗ trợ…" value={historySearch} maxLength={100} onChange={event => setHistorySearch(event.target.value)} /></div>{historyRows}{!list && !loading && <SupportEmpty title="Chưa tải được hội thoại"><span>Kiểm tra kết nối rồi tải lại danh sách để tiếp tục.</span><button type="button" className={`${button} mt-3`} disabled={pending} onClick={() => void readList()}>Danh sách</button></SupportEmpty>}</div>}
+        {mode === 'detail' && conversation && <>
+          <SupportMessageList conversationId={conversation.id} page={messages?.number} revision={visibleMessages.map(item => item.id).join(',')}>
+            <h3 className="sr-only">#{conversation.id} — {conversation.subject ?? 'Không có chủ đề'}</h3>
             {messages && <>
-              <p className="text-xs">Trang tin nhắn {messages.number + 1} (trang 1 là mới nhất)</p>
-              {visibleMessages.map(item => <article key={item.id} data-message-id={item.id} className="rounded-lg border border-border bg-muted/20 p-2">
-                <p className="text-xs font-bold">{item.sender.fullName || item.sender.username || 'Thành viên'}</p>
-                <p className="whitespace-pre-wrap break-words">{item.content}</p><time className="text-xs">{item.sentAt}</time>
-              </article>)}
-              {messages.empty && visibleMessages.length === 0 && <p>Chưa có tin nhắn.</p>}
+              <p className="support-message-meta">Trang tin nhắn {messages.number + 1} (trang 1 là mới nhất)</p>
+              {visibleMessages.map(item => <SupportBubble key={item.id} message={item} own={item.sender.id === conversation.customer.id} />)}
+              {messages.empty && visibleMessages.length === 0 && <SupportEmpty title="Chưa có tin nhắn.">Mọi trao đổi về yêu cầu này sẽ hiển thị ở đây.</SupportEmpty>}
               {recentReplies.length > 0 && <>
-                {messages.number > 0 && <aside aria-label="Tin nhắn vừa gửi" className="border-t border-border pt-2">
-                  <p>Tin nhắn vừa gửi (ngoài trang lịch sử đang xem)</p>
-                  {[...recentReplies].reverse().map(item => <article key={item.id} data-message-id={item.id}>
-                    <p className="text-xs font-bold">{item.sender.fullName || item.sender.username || 'Thành viên'}</p>
-                    <p className="whitespace-pre-wrap break-words">{item.content}</p><time className="text-xs">{item.sentAt}</time>
-                  </article>)}
-                </aside>}
+                {messages.number > 0 && <aside aria-label="Tin nhắn vừa gửi"><p className="support-message-meta">Tin nhắn vừa gửi (ngoài trang lịch sử đang xem)</p>{[...recentReplies].reverse().map(item => <SupportBubble key={item.id} message={item} own={item.sender.id === conversation.customer.id} />)}</aside>}
                 <button className={button} disabled={pending || loading} onClick={() => void readConversation(conversation.id)}>Tải trang tin mới nhất</button>
               </>}
-              <div className="flex gap-2">
-                <button className={button} disabled={pending || loading || messages.first} onClick={() => void readConversation(conversation.id, messages.number - 1)}>Tin mới hơn</button>
-                <button className={button} disabled={pending || loading || messages.last} onClick={() => void readConversation(conversation.id, messages.number + 1)}>Tin cũ hơn</button>
-              </div>
+              <div className="flex flex-wrap justify-center gap-2 py-3"><button className={button} disabled={pending || loading || messages.first} onClick={() => void readConversation(conversation.id, messages.number - 1)}>Tin mới hơn</button><button className={button} disabled={pending || loading || messages.last} onClick={() => void readConversation(conversation.id, messages.number + 1)}>Tin cũ hơn</button></div>
             </>}
-            {conversation.status === 'CLOSED' ? <p>Yêu cầu này đã đóng. Bạn có thể tạo yêu cầu mới.</p> : <form onSubmit={submit}>
-              <label>Nội dung trả lời<textarea aria-label="Nội dung trả lời" className={input} maxLength={10000} value={draft} disabled={pending} onChange={event => setDraft(event.target.value)} /></label>
-              <button type="submit" className={button} disabled={pending || loading || !!uncertain || !validVersion(conversation.version)}>Gửi trả lời</button>
-            </form>}
-          </>}
-          {mode === 'create' && <form onSubmit={submit} className="space-y-3">
-            <label>Chủ đề<input aria-label="Chủ đề" className={input} maxLength={200} value={subject} disabled={pending} onChange={event => setSubject(event.target.value)} /></label>
-            <label>Tin nhắn đầu tiên<textarea aria-label="Tin nhắn đầu tiên" className={input} maxLength={10000} value={initialMessage} disabled={pending} onChange={event => setInitialMessage(event.target.value)} /></label>
-            <button type="submit" className={button} disabled={pending || !!uncertain}>Tạo yêu cầu</button>
+          </SupportMessageList>
+          {conversation.status === 'CLOSED' ? <p className="support-composer text-xs text-muted-foreground">Yêu cầu này đã đóng. Bạn có thể tạo yêu cầu mới.</p> : <form onSubmit={submit} className="support-composer">
+            <SupportQuickReplies customer disabled={pending || loading || !!uncertain || denied} onChoose={setDraft} />
+            <label className="support-field"><span className="sr-only">Nội dung trả lời</span><div className="support-composer-row"><textarea aria-label="Nội dung trả lời" className={input} placeholder="Nhập tin nhắn…" maxLength={10000} value={draft} disabled={pending} onChange={event => setDraft(event.target.value)} onKeyDown={event => {
+              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); void submit(event); }
+            }} /><button type="submit" className={`${button} support-button-primary support-send`} disabled={pending || !!uncertain || !validVersion(conversation.version) || !draft.trim()}><SupportIcon name="send" /><span className="sr-only">Gửi</span></button></div></label>
           </form>}
-          {mode !== 'create' && uncertain?.kind === 'create' && <p className="whitespace-pre-wrap">Bản nháp: {subject} — {initialMessage}</p>}
-        </div>
+        </>}
+        {mode === 'create' && <form onSubmit={submit} className="support-widget-create">
+          <div className="support-widget-create-fields"><div className="support-field"><span>Chủ đề</span><SupportSubjectPicker value={subject} onChange={setSubject} disabled={pending} /></div><details><summary className="support-field-hint cursor-pointer">Tiêu đề chi tiết (tùy chọn)</summary><label className="support-field mt-2"><span className="sr-only">Tiêu đề chi tiết yêu cầu</span><input aria-label="Tiêu đề chi tiết yêu cầu" className={input} maxLength={Math.max(0, 200 - subject.length - 3)} value={heading} disabled={pending} onChange={event => setHeading(event.target.value)} /></label></details></div>
+          <div className="support-message-scroll"><SupportEmpty title="Bắt đầu cuộc trò chuyện">Chọn chủ đề và nhập tin nhắn đầu tiên để tạo yêu cầu hỗ trợ.</SupportEmpty></div>
+          <div className="support-composer"><SupportQuickReplies customer disabled={pending || !!uncertain || denied} onChoose={setInitialMessage} /><label className="support-field"><span className="sr-only">Tin nhắn đầu tiên</span><div className="support-composer-row"><textarea aria-label="Tin nhắn đầu tiên" className={input} placeholder="Bạn cần SportHub hỗ trợ điều gì?" maxLength={10000} value={initialMessage} disabled={pending} onChange={event => setInitialMessage(event.target.value)} /><button type="submit" className={`${button} support-button-primary support-send`} disabled={pending || !!uncertain || !createValid}><SupportIcon name="send" /><span className="sr-only">Tạo yêu cầu</span></button></div></label></div>
+        </form>}
+        {mode !== 'create' && uncertain?.kind === 'create' && <p className="support-widget-notice whitespace-pre-wrap">Bản nháp: {subject} — {heading} — {initialMessage}</p>}
       </>}
     </section>
   );

@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { element, loadComponent, render } from './helpers/render-component.mjs';
 import * as contract from '../src/services/support-chat/support-contract.js';
 
-let storage, claims, calls, overrides, ui, commits;
+let storage, claims, calls, overrides, ui, commits, realtimeCallback;
 const customer = { id: 100, username: 'customer', fullName: null, avatarUrl: null, roles: ['USER'] };
 const operator = { ...customer, id: 7, username: 'operator', roles: ['STAFF'] };
 const conversation = (id = 10, extra = {}) => ({ id, subject: 'Topic ' + id, customer, assignedStaff: null,
@@ -15,8 +15,10 @@ const message = (id = 20, conversationId = 10, content = 'private customer text'
 const page = (content = [], number = 0, size = 10, total = content.length) => ({ content, number, size, totalElements: total,
   totalPages: Math.ceil(total / size), numberOfElements: content.length, first: number === 0, last: number >= Math.ceil(total / size) - 1, empty: !content.length });
 const service = {};
-for (const name of ['getConversations', 'getConversation', 'getMessages', 'sendMessage', 'assignConversation', 'updateConversationStatus']) service[name] = async (...args) => {
+for (const name of ['getConversations', 'getConversation', 'getMessages', 'sendMessage', 'assignConversation', 'updateConversationStatus', 'searchCustomers', 'createConversation']) service[name] = async (...args) => {
   calls.push({ name, args }); if (overrides[name]) return overrides[name](...args);
+  if (name === 'searchCustomers') return page([customer], args[0].page, 8);
+  if (name === 'createConversation') return conversation(456, { version: 0, assignedStaff: operator });
   if (name === 'getConversations') return page([conversation()], args[0].page);
   if (name === 'getConversation') return conversation(args[0]);
   if (name === 'getMessages') return page([message(20, args[0])], args[1].page, 30);
@@ -25,7 +27,10 @@ for (const name of ['getConversations', 'getConversation', 'getMessages', 'sendM
   return conversation(args[0], { version: 29, status: args[1].status });
 };
 const auth = { getAuthClaims: () => ({ ...claims, isAuthenticated: !!storage.get('accessToken') && claims.isAuthenticated }) };
+const supportUI = loadComponent('components/support/support-ui.jsx', { './support-chat.css': {} });
 const { default: MessagesPage } = loadComponent('admin/pages/messages.jsx', {
+  '@/services/support-chat/support-realtime': { subscribeSupportRealtime: (_session, callback) => { realtimeCallback = callback; return () => { realtimeCallback = null; }; } },
+  '@/components/support/support-ui': supportUI,
   'react-router-dom': { Link: ({ to, children }) => element('a', { href: to }, children) },
   '@/components/shared': { PageHeader: ({ title, description }) => element('header', null, title, description) },
   '@/services/authz': auth, '@/services/support-chat/staffChatService': service, '@/services/support-chat/support-contract': contract,
@@ -114,8 +119,10 @@ test('A2 SCOPED STAFF MANAGE_SUPPORT permits reply, not management of another as
   await mount(); await select(); assert.ok(ui.container.querySelector('section form')); assert.ok(!text().includes('Cập nhật trạng thái')); assert.ok(!text().includes('Nhận xử lý'));
 });
 test('A2 OWNER SCOPED management is only a hint after backend-visible detail', async () => {
-  claims.roles = ['OWNER']; claims.permissions = ['MANAGE_SUPPORT']; overrides.getConversation = () => conversation(10, { tournamentId: 9 });
-  await mount(); await select(); assert.ok(text().includes('Cập nhật trạng thái')); assert.match(text(), /ownership.*máy chủ/);
+  const gate = deferred(); claims.roles = ['OWNER']; claims.permissions = ['MANAGE_SUPPORT']; overrides.getConversation = () => gate.promise;
+  await mount(); await select(); assert.ok(!text().includes('Cập nhật trạng thái'));
+  await act(async () => gate.resolve(conversation(10, { tournamentId: 9 }))); await ui.flush();
+  assert.ok(text().includes('Cập nhật trạng thái')); assert.equal(sent('getConversation')[0].args[0], 10);
 });
 test('A2 OWNER GENERAL never gains GENERAL controls from scoped permission', async () => {
   claims.roles = ['OWNER']; claims.permissions = ['MANAGE_SUPPORT']; await mount(); await select(); assert.equal(ui.container.querySelector('section form'), null); assert.ok(!text().includes('Cập nhật trạng thái'));
@@ -196,7 +203,9 @@ test('A2 unmount cancels outstanding reads and ignores late messages', async () 
 });
 test('A2 source uses no mock IDs, direct transport, unsafe HTML, or excluded endpoints', () => {
   const source = readFileSync(new URL('../src/admin/pages/messages.jsx', import.meta.url), 'utf8');
-  assert.doesNotMatch(source, /Date\.now|INITIAL_MESSAGES|INITIAL_CONVERSATIONS|axios|fetch\(|dangerouslySetInnerHTML|contact-grants|searchCustomers|\/events/);
+  assert.doesNotMatch(source, /Date\.now|INITIAL_MESSAGES|INITIAL_CONVERSATIONS|axios|fetch\(|dangerouslySetInnerHTML|contact-grants|\/events/);
+  assert.doesNotMatch(source.split('function CreateOperatorConversation')[0], /searchCustomers/);
+  assert.equal((source.match(/staffChatService\.searchCustomers\(/g) || []).length, 1);
 });
 for (const kind of ['claim', 'status']) test('A2 successful stale mutation callback cannot send a second request before commit: ' + kind, async () => {
   claims.roles = ['ADMIN']; claims.permissions = []; await mount(); await select();
@@ -327,4 +336,96 @@ test('A2-R1 a subsequent successful GET resolves missing-view state without unlo
   assert.equal(ui.container.querySelector('[aria-label="Nội dung trả lời"]').value, 'session-owned unsent draft');
   await reply(); assert.equal(sent('sendMessage').length, 1);
   assert.ok(!text().includes('Bỏ bản nháp và về inbox')); assert.ok(text().includes('Tôi đã kiểm tra, cho phép thao tác tiếp'));
+});
+
+async function openCreateDialog() {
+  await click('Tạo cuộc hội thoại');
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 240)); }); await ui.flush();
+}
+async function fillCreateDialog() {
+  await openCreateDialog(); const option = ui.container.querySelector('[role="option"]'); assert.ok(option);
+  await ui.event(option, 'click'); await fill('Tin nhắn đầu tiên của operator', 'Chào bạn, SportHub có thể hỗ trợ gì?');
+}
+
+test('UI operator conversation search filters only loaded page without an API authority change', async () => {
+  overrides.getConversations = () => page([conversation(10), conversation(11, { subject: 'Thanh toán' })]);
+  await mount(); await fill('Tìm hội thoại trong trang', 'Thanh toán');
+  assert.equal(ui.container.querySelectorAll('[data-conversation-id]').length, 1); assert.ok(ui.container.querySelector('[data-conversation-id="11"]'));
+  assert.equal(sent('getConversations').length, 1); assert.match(text(), /2 yêu cầu/);
+});
+test('UI operator message sides follow persisted sender identity', async () => {
+  await mount(); await select(); assert.ok(!ui.container.querySelector('[data-message-id="20"]').classList.contains('support-message-own'));
+  await fill('Nội dung trả lời', 'Đã nhận yêu cầu'); await reply();
+  assert.ok(ui.container.querySelector('[data-message-id="30"]').classList.contains('support-message-own'));
+});
+test('UI operator creation validates required fields and searches canonical bounded contacts', async () => {
+  await mount(); await openCreateDialog(); assert.ok(ui.container.querySelector('[role="dialog"]'));
+  assert.equal([...ui.container.querySelectorAll('button')].find(b => b.textContent === 'Tạo & gửi tin nhắn').disabled, true);
+  assert.equal(sent('searchCustomers')[0].args[0].size, 8); assert.ok(sent('searchCustomers')[0].args[0].signal instanceof AbortSignal);
+  assert.doesNotMatch(ui.container.querySelector('[role="listbox"]').textContent, /email|phone|password/);
+});
+test('UI operator create sends only the canonical body and opens returned conversation', async () => {
+  await mount(); await fillCreateDialog(); await fill('Tiêu đề chi tiết', 'Hóa đơn đặt sân');
+  await ui.event(ui.container.querySelector('[role="dialog"] form'), 'submit'); await ui.flush();
+  assert.deepEqual(sent('createConversation')[0].args[0], { customerUserId: 100, subject: 'Đặt sân — Hóa đơn đặt sân', initialMessage: 'Chào bạn, SportHub có thể hỗ trợ gì?' });
+  assert.equal(ui.container.querySelector('[role="dialog"]'), null); assert.equal(sent('getConversation').at(-1).args[0], 456);
+});
+test('UI operator create synchronous duplicate submit is locked until successful unmount', async () => {
+  const gate = deferred(); overrides.createConversation = () => gate.promise; await mount(); await fillCreateDialog();
+  const form = ui.container.querySelector('[role="dialog"] form'); const props = form[Object.keys(form).find(k => k.startsWith('__reactProps'))];
+  await act(async () => { void props.onSubmit({ preventDefault() {} }); void props.onSubmit({ preventDefault() {} }); }); assert.equal(sent('createConversation').length, 1);
+  await act(async () => gate.resolve(conversation(456, { version: 0 }))); await act(async () => props.onSubmit({ preventDefault() {} }));
+  assert.equal(sent('createConversation').length, 1);
+});
+test('UI uncertain operator create remains locked and reconciliation is GET only', async () => {
+  overrides.createConversation = () => { throw fault(503, true); }; await mount(); await fillCreateDialog();
+  const form = ui.container.querySelector('[role="dialog"] form'); await ui.event(form, 'submit'); await ui.flush();
+  assert.match(text(), /Chưa xác nhận kết quả tạo/); await ui.event(form, 'submit'); assert.equal(sent('createConversation').length, 1);
+  await click('Kiểm tra inbox'); assert.equal(sent('createConversation').length, 1); assert.ok(sent('getConversations').length >= 2);
+  await click('Tôi đã kiểm tra, đóng yêu cầu'); assert.equal(ui.container.querySelector('[role="dialog"]'), null);
+});
+test('UI denied contact search hides protected modal and previous conversation data', async () => {
+  overrides.searchCustomers = () => { throw fault(403); }; await mount(); await select(); await openCreateDialog();
+  assert.equal(ui.container.querySelector('[role="dialog"]'), null); assert.doesNotMatch(text(), /private customer text/); assert.equal(sent('createConversation').length, 0);
+});
+test('UI late contact response after session change cannot restore modal or customer state', async () => {
+  const gate = deferred(); overrides.searchCustomers = () => gate.promise; await mount(); await openCreateDialog();
+  storage.set('accessToken', 'fixture-B'); await ui.event(window, 'focus'); await ui.flush();
+  await act(async () => gate.resolve(page([{ ...customer, fullName: 'OLD_PRIVATE_CONTACT' }], 0, 8)));
+  assert.equal(ui.container.querySelector('[role="dialog"]'), null); assert.doesNotMatch(text(), /OLD_PRIVATE_CONTACT/);
+});
+test('UI create dialog closes on Escape and retains keyboard focus access', async () => {
+  await mount(); await openCreateDialog(); assert.equal(document.activeElement?.getAttribute('aria-label'), 'Tìm khách hàng');
+  await act(async () => document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  assert.equal(ui.container.querySelector('[role="dialog"]'), null); assert.equal(sent('createConversation').length, 0);
+});
+test('UI failed unknown-create reconciliation cannot unlock or mark the operation reviewed', async () => {
+  overrides.createConversation = () => { throw fault(503, true); }; await mount(); await fillCreateDialog();
+  await ui.event(ui.container.querySelector('[role="dialog"] form'), 'submit'); await ui.flush();
+  overrides.getConversations = () => { throw fault(503); }; await click('Kiểm tra inbox');
+  assert.ok(!text().includes('Tôi đã kiểm tra, đóng yêu cầu')); assert.equal(sent('createConversation').length, 1);
+});
+
+test('realtime operator refreshes production page via GET, preserving draft and ExpectedVersion', async () => {
+  await mount(); await select(); await fill('Nội dung trả lời', 'unsent realtime draft');
+  overrides.getConversation = id => conversation(id, { version: 9 });
+  overrides.getMessages = id => page([message(25, id, 'new realtime message')], 0, 30);
+  await act(async () => { await realtimeCallback({ type: 'message', conversationId: 10, messageId: 25 }); }); await ui.flush();
+  assert.match(text(), /new realtime message/); assert.equal(ui.container.querySelector('[aria-label="Nội dung trả lời"]').value, 'unsent realtime draft');
+  assert.equal(sent('sendMessage').length, 0); await reply(); assert.equal(sent('sendMessage')[0].args[1].expectedVersion, 9);
+});
+test('realtime operator unknown outcome cannot trigger mutation replay or automatic reconciliation', async () => {
+  await mount(); await select(); await fill('Nội dung trả lời', 'ambiguous'); overrides.sendMessage = () => { throw fault(503, true); }; await reply();
+  const reads = sent('getConversation').length;
+  await act(async () => { await realtimeCallback({ type: 'message', conversationId: 10, messageId: 25 }); }); await ui.flush();
+  assert.equal(sent('getConversation').length, reads); assert.equal(sent('sendMessage').length, 1);
+});
+test('realtime operator late session callback cannot fetch under another credential', async () => {
+  await mount(); const old = realtimeCallback, before = calls.length; storage.set('accessToken', 'B');
+  await act(async () => { await old({ type: 'resync' }); }); assert.equal(calls.length, before);
+});
+test('realtime operator incoming unselected conversation updates session unread badge', async () => {
+  await mount(); await act(async () => { await realtimeCallback({ type: 'message', conversationId: 10, messageId: 25 }); }); await ui.flush();
+  assert.equal(ui.container.querySelector('[aria-label="Tin nhắn chưa đọc"]').textContent, '1 mới');
+  await select(); assert.equal(ui.container.querySelector('[aria-label="Tin nhắn chưa đọc"]'), null);
 });

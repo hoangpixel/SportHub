@@ -13,7 +13,8 @@ namespace SportHub.API.Services;
 // One row-locked logical operation. Only immutable request scalars cross retry attempts.
 // Final reauthorization does not serialize concurrent grant/permission/ownership revocation.
 public sealed class SupportReplyService(AppDbContext db, ISupportActorContext actors, ISupportAccessPolicy policy,
-    ISupportWorkflowStore store, SupportEventWriter events, SupportTransaction transaction, TimeProvider clock) : ISupportReplyService
+    ISupportWorkflowStore store, SupportEventWriter events, SupportTransaction transaction, TimeProvider clock,
+    SupportConversationHints? hints = null) : ISupportReplyService
 {
     private sealed record Before(ConversationStatus Status, int? Assignee, DateTime? AssignedAt, DateTime? ResolvedAt,
         DateTime? ClosedAt, DateTime UpdatedAt, DateTime? LastMessageAt, long Version,
@@ -35,7 +36,9 @@ public sealed class SupportReplyService(AppDbContext db, ISupportActorContext ac
     public async Task<SupportConversationResponse> ReopenAsync(int conversationId, ReopenSupportConversationRequest request, CancellationToken token = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return Response(await Execute(conversationId, Expected(request.ExpectedVersion), null, true, token));
+        var saved = await Execute(conversationId, Expected(request.ExpectedVersion), null, true, token);
+        if (hints is not null) await hints.ChangedAsync(saved.Conversation.Id, saved.Conversation.Version);
+        return Response(saved);
     }
     private static long Expected(long? value) => value is null or < 0 ? throw new ArgumentException("Expected Support version required.") : value.Value;
     private static SupportConversationResponse Response(Saved saved)

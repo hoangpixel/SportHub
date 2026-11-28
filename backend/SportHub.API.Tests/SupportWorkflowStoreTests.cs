@@ -17,9 +17,10 @@ public sealed class SupportWorkflowStoreTests
         Assert.Throws<InvalidOperationException>(() => store.StageConversation(new()));
         using var tx = await db.Database.BeginTransactionAsync();
         var c = new Conversation { CustomerId = 7, Customer = new User { Id = 7 } };
-        store.StageConversation(c); store.StageMessage(new Message()); store.StageGrant(new()); store.StageEvent(new());
+        store.StageConversation(c); store.StageMessage(new Message { Conversation = c }); store.StageGrant(new()); store.StageEvent(new());
         store.StageGrantRemoval(new SupportContactGrant { Id = 55 });
-        Assert.Equal(4, db.ChangeTracker.Entries().Count(e => e.State == EntityState.Added));
+        Assert.Equal(5, db.ChangeTracker.Entries().Count(e => e.State == EntityState.Added));
+        Assert.Single(db.ChangeTracker.Entries<SupportNotificationOutbox>());
         Assert.Single(db.ChangeTracker.Entries(), e => e.State == EntityState.Deleted);
         Assert.DoesNotContain(db.ChangeTracker.Entries(), e => e.Entity is User);
         Assert.Throws<InvalidOperationException>(() => store.StageConversation(c));

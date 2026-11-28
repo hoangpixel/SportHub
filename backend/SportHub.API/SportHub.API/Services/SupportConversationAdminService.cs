@@ -14,7 +14,7 @@ namespace SportHub.API.Services;
 // rows do not. Final rechecks narrow races but cannot make permission revocation linearizable.
 public sealed class SupportConversationAdminService(AppDbContext db, ISupportActorContext actors,
     ISupportAccessPolicy policy, ISupportWorkflowStore store, SupportEventWriter events,
-    SupportTransaction transaction) : ISupportConversationAdminService
+    SupportTransaction transaction, SupportConversationHints? hints = null) : ISupportConversationAdminService
 {
     private sealed record Before(ConversationStatus Status, int? Assignee, DateTime? AssignedAt,
         DateTime? ResolvedAt, DateTime? ClosedAt, DateTime UpdatedAt, DateTime? LastMessageAt, long Version,
@@ -157,6 +157,7 @@ public sealed class SupportConversationAdminService(AppDbContext db, ISupportAct
         }, token);
         // Only confirmed commit crosses this boundary. Never automatically replay an ambiguous outcome.
         var row = saved.Conversation;
+        if (hints is not null) await hints.ChangedAsync(row.Id, row.Version);
         return new(row.Id, saved.Customer, saved.Assignee, row.Subject, SupportStatusContract.ToApi(row.Status),
             row.VenueId, row.TournamentId, row.InitiatedByUserId, row.CreatedAt, row.UpdatedAt, row.LastMessageAt,
             row.AssignedAt, row.ResolvedAt, row.ClosedAt, row.Version);

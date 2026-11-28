@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using SportHub.API.Data;
 using SportHub.API.Data.Seed;
 using SportHub.API.Entities;
@@ -163,6 +164,64 @@ public sealed class PermissionBootstrapSafetyTests
         Assert.Single(await db.Permissions.ToListAsync()); Assert.Empty(await db.RolePermissions.ToListAsync());
         // This is intentional boundary evidence: InMemory cannot prove relational rollback.
         // Production callers must wrap BOTH seeders in their existing shared transaction.
+    }
+
+    [Theory]
+    [InlineData("Development", false)][InlineData("Production", false)]
+    [InlineData("Development", true)][InlineData("Production", true)]
+    public async Task StartupOrchestrationIsFailClosedInEveryEnvironmentWithoutSeeders(string environment, bool fails)
+    {
+        var defaults = DefaultRolePermissions.Matrix.ToDictionary(p => p.Key, p => p.Value.ToArray());
+        var assignments = new[] { (User: 7, Role: 3), (User: 9, Role: 2) };
+        var preserved = assignments.ToArray();
+        var log = new BootstrapLog(); var events = new List<string>(); var continued = false;
+        var failure = new InvalidOperationException(environment + " synthetic SQL/credential detail");
+        async Task Startup()
+        {
+            // The production helper takes no environment switch; both host environments use this path.
+            await PermissionBootstrap.RunAsync(async () =>
+            {
+                await using var scope = new BootstrapScope(events);
+                events.Add("initialize"); await Task.Yield();
+                if (fails) throw failure;
+                events.Add("commit");
+            }, log);
+            continued = true;
+        }
+        if (fails)
+        {
+            Assert.Same(failure, await Assert.ThrowsAsync<InvalidOperationException>(Startup));
+            Assert.False(continued); Assert.Equal(new[] { "initialize", "dispose" }, events);
+            Assert.Single(log.Messages); Assert.Contains("Startup stopped", log.Messages[0]);
+            Assert.DoesNotContain(failure.Message, log.Messages[0]); Assert.Null(log.Exception);
+        }
+        else
+        {
+            await Startup(); Assert.True(continued); Assert.Empty(log.Messages);
+            Assert.Equal(new[] { "initialize", "commit", "dispose" }, events);
+        }
+        Assert.Equal(preserved, assignments);
+        foreach (var pair in defaults) Assert.Equal(pair.Value, DefaultRolePermissions.Matrix[pair.Key]);
+    }
+
+    [Fact]
+    public async Task BootstrapLoggingFailureCannotReplaceOriginalFailureOrAllowContinuation()
+    {
+        var failure = new InvalidOperationException("original fixture");
+        Assert.Same(failure, await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            PermissionBootstrap.RunAsync(() => throw failure, new BootstrapLog { Throw = true })));
+    }
+
+    private sealed class BootstrapScope(List<string> events) : IAsyncDisposable
+    { public ValueTask DisposeAsync() { events.Add("dispose"); return ValueTask.CompletedTask; } }
+
+    private sealed class BootstrapLog : ILogger
+    {
+        public readonly List<string> Messages = []; public Exception? Exception; public bool Throw;
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel level) => true;
+        public void Log<TState>(LogLevel level, EventId id, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        { if (Throw) throw new InvalidOperationException("logging fixture"); Exception = exception; Messages.Add(formatter(state, exception)); }
     }
 
     private sealed class CountingContext(DbContextOptions<AppDbContext> options) : AppDbContext(options)

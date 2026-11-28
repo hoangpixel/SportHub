@@ -99,16 +99,25 @@ public sealed class SupportDomainContractTests
         Assert.Contains(model.FindEntityType(typeof(Message))!.GetIndexes(), i => i.Properties.Select(p => p.Name)
             .SequenceEqual(new[] { "ConversationId", "IsDeleted", "SentAt", "Id" }));
         Assert.Equal(ConnectionState.Closed, db.Database.GetDbConnection().State);
-        Assert.True(db.Database.HasPendingModelChanges()); // Expected: N3.1 has no migration/snapshot edits.
+        // D1 now supplies the Snapshot: compare production design-time relational metadata.
+        var snapshot = db.GetService<IMigrationsAssembly>().ModelSnapshot!;
+        var snapshotModel = db.GetService<IModelRuntimeInitializer>().Initialize(snapshot.Model, designTime: true);
+        Assert.Empty(db.GetService<IMigrationsModelDiffer>().GetDifferences(snapshotModel.GetRelationalModel(), model.GetRelationalModel()));
+        Assert.False(db.Database.HasPendingModelChanges());
+        Assert.Equal(ConnectionState.Closed, db.Database.GetDbConnection().State);
     }
     [Fact]
     public void ProposedModelDifferenceIsRestrictedToSupportWithoutGeneratingMigrationOrSql()
     {
         using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
             .UseMySQL("Server=offline.invalid;Database=model_only;User ID=unused;Pooling=false").Options);
-        var snapshot = db.GetService<IMigrationsAssembly>().ModelSnapshot!;
-        var baseline = db.GetService<IModelRuntimeInitializer>().Initialize(snapshot.Model, designTime: true);
-        var current = db.GetService<IDesignTimeModel>().Model;
+        // Pin the actual N2 TargetModel, never the moving current Snapshot, for the N3 delta.
+        var assembly = db.GetService<IMigrationsAssembly>();
+        var n2 = assembly.CreateMigration(assembly.Migrations["20261123130131_AddPasswordReset"], db.Database.ProviderName!);
+        var baseline = db.GetService<IModelRuntimeInitializer>().Initialize(n2.TargetModel, designTime: true);
+        // Keep this historical N2 -> CP7 contract bounded; notification delta is checked separately.
+        var cp7 = assembly.CreateMigration(assembly.Migrations["20261126085235_AddSupportPolicyB"], db.Database.ProviderName!);
+        var current = db.GetService<IModelRuntimeInitializer>().Initialize(cp7.TargetModel, designTime: true);
         var differences = db.GetService<IMigrationsModelDiffer>().GetDifferences(baseline.GetRelationalModel(), current.GetRelationalModel());
         Assert.NotEmpty(differences);
         var allowed = new[] { "Conversations", "Messages", "SupportContactGrants", "SupportConversationEvents" };
@@ -127,6 +136,39 @@ public sealed class SupportDomainContractTests
         }
         Assert.Equal(2, differences.OfType<CreateTableOperation>().Count());
         Assert.DoesNotContain(differences, o => o is SqlOperation or InsertDataOperation or UpdateDataOperation or DeleteDataOperation);
+        Assert.Equal(new[] { "SupportContactGrants", "SupportConversationEvents" },
+            differences.OfType<CreateTableOperation>().Select(o => o.Name).Order(StringComparer.Ordinal));
+        var columns = differences.OfType<AddColumnOperation>().ToArray();
+        Assert.All(columns, o => Assert.Equal("Conversations", o.Table));
+        Assert.Equal(new[] { "AssignedAt", "ClosedAt", "InitiatedByUserId", "LastMessageAt", "ResolvedAt", "TournamentId", "VenueId", "Version" },
+            columns.Select(o => o.Name).Order(StringComparer.Ordinal));
+        string[] indexes = [
+            "Conversations:AssignedStaffId,LastMessageAt,Id", "Conversations:CustomerId,LastMessageAt,Id", "Conversations:InitiatedByUserId",
+            "Conversations:Status,LastMessageAt,Id", "Conversations:TournamentId", "Conversations:VenueId",
+            "Messages:ConversationId,IsDeleted,SentAt,Id", "SupportContactGrants:CustomerId", "SupportContactGrants:GrantedByUserId",
+            "SupportContactGrants:OperatorId,CustomerId", "SupportContactGrants:TournamentId", "SupportContactGrants:VenueId",
+            "SupportConversationEvents:ActorUserId", "SupportConversationEvents:ConversationId,Id"];
+        Assert.Equal(indexes.Order(StringComparer.Ordinal), differences.OfType<CreateIndexOperation>()
+            .Select(o => o.Table + ":" + string.Join(',', o.Columns)).Order(StringComparer.Ordinal));
+        var relationships = differences.OfType<AddForeignKeyOperation>().ToArray();
+        Assert.All(relationships, o => { Assert.Equal("Conversations", o.Table); Assert.Equal(ReferentialAction.Restrict, o.OnDelete); });
+        Assert.Equal(new[] { "InitiatedByUserId->Users:Id", "VenueId->venues:id" }, relationships
+            .Select(o => string.Join(',', o.Columns) + "->" + o.PrincipalTable + ":" + string.Join(',', o.PrincipalColumns!)).Order(StringComparer.Ordinal));
+        var check = Assert.Single(differences.OfType<AddCheckConstraintOperation>());
+        Assert.Equal("Conversations", check.Table); Assert.Equal("CK_Conversations_SupportScope", check.Name);
+        Assert.Equal("`VenueId` IS NULL OR `TournamentId` IS NULL", check.Sql);
+
+        // The two external FKs are migration-owned; the keyless projection cannot model them.
+        // Inspect the actual D1 operations as in SupportSchemaMigrationTests, not fictitious Snapshot FKs.
+        var d1 = assembly.CreateMigration(assembly.Migrations["20261126085235_AddSupportPolicyB"], db.Database.ProviderName!);
+        var external = d1.UpOperations.OfType<AddForeignKeyOperation>().Where(o => o.PrincipalTable == "tournaments").ToArray();
+        Assert.Equal(new[] { "Conversations", "SupportContactGrants" }, external.Select(o => o.Table).Order(StringComparer.Ordinal));
+        Assert.All(external, o =>
+        {
+            Assert.Equal(new[] { "TournamentId" }, o.Columns); Assert.Equal(new[] { "id" }, o.PrincipalColumns);
+            Assert.Null(o.PrincipalSchema); Assert.Equal(ReferentialAction.Restrict, o.OnDelete);
+        });
+        Assert.DoesNotContain(relationships, o => o.PrincipalTable == "tournaments");
         Assert.Equal(ConnectionState.Closed, db.Database.GetDbConnection().State);
     }
 }

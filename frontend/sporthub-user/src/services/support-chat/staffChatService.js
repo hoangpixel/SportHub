@@ -1,10 +1,20 @@
 import axiosClient from '@/config/axiosClient';
 import customerChatService, { supportSessionRequest as supportRequest } from './customerChatService.js';
 import { supportId, supportPagination, supportKeyword, supportStatus, supportReplyRequest, supportAssignRequest,
-  supportStatusRequest, supportConversation, supportCustomer, supportPage, supportReply } from './support-contract.js';
+  supportStatusRequest, supportCreateRequest, supportConversation, supportCustomer, supportPage, supportReply } from './support-contract.js';
 
 const base = '/staff/support/conversations';
 const staffChatService = {
+  async createConversation(input, requestOptions = {}) {
+    // Final scope/assignee/actor remain backend-derived, exactly as the canonical DTO requires.
+    const body = { ...supportCreateRequest(input), customerUserId: supportId(input.customerUserId) };
+    return supportRequest(config => axiosClient.post(base, body, config),
+      { success: 201, decode: data => {
+        supportConversation(data);
+        if (data.customer.id !== body.customerUserId) throw new Error();
+        return data;
+      }, mutation: true, requestOptions });
+  },
   async getConversations(options = {}) {
     const params = supportPagination(options);
     if (options.status != null) params.status = supportStatus(options.status);

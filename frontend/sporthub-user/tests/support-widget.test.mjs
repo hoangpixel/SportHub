@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { loadComponent, render, element, icons } from './helpers/render-component.mjs';
 import * as contract from '../src/services/support-chat/support-contract.js';
 
-let storage, calls, overrides, ui, changeOpen, commits;
+let storage, calls, overrides, ui, changeOpen, commits, realtimeCallback;
 const originalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
 const auth = { getAuthClaims: () => ({ isAuthenticated: !!storage.get('accessToken'), roles: ['USER'], username: 'customer' }) };
 const user = { id: 100, username: 'customer', roles: ['USER'], fullName: null, avatarUrl: null };
@@ -29,7 +29,10 @@ for (const name of ['getMyConversations', 'getConversation', 'getMessages', 'cre
   };
 }
 const Link = ({ to, children, ...props }) => element('a', { ...props, href: to }, children);
+const supportUI = loadComponent('components/support/support-ui.jsx', { './support-chat.css': {} });
 const { SupportWidget } = loadComponent('user/components/support-widget.jsx', {
+  '@/services/support-chat/support-realtime': { subscribeSupportRealtime: (_session, callback) => { realtimeCallback = callback; return () => { realtimeCallback = null; }; } },
+  '@/components/support/support-ui': supportUI,
   'react-router-dom': { Link }, '@/services/authz': auth,
   '@/services/support-chat/customerChatService': service, '@/services/support-chat/support-contract': contract,
 });
@@ -90,6 +93,85 @@ const fault = (status, outcomeUnknown = false) => Object.assign(new Error('<scri
 function deferred() { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; }
 
 test('A1 closed widget never fetches', async () => { await mount(Fixture, { initiallyOpen: false }); assert.equal(calls.length, 0); });
+
+async function subjectKey(key) {
+  const input = ui.container.querySelector('[aria-label="Chủ đề"]');
+  await act(async () => { input.focus(); input.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); });
+}
+test('subject picker has no native datalist, tooltip or spellcheck popup', async () => {
+  await mount(); await click('Yêu cầu mới'); const input = ui.container.querySelector('[aria-label="Chủ đề"]');
+  assert.equal(input.value, 'Đặt sân'); assert.equal(input.getAttribute('spellcheck'), 'false');
+  assert.equal(input.getAttribute('autocomplete'), 'off'); assert.equal(input.hasAttribute('list'), false);
+  assert.equal(ui.container.querySelector('datalist,[role="tooltip"]'), null);
+  assert.equal(input.getAttribute('aria-expanded'), 'false'); assert.equal(ui.container.querySelector('[role="listbox"]'), null);
+});
+test('subject picker opens branded list only on explicit selection and keeps actual selection', async () => {
+  await mount(); await click('Yêu cầu mới'); await ui.event(ui.container.querySelector('[aria-label="Chọn chủ đề"]'), 'click');
+  const list = ui.container.querySelector('[aria-label="Các chủ đề hỗ trợ"]'); assert.ok(list.classList.contains('support-subject-options'));
+  assert.equal(list.querySelectorAll('[role="option"]').length, 5);
+  await ui.event([...list.children].find(node => node.textContent.includes('Thanh toán')), 'click'); await ui.flush();
+  const input = ui.container.querySelector('[aria-label="Chủ đề"]'); assert.equal(input.value, 'Thanh toán');
+  assert.equal(input.getAttribute('aria-expanded'), 'false'); assert.equal(document.activeElement, input);
+  assert.equal(sent('createConversation').length, 0);
+});
+test('subject picker Arrow Down/Up Home/End and Enter select without submitting', async () => {
+  await mount(); await click('Yêu cầu mới'); await subjectKey('ArrowDown'); await subjectKey('ArrowDown');
+  const input = ui.container.querySelector('[aria-label="Chủ đề"]');
+  assert.equal(document.getElementById(input.getAttribute('aria-activedescendant')).textContent, 'Thanh toán');
+  await subjectKey('ArrowUp'); await subjectKey('End'); await subjectKey('Home'); await subjectKey('ArrowDown'); await subjectKey('Enter');
+  assert.equal(input.value, 'Thanh toán'); assert.equal(input.getAttribute('aria-expanded'), 'false'); assert.equal(sent('createConversation').length, 0);
+});
+test('subject picker Escape and Tab dismiss without changing selection or trapping focus', async () => {
+  await mount(); await click('Yêu cầu mới'); await subjectKey('ArrowDown'); await subjectKey('End'); await subjectKey('Escape');
+  const input = ui.container.querySelector('[aria-label="Chủ đề"]'); assert.equal(input.value, 'Đặt sân');
+  assert.equal(input.getAttribute('aria-expanded'), 'false'); await subjectKey('ArrowDown'); await subjectKey('Tab');
+  assert.equal(input.getAttribute('aria-expanded'), 'false'); assert.equal(sent('createConversation').length, 0);
+});
+test('subject picker preserves custom subjects and selected value in canonical create request', async () => {
+  await mount(); await click('Yêu cầu mới'); await ui.event(ui.container.querySelector('[aria-label="Chọn chủ đề"]'), 'click');
+  await ui.event([...ui.container.querySelectorAll('[role="option"]')].find(node => node.textContent.includes('Tài khoản')), 'click');
+  await fill('Tin nhắn đầu tiên', 'Need account help'); await submit();
+  assert.equal(sent('createConversation')[0].args[0].subject, 'Tài khoản');
+});
+test('subject picker panel is width-bound and viewport-height bounded using existing design tokens', () => {
+  const css = readFileSync(new URL('../src/components/support/support-chat.css', import.meta.url), 'utf8');
+  assert.match(css, /\.support-subject-options\{[^}]*left:0;right:0;[^}]*max-height:min\(180px,25dvh\);overflow:auto/);
+  assert.match(css, /\.support-subject-options\{[^}]*var\(--popover,var\(--card\)\)/);
+  assert.match(css, /\.support-subject-options>\[role=option\][^}]*var\(--primary\)/);
+});
+
+test('realtime customer refreshes actual widget via GET and preserves an unsent draft', async () => {
+  await mount(); await select(); await fill('Nội dung trả lời', 'keep my draft');
+  overrides.getConversation = id => conversation(id, { version: 8 });
+  overrides.getMessages = (id, options) => page([message(25, id, 'live REST result')], options.page, options.size);
+  await act(async () => { await realtimeCallback({ type: 'message', conversationId: 10, messageId: 25 }); }); await ui.flush();
+  assert.match(text(), /live REST result/); assert.equal(ui.container.querySelector('[aria-label="Nội dung trả lời"]').value, 'keep my draft');
+  assert.equal(sent('sendMessage').length, 0); await submit(); assert.equal(sent('sendMessage')[0].args[1].expectedVersion, 8);
+});
+test('realtime customer unknown outcome defers GET reconciliation and never replays POST', async () => {
+  await mount(); await select(); await fill('Nội dung trả lời', 'uncertain'); overrides.sendMessage = () => { throw fault(503, true); }; await submit();
+  const reads = sent('getConversation').length;
+  await act(async () => { await realtimeCallback({ type: 'resync' }); }); await ui.flush();
+  assert.equal(sent('getConversation').length, reads); assert.equal(sent('sendMessage').length, 1);
+});
+test('realtime closed widget accumulates session unread without fetching protected messages', async () => {
+  await mount(Fixture, { initiallyOpen: false });
+  await act(async () => { await realtimeCallback({ type: 'message', conversationId: 10, messageId: 25 }); });
+  assert.equal(calls.length, 0); assert.equal(ui.container.querySelector('[aria-label="Tin nhắn hỗ trợ chưa đọc"]').textContent, '1');
+  storage.set('accessToken', 'B'); await act(async () => window.dispatchEvent(new window.Event('storage'))); await ui.flush();
+  assert.equal(ui.container.querySelector('[aria-label="Tin nhắn hỗ trợ chưa đọc"]'), null);
+});
+test('realtime old customer callback is inert immediately after credential switch', async () => {
+  await mount(); const old = realtimeCallback, before = calls.length; storage.set('accessToken', 'B');
+  await act(async () => { await old({ type: 'resync' }); }); assert.equal(calls.length, before);
+});
+test('realtime customer 403 clears server data and suppresses subsequent hints', async () => {
+  await mount(); await select(); overrides.getConversation = () => { throw fault(403); };
+  await act(async () => { await realtimeCallback({ type: 'message', conversationId: 10, messageId: 25 }); }); await ui.flush();
+  assert.doesNotMatch(text(), /private message/); const before = calls.length;
+  await act(async () => { await realtimeCallback({ type: 'message', conversationId: 10, messageId: 26 }); });
+  assert.equal(calls.length, before); assert.equal(ui.container.querySelector('[aria-label="Tin nhắn chưa đọc"]'), null);
+});
 test('A1 unauthenticated open widget requires login without protected calls', async () => { storage.clear(); await mount(); assert.match(text(), /đăng nhập/); assert.equal(calls.length, 0); });
 test('A1 loading then empty list without fake conversations', async () => {
   const gate = deferred(); overrides.getMyConversations = () => gate.promise; await mount(); assert.match(text(), /Đang tải/);
@@ -292,4 +374,27 @@ for (const viaLogout of [false, true]) test('R1 every commit excludes previous-s
   assert.ok(commits.some(item => item.session === 'test-session-b'));
   for (const item of commits.filter(item => item.session === 'test-session-b'))
     assert.doesNotMatch(item.text + item.drafts, /private message|account A secret draft|Topic 10/);
+});
+
+test('UI customer history search keeps server pagination metadata intact', async () => {
+  overrides.getMyConversations = () => page([conversation(10), conversation(11, { subject: 'Thanh toán' })]);
+  await mount(); await fill('Tìm yêu cầu trong trang', 'Thanh toán');
+  assert.doesNotMatch(text(), /Topic 10/); assert.match(text(), /Thanh toán/); assert.match(text(), /2 yêu cầu/); assert.equal(sent('getMyConversations').length, 1);
+});
+test('UI customer history dropdown exposes searchable session-owned history', async () => {
+  await mount(); await select(); const toggle = ui.container.querySelector('[aria-controls="support-history-options"]');
+  await ui.event(toggle, 'click'); await ui.flush(); assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+  assert.ok(ui.container.querySelector('[aria-label="Tìm lịch sử trong trang"]')); assert.match(ui.container.querySelector('#support-history-options').textContent, /Topic 10/);
+});
+test('UI customer quick reply edits a draft and never sends automatically', async () => {
+  await mount(); await select(); await click('Thanh toán');
+  assert.match(ui.container.querySelector('[aria-label="Nội dung trả lời"]').value, /thanh toán/); assert.equal(sent('sendMessage').length, 0);
+});
+test('UI customer message sides use conversation customer identity', async () => {
+  await mount(); await select(); assert.ok(ui.container.querySelector('[data-message-id="20"]').classList.contains('support-message-own'));
+});
+test('UI customer detailed title stays within existing canonical subject field', async () => {
+  await mount(); await composeCreate(); await fill('Tiêu đề chi tiết yêu cầu', 'Chi tiết'); await submit();
+  assert.equal(sent('createConversation').length, 1); assert.ok(sent('createConversation')[0].args[0].subject.endsWith(' — Chi tiết'));
+  assert.deepEqual(Object.keys(sent('createConversation')[0].args[0]).sort(), ['initialMessage', 'subject']);
 });

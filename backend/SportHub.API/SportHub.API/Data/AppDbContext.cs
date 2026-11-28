@@ -81,6 +81,7 @@ namespace SportHub.API.Data
             ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
+            Configurations.SupportNotificationConfiguration.Configure(modelBuilder);
             Configurations.SupportDomainConfiguration.Configure(modelBuilder);
             modelBuilder.ApplyConfiguration(new Configurations.SupportTournamentOwnershipConfiguration());
             modelBuilder.ApplyConfiguration(new Configurations.UserAuthProviderConfiguration());

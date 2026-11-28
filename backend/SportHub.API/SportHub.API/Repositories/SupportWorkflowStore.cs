@@ -40,7 +40,14 @@ public sealed class SupportWorkflowStore(AppDbContext db) : ISupportWorkflowStor
         db.Entry(entity).State = EntityState.Added;
     }
     public void StageConversation(Conversation conversation) => Stage(conversation);
-    public void StageMessage(Message message) => Stage(message);
+    public void StageMessage(Message message)
+    {
+        Stage(message);
+        // Same graph, DbContext, SaveChanges and transaction as the message; never publish here.
+        var conversation = message.Conversation ?? throw new InvalidOperationException("Support aggregate required.");
+        Stage(new SupportNotificationOutbox { Message = message, Conversation = conversation,
+            CreatedAt = message.SentAt });
+    }
     public void StageGrant(SupportContactGrant grant) => Stage(grant);
     public void StageEvent(SupportConversationEvent entry) => Stage(entry);
     public void StageGrantRemoval(SupportContactGrant grant)
