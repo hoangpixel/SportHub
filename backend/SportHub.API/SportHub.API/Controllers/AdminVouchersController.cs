@@ -13,9 +13,9 @@ public sealed record VoucherActiveRequest(bool IsActive);
 public sealed class AdminVouchersController(VoucherAdminService vouchers) : ControllerBase
 {
     [HttpGet]
-    public Task<IActionResult> List(int skip = 0, int take = 20) => Execute(async () => await vouchers.ListAsync(skip, take));
+    public Task<IActionResult> List(int skip = 0, int take = 20, string? search = null) => Execute(async () => await vouchers.ListAsync(skip, take, search));
     [HttpGet("{id:int}/usages")]
-    public Task<IActionResult> Usages(int id, int skip = 0, int take = 20) => Execute(async () => await vouchers.UsagesAsync(id, skip, take));
+    public Task<IActionResult> Usages(int id, int skip = 0, int take = 20) => Execute(async () => await vouchers.UsagesAsync(id, skip, take, VenueAccess.IsAdmin(User)));
     [HttpPost, Authorize(Policy = Permissions.ManageVouchers)]
     public Task<IActionResult> Create(VoucherWriteRequest request) => Execute(async () => await vouchers.SaveAsync(null, request), 201);
     [HttpPut("{id:int}"), Authorize(Policy = Permissions.ManageVouchers)]

@@ -30,6 +30,115 @@ namespace SportHub.API.Tests;
 
 public class PrivateBookingTests
 {
+    private static AdminBookingsController AdminController(AppDbContext context, int actorId, bool canCreate = true)
+    {
+        var claims = new List<Claim>
+        {
+            new(ClaimTypes.NameIdentifier, actorId.ToString()),
+            new(ClaimTypes.Role, "ADMIN"), new("permission", Permissions.ManageBookings)
+        };
+        if (canCreate) claims.Add(new("permission", Permissions.CreateBooking));
+        return new(context, PendingBookingPolicy.Default)
+        {
+            ControllerContext = new() { HttpContext = new DefaultHttpContext { User = new(new ClaimsIdentity(claims, "test")) } }
+        };
+    }
+
+    [Fact]
+    public async Task AdminCreationPersistsCustomerAndActorSeparatelyAndReplaysOnlyForSameActor()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await using var context = fixture.Context();
+        var source = fixture.Request();
+        var request = new AdminCreateBookingRequest
+        {
+            CustomerId = fixture.SecondUserId, CourtId = source.CourtId, Date = source.Date,
+            TimeSlotIds = source.TimeSlotIds, RequestId = source.RequestId, ExpectedTotal = source.ExpectedTotal
+        };
+        var controller = AdminController(context, fixture.FirstUserId);
+        var writer = new PrivateBookingWriter(context, new FakeExternalUsage(context), new(context));
+        var result = Assert.IsType<ObjectResult>(await controller.Create(request, writer));
+        Assert.Equal(201, result.StatusCode);
+        var receipt = Assert.IsType<CourtBookingReceipt>(result.Value);
+        var stored = await context.Bookings.Include(booking => booking.BookingDetails).SingleAsync();
+        Assert.Equal(fixture.SecondUserId, stored.UserId);
+        Assert.Equal(fixture.FirstUserId, stored.CreatedByUserId);
+        Assert.Equal(BookingStatus.Pending, stored.Status);
+        Assert.Equal(390m, stored.TotalAmount);
+        Assert.Equal(2, stored.BookingDetails.Count);
+        Assert.Empty(await context.Payments.ToListAsync());
+        Assert.Equal(fixture.SecondUserId, receipt.CustomerId);
+        Assert.Equal(fixture.FirstUserId, receipt.CreatedByUserId);
+        var replay = Assert.IsType<ObjectResult>(await controller.Create(request, writer));
+        Assert.Equal(200, replay.StatusCode);
+        Assert.Equal(receipt.Id, Assert.IsType<CourtBookingReceipt>(replay.Value).Id);
+        var otherActor = AdminController(context, fixture.SecondUserId);
+        Assert.Equal(409, Assert.IsType<ObjectResult>(await otherActor.Create(request, writer)).StatusCode);
+        Assert.Single(await context.Bookings.ToListAsync());
+    }
+
+    [Fact]
+    public async Task ReadOnlyAdminCannotSearchCustomersQuoteOrCreateForCustomer()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await using var context = fixture.Context();
+        var controller = AdminController(context, fixture.FirstUserId, canCreate: false);
+        var writer = new PrivateBookingWriter(context, new FakeExternalUsage(context), new(context));
+        var listed = Assert.IsType<OkObjectResult>(await controller.List(null, null, null, CancellationToken.None));
+        var listData = JsonSerializer.SerializeToElement(listed.Value);
+        Assert.False(listData.GetProperty("CanCreateForCustomer").GetBoolean());
+        Assert.Equal(listData.GetProperty("From").GetString(), listData.GetProperty("To").GetString());
+        Assert.IsType<ForbidResult>(await controller.CreateOptions());
+        Assert.IsType<ForbidResult>(await controller.Quote(new(), writer));
+        Assert.IsType<ForbidResult>(await controller.Create(new(), writer));
+        Assert.Empty(await context.Bookings.ToListAsync());
+    }
+
+    [Fact]
+    public async Task AdminCreationRejectsStaleTotalAndInactiveCustomerWithoutWriting()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await using var context = fixture.Context();
+        var source = fixture.Request();
+        var request = new AdminCreateBookingRequest
+        {
+            CustomerId = fixture.SecondUserId, CourtId = source.CourtId, Date = source.Date,
+            TimeSlotIds = source.TimeSlotIds, RequestId = source.RequestId, ExpectedTotal = 1
+        };
+        var controller = AdminController(context, fixture.FirstUserId);
+        var writer = new PrivateBookingWriter(context, new FakeExternalUsage(context), new(context));
+        Assert.Equal(409, Assert.IsType<ObjectResult>(await controller.Create(request, writer)).StatusCode);
+        request.ExpectedTotal = null;
+        Assert.IsType<BadRequestObjectResult>(await controller.Create(request, writer));
+        request.ExpectedTotal = 390;
+        (await context.Users.SingleAsync(user => user.Id == fixture.SecondUserId)).Status = UserStatus.Inactive;
+        await context.SaveChangesAsync();
+        Assert.Equal(403, Assert.IsType<ObjectResult>(await controller.Create(request, writer)).StatusCode);
+        Assert.Empty(await context.Bookings.ToListAsync());
+        Assert.Empty(await context.BookingDetails.ToListAsync());
+    }
+
+    [Fact]
+    public async Task AdminAndCustomerRacingUseTheSameCourtLockAndOnlyOneBookingIsCreated()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await using var context = fixture.Context();
+        var source = fixture.Request();
+        var request = new AdminCreateBookingRequest
+        {
+            CustomerId = fixture.SecondUserId, CourtId = source.CourtId, Date = source.Date,
+            TimeSlotIds = source.TimeSlotIds, RequestId = Guid.NewGuid(), ExpectedTotal = source.ExpectedTotal
+        };
+        var controller = AdminController(context, fixture.FirstUserId);
+        var writer = new PrivateBookingWriter(context, new FakeExternalUsage(context), new(context));
+        var adminTask = controller.Create(request, writer);
+        var customerTask = fixture.SubmitAsync(false, fixture.FirstUserId, source);
+        await Task.WhenAll(adminTask, customerTask);
+        var codes = new[] { Assert.IsType<ObjectResult>(await adminTask).StatusCode!.Value, (await customerTask).Status }.Order().ToArray();
+        Assert.Equal(new[] { 201, 409 }, codes);
+        Assert.Single(await context.Bookings.ToListAsync());
+    }
+
     private sealed class CheckInClock : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => new(CourtUsageReader.LocalNow.Date.AddHours(-7).AddMinutes(-1), TimeSpan.Zero);

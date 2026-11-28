@@ -57,9 +57,11 @@ public class PrivateBookingWriter(AppDbContext context, CourtUsageReader usage, 
         return slots;
     }
 
-    public async Task<PrivateBookingResult> CreateAsync(int userId, CreateBookingRequest request)
+    public async Task<PrivateBookingResult> CreateAsync(int userId, CreateBookingRequest request, int? createdByUserId = null)
     {
         await ValidateAsync(userId, request);
+        if (createdByUserId.HasValue && !await context.Users.AnyAsync(user => user.Id == createdByUserId && user.Status == UserStatus.Active))
+            throw new BookingRequestException(403, "Tai khoan lap phieu khong hoat dong.");
         var voucherCode = BookingVoucherPricing.Normalize(request.VoucherCode);
         var gate = context.Database.IsRelational() ? null : CourtGates[request.CourtId % CourtGates.Length];
         if (gate != null) await gate.WaitAsync();
@@ -70,7 +72,8 @@ public class PrivateBookingWriter(AppDbContext context, CourtUsageReader usage, 
             var existing = await store.FindAsync(code);
             if (existing != null)
             {
-                if (existing.UserId != userId || existing.CourtId != request.CourtId || existing.Date != request.Date
+                if (existing.UserId != userId || (existing.CreatedByUserId ?? existing.UserId) != (createdByUserId ?? userId)
+                    || existing.CourtId != request.CourtId || existing.Date != request.Date
                     || existing.Note != request.Note || existing.RequestVoucherCode != voucherCode
                     || (request.ExpectedTotal.HasValue && existing.RequestTotalAmount != request.ExpectedTotal)
                     || !existing.Slots.Order().SequenceEqual(request.TimeSlotIds.Order()))
@@ -81,7 +84,9 @@ public class PrivateBookingWriter(AppDbContext context, CourtUsageReader usage, 
             var quote = await BookingVoucherPricing.QuoteAsync(context, slots.Sum(slot => slot.Price), voucherCode);
             if (request.ExpectedTotal.HasValue && quote.TotalAmount != request.ExpectedTotal)
                 throw new BookingRequestException(409, "Gia da thay doi. Hay tai lai va xac nhan gia moi.", quote.TotalAmount);
-            var receipt = await store.CreateAsync(userId, request.CourtId, request.Date, code, request.Note, slots, quote);
+            var receipt = createdByUserId.HasValue
+                ? await store.CreateForCustomerAsync(userId, createdByUserId.Value, request.CourtId, request.Date, code, request.Note, slots, quote)
+                : await store.CreateAsync(userId, request.CourtId, request.Date, code, request.Note, slots, quote);
             if (transaction != null) await transaction.CommitAsync();
             return new(receipt, false);
         }

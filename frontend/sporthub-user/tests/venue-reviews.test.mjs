@@ -34,6 +34,10 @@ async function venuePage(courtsByVenue, readReviews, { readVenue } = {}) {
     '@/services/venueService': {
       getVenue: readVenue || (async id => ({ id: Number(id), name: `Venue ${id}` })),
       getCourts: async ({ venueId }) => courtsByVenue[venueId], getSports: async () => [],
+      getCourt: async id => ({ ...Object.values(courtsByVenue).flat().find(court => court.id === id), schedules: [] }),
+      formatVenueTime: value => value?.slice(0, 5) || '',
+      formatCourtType: value => value || 'Chưa cập nhật loại sân',
+      formatCourtScheduleSummary: () => 'Chưa cấu hình giờ chơi',
       getDefaultVenueImage: () => '/venue.png', getDefaultCourtImage: () => '/court.png',
       getVenueActiveFacilityNames: () => [], cleanVenueDescription: text => text,
       apiError: error => error.message, formatVND: price => String(price),

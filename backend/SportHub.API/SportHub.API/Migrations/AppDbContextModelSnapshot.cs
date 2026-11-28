@@ -2077,6 +2077,9 @@ namespace SportHub.API.Migrations
                     b.Property<DateTime?>("CreatedAtUtc")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<int?>("CreatedByUserId")
+                        .HasColumnType("int");
+
                     b.Property<string>("DeadlineSource")
                         .HasMaxLength(30)
                         .HasColumnType("varchar(30)");
@@ -2125,6 +2128,8 @@ namespace SportHub.API.Migrations
 
                     b.HasIndex("BookingCode")
                         .IsUnique();
+
+                    b.HasIndex("CreatedByUserId");
 
                     b.HasIndex("UserId");
 
@@ -2551,6 +2556,11 @@ namespace SportHub.API.Migrations
 
             modelBuilder.Entity("SportHub.API.Entities.Booking", b =>
                 {
+                    b.HasOne("SportHub.API.Entities.User", "CreatedByUser")
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("SportHub.API.Entities.User", "User")
                         .WithMany()
                         .HasForeignKey("UserId")
@@ -2561,6 +2571,8 @@ namespace SportHub.API.Migrations
                         .WithMany()
                         .HasForeignKey("VoucherId")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("CreatedByUser");
 
                     b.Navigation("User");
 

@@ -17,7 +17,8 @@ async function venuesPage() {
     '@/services/venueService': {
       getVenues: async () => venues, getCourts: async () => courts, getSports: async () => [],
       apiError: error => error.message, formatVND: String, getDefaultVenueImage: () => '/venue.png',
-      getDefaultCourtImage: () => '/court.png', getVenueActiveFacilityNames: () => [], cleanVenueDescription: () => '',
+      getDefaultCourtImage: () => '/court.png', formatVenueTime: value => value || '', formatCourtType: value => value || 'Court',
+      getVenueActiveFacilityNames: () => [], cleanVenueDescription: () => '',
     },
     '@/services/utils': { cn: (...values) => values.filter(Boolean).join(' ') },
     '@/components/shared/AddressFilters': { __esModule: true, default: () => null },

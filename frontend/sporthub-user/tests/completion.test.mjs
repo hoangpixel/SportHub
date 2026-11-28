@@ -1,4 +1,4 @@
-import test, { before, after, beforeEach } from 'node:test';
+import test, { before, after, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
@@ -32,7 +32,7 @@ before(async () => {
     },
     resolveId(id) { if (id.startsWith('completion-')) return '\0' + id; },
     load(id) {
-      if (id === '\0completion-hooks') return 'export const useState=value=>globalThis.__completion.useState(value); export const useRef=value=>globalThis.__completion.useRef(value); export const useEffect=(callback,deps)=>globalThis.__completion.useEffect(callback,deps);';
+      if (id === '\0completion-hooks') return 'export const useState=value=>globalThis.__completion.useState(value); export const useRef=value=>globalThis.__completion.useRef(value); export const useEffect=(callback,deps)=>globalThis.__completion.useEffect(callback,deps); export const useLayoutEffect=useEffect;';
       if (id === '\0completion-authz') return 'export const hasPermission=()=>true;';
       if (id === '\0completion-shared') return 'export const PageHeader=()=>null;';
     },
@@ -46,15 +46,23 @@ before(async () => {
 });
 after(async () => { await server?.close(); delete globalThis.__completion; });
 beforeEach(() => {
-  fixture = { index: 0, slots: [], effects: new Map(), calls: [], reloads: 0 };
+  fixture = { index: 0, slots: [], effects: new Map(), cleanups: new Map(), calls: [], reloads: 0 };
   fixture.props = { receipt, onChanged: async () => { fixture.reloads++; } };
-  fixture.useState = value => { const index = fixture.index++; if (!(index in fixture.slots)) fixture.slots[index] = value; return [fixture.slots[index], next => { fixture.slots[index] = typeof next === 'function' ? next(fixture.slots[index]) : next; }]; };
+  fixture.useState = value => { const index = fixture.index++; if (!(index in fixture.slots)) fixture.slots[index] = typeof value === 'function' ? value() : value; return [fixture.slots[index], next => { fixture.slots[index] = typeof next === 'function' ? next(fixture.slots[index]) : next; }]; };
   fixture.useRef = value => { const index = fixture.index++; return fixture.slots[index] ??= { current: value }; };
-  fixture.useEffect = (callback, deps) => { const index = fixture.index++; if (fixture.effects.get(index) !== JSON.stringify(deps)) { fixture.effects.set(index, JSON.stringify(deps)); callback(); } };
+  fixture.useEffect = (callback, deps) => {
+    const index = fixture.index++;
+    if (fixture.effects.get(index) !== JSON.stringify(deps)) {
+      fixture.cleanups.get(index)?.();
+      fixture.effects.set(index, JSON.stringify(deps));
+      fixture.cleanups.set(index, callback());
+    }
+  };
   globalThis.__completion = fixture; globalThis.localStorage = { getItem: () => null };
   const storage = new Map(); globalThis.sessionStorage = { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) };
   client.defaults.adapter = async config => { fixture.calls.push(config); return response(config, quote); };
 });
+afterEach(() => { for (const cleanup of fixture.cleanups.values()) cleanup?.(); });
 
 test('refund preview is read-only then explicit confirmation guards double click and uses server amount', async () => {
   await button(render(), 'Xem trước').props.onClick();

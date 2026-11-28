@@ -71,7 +71,7 @@ test('drag deduplicates price and a repeated mouseup does not toggle again', asy
     await view.event(cell(view), 'mouseout', { relatedTarget: cell(view, 57) });
     await view.event(view.window, 'mouseup', { button: 0 });
     await view.event(view.window, 'mouseup', { button: 0 });
-    assert.equal(view.container.querySelectorAll('button[data-state="selected"]').length, 2);
+    assert.equal(view.container.querySelectorAll('button[data-state="selected"]').length, 4);
     assert.match(view.container.textContent, /390\.000/);
     await view.event(next(view), 'click');
     assert.deepEqual(view.navigations[0][1].state.selectedSlots.map(item => item.id), [43, 57]);

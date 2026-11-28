@@ -13,11 +13,14 @@ public record CourtBookingReceipt(int Id, string BookingCode, string Status, dec
     public string? VoucherCode { get; init; }
     public DateTime? HoldExpiresAtUtc { get; init; }
     public int PriceRevision { get; init; }
+    public int? CustomerId { get; init; }
+    public int? CreatedByUserId { get; init; }
 }
 public record ExistingCourtBooking(CourtBookingReceipt Receipt, int UserId, DateTime Date, string? Note, IReadOnlyList<int> Slots, int CourtId)
 {
     public string? RequestVoucherCode { get; init; }
     public decimal? RequestTotalAmount { get; init; }
+    public int? CreatedByUserId { get; init; }
 }
 
 public class CourtBookingStore(AppDbContext context, PendingBookingPolicy? pendingPolicy = null)
@@ -39,11 +42,20 @@ public class CourtBookingStore(AppDbContext context, PendingBookingPolicy? pendi
         return new(Receipt(booking),
             booking.UserId, booking.BookingDate, booking.Note,
             booking.BookingDetails.Select(detail => detail.TimeSlotId).Order().ToList(), courts.Count == 1 ? courts[0] : -1)
-        { RequestVoucherCode = booking.RequestTotalAmount.HasValue ? booking.RequestVoucherCode : booking.VoucherCode,
+        { CreatedByUserId = booking.CreatedByUserId,
+          RequestVoucherCode = booking.RequestTotalAmount.HasValue ? booking.RequestVoucherCode : booking.VoucherCode,
           RequestTotalAmount = booking.RequestTotalAmount ?? booking.TotalAmount };
     }
 
-    public virtual async Task<CourtBookingReceipt> CreateAsync(int userId, int courtId, DateTime date, string code, string? note, IReadOnlyList<CourtBaseSlotDto> slots, BookingQuote? quote = null)
+    public virtual Task<CourtBookingReceipt> CreateAsync(int userId, int courtId, DateTime date, string code, string? note, IReadOnlyList<CourtBaseSlotDto> slots, BookingQuote? quote = null) =>
+        CreateCoreAsync(userId, userId, courtId, date, code, note, slots, quote);
+
+    public Task<CourtBookingReceipt> CreateForCustomerAsync(int customerId, int createdByUserId, int courtId, DateTime date,
+        string code, string? note, IReadOnlyList<CourtBaseSlotDto> slots, BookingQuote quote) =>
+        CreateCoreAsync(customerId, createdByUserId, courtId, date, code, note, slots, quote);
+
+    private async Task<CourtBookingReceipt> CreateCoreAsync(int userId, int createdByUserId, int courtId, DateTime date,
+        string code, string? note, IReadOnlyList<CourtBaseSlotDto> slots, BookingQuote? quote)
     {
         RequireTransaction();
         var subtotal = slots.Sum(slot => slot.Price);
@@ -54,7 +66,7 @@ public class CourtBookingStore(AppDbContext context, PendingBookingPolicy? pendi
         var created = policy.UtcNow;
         var booking = new Booking
         {
-            UserId = userId, BookingCode = code, BookingDate = date, Note = note,
+            UserId = userId, CreatedByUserId = createdByUserId, BookingCode = code, BookingDate = date, Note = note,
             CreatedAtUtc = created, HoldExpiresAtUtc = policy.Deadline(created, slots.Min(slot => date + slot.StartTime)), DeadlineSource = "CREATED",
             RequestVoucherCode = quote.VoucherCode, RequestTotalAmount = quote.TotalAmount,
             Status = BookingStatus.Pending, Subtotal = quote.Subtotal, Discount = quote.Discount, TotalAmount = quote.TotalAmount,
@@ -73,6 +85,7 @@ public class CourtBookingStore(AppDbContext context, PendingBookingPolicy? pendi
     private CourtBookingReceipt Receipt(Booking booking) => new(
         booking.Id, booking.BookingCode!, policy.Status(booking), booking.TotalAmount)
     {
+        CustomerId = booking.UserId, CreatedByUserId = booking.CreatedByUserId,
         Subtotal = booking.Subtotal, Discount = booking.Discount, VoucherCode = booking.VoucherCode,
         HoldExpiresAtUtc = booking.HoldExpiresAtUtc.HasValue ? DateTime.SpecifyKind(booking.HoldExpiresAtUtc.Value, DateTimeKind.Utc) : null, PriceRevision = booking.PriceRevision
     };

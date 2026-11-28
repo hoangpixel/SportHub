@@ -9,6 +9,9 @@ namespace SportHub.API.Entities
         public int UserId { get; set; }
         public User User { get; set; } = null!;
 
+        public int? CreatedByUserId { get; set; }
+        public User? CreatedByUser { get; set; }
+
         public string? BookingCode { get; set; }
         public string? Note { get; set; }
         public int? VoucherId { get; set; }

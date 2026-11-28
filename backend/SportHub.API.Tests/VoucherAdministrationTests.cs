@@ -1,6 +1,14 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
+using System.Security.Claims;
+using System.Text.Json;
+using SportHub.API.Controllers;
 using SportHub.API.Data;
 using SportHub.API.Entities;
+using SportHub.API.Helpers;
 using SportHub.API.Services;
 using Xunit;
 
@@ -10,6 +18,85 @@ public sealed class VoucherAdministrationTests
 {
     private static AppDbContext Context() => new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
     private static VoucherWriteRequest Request() => new(" admin20 ", "PERCENT", 20, 100000, CourtUsageReader.LocalNow.AddDays(10), 10);
+    [Theory]
+    [InlineData("ADMIN", true)]
+    [InlineData("ROLE_ADMIN", true)]
+    [InlineData("admin", true)]
+    [InlineData("OWNER", false)]
+    [InlineData(null, false)]
+    public async Task UsageNamesDependOnViewerRoleAndPreserveMissingCustomers(string? role, bool receivesNames)
+    {
+        await using var context = Context();
+        const string fullName = "Nguyễn Khách Hàng";
+        context.Users.AddRange(
+            new User { Id = 1, Username = "named_customer", Profile = new UserProfile { UserId = 1, FullName = fullName } },
+            new User { Id = 2, Username = "blank_customer", Profile = new UserProfile { UserId = 2, FullName = "   " } },
+            new User { Id = 3, Username = "no_profile" });
+        context.Vouchers.Add(new Voucher { Id = 1, Code = "HISTORY", DiscountType = DiscountType.Percent });
+        for (var index = 1; index <= 4; index++)
+        {
+            var customerId = index == 4 ? 404 : index;
+            var booking = new Booking { Id = index, UserId = customerId, BookingCode = "SH" + index, Discount = 30000 };
+            context.Bookings.Add(booking);
+            context.VoucherUsages.Add(new VoucherUsage { Id = index, VoucherId = 1, UserId = customerId, Booking = booking });
+        }
+        await context.SaveChangesAsync();
+        context.ChangeTracker.Clear();
+
+        var claims = new List<Claim> { new("permission", Permissions.ViewVouchers) };
+        if (role != null) claims.Add(new Claim(ClaimTypes.Role, role));
+        var viewer = new ClaimsPrincipal(new ClaimsIdentity(claims, "test"));
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddPermissionPolicies();
+        await using var provider = services.BuildServiceProvider();
+        var policy = Assert.Single(typeof(AdminVouchersController).GetCustomAttributes(typeof(AuthorizeAttribute), true).Cast<AuthorizeAttribute>()).Policy;
+        Assert.Equal(Permissions.ViewVouchers, policy);
+        var authorization = provider.GetRequiredService<IAuthorizationService>();
+        Assert.True((await authorization.AuthorizeAsync(viewer, null, policy!)).Succeeded);
+        var withoutPermission = new ClaimsPrincipal(new ClaimsIdentity(
+            role == null ? [] : new[] { new Claim(ClaimTypes.Role, role) }, "test"));
+        Assert.False((await authorization.AuthorizeAsync(withoutPermission, null, policy!)).Succeeded);
+
+        var controller = new AdminVouchersController(new VoucherAdminService(context))
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { User = viewer } }
+        };
+        var result = Assert.IsType<ObjectResult>(await controller.Usages(1));
+        Assert.Equal(200, result.StatusCode);
+        var history = Assert.IsType<ResultPage<VoucherUsageReceipt>>(result.Value);
+        Assert.Equal(4, history.Total);
+        Assert.Equal(new[] { 404, 3, 2, 1 }, history.Items.Select(item => item.UserId));
+        Assert.Equal(receivesNames ? fullName : null, history.Items.Single(item => item.UserId == 1).DisplayName);
+        Assert.All(history.Items.Where(item => item.UserId != 1), item => Assert.True(string.IsNullOrWhiteSpace(item.DisplayName)));
+        var json = JsonSerializer.SerializeToElement(history, JsonSerializerOptions.Web);
+        var name = json.GetProperty("items")[3].GetProperty("displayName");
+        Assert.Equal(receivesNames ? fullName : null, name.GetString());
+        if (!receivesNames) Assert.All(json.GetProperty("items").EnumerateArray(), item => Assert.Equal(JsonValueKind.Null, item.GetProperty("displayName").ValueKind));
+
+        var pageResult = Assert.IsType<ObjectResult>(await controller.Usages(1, 1, 2));
+        var page = Assert.IsType<ResultPage<VoucherUsageReceipt>>(pageResult.Value);
+        Assert.Equal(4, page.Total);
+        Assert.Equal(1, page.Skip);
+        Assert.Equal(2, page.Take);
+        Assert.Equal(new[] { 3, 2 }, page.Items.Select(item => item.UserId));
+    }
+    [Fact]
+    public async Task SearchTrimsIgnoresCaseAndFiltersBeforePagination()
+    {
+        await using var context = Context();
+        context.Vouchers.Add(new Voucher { Code = "GIAMNGAY30", DiscountType = DiscountType.Percent });
+        for (var index = 0; index < 25; index++)
+            context.Vouchers.Add(new Voucher { Code = "OTHER_" + index, DiscountType = DiscountType.Percent });
+        await context.SaveChangesAsync();
+        var service = new VoucherAdminService(context);
+        Assert.DoesNotContain((await service.ListAsync(0, 20)).Items, voucher => voucher.Code == "GIAMNGAY30");
+        var result = await service.ListAsync(0, 20, "  giam  ");
+        Assert.Equal(1, result.Total);
+        Assert.Equal("GIAMNGAY30", Assert.Single(result.Items).Code);
+        Assert.Empty((await service.ListAsync(20, 20, "giam")).Items);
+        Assert.Equal(26, (await service.ListAsync(0, 20, "  ")).Total);
+    }
     [Fact]
     public async Task NormalizesCreatesEditsDisablesAndPreservesBookedSnapshotAndUsage()
     {

@@ -5,7 +5,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { CourtReviews } from '@/components/shared/court-reviews';
 import { VenueRating } from '@/components/shared/venue-rating';
-import { apiError, getVenue, getCourts, getSports, formatVND, getDefaultVenueImage, getDefaultCourtImage, getVenueActiveFacilityNames, cleanVenueDescription } from '@/services/venueService';
+import { apiError, getVenue, getCourts, getCourt, getSports, formatVND, formatVenueTime, formatCourtType, formatCourtScheduleSummary, getDefaultVenueImage, getDefaultCourtImage, getVenueActiveFacilityNames, cleanVenueDescription } from '@/services/venueService';
 
 
 export default function UserVenueDetailPage() {
@@ -31,7 +31,7 @@ export default function UserVenueDetailPage() {
       getCourts({ venueId: id }),
       getSports(),
     ])
-      .then(([venueRes, courtsRes, sportsRes]) => {
+      .then(async ([venueRes, courtsRes, sportsRes]) => {
         const failure = [venueRes, courtsRes, sportsRes].find(result => result.status === 'rejected');
         if (failure) throw failure.reason;
         if (!active) return;
@@ -47,8 +47,8 @@ export default function UserVenueDetailPage() {
             description: cleanDesc,
             rawDescription: v.description || '',
             address: [v.address, v.ward, v.district, v.city].filter(Boolean).join(', ') || 'Chưa cập nhật địa chỉ',
-            openTime: v.openTime ? String(v.openTime).slice(0, 5) : '—',
-            closeTime: v.closeTime ? String(v.closeTime).slice(0, 5) : '—',
+            openTime: formatVenueTime(v.openTime),
+            closeTime: formatVenueTime(v.closeTime),
             phone: v.phoneNumber || 'Chưa cập nhật',
             facilityList: getVenueActiveFacilityNames(v.id, v.description),
           });
@@ -58,18 +58,26 @@ export default function UserVenueDetailPage() {
 
         if (courtsRes.status === 'fulfilled') {
           const courtsRaw = Array.isArray(courtsRes.value) ? courtsRes.value : (courtsRes.value?.items || []);
+          const detailResults = await Promise.allSettled(courtsRaw.map(court => getCourt(court.id)));
+          if (!active) return;
           setVenueCourts(
-            courtsRaw.map((c) => ({
-              ...c,
-              id: c.id,
-              venueId: c.venueId,
-              sportId: c.sportId,
-              name: c.name,
-              image: c.imageUrl || getDefaultCourtImage(),
-              indoor: (c.courtType || '').toLowerCase().includes('trong nhà'),
-              capacity: c.capacity ? `${c.capacity} người` : 'Chưa cập nhật',
-              minPrice: c.minPrice,
-            }))
+            courtsRaw.map((c, index) => {
+              const detail = detailResults[index]?.status === 'fulfilled' ? detailResults[index].value : {};
+              return {
+                ...c,
+                ...detail,
+                id: c.id,
+                venueId: c.venueId,
+                sportId: c.sportId,
+                name: c.name,
+                image: c.imageUrl || getDefaultCourtImage(),
+                courtType: formatCourtType(detail.courtType ?? c.courtType),
+                capacity: (detail.capacity ?? c.capacity) ? `${detail.capacity ?? c.capacity} người` : 'Chưa cập nhật',
+                minPrice: detail.minPrice ?? c.minPrice,
+                schedules: detail.schedules || [],
+                scheduleSummary: formatCourtScheduleSummary(detail.schedules),
+              };
+            })
           );
         } else {
           setVenueCourts([]);
@@ -112,8 +120,8 @@ export default function UserVenueDetailPage() {
             description: cleanDesc,
             rawDescription: latestVenue.description || '',
             address: [latestVenue.address, latestVenue.ward, latestVenue.district, latestVenue.city].filter(Boolean).join(', ') || prev.address,
-            openTime: latestVenue.openTime ? String(latestVenue.openTime).slice(0, 5) : prev.openTime,
-            closeTime: latestVenue.closeTime ? String(latestVenue.closeTime).slice(0, 5) : prev.closeTime,
+            openTime: latestVenue.openTime ? formatVenueTime(latestVenue.openTime) : prev.openTime,
+            closeTime: latestVenue.closeTime ? formatVenueTime(latestVenue.closeTime) : prev.closeTime,
             phone: latestVenue.phoneNumber || prev.phone,
             facilityList: latestFacilities,
           };
@@ -209,7 +217,7 @@ export default function UserVenueDetailPage() {
                   <span className="font-bold text-muted-foreground uppercase tracking-wider block text-[10px]">Giờ mở cửa</span>
                   <p className="font-medium text-foreground flex items-center gap-2">
                     <Clock className="size-4 text-muted-foreground shrink-0" />
-                    {venue.openTime} – {venue.closeTime} (Hằng ngày)
+                    {venue.openTime && venue.closeTime ? `${venue.openTime} – ${venue.closeTime} (theo giờ cơ sở)` : 'Chưa cập nhật giờ mở cửa'}
                   </p>
                 </div>
 
@@ -272,16 +280,22 @@ export default function UserVenueDetailPage() {
                         <h3 className="font-bold text-base text-foreground truncate">{court.name}</h3>
                         <div className="flex items-center gap-2 text-xs text-muted-foreground mt-1">
                           <span>🏸 {sport?.name || 'Thể thao'}</span>
-                          <span>• {court.indoor ? 'Trong nhà' : 'Ngoài trời'}</span>
+                          <span>• {court.courtType}</span>
                           <span>• {court.capacity}</span>
                         </div>
                       </div>
 
-                      <div className="flex items-center justify-between border-t border-border pt-3">
+                      <div className="border-t border-border pt-3 space-y-2">
+                        <p className="text-xs text-muted-foreground flex items-start gap-1.5">
+                          <Clock className="size-3.5 shrink-0 mt-0.5" />
+                          <span><strong className="text-foreground">Giờ chơi:</strong> {court.scheduleSummary}</span>
+                        </p>
+                        <div className="flex items-center justify-between gap-3">
                         <span className="text-xs text-muted-foreground">Từ <strong className="text-foreground font-mono text-sm">{court.minPrice == null ? 'Chưa có bảng giá' : `${formatVND(court.minPrice)}/khung giờ`}</strong></span>
                         <Button asChild size="sm" className="font-bold px-4 rounded-full bg-foreground text-background hover:bg-foreground/90">
                           <Link to={`/court-booking/${court.id}`}>Xem lịch trống</Link>
                         </Button>
+                        </div>
                       </div>
                     </CardContent>
                   </Card>

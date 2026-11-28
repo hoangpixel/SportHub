@@ -1,363 +1,224 @@
 import { useState } from 'react';
-import { Download, Filter, Plus, Search } from 'lucide-react';
+import { Download, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { Separator } from '@/components/ui/separator';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { StatusBadge, bookingStatusMeta, paymentStatusMeta } from '@/components/shared';
-import { bookingStatusHistory, bookings, findCourt, findSlot, findUser, findVenue, formatVND, initials, payments, paymentMethods, sports, venues, courts, timeSlots, } from '@/services/mock-data';
-import { cn } from '@/services/utils';
-const filters = [
-    { value: 'all', label: 'Tất cả' },
-    { value: 'pending', label: 'Chờ xác nhận' },
-    { value: 'confirmed', label: 'Đã xác nhận' },
-    { value: 'checked_in', label: 'Đang chơi' },
-    { value: 'completed', label: 'Hoàn thành' },
-    { value: 'cancelled', label: 'Đã hủy' },
-];
-export function BookingsTable() {
-    const [filter, setFilter] = useState('all');
-    const [query, setQuery] = useState('');
-    const [active, setActive] = useState(null);
-    const rows = bookings
-        .filter((b) => filter === 'all' || b.status === filter)
-        .filter((b) => {
-        if (!query)
-            return true;
-        const q = query.toLowerCase();
-        return b.id.toLowerCase().includes(q) || findUser(b.userId)?.fullName.toLowerCase().includes(q);
-    })
-        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-    const count = (s) => (s === 'all' ? bookings.length : bookings.filter((b) => b.status === s).length);
-    return (<div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-        <Tabs value={filter} onValueChange={(v) => setFilter(v)} className="overflow-x-auto">
-          <TabsList className="h-9">
-            {filters.map((f) => (<TabsTrigger key={f.value} value={f.value} className="gap-1.5 px-2.5">
-                {f.label}
-                <span className="rounded bg-background/80 px-1 font-mono text-[10px] text-muted-foreground">{count(f.value)}</span>
-              </TabsTrigger>))}
-          </TabsList>
-        </Tabs>
-        <div className="flex items-center gap-2">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"/>
-            <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Mã phiếu, tên khách..." className="h-9 w-56 bg-card pl-8" aria-label="Tìm phiếu đặt"/>
-          </div>
-          <Button variant="outline" size="icon-lg" className="bg-card" aria-label="Bộ lọc nâng cao">
-            <Filter className="size-4"/>
-          </Button>
-          <Button variant="outline" size="icon-lg" className="bg-card" aria-label="Xuất Excel">
-            <Download className="size-4"/>
-          </Button>
-          <CreateBookingDialog />
-        </div>
-      </div>
+import { StatusBadge } from '@/components/shared';
+import { runBookingOperation } from '@/services/adminBookingsService';
 
+const orderStatus = {
+  PENDING: ['Chờ thanh toán', 'warning'],
+  CONFIRMED: ['Đã xác nhận', 'info'],
+  COMPLETED: ['Hoàn thành', 'success'],
+  CANCELLED: ['Đã hủy', 'destructive'],
+  REJECTED: ['Đã từ chối', 'destructive'],
+  EXPIRED: ['Hết hạn giữ chỗ', 'neutral'],
+  UNVERIFIED: ['Chưa xác minh thanh toán', 'warning'],
+};
+const paymentStatus = {
+  SUCCESS: ['Đã thanh toán', 'success'],
+  PENDING: ['Đang chờ giao dịch', 'warning'],
+  FAILED: ['Giao dịch thất bại', 'destructive'],
+  NONE: ['Chưa có giao dịch', 'neutral'],
+};
+const usageStatus = {
+  UPCOMING: ['Sắp diễn ra', 'info'],
+  AWAITING_CHECK_IN: ['Chờ check-in', 'warning'],
+  PLAYING: ['Đang chơi', 'success'],
+  CHECKED_OUT: ['Đã check-out', 'neutral'],
+  ELAPSED: ['Đã qua giờ chơi', 'neutral'],
+  NONE: ['—', 'neutral'],
+};
+const actions = { CHECK_IN: 'Check-in', CHECK_OUT: 'Check-out', COMPLETE: 'Hoàn tất đơn' };
+const tabs = [['ALL', 'Tất cả'], ...Object.entries(orderStatus).map(([key, [label]]) => [key, label]), ['PLAYING', 'Đang chơi']];
+const matchesTab = (booking, tab) => tab === 'ALL' || booking.status === tab || (tab === 'PLAYING' && booking.usage === 'PLAYING');
+const matchesSearch = (booking, query) => [code(booking), booking.customer.name]
+  .some(value => value.toLocaleLowerCase('vi').includes(query));
+const formatMoney = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' });
+export const formatBookingMoney = amount => formatMoney.format(amount);
+export const formatBookingDate = date => date.split('-').reverse().join('/');
+const slotTime = slot => {
+  if (!slot.startsAt || !slot.endsAt) return 'Chưa có giờ';
+  const endDate = slot.endsAt.slice(0, 10);
+  const nextDay = endDate !== slot.startsAt.slice(0, 10) ? ` (${formatBookingDate(endDate)})` : '';
+  return `${slot.startsAt.slice(11, 16)}–${slot.endsAt.slice(11, 16)}${nextDay}`;
+};
+const location = booking => [...new Set(booking.slots.map(slot => [slot.venueName, slot.courtName].filter(Boolean).join(' · ')))]
+  .filter(Boolean).join(', ') || '—';
+const code = booking => booking.bookingCode || `#${booking.id}`;
+
+function exportBookings(bookings) {
+  const cell = value => {
+    const raw = String(value ?? '');
+    const safe = /^[\s\uFEFF]*[=+\-@]|^[\t\r\n]/.test(raw) ? "'" + raw : raw;
+    return '"' + safe.replaceAll('"', '""') + '"';
+  };
+  const rows = [['Mã phiếu', 'Khách hàng', 'Cơ sở / Sân', 'Ngày chơi', 'Khung giờ', 'Tiền phải trả (VND)', 'Thanh toán', 'Trạng thái đơn', 'Sử dụng sân'],
+    ...bookings.map(booking => [
+      code(booking), booking.customer.name, location(booking), formatBookingDate(booking.date),
+      booking.slots.map(slot => `${formatBookingDate(slot.date)} ${slotTime(slot)}`).join(', '), booking.totalAmount,
+      paymentStatus[booking.payment?.status ?? 'NONE'][0], orderStatus[booking.status][0], usageStatus[booking.usage][0],
+    ])];
+  const csv = '\uFEFF' + rows.map(row => row.map(cell).join(',')).join('\r\n');
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'dat-san.csv';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function BookingBadge({ meta }) {
+  return <StatusBadge tone={meta?.[1] ?? 'neutral'} className={meta?.[1] === 'warning' ? 'text-amber-900 dark:text-amber-200' : undefined}>
+    {meta?.[0] ?? '—'}
+  </StatusBadge>;
+}
+
+export function BookingsTable({ bookings, loading, onRefresh, initialBookingId = null }) {
+  const [tab, setTab] = useState('ALL');
+  const [query, setQuery] = useState('');
+  const [activeId, setActiveId] = useState(initialBookingId);
+  const matching = bookings.filter(booking => matchesSearch(booking, query.trim().toLocaleLowerCase('vi')));
+  const rows = matching.filter(booking => matchesTab(booking, tab));
+  const selected = bookings.find(booking => booking.id === activeId);
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-48">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input value={query} onChange={event => setQuery(event.target.value)} placeholder="Mã phiếu, tên khách…"
+            className="bg-card pl-8" aria-label="Tìm phiếu đặt" />
+        </div>
+        <Button variant="outline" onClick={() => exportBookings(rows)} disabled={loading || rows.length === 0}>
+          <Download /> Xuất CSV
+        </Button>
+      </div>
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList className="h-auto w-fit max-w-full flex-wrap justify-start">
+          {tabs.map(([value, label]) => (
+            <TabsTrigger key={value} value={value} className="gap-1.5 px-2.5">
+              {label}
+              <span className="rounded bg-background/80 px-1 font-mono text-xs">
+                {matching.filter(booking => matchesTab(booking, value)).length}
+              </span>
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
       <Card>
         <CardContent className="p-0">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="pl-4">Mã phiếu</TableHead>
+                <TableHead>Mã phiếu</TableHead>
                 <TableHead>Khách hàng</TableHead>
-                <TableHead>Sân</TableHead>
-                <TableHead>Thời gian</TableHead>
-                <TableHead className="text-right">Tổng tiền</TableHead>
+                <TableHead>Cơ sở / Sân</TableHead>
+                <TableHead>Ngày chơi</TableHead>
+                <TableHead className="text-right">Tiền phải trả</TableHead>
                 <TableHead>Thanh toán</TableHead>
-                <TableHead>Trạng thái</TableHead>
-                <TableHead className="pr-4 text-right">Tạo lúc</TableHead>
+                <TableHead>Trạng thái đơn</TableHead>
+                <TableHead>Sử dụng sân</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rows.map((b) => {
-            const u = findUser(b.userId);
-            const c = findCourt(b.courtId);
-            const v = c ? findVenue(c.venueId) : undefined;
-            const slotIds = b.slotIds || [3, 4];
-            const first = findSlot(slotIds[0]);
-            const last = findSlot(slotIds[slotIds.length - 1]);
-            const sm = bookingStatusMeta[b.status];
-            const pm = paymentStatusMeta[b.paymentStatus];
-            return (<TableRow key={b.id} className="cursor-pointer" onClick={() => setActive(b)}>
-                    <TableCell className="pl-4 font-mono font-semibold">{b.id}</TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-2">
-                        <Avatar className="size-7">
-                          <AvatarFallback className="bg-accent text-[10px] font-semibold text-accent-foreground">{initials(u?.fullName ?? '')}</AvatarFallback>
-                        </Avatar>
-                        <div className="flex flex-col leading-tight">
-                          <span className="text-sm font-medium">{u?.fullName}</span>
-                          <span className="font-mono text-[11px] text-muted-foreground">{u?.phone}</span>
-                        </div>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex flex-col leading-tight">
-                        <span className="font-medium">{c?.name}</span>
-                        <span className="text-xs text-muted-foreground">{v?.name}</span>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex flex-col font-mono leading-tight">
-                        <span>{b.date.split('-').reverse().join('/')}</span>
-                        <span className="text-xs text-muted-foreground">
-                          {first?.start}–{last?.end}
-                        </span>
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-right font-mono">
-                      <div className="flex flex-col leading-tight">
-                        <span className="font-semibold">{formatVND(b.total - b.discount)}</span>
-                        {b.discount > 0 && <span className="text-xs text-success">-{formatVND(b.discount)}</span>}
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <StatusBadge tone={pm.tone} dot={false}>
-                        {pm.label}
-                      </StatusBadge>
-                    </TableCell>
-                    <TableCell>
-                      <StatusBadge tone={sm.tone}>{sm.label}</StatusBadge>
-                    </TableCell>
-                    <TableCell className="pr-4 text-right font-mono text-xs text-muted-foreground">{b.createdAt}</TableCell>
-                  </TableRow>);
-        })}
-              {rows.length === 0 && (<TableRow>
+              {rows.map(booking => (
+                <TableRow key={booking.id}>
+                  <TableCell><Button variant="link" className="h-auto max-w-40 whitespace-normal break-all px-0 py-1 text-left font-mono"
+                    onClick={() => setActiveId(booking.id)}>{code(booking)}</Button></TableCell>
+                  <TableCell className="whitespace-normal">{booking.customer.name}</TableCell>
+                  <TableCell className="whitespace-normal">{location(booking)}</TableCell>
+                  <TableCell>{formatBookingDate(booking.date)}</TableCell>
+                  <TableCell className="text-right font-mono">{formatBookingMoney(booking.totalAmount)}</TableCell>
+                  <TableCell><BookingBadge meta={paymentStatus[booking.payment?.status ?? 'NONE']} /></TableCell>
+                  <TableCell><BookingBadge meta={orderStatus[booking.status]} /></TableCell>
+                  <TableCell><BookingBadge meta={usageStatus[booking.usage]} /></TableCell>
+                </TableRow>
+              ))}
+              {rows.length === 0 && (
+                <TableRow>
                   <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
-                    Không có phiếu đặt phù hợp.
+                    {bookings.length ? 'Không có phiếu đặt phù hợp.' : 'Chưa có đơn trong khoảng ngày đã chọn'}
                   </TableCell>
-                </TableRow>)}
+                </TableRow>
+              )}
             </TableBody>
           </Table>
         </CardContent>
       </Card>
-
-      <BookingSheet booking={active} onClose={() => setActive(null)}/>
-    </div>);
+      <BookingSheet key={selected?.id} booking={selected} loading={loading} onClose={() => setActiveId(null)} onRefresh={onRefresh} />
+    </div>
+  );
 }
-function BookingSheet({ booking, onClose }) {
-    const b = booking;
-    const u = b ? findUser(b.userId) : undefined;
-    const c = b ? findCourt(b.courtId) : undefined;
-    const v = c ? findVenue(c.venueId) : undefined;
-    const history = b ? bookingStatusHistory.filter((h) => h.bookingId === b.id) : [];
-    const pays = b ? payments.filter((p) => p.bookingId === b.id) : [];
-    return (<Sheet open={!!b} onOpenChange={(o) => !o && onClose()}>
+
+function BookingSheet({ booking, loading, onClose, onRefresh }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  if (!booking) return null;
+
+  async function operate() {
+    setBusy(true);
+    setError('');
+    try {
+      await runBookingOperation(booking);
+    } catch (error) {
+      setError(error.response?.status === 409
+        ? 'Lịch sân hoặc trạng thái đơn vừa thay đổi. Danh sách đang được tải lại.'
+        : 'Không thực hiện được thao tác. Danh sách đang được tải lại.');
+    } finally {
+      onRefresh();
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Sheet open onOpenChange={open => { if (!open) onClose(); }}>
       <SheetContent className="flex w-full flex-col gap-0 overflow-y-auto sm:max-w-md">
-        {b && (<>
-            <SheetHeader>
-              <SheetTitle className="flex items-center gap-2 font-mono">
-                {b.id}
-                <StatusBadge tone={bookingStatusMeta[b.status].tone}>{bookingStatusMeta[b.status].label}</StatusBadge>
-              </SheetTitle>
-              <SheetDescription>Phiếu đặt sân · tạo lúc {b.createdAt}</SheetDescription>
-            </SheetHeader>
-            <div className="flex flex-col gap-5 px-4 pb-6">
-              <section className="flex items-center gap-3 rounded-lg border p-3">
-                <Avatar className="size-10"><AvatarFallback className="bg-accent text-sm font-semibold text-accent-foreground">{initials(u?.fullName ?? '')}</AvatarFallback></Avatar>
-                <div className="flex min-w-0 flex-col leading-tight"><span className="font-semibold">{u?.fullName}</span><span className="truncate font-mono text-xs text-muted-foreground">{u?.phone} · {u?.email}</span></div>
-              </section>
-              <section className="flex flex-col gap-2">
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Chi tiết đặt sân</h3>
-                <div className="rounded-lg border">
-                  {(b.slotIds || [3, 4]).map((sid, i) => { const s = findSlot(sid); const price = s?.peak ? c?.peakPrice : c?.basePrice; return <div key={sid} className={cn('flex items-center justify-between px-3 py-2 text-sm', i > 0 && 'border-t')}><div className="flex flex-col leading-tight"><span className="font-medium">{c?.name} · {v?.name}</span><span className="font-mono text-xs text-muted-foreground">{b.date.split('-').reverse().join('/')} · {s?.start}–{s?.end}{s?.peak && <span className="ml-1.5 text-warning-foreground">Cao điểm</span>}</span></div><span className="font-mono">{formatVND(price ?? 0)}</span></div>; })}
-                  <div className="flex justify-between border-t bg-muted/50 px-3 py-2 text-sm font-semibold"><span>Tổng cộng</span><span className="font-mono">{formatVND(b.total - b.discount)}</span></div>
-                </div>
-              </section>
-              <section className="flex flex-col gap-2"><h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Thanh toán</h3>{pays.length === 0 && <p className="text-sm text-muted-foreground">Chưa có giao dịch.</p>}{pays.map((p) => <div key={p.id} className="flex items-center justify-between rounded-lg border px-3 py-2 text-sm"><span>{paymentMethods.find((m) => m.id === p.methodId)?.name}</span><StatusBadge tone={paymentStatusMeta[p.status].tone} dot={false}>{paymentStatusMeta[p.status].label}</StatusBadge></div>)}</section>
-              <section className="flex flex-col gap-2"><h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Lịch sử trạng thái</h3><ol className="flex flex-col gap-3 border-l pl-4">{(history.length ? history : [{ id: 0, from: null, to: b.status, by: u?.fullName ?? '', at: b.createdAt, note: 'Khách tạo phiếu' }]).map((h) => <li key={h.id} className="relative text-sm"><span className="absolute -left-[21px] top-1.5 size-2.5 rounded-full border-2 border-card bg-primary"/><span className="font-medium">{h.from ? `${bookingStatusMeta[h.from].label} → ` : ''}{bookingStatusMeta[h.to].label}</span><span className="block text-xs text-muted-foreground">{h.by} · {h.at}</span></li>)}</ol></section>
-              <Separator /><div className="flex gap-2">{b.status === 'pending' && <Button className="flex-1">Xác nhận phiếu</Button>}{b.status === 'confirmed' && <Button className="flex-1">Check-in</Button>}{b.status === 'checked_in' && <Button className="flex-1">Hoàn thành</Button>}{['pending', 'confirmed'].includes(b.status) && <Button variant="destructive" className="flex-1">Hủy phiếu</Button>}</div>
-            </div>
-          </>)}
-      </SheetContent>
-    </Sheet>);
-}
-function CreateBookingDialog() {
-    const [sportId, setSportId] = useState('1');
-    const [venueId, setVenueId] = useState('1');
-    const [courtId, setCourtId] = useState('');
-    const [date, setDate] = useState('2026-09-08');
-    const [slotId, setSlotId] = useState('');
-    const sportVenues = venues.filter((venue) => courts.some((court) => court.venueId === venue.id && String(court.sportId) === sportId));
-    const venueCourts = courts.filter((court) => court.venueId === Number(venueId) && String(court.sportId) === sportId && court.status === 'available');
-    return (<Dialog>
-      <DialogTrigger asChild>
-        <Button size="lg"><Plus className="size-4"/> Tạo phiếu</Button>
-      </DialogTrigger>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Tạo phiếu đặt sân</DialogTitle>
-          <DialogDescription>Chọn môn thể thao, địa điểm và khung giờ trước khi xác nhận.</DialogDescription>
-        </DialogHeader>
-        <div className="grid gap-4 py-2 sm:grid-cols-2">
-          <div className="grid gap-2">
-            <Label>Môn thể thao</Label>
-            <Select value={sportId} onValueChange={(value) => { setSportId(value); setVenueId(''); setCourtId(''); }}>
-              <SelectTrigger><SelectValue placeholder="Chọn môn"/></SelectTrigger>
-              <SelectContent>{sports.map((sport) => <SelectItem key={sport.id} value={String(sport.id)}>{sport.name}</SelectItem>)}</SelectContent>
-            </Select>
-          </div>
-          <div className="grid gap-2">
-            <Label>Địa điểm sân</Label>
-            <Select value={venueId} onValueChange={(value) => { setVenueId(value); setCourtId(''); }}>
-              <SelectTrigger><SelectValue placeholder="Chọn địa điểm"/></SelectTrigger>
-              <SelectContent>{sportVenues.map((venue) => <SelectItem key={venue.id} value={String(venue.id)}>{venue.name}</SelectItem>)}</SelectContent>
-            </Select>
-          </div>
-          <div className="grid gap-2">
-            <Label>Sân cụ thể</Label>
-            <Select value={courtId} onValueChange={setCourtId} disabled={!venueId}>
-              <SelectTrigger><SelectValue placeholder="Chọn sân"/></SelectTrigger>
-              <SelectContent>{venueCourts.map((court) => <SelectItem key={court.id} value={String(court.id)}>{court.name} · {court.type}</SelectItem>)}</SelectContent>
-            </Select>
-          </div>
-          <div className="grid gap-2">
-            <Label>Ngày đặt</Label>
-            <Input type="date" value={date} onChange={(event) => setDate(event.target.value)}/>
-          </div>
-          <div className="grid gap-2 sm:col-span-2">
-            <Label>Khung giờ</Label>
-            <Select value={slotId} onValueChange={setSlotId}>
-              <SelectTrigger><SelectValue placeholder="Chọn khung giờ"/></SelectTrigger>
-              <SelectContent>{timeSlots.map((slot) => <SelectItem key={slot.id} value={String(slot.id)}>{slot.start}–{slot.end}{slot.peak ? ' · Cao điểm' : ''}</SelectItem>)}</SelectContent>
-            </Select>
-          </div>
-        </div>
-        <div className="flex justify-end gap-2">
-          <Button variant="outline" type="button">Hủy</Button>
-          <Button type="button" disabled={!sportId || !venueId || !courtId || !date || !slotId}>Tiếp tục thanh toán</Button>
-        </div>
-      </DialogContent>
-    </Dialog>);
-}
-function BookingSheetLegacy({ booking, onClose }) {
-    const b = booking;
-    const u = b ? findUser(b.userId) : undefined;
-    const c = b ? findCourt(b.courtId) : undefined;
-    const v = c ? findVenue(c.venueId) : undefined;
-    const history = b ? bookingStatusHistory.filter((h) => h.bookingId === b.id) : [];
-    const pays = b ? payments.filter((p) => p.bookingId === b.id) : [];
-    return (<Sheet open={!!b} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent className="flex w-full flex-col gap-0 overflow-y-auto sm:max-w-md">
-        {b && (<>
-            <SheetHeader>
-              <SheetTitle className="flex items-center gap-2 font-mono">
-                {b.id}
-                <StatusBadge tone={bookingStatusMeta[b.status].tone}>{bookingStatusMeta[b.status].label}</StatusBadge>
-              </SheetTitle>
-              <SheetDescription>Phiếu đặt sân · tạo lúc {b.createdAt}</SheetDescription>
-            </SheetHeader>
-
-            <div className="flex flex-col gap-5 px-4 pb-6">
-              <section className="flex items-center gap-3 rounded-lg border p-3">
-                <Avatar className="size-10">
-                  <AvatarFallback className="bg-accent text-sm font-semibold text-accent-foreground">{initials(u?.fullName ?? '')}</AvatarFallback>
-                </Avatar>
-                <div className="flex min-w-0 flex-col leading-tight">
-                  <span className="font-semibold">{u?.fullName}</span>
-                  <span className="truncate font-mono text-xs text-muted-foreground">
-                    {u?.phone} · {u?.email}
-                  </span>
-                </div>
-                <span className="ml-auto shrink-0 whitespace-nowrap rounded-md bg-muted px-2 py-1 font-mono text-xs">{u?.bookings} lượt</span>
-              </section>
-
-              <section className="flex flex-col gap-2">
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Chi tiết đặt sân</h3>
-                <div className="rounded-lg border">
-                  {(b.slotIds || [3, 4]).map((sid, i) => {
-                const s = findSlot(sid);
-                const price = s?.peak ? c?.peakPrice : c?.basePrice;
-                return (<div key={sid} className={cn('flex items-center justify-between px-3 py-2 text-sm', i > 0 && 'border-t')}>
-                        <div className="flex flex-col leading-tight">
-                          <span className="font-medium">
-                            {c?.name} · {v?.name}
-                          </span>
-                          <span className="font-mono text-xs text-muted-foreground">
-                            {b.date.split('-').reverse().join('/')} · {s?.start}–{s?.end}
-                            {s?.peak && <span className="ml-1.5 text-warning-foreground">Cao điểm</span>}
-                          </span>
-                        </div>
-                        <span className="font-mono">{formatVND(price ?? 0)}</span>
-                      </div>);
-            })}
-                  <div className="flex flex-col gap-1 border-t bg-muted/50 px-3 py-2 text-sm">
-                    <div className="flex justify-between text-muted-foreground">
-                      <span>Tạm tính</span>
-                      <span className="font-mono">{formatVND(b.total)}</span>
-                    </div>
-                    {b.discount > 0 && (<div className="flex justify-between text-success">
-                        <span>Giảm giá</span>
-                        <span className="font-mono">-{formatVND(b.discount)}</span>
-                      </div>)}
-                    <div className="flex justify-between font-semibold">
-                      <span>Tổng cộng</span>
-                      <span className="font-mono">{formatVND(b.total - b.discount)}</span>
-                    </div>
+        <SheetHeader>
+          <SheetTitle>Phiếu đặt sân {code(booking)}</SheetTitle>
+          <SheetDescription>Ngày chơi {formatBookingDate(booking.date)}</SheetDescription>
+        </SheetHeader>
+        <div className="grid gap-5 px-4 pb-6">
+          <section className="rounded-lg border p-3">
+            <h3 className="text-sm text-muted-foreground">Khách đặt</h3>
+            <p className="font-semibold">{booking.customer.name}</p>
+            <p className="break-all text-sm">{[booking.customer.phone, booking.customer.email].filter(Boolean).join(' · ')}</p>
+            {booking.createdBy && <p className="mt-2 text-sm text-muted-foreground">Người lập phiếu · {booking.createdBy.name}</p>}
+          </section>
+          <dl className="grid grid-cols-[1fr_auto] items-center gap-2 text-sm">
+            <dt>Trạng thái đơn</dt><dd><BookingBadge meta={orderStatus[booking.status]} /></dd>
+            <dt>Thanh toán</dt><dd><BookingBadge meta={paymentStatus[booking.payment?.status ?? 'NONE']} /></dd>
+            <dt>Sử dụng sân</dt><dd><BookingBadge meta={usageStatus[booking.usage]} /></dd>
+            {booking.payment?.isMock && <dd className="col-span-2 text-muted-foreground">Giao dịch mô phỏng</dd>}
+          </dl>
+          <section className="grid gap-2">
+            <h3 className="font-semibold">Khung giờ đặt</h3>
+            {booking.slots.length === 0 && <p className="text-sm text-muted-foreground">Chưa có thông tin khung giờ.</p>}
+            <ul className="divide-y rounded-lg border">
+              {booking.slots.map(slot => (
+                <li key={slot.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+                  <div>
+                    <p className="font-medium">{[slot.venueName, slot.courtName].filter(Boolean).join(' · ') || 'Chưa có thông tin sân'}</p>
+                    <p className="text-muted-foreground">{formatBookingDate(slot.date)} · {slotTime(slot)}</p>
                   </div>
-                </div>
-              </section>
-
-              <section className="flex flex-col gap-2">
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Thanh toán</h3>
-                {pays.length === 0 && <p className="text-sm text-muted-foreground">Chưa có giao dịch.</p>}
-                {pays.map((p) => (<div key={p.id} className="flex items-center justify-between rounded-lg border px-3 py-2 text-sm">
-                    <div className="flex flex-col leading-tight">
-                      <span className="font-medium">{paymentMethods.find((m) => m.id === p.methodId)?.name}</span>
-                      <span className="font-mono text-xs text-muted-foreground">
-                        {p.id} · {p.txnRef}
-                      </span>
-                    </div>
-                    <div className="flex flex-col items-end gap-1">
-                      <span className="font-mono font-semibold">{formatVND(p.amount)}</span>
-                      <StatusBadge tone={paymentStatusMeta[p.status].tone} dot={false}>
-                        {paymentStatusMeta[p.status].label}
-                      </StatusBadge>
-                    </div>
-                  </div>))}
-              </section>
-
-              <section className="flex flex-col gap-2">
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Lịch sử trạng thái</h3>
-                <ol className="flex flex-col gap-3 border-l pl-4">
-                  {(history.length
-                ? history
-                : [{ id: 0, from: null, to: b.status, by: u?.fullName ?? '', at: b.createdAt, note: 'Khách tạo phiếu' }]).map((h) => (<li key={h.id} className="relative flex flex-col text-sm">
-                      <span className="absolute -left-[21px] top-1.5 size-2.5 rounded-full border-2 border-card bg-primary"/>
-                      <span className="font-medium">
-                        {h.from ? `${bookingStatusMeta[h.from].label} → ` : ''}
-                        {bookingStatusMeta[h.to].label}
-                      </span>
-                      <span className="text-xs text-muted-foreground">
-                        {h.by} · <span className="font-mono">{h.at}</span>
-                      </span>
-                      <span className="text-xs text-muted-foreground">{h.note}</span>
-                    </li>))}
-                </ol>
-              </section>
-
-              <Separator />
-              <div className="flex gap-2">
-                {b.status === 'pending' && <Button className="flex-1">Xác nhận phiếu</Button>}
-                {b.status === 'confirmed' && <Button className="flex-1">Check-in</Button>}
-                {b.status === 'checked_in' && <Button className="flex-1">Hoàn thành</Button>}
-                {['pending', 'confirmed'].includes(b.status) && (<Button variant="destructive" className="flex-1">
-                    Hủy phiếu
-                  </Button>)}
-                {['completed', 'cancelled'].includes(b.status) && (<Button variant="outline" className="flex-1">
-                    In hóa đơn
-                  </Button>)}
-              </div>
-            </div>
-          </>)}
+                  <span className="shrink-0 font-mono">{formatBookingMoney(slot.price)}</span>
+                </li>
+              ))}
+            </ul>
+            <dl className="grid grid-cols-[1fr_auto] gap-2 rounded-lg bg-muted/50 p-3 text-sm">
+              <dt>Tiền sân</dt><dd className="text-right">{formatBookingMoney(booking.subtotal)}</dd>
+              <dt>Giảm giá {booking.voucherCode && <span className="text-muted-foreground">({booking.voucherCode})</span>}</dt>
+              <dd className="text-right">{formatBookingMoney(booking.discount)}</dd>
+              <dt className="font-semibold">Tiền phải trả</dt><dd className="text-right font-semibold">{formatBookingMoney(booking.totalAmount)}</dd>
+            </dl>
+          </section>
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          {booking.action && <Button onClick={operate} disabled={busy || loading}>{actions[booking.action.type]}</Button>}
+        </div>
       </SheetContent>
-    </Sheet>);
+    </Sheet>
+  );
 }

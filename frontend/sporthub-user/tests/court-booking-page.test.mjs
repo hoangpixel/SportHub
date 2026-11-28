@@ -5,12 +5,42 @@ import { bookingPage, slot, court } from './helpers/booking-page.mjs';
 test('90-minute follow-up: two whole 60-minute slots cannot silently become a 120-minute preset', async () => {
   const view = await bookingPage([slot(61, '13:00:00', '14:00:00'), slot(62, '14:00:00', '15:00:00')]);
   try {
-    await view.event([...view.container.querySelectorAll('button')].find(button => button.textContent.includes('90 phút')), 'click');
-    await view.event(view.container.querySelector('td[data-time-slot-id="61"] button'), 'mousedown', { button: 0 });
-    await view.event(view.window, 'mouseup', { button: 0 });
+    const preset = [...view.container.querySelectorAll('button')].find(button => button.textContent.includes('90 phút'));
+    assert.equal(preset.disabled, true);
+    assert.match(preset.title, /Ngày này chưa có khung 90 phút/);
     assert.equal(view.container.querySelectorAll('button[data-state="selected"]').length, 0);
     assert.equal([...view.container.querySelectorAll('button')].find(button => button.textContent.includes('Tiếp tục đặt sân')).disabled, true);
     assert.equal(view.navigations.length, 0);
+  } finally { await view.cleanup(); }
+});
+
+test('120-minute preset selects two real slots and summarizes one continuous range', async () => {
+  const view = await bookingPage([slot(71, '08:00:00', '09:00:00', { price: 100000 }), slot(72, '09:00:00', '10:00:00', { price: 120000 })], { now: '2026-11-19T00:31:00Z' });
+  try {
+    const preset = [...view.container.querySelectorAll('button')].find(button => button.textContent.includes('120 phút'));
+    await view.event(preset, 'click');
+    await view.event(view.container.querySelector('td[data-time-slot-id="71"] button'), 'mousedown', { button: 0 });
+    await view.event(view.window, 'mouseup', { button: 0 });
+    assert.equal(view.container.querySelectorAll('button[data-state="selected"]').length, 4);
+    assert.match(view.container.textContent, /08:00.*10:00/);
+    assert.match(view.container.textContent, /220.000/);
+  } finally { await view.cleanup(); }
+});
+
+test('90-minute suggestions select and remove an exact 60+30-minute chain', async () => {
+  const view = await bookingPage([slot(81, '08:00:00', '09:00:00', { price: 100000 }), slot(82, '09:00:00', '09:30:00', { price: 50000 })], { now: '2026-11-19T00:31:00Z' });
+  try {
+    const preset = [...view.container.querySelectorAll('button')].find(button => button.textContent.includes('90 phút'));
+    assert.equal(preset.disabled, false);
+    assert.match(view.container.textContent, /08:00/);
+    await view.event(preset, 'click');
+    const suggestion = [...view.container.querySelectorAll('button')].find(button => button.className.includes('booking-start-suggestion'));
+    assert.ok(suggestion);
+    await view.event(suggestion, 'click');
+    assert.equal(view.container.querySelectorAll('button[data-state="selected"]').length, 3);
+    assert.match(view.container.textContent, /150.000/);
+    await view.event(suggestion, 'click');
+    assert.equal(view.container.querySelectorAll('button[data-state="selected"]').length, 0);
   } finally { await view.cleanup(); }
 });
 
@@ -25,8 +55,8 @@ test('actual booking page classifies past/current/future/conflict independently 
   const view = await bookingPage(data);
   try {
     assert.deepEqual([...view.container.querySelectorAll('[data-slot-status]')].map(cell => cell.dataset.slotStatus),
-      ['past', 'in-progress', 'available', 'occupied', 'unknown', 'unknown', 'unavailable']);
-    assert.equal(view.container.querySelectorAll('button[data-slot-status]').length, 1);
+      ['past', 'in-progress', 'available', 'available', 'occupied', 'occupied', 'occupied', 'unknown', 'unknown', 'unknown', 'unavailable', 'unavailable']);
+    assert.equal(view.container.querySelectorAll('button[data-slot-status]').length, 2);
     await view.event(view.container.querySelector('button[data-slot-status]'), 'mousedown', { button: 0 });
     await view.event(view.window, 'mouseup', { button: 0 });
     assert.match(view.container.textContent, /13:00/);
@@ -102,9 +132,9 @@ test('End-user retains peak metadata while availability and current time control
   ]);
   try {
     assert.deepEqual([...view.container.querySelectorAll('[data-slot-status]')].map(node => node.dataset.slotStatus),
-      ['past', 'in-progress', 'available', 'occupied']);
-    assert.equal(view.container.querySelectorAll('td[data-peak="true"]').length, 4);
-    assert.equal(view.container.querySelectorAll('button[data-slot-status]').length, 1);
+      ['past', 'past', 'in-progress', 'available', 'available', 'occupied', 'occupied', 'occupied']);
+    assert.equal(view.container.querySelectorAll('td[data-peak="true"]').length, 8);
+    assert.equal(view.container.querySelectorAll('button[data-slot-status]').length, 2);
     for (const id of [51, 52, 54]) {
       const cell = view.container.querySelector(`td[data-time-slot-id="${id}"]`);
       assert.equal(cell.querySelector('button'), null);
@@ -144,12 +174,12 @@ test('End-user peak metadata reloads independently by court and day, preserving 
   ];
   const view = await bookingPage(data, { courts: [court, { ...court, id: 2, name: 'Sân thứ hai' }] });
   try {
-    const peakCells = () => [...view.container.querySelectorAll('td[data-peak="true"]')]
-      .map(node => `${node.dataset.courtId}:${node.dataset.timeSlotId}`);
+    const peakCells = () => [...new Set([...view.container.querySelectorAll('td[data-peak="true"]')]
+      .map(node => `${node.dataset.courtId}:${node.dataset.timeSlotId}`))];
     assert.deepEqual(peakCells(), ['1:71']);
     await view.event([...view.container.querySelectorAll('button')].find(button => button.textContent.includes('20/11')), 'click');
     assert.deepEqual(peakCells(), ['2:72']);
-    assert.deepEqual([...view.container.querySelectorAll('th[data-time-slot-id]')].map(node => node.dataset.timeSlotId), ['71', '72']);
+    assert.deepEqual([...new Set([...view.container.querySelectorAll('th[data-time-slot-id]')].map(node => node.dataset.timeSlotId))], ['71', '72']);
     assert.ok(view.calls.some(([kind, id, date]) => kind === 'availability' && id === 2 && date === '2026-11-20'));
     await view.event([...view.container.querySelectorAll('button')].find(button => button.textContent.includes('19/11')), 'click');
     assert.deepEqual(peakCells(), ['1:71']);

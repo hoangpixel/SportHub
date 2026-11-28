@@ -341,6 +341,8 @@ namespace SportHub.API.Data
 
             modelBuilder.Entity<Booking>().Property(booking => booking.BookingCode).HasMaxLength(34);
             modelBuilder.Entity<Booking>().HasIndex(booking => booking.BookingCode).IsUnique();
+            modelBuilder.Entity<Booking>().HasOne(booking => booking.CreatedByUser).WithMany()
+                .HasForeignKey(booking => booking.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
             modelBuilder.Entity<Booking>().Property(booking => booking.Note).HasMaxLength(500);
             modelBuilder.Entity<Booking>().Property(booking => booking.VoucherCode).HasMaxLength(50);
             modelBuilder.Entity<Booking>().Property(booking => booking.RequestVoucherCode).HasMaxLength(50);

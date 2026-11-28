@@ -31,6 +31,10 @@ export async function bookingPage(slots, { now = '2026-11-19T05:31:00Z', availab
       getAvailability: async (id, date) => { calls.push(['availability', id, date]);
         if (availability instanceof Error) throw availability;
         return typeof availability === 'function' ? availability(id, date) : availability; },
+      formatVenueTime: value => value ? String(value).slice(0, 5) : '',
+      formatCourtType: value => value || 'Court',
+      getCourtScheduleForDate: (schedules, date) => schedules?.find(schedule => Number(schedule.dayOfWeek) === new Date(`${date}T00:00:00Z`).getUTCDay()) || null,
+      formatScheduleRange: schedule => schedule && !schedule.isClosed ? `${String(schedule.openTime).slice(0, 5)} – ${String(schedule.closeTime).slice(0, 5)}` : 'Chưa cấu hình giờ chơi',
       apiError: error => error.message,
       getDefaultCourtImage: () => '/images/court_default.jpg',
     },

@@ -9,24 +9,30 @@ public sealed record VoucherWriteRequest(string? Code, string? DiscountType, dec
     DateTime ExpiryDate, int UsageLimit, bool IsActive = true);
 public sealed record VoucherAdminReceipt(int Id, string Code, string DiscountType, decimal DiscountValue, decimal MinAmount,
     DateTime ExpiryDate, int UsageLimit, bool IsActive, int Used);
-public sealed record VoucherUsageReceipt(int Id, int BookingId, string? BookingCode, int UserId, decimal Discount, DateTime UsedAt);
+public sealed record VoucherUsageReceipt(int Id, int BookingId, string? BookingCode, int UserId, decimal Discount, DateTime UsedAt,
+    string? DisplayName = null);
 public sealed record ResultPage<T>(IReadOnlyList<T> Items, int Total, int Skip, int Take);
 
 public sealed class VoucherAdminService(AppDbContext context)
 {
     private static readonly SemaphoreSlim MemoryGate = new(1, 1);
-    public async Task<ResultPage<VoucherAdminReceipt>> ListAsync(int skip, int take)
+    public async Task<ResultPage<VoucherAdminReceipt>> ListAsync(int skip, int take, string? search = null)
     {
         ValidatePage(skip, take);
-        var query = context.Vouchers.AsNoTracking().OrderByDescending(voucher => voucher.Id);
+        var query = context.Vouchers.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var keyword = search.Trim().ToUpperInvariant();
+            query = query.Where(voucher => voucher.Code.ToUpper().Contains(keyword));
+        }
         var total = await query.CountAsync();
-        var items = await query.Skip(skip).Take(take).Select(voucher => new VoucherAdminReceipt(voucher.Id, voucher.Code,
+        var items = await query.OrderByDescending(voucher => voucher.Id).Skip(skip).Take(take).Select(voucher => new VoucherAdminReceipt(voucher.Id, voucher.Code,
             voucher.DiscountType == DiscountType.Percent ? "PERCENT" : "FIXED_AMOUNT", voucher.DiscountValue,
             voucher.MinAmount, voucher.ExpiryDate, voucher.UsageLimit, voucher.IsActive, voucher.VoucherUsages.Count)).ToListAsync();
         return new(items, total, skip, take);
     }
 
-    public async Task<ResultPage<VoucherUsageReceipt>> UsagesAsync(int voucherId, int skip, int take)
+    public async Task<ResultPage<VoucherUsageReceipt>> UsagesAsync(int voucherId, int skip, int take, bool includeDisplayNames = false)
     {
         ValidatePage(skip, take);
         if (!await context.Vouchers.AnyAsync(voucher => voucher.Id == voucherId)) throw new BookingRequestException(404, "Khong tim thay voucher.");
@@ -34,7 +40,11 @@ public sealed class VoucherAdminService(AppDbContext context)
         var total = await query.CountAsync();
         var items = await query.OrderByDescending(usage => usage.Id).Skip(skip).Take(take)
             .Select(usage => new VoucherUsageReceipt(usage.Id, usage.BookingId, usage.Booking.BookingCode, usage.UserId,
-                usage.Booking.Discount, usage.UsedAt)).ToListAsync();
+                usage.Booking.Discount, usage.UsedAt, includeDisplayNames
+                    ? context.Users.Where(user => user.Id == usage.UserId)
+                        .Select(user => user.Profile == null || user.Profile.FullName == null ? null : user.Profile.FullName.Trim())
+                        .FirstOrDefault()
+                    : null)).ToListAsync();
         return new(items, total, skip, take);
     }
 

@@ -11,6 +11,7 @@ import { getMyBooking } from '@/services/reviewService';
 import { Input } from '@/components/ui/input';
 import { PaidCancellation } from '@/components/shared/paid-cancellation';
 import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
+import { groupPaymentSlots } from '@/services/payment-slots.mjs';
 
 export default function UserPaymentPage() {
   const location = useLocation();
@@ -148,7 +149,7 @@ export default function UserPaymentPage() {
   const canPayOS = receipt?.payOSEnabled && pending && receipt.payment?.status !== 'SUCCESS' && !receipt.payment?.reconciliationReason && (!receipt.payment?.isMock || receipt.payment?.status === 'FAILED');
   const activeQR = canPayOS && receipt.payment?.status === 'PENDING' && !receipt.payment.invalidationReason;
   const status = confirmed ? 'Đã thanh toán' : expired ? 'Đã hết hạn' : ({ PENDING: 'Chờ thanh toán', CANCELLED: 'Đã hủy', REJECTED: 'Đã từ chối', CONFIRMED: 'Đã xác nhận' }[receipt?.bookingStatus] || 'Đang cập nhật');
-  const slots = details?.slots || [];
+  const slots = groupPaymentSlots(details?.slots);
   const date = value => value ? new Date(value.slice(0, 10) + 'T00:00:00').toLocaleDateString('vi-VN') : 'Đang cập nhật';
 
   return (
@@ -220,6 +221,9 @@ export default function UserPaymentPage() {
               {receipt.payment.receivedAmount > 0 && <p className="text-muted-foreground">Đã ghi nhận từ ngân hàng: <strong className="text-foreground">{money(receipt.payment.receivedAmount)}</strong></p>}
             </div>}
             {pollError && <p role="alert" className="text-sm text-destructive">{pollError}</p>}
+            {canCancel && <div className="border-t border-border pt-4">
+              <Button type="button" variant="destructive" className="w-full" disabled={busy} onClick={() => { setError(''); setCancelOpen(true); }}>Hủy đơn đặt sân</Button>
+            </div>}
           </CardContent>
         </Card>
 
@@ -237,8 +241,7 @@ export default function UserPaymentPage() {
         </Card>}
         {receipt.mockEnabled && (receipt.payment?.isMock || receipt.refund) && <div className="lg:col-start-1"><PaidCancellation key={bookingId} receipt={receipt} onChanged={reload} /></div>}
       </div>}
-      {canCancel && <div className="border-t border-border pt-5">
-        <Button variant="outline" disabled={busy} onClick={() => { setError(''); setCancelOpen(true); }}>Hủy đơn đặt sân</Button>
+      {canCancel && <>
         <Dialog open={cancelOpen} onOpenChange={open => { if (!busy) setCancelOpen(open); }}>
           <DialogContent showCloseButton={false}>
             <DialogTitle>Hủy đơn đặt sân?</DialogTitle>
@@ -250,7 +253,7 @@ export default function UserPaymentPage() {
             </DialogFooter>
           </DialogContent>
         </Dialog>
-      </div>}
+      </>}
     </div>
   );
 }

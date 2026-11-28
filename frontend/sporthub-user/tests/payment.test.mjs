@@ -303,6 +303,20 @@ test('keeping a booking closes confirmation without posting a cancellation', asy
   assert.equal(fixture.calls.filter(call => call.url.endsWith('/cancel')).length, 0);
 });
 
+test('payment card owns the secondary cancellation action and adjacent display slots merge', async () => {
+  const first = { detailId: 1, courtId: 7, courtName: 'Sân gộp', venueName: 'Cơ sở A', date: '2026-11-29', startTime: '17:00:00', endTime: '18:00:00' };
+  fixture.details.slots = [first, { ...first, detailId: 2, startTime: '18:00:00', endTime: '19:00:00' }];
+  const tree = await loaded();
+  const paymentCard = nodes(tree, node => node.props?.className?.includes('lg:row-span-2'))[0];
+  const cancel = button(paymentCard, 'Hủy đơn đặt sân');
+  assert.ok(cancel);
+  assert.equal(cancel.props.variant, 'destructive');
+  const voucherCard = nodes(tree, node => node.props?.className?.includes('lg:row-start-2'))[0];
+  assert.equal(button(voucherCard, 'Hủy đơn đặt sân'), undefined);
+  assert.equal(nodes(tree, node => node.type === 'h3' && text(node) === 'Sân gộp').length, 1);
+  assert.ok(text(tree).includes('17:00 – 19:00'));
+});
+
 test('backend cancellation eligibility is required even for a pending booking', async () => {
   fixture.details.canCancel = false;
   const tree = await loaded();

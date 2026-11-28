@@ -75,7 +75,7 @@ axiosClient.interceptors.response.use(
       localStorage.removeItem('user');
 
       const path = window.location.pathname;
-      if (path !== '/login' && path !== '/register') {
+      if (!error.config?.skipUnauthorizedRedirect && path !== '/login' && path !== '/register') {
         window.location.href = '/login';
       }
     }

@@ -80,8 +80,9 @@ export function gridCellState(column, availability, date, now = Date.now(), sche
   } catch {
     return unknown;
   }
-  if (slotTime(match.startTime).slice(0, 5) !== column.start
-    || slotTime(match.endTime).slice(0, 5) !== column.end) return unknown;
+  const matchStart = slotTime(match.startTime).slice(0, 5);
+  const matchEnd = slotTime(match.endTime).slice(0, 5);
+  if (column.start < matchStart || column.end > matchEnd) return unknown;
   if (match.isAvailable && (match.isPast || match.isOccupied)) return unknown;
   if (match.isOccupied) return { status: 'occupied', label: 'Đã có lịch' };
   const start = Date.parse(`${date}T${match.startTime}+07:00`);
@@ -93,7 +94,6 @@ export function gridCellState(column, availability, date, now = Date.now(), sche
   if (!match.isAvailable) return { status: 'unavailable', label: 'Không khả dụng' };
   return undefined;
 }
-
 export function validateAvailability(slots) {
   if (Array.isArray(slots)) slots = slots.map(slot => slot && ({ ...slot,
     startTime: slotTime(slot.startTime), endTime: slotTime(slot.endTime) }));
@@ -108,8 +108,39 @@ export function validateAvailability(slots) {
   return slots;
 }
 
+function timelineMinutes(value) {
+  const [hour, minute] = value.split(':').map(Number);
+  return hour * 60 + minute;
+}
+
+function timelineTime(minutes) {
+  if (minutes === 1440) return '24:00';
+  const hour = Math.floor(minutes / 60);
+  const minute = minutes % 60;
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+}
+
 export function buildCourtSlotColumns(courts) {
   return buildSlotColumns(courts.flatMap(court => court.baseSlots ?? court.slots ?? []));
+}
+
+function splitTimelineColumns(columns) {
+  return columns.flatMap(slot => {
+    const start = timelineMinutes(slot.start);
+    const end = timelineMinutes(slot.end);
+    const cells = [];
+    for (let cursor = start; cursor < end; cursor += 30) {
+      const cellEnd = Math.min(cursor + 30, end);
+      const cellStart = timelineTime(cursor);
+      const cellFinish = timelineTime(cellEnd);
+      cells.push({ ...slot, start: cellStart, end: cellFinish, label: `${cellStart} - ${cellFinish}` });
+    }
+    return cells;
+  }).map((slot, index) => ({ ...slot, index }));
+}
+
+export function buildBookingTimelineColumns(courts) {
+  return splitTimelineColumns(buildSlotColumns(courts.flatMap(court => court.baseSlots ?? court.slots ?? [])));
 }
 
 export function buildSlotColumns(slots) {
@@ -124,7 +155,6 @@ export function buildSlotColumns(slots) {
   return [...unique.values()].sort((left, right) => left.start.localeCompare(right.start) || left.end.localeCompare(right.end))
     .map((slot, index) => ({ ...slot, index }));
 }
-
 export function slotMinutes(slot) {
   const minutes = value => { const [hour, minute] = value.split(':').map(Number); return hour * 60 + minute; };
   return minutes(slot.end) - minutes(slot.start);
@@ -132,22 +162,26 @@ export function slotMinutes(slot) {
 
 export function pricedSelection(columns, availability, date, now = Date.now()) {
   availability = validateAvailability(availability);
-  const result = columns.map(column => {
-    const slot = availability.find(item => item.timeSlotId === column.id);
-    if (!slot || slot.isAvailable !== true || slot.isPast || slot.isOccupied
-      || new Date(`${date}T${slot.startTime}+07:00`).getTime() <= now
-      || column.start !== slotTime(slot.startTime).slice(0, 5) || column.end !== slotTime(slot.endTime).slice(0, 5)) {
+  const selected = new Map();
+  for (const column of columns) {
+    const match = availability.find(item => item.timeSlotId === column.id);
+    if (!match || match.isAvailable !== true || match.isPast || match.isOccupied
+      || new Date(`${date}T${match.startTime}+07:00`).getTime() <= now) {
       throw new Error('Khung giờ chưa xác định hoặc không còn khả dụng. Vui lòng tải lại lịch.');
     }
-    return { ...column, price: slot.price, status: 'available' };
-  }).sort((left, right) => left.start.localeCompare(right.start));
-  if (new Set(result.map(slot => slot.id)).size !== result.length
-    || result.some((slot, index) => index > 0 && result[index - 1].end !== slot.start)) {
+    const start = slotTime(match.startTime).slice(0, 5);
+    const end = slotTime(match.endTime).slice(0, 5);
+    if (column.start < start || column.end > end) {
+      throw new Error('Khung giờ không thuộc TimeSlot thật.');
+    }
+    selected.set(match.timeSlotId, { id: match.timeSlotId, start, end, price: Number(match.price), status: 'available' });
+  }
+  const result = [...selected.values()].sort((left, right) => left.start.localeCompare(right.start));
+  if (result.some((slot, index) => index > 0 && result[index - 1].end !== slot.start)) {
     throw new Error('Vui lòng chọn các khung giờ liền nhau, không chồng lấn.');
   }
   return result;
 }
-
 export function deduplicatePrices(prices) {
   const seen = new Set();
   return prices.filter(price => {

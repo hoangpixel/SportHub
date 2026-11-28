@@ -1,7 +1,45 @@
-export const formatVND = (n) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(n || 0);
 import { validateAvailability } from './court-contract.mjs';
 import axiosClient from '@/config/axiosClient';
 
+export const formatVND = (n) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(n || 0);
+
+export const formatVenueTime = (value) => {
+  if (value == null || value === '') return '';
+  const text = String(value);
+  return text.length >= 5 ? text.slice(0, 5) : text;
+};
+
+export const formatCourtType = (value) => {
+  const normalized = String(value || '').trim().toUpperCase();
+  if (normalized === 'INDOOR') return 'Trong nhà';
+  if (normalized === 'OUTDOOR') return 'Ngoài trời';
+  return value?.trim() || 'Chưa cập nhật loại sân';
+};
+
+export const getCourtScheduleForDate = (schedules, date) => {
+  if (!Array.isArray(schedules) || !date) return null;
+  const dayOfWeek = new Date(`${date}T00:00:00Z`).getUTCDay();
+  return schedules.find(schedule => Number(schedule.dayOfWeek) === dayOfWeek) || null;
+};
+
+export const formatScheduleRange = (schedule) => {
+  if (!schedule) return 'Chưa cấu hình giờ chơi';
+  if (schedule.isClosed) return 'Đóng cửa';
+  const open = formatVenueTime(schedule.openTime);
+  const close = formatVenueTime(schedule.closeTime);
+  return open && close ? `${open} – ${close}` : 'Chưa cấu hình giờ chơi';
+};
+
+export const formatCourtScheduleSummary = (schedules) => {
+  if (!Array.isArray(schedules) || schedules.length === 0) return 'Chưa cấu hình giờ chơi';
+  const dayNames = ['CN', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
+  const ordered = [...schedules].sort((left, right) => Number(left.dayOfWeek) - Number(right.dayOfWeek));
+  const firstRange = formatScheduleRange(ordered[0]);
+  if (ordered.length === 7 && ordered.every(schedule => formatScheduleRange(schedule) === firstRange)) {
+    return `${firstRange} (hằng ngày)`;
+  }
+  return ordered.map(schedule => `${dayNames[Number(schedule.dayOfWeek)] || 'Ngày'}: ${formatScheduleRange(schedule)}`).join(' · ');
+};
 export const getVenues = async (params = {}) => {
   const data = (await axiosClient.get('/venues', { params })).data;
   if (!Array.isArray(data)) throw new Error('Dữ liệu cơ sở không hợp lệ.');

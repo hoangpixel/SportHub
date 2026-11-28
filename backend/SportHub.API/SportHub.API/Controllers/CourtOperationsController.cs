@@ -35,14 +35,8 @@ public class CourtOperationsController(AppDbContext context, CourtUsageReader us
 {
     private IQueryable<Court> ScopedCourts()
     {
-        var userId = VenueAccess.UserId(User);
-        var query = context.Courts.Include(court => court.Venue).AsQueryable();
-        if (VenueAccess.IsAdmin(User)) return query;
-        if (VenueAccess.HasRole(User, "OWNER")) return query.Where(court => court.Venue!.OwnerId == userId);
-        if (!VenueAccess.HasRole(User, "STAFF")) return query.Where(court => false);
-        return query.Where(court => context.VenueStaffAssignments.Any(assignment => assignment.VenueId == court.VenueId
-            && assignment.UserId == userId && assignment.IsActive && assignment.User.Status == UserStatus.Active
-            && assignment.User.UserRoles.Any(link => link.Role.Name == "STAFF")));
+        var venueIds = VenueAccess.OperationalVenues(context, User).Select(venue => venue.Id);
+        return context.Courts.Include(court => court.Venue).Where(court => venueIds.Contains(court.VenueId));
     }
 
     [HttpGet]

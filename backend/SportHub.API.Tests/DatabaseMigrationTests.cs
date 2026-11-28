@@ -45,6 +45,7 @@ public sealed class DatabaseMigrationTests
             "20261119110000_PreserveUc07MatchOccupancy",
             "20261121120000_AddCourtBookingSchema",
             "20261122120000_AddTournamentFormats",
+            "20261122182857_AddBookingCreator",
             "20261123082459_AddGoogleAuthentication",
             "20261123130131_AddPasswordReset",
             "20261124120000_AllowVoidExpiredUpcomingRankSeason",
@@ -55,6 +56,23 @@ public sealed class DatabaseMigrationTests
             "20261128023345_AddSupportNotificationOutbox"
         }, context.Database.GetMigrations().Where(name => !name.EndsWith("_AddRankSeasonsAndSeasonResults") && !name.EndsWith("_AddSeasonEnrollmentsAndResultSequence") && !name.EndsWith("_AddSeasonEnrollmentActivationProof") && !name.EndsWith("_AddRankSeasonVoidLifecycle") && !name.EndsWith("_AddRankSeasonLifecycleAudits") && !name.EndsWith("_AddRankSeasonFinalizationAudit") && !name.EndsWith("_ManageSupplementalRankedSchema")));
         Assert.Equal("20261128023345_AddSupportNotificationOutbox", context.Database.GetMigrations().Last());
+    }
+
+    [Fact]
+    public void BookingCreatorMigrationAddsOnlyNullableActorWithRestrictedUserForeignKey()
+    {
+        var migration = new AddBookingCreator();
+        Assert.Equal(3, migration.UpOperations.Count);
+        var column = Assert.Single(migration.UpOperations.OfType<AddColumnOperation>());
+        Assert.Equal("Bookings", column.Table);
+        Assert.Equal("CreatedByUserId", column.Name);
+        Assert.True(column.IsNullable);
+        var index = Assert.Single(migration.UpOperations.OfType<CreateIndexOperation>());
+        Assert.Equal(new[] { "CreatedByUserId" }, index.Columns);
+        var foreignKey = Assert.Single(migration.UpOperations.OfType<AddForeignKeyOperation>());
+        Assert.Equal("Users", foreignKey.PrincipalTable);
+        Assert.Equal(ReferentialAction.Restrict, foreignKey.OnDelete);
+        Assert.DoesNotContain(migration.UpOperations, operation => operation is CreateTableOperation or DropTableOperation);
     }
 
     [Fact]
