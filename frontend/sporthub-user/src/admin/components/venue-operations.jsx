@@ -13,7 +13,6 @@ import {
   getOwnerVenues,
   getSports,
   getOperationalCourts,
-  setOperationalStatus,
   checkInCourt,
   finishCourtUse
 } from '@/services/venueService';
@@ -224,7 +223,6 @@ export function CourtOperations({ initialVenueId = '' }) {
 
 function CourtOperationCard({ court, reload }) {
   const [bookingCode, setBookingCode] = useState('');
-  const [status, setStatus] = useState(court.configuredStatus);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -314,24 +312,6 @@ function CourtOperationCard({ court, reload }) {
               </form>
             )}
 
-            {!court.sessionId && court.configuredStatus !== 'INACTIVE' && (
-              <div className="flex gap-2 items-center pt-2 border-t">
-                <span className="text-xs text-muted-foreground whitespace-nowrap">Đổi trạng thái:</span>
-                <select
-                  aria-label="Trạng thái khai thác"
-                  className={selectClass}
-                  value={status}
-                  onChange={event => setStatus(event.target.value)}
-                >
-                  {['AVAILABLE', 'UNAVAILABLE', 'MAINTENANCE'].map(value => (
-                    <option key={value} value={value}>{courtStatusLabels[value]}</option>
-                  ))}
-                </select>
-                <Button size="sm" variant="outline" onClick={() => run(() => setOperationalStatus(court.id, status))} className="h-8 text-xs cursor-pointer">
-                  Lưu
-                </Button>
-              </div>
-            )}
           </fieldset>
         )}
 

@@ -200,6 +200,8 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
     [HttpPost("/api/owner/courts")]
     public async Task<IActionResult> CreateCourt(CreateCourtDto dto)
     {
+        if (dto.Status is not ("AVAILABLE" or "MAINTENANCE" or "UNAVAILABLE" or "INACTIVE"))
+            return BadRequest(new { message = "Trạng thái sân không hợp lệ." });
         await using var transaction = context.Database.IsRelational()
             ? await context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable) : null;
         var venue = await context.Venues.FindAsync(dto.VenueId);
@@ -320,11 +322,18 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
             if (!history.HasValue) return StatusCode(503, new { message = CourtUsageReader.UnavailableMessage });
             if (history.Value) return Conflict(new { message = "Khong doi mon cua san da co Booking/Match. Hay tao san moi de bao toan lich su." });
         }
-        var status = dto.Status ?? (dto.IsActive ? court.Status == "INACTIVE" ? "AVAILABLE" : court.Status : "INACTIVE");
-        if (status != court.Status && status != "AVAILABLE")
+        if (dto.Status is not null && dto.Status is not ("AVAILABLE" or "MAINTENANCE" or "UNAVAILABLE" or "INACTIVE"))
+            return BadRequest(new { message = "Trạng thái sân không hợp lệ." });
+        var status = dto.Status ?? court.Status;
+        if (status != court.Status)
         {
-            var error = await CheckUnused(id);
-            if (error != null) return error;
+            if (await context.CourtUseSessions.AnyAsync(session => session.ActiveCourtId == id))
+                return Conflict(new { message = "Cần kết thúc phiên sử dụng sân trước khi đổi trạng thái." });
+            if (status != "AVAILABLE")
+            {
+                var error = await CheckUnused(id);
+                if (error != null) return error;
+            }
         }
         if (dto.SportId.HasValue) court.SportId = dto.SportId.Value;
         court.Name = dto.Name.Trim(); court.Description = dto.Description; court.ImageUrl = FacilityImage.Resolve(dto.ImageUrl);

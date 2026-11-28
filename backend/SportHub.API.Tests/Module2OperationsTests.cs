@@ -243,6 +243,72 @@ public sealed class Module2OperationsTests : IDisposable
     }
 
     [Fact]
+    public async Task CourtFormStatusCanChangeAndReturnToAvailable()
+    {
+        var controller = new CourtsController(context, usage);
+        Login(controller, 1, "OWNER");
+        foreach (var status in new[] { "MAINTENANCE", "AVAILABLE", "UNAVAILABLE", "AVAILABLE" })
+        {
+            Assert.IsType<NoContentResult>(await controller.UpdateCourt(1, new() { Name = "Updated", Status = status }));
+            context.ChangeTracker.Clear();
+            var saved = await context.Courts.FindAsync(1);
+            Assert.Equal(status, saved!.Status);
+            Assert.Equal("Updated", saved.Name);
+        }
+    }
+
+    [Theory]
+    [InlineData("MAINTENANCE")]
+    [InlineData("UNAVAILABLE")]
+    [InlineData("INACTIVE")]
+    public async Task UpdatingInformationWithoutStatusPreservesStoredState(string status)
+    {
+        (await context.Courts.FindAsync(1))!.Status = status;
+        await context.SaveChangesAsync();
+        var controller = new CourtsController(context, usage);
+        Login(controller, 1, "OWNER");
+        Assert.IsType<NoContentResult>(await controller.UpdateCourt(1, new() { Name = "Renamed" }));
+        Assert.Equal(status, (await context.Courts.FindAsync(1))!.Status);
+    }
+
+    [Theory]
+    [InlineData("MAINTENANCE")]
+    [InlineData("UNAVAILABLE")]
+    public async Task ConflictingBookingRejectsStatusAndOtherInformationTogether(string status)
+    {
+        usage.Reservations = [new(CourtUsageReader.LocalNow, CourtUsageReader.LocalNow.AddHours(1))];
+        var controller = new CourtsController(context, usage);
+        Login(controller, 1, "OWNER");
+        Assert.IsType<ConflictObjectResult>(await controller.UpdateCourt(1, new() { Name = "Rejected name", Status = status }));
+        Assert.Equal("First", (await context.Courts.FindAsync(1))!.Name);
+        Assert.Equal("AVAILABLE", (await context.Courts.FindAsync(1))!.Status);
+    }
+
+    [Fact]
+    public async Task CourtFormCannotChangeStatusDuringAnActiveSession()
+    {
+        await assignments.Assign(1, 3);
+        Assert.IsType<OkObjectResult>(await operations.CheckIn(1, new() { BookingCode = "BOOK1" }));
+        var controller = new CourtsController(context, usage);
+        Login(controller, 1, "OWNER");
+        Assert.IsType<ConflictObjectResult>(await controller.UpdateCourt(1,
+            new() { Name = "Rejected", Status = "MAINTENANCE" }));
+        Assert.Equal("First", (await context.Courts.FindAsync(1))!.Name);
+        Assert.Equal("AVAILABLE", (await context.Courts.FindAsync(1))!.Status);
+    }
+
+    [Fact]
+    public async Task InvalidStatusAndWrongOwnerCannotUpdateCourt()
+    {
+        var controller = new CourtsController(context, usage);
+        Login(controller, 1, "OWNER");
+        Assert.IsType<BadRequestObjectResult>(await controller.UpdateCourt(1, new() { Name = "Rejected", Status = "INVALID" }));
+        Assert.IsType<ForbidResult>(await controller.UpdateCourt(2, new() { Name = "Rejected", Status = "MAINTENANCE" }));
+        Assert.Equal("First", (await context.Courts.FindAsync(1))!.Name);
+        Assert.Equal("Other", (await context.Courts.FindAsync(2))!.Name);
+    }
+
+    [Fact]
     public async Task CreationHonorsRequestedStatus()
     {
         var controller = new CourtsController(context, usage);

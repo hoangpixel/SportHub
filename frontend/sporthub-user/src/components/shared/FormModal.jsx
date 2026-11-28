@@ -35,6 +35,8 @@ export const FormModal = ({
   fields = [],
   onSubmit,
   isLoading = false,
+  submitLabel,
+  submitError,
 }) => {
   const [formData, setFormData] = useState({});
   const [errors, setErrors] = useState({});
@@ -135,7 +137,7 @@ export const FormModal = ({
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (uploadingField || !validate()) return;
+    if (isLoading || uploadingField || !validate()) return;
     onSubmit(formData, isEditMode);
   };
 
@@ -172,8 +174,8 @@ export const FormModal = ({
     ? [{ value, label: value }, ...options] : options;
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-xl max-w-xl w-full max-h-[90vh] flex flex-col p-0 overflow-hidden">
+    <Dialog open={isOpen} onOpenChange={() => { if (!isLoading) onClose(); }}>
+      <DialogContent showCloseButton={!isLoading} className="sm:max-w-xl max-w-xl w-full max-h-[90vh] flex flex-col p-0 overflow-hidden">
         <div className="p-6 pb-2">
           <DialogHeader>
             <DialogTitle className="text-xl font-bold text-foreground">
@@ -181,8 +183,10 @@ export const FormModal = ({
             </DialogTitle>
           </DialogHeader>
         </div>
-        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+        <form onSubmit={handleSubmit} aria-busy={isLoading} className="flex flex-col flex-1 min-h-0 overflow-hidden">
           <div className="space-y-4 px-6 py-2 overflow-y-auto flex-1 pr-4 mr-2">
+          <fieldset disabled={isLoading} className="space-y-4 min-w-0">
+          {submitError && <p role="alert" className="text-sm text-destructive">{submitError}</p>}
           {hasAddressFields && <div className="space-y-2 text-xs">
             {loadingAddress && <p role="status">Đang tải danh mục địa chỉ...</p>}
             {addressError && <div role="alert" className="space-y-2 text-destructive">
@@ -337,14 +341,14 @@ export const FormModal = ({
               </div>
             );
           })}
-
+          </fieldset>
           </div>
           <DialogFooter className="p-4 px-6 border-t bg-muted/40 m-0 rounded-b-2xl">
             <Button type="button" variant="outline" onClick={onClose} disabled={isLoading}>
               Hủy
             </Button>
             <Button type="submit" disabled={isLoading || Boolean(uploadingField)} className="bg-primary hover:bg-primary/90 text-primary-foreground cursor-pointer font-bold">
-              {isLoading ? 'Đang lưu...' : isEditMode ? 'Cập nhật' : 'Tạo mới'}
+              {isLoading ? 'Đang lưu...' : submitLabel || (isEditMode ? 'Cập nhật' : 'Tạo mới')}
             </Button>
           </DialogFooter>
         </form>

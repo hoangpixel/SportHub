@@ -80,6 +80,8 @@ export const tournamentStatusMeta = {
 export const courtStatusMeta = {
     available: { label: 'Hoạt động', tone: 'success' },
     maintenance: { label: 'Bảo trì', tone: 'warning' },
+    unavailable: { label: 'Tạm ngưng', tone: 'neutral' },
+    inactive: { label: 'Tạm ngưng', tone: 'neutral' },
     closed: { label: 'Đóng', tone: 'destructive' },
 };
 export const venueStatusMeta = {

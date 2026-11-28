@@ -2,12 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { validateAvailability, buildSlotColumns, buildCourtTimeline, courtTimelineSlots, gridCellState, pricedSelection, slotMinutes, deduplicatePrices } from '../src/services/court-contract.mjs';
+import { validateAvailability, buildSlotColumns, buildCourtTimeline, courtTimelineSlots, gridCellState, pricedSelection, slotMinutes, deduplicatePrices, editableCourtStatus } from '../src/services/court-contract.mjs';
 
 const date = '2099-11-19';
 const slot = (id = 55, startTime = '09:00:00', endTime = '10:30:00', price = 270000) =>
   ({ timeSlotId: id, startTime, endTime, price, isAvailable: true, isPast: false, isOccupied: false });
 const source = file => readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8');
+
+test('court editor normalizes legacy status without losing maintenance or suspended state', () => {
+  for (const [stored, editable] of [
+    ['available', 'AVAILABLE'], ['ACTIVE', 'AVAILABLE'], ['maintenance', 'MAINTENANCE'],
+    ['unavailable', 'UNAVAILABLE'], ['inactive', 'UNAVAILABLE'], ['CLOSED', 'UNAVAILABLE'],
+    [null, 'AVAILABLE'],
+  ]) assert.equal(editableCourtStatus(stored), editable);
+});
 
 function loadService(client) {
   const code = source('services/venueService.js').replace(/^import .*;$/gm, '').replace(/^export /gm, '');

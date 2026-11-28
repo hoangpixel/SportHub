@@ -1,4 +1,5 @@
 import { venueCoordinatePayload } from '@/services/venue-map.mjs';
+import { courtStatusOptions, editableCourtStatus } from '@/services/court-contract.mjs';
 import { getActiveManagedTimeSlots } from '@/services/timeSlotService';
 import { hasPermission, hasRole } from '@/services/authz';
 import { useState, useEffect, useRef } from 'react';
@@ -37,6 +38,9 @@ export default function VenueDetailPage() {
     const [isVenueModalOpen, setIsVenueModalOpen] = useState(false);
     const [isCourtModalOpen, setIsCourtModalOpen] = useState(false);
     const [editingCourt, setEditingCourt] = useState(null);
+    const [courtSaving, setCourtSaving] = useState(false);
+    const [courtSaveError, setCourtSaveError] = useState('');
+    const courtSaveLock = useRef(false);
     const [configuringCourt, setConfiguringCourt] = useState(null);
     const [facilitiesList, setFacilitiesList] = useState(() => getAllFacilitiesCatalog());
     const [newFacilityName, setNewFacilityName] = useState('');
@@ -142,13 +146,8 @@ export default function VenueDetailPage() {
             label: 'Trạng thái',
             type: 'select',
             required: true,
-            defaultValue: 'available',
-            options: [
-                { value: 'available', label: 'Khả dụng (AVAILABLE)' },
-                { value: 'maintenance', label: 'Bảo trì (MAINTENANCE)' },
-                { value: 'unavailable', label: 'Tạm ngưng (UNAVAILABLE)' },
-                { value: 'inactive', label: 'Ngừng hoạt động (INACTIVE)' }
-            ]
+            defaultValue: 'AVAILABLE',
+            options: courtStatusOptions
         }
     ];
 
@@ -231,14 +230,17 @@ export default function VenueDetailPage() {
 
     const handleAddCourt = () => {
         if (!canManageCourts) return;
+        setCourtSaveError('');
         setEditingCourt(null);
         setIsCourtModalOpen(true);
     };
 
     const handleEditCourt = (c) => {
         if (!canManageCourts) return;
+        setCourtSaveError('');
         setEditingCourt({
             ...c,
+            status: editableCourtStatus(c.status),
             sportId: String(c.sportId),
             image: c.imageUrl || c.image || ''
         });
@@ -260,23 +262,26 @@ export default function VenueDetailPage() {
     };
 
     const handleCourtSubmit = async (formData, isEditMode) => {
-        if (!canManageCourts) return;
+        if (!canManageCourts || courtSaveLock.current) return;
+        courtSaveLock.current = true;
+        setCourtSaving(true);
+        setCourtSaveError('');
         try {
             const resolvedCourtImage = (formData.image || '').trim() || getDefaultCourtImage();
-            const inputBasePrice = formData.basePrice === '' ? null : Number(formData.basePrice);
-            const inputPeakPrice = formData.peakPrice === '' ? null : Number(formData.peakPrice);
+            const inputBasePrice = formData.basePrice === '' || formData.basePrice == null ? null : Number(formData.basePrice);
+            const inputPeakPrice = formData.peakPrice === '' || formData.peakPrice == null ? null : Number(formData.peakPrice);
 
             const payload = {
                 venueId: venue.id,
                 name: formData.name,
+                description: formData.description ?? null,
                 sportId: Number(formData.sportId),
                 imageUrl: resolvedCourtImage,
                 basePrice: inputBasePrice,
                 peakPrice: inputPeakPrice,
                 capacity: formData.capacity === '' || formData.capacity == null ? null : Number(formData.capacity),
                 courtType: formData.courtType || null,
-                status: (formData.status || 'available').toUpperCase(),
-                isActive: (formData.status || 'available').toUpperCase() !== 'INACTIVE'
+                status: editableCourtStatus(formData.status)
             };
 
 
@@ -288,9 +293,12 @@ export default function VenueDetailPage() {
 
             showToast(isEditMode ? 'Cập nhật thông tin sân tập thành công!' : 'Thêm sân tập mới thành công!', 'success');
             setIsCourtModalOpen(false);
-            reloadData();
+            await reloadData({ background: true });
         } catch (err) {
-            showToast(apiError(err) || 'Không thể lưu sân tập', 'error');
+            setCourtSaveError(apiError(err) || 'Không thể lưu sân tập');
+        } finally {
+            courtSaveLock.current = false;
+            setCourtSaving(false);
         }
     };
 
@@ -697,6 +705,9 @@ export default function VenueDetailPage() {
                 initialValues={editingCourt}
                 fields={editingCourt ? courtFields.filter(field => !['basePrice', 'peakPrice'].includes(field.name)) : courtFields}
                 onSubmit={handleCourtSubmit}
+                isLoading={courtSaving}
+                submitError={courtSaveError}
+                submitLabel={editingCourt ? 'Lưu thay đổi' : 'Thêm sân'}
             />
 
             {/* Dialog Modal: Cấu hình lịch & bảng giá tuần cho sân */}

@@ -1,3 +1,16 @@
+export const courtStatusOptions = [
+  { value: 'AVAILABLE', label: 'Hoạt động' },
+  { value: 'MAINTENANCE', label: 'Bảo trì' },
+  { value: 'UNAVAILABLE', label: 'Tạm ngưng' },
+];
+
+export function editableCourtStatus(value) {
+  const status = String(value || 'AVAILABLE').trim().toUpperCase();
+  if (status === 'ACTIVE') return 'AVAILABLE';
+  if (status === 'INACTIVE' || status === 'CLOSED') return 'UNAVAILABLE';
+  return status;
+}
+
 export function slotTime(value) {
   if (value === '1.00:00:00') return '24:00:00';
   return typeof value === 'string' ? value : '';
