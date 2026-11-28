@@ -1,6 +1,16 @@
-export const matchStates={SCHEDULED:'Chưa bắt đầu',IN_PROGRESS:'Đang thi đấu',COMPLETED:'Đã hoàn tất'};
-export const tournamentStates={DRAFT:'Bản nháp',REGISTRATION_OPEN:'Đang đăng ký',REGISTRATION_CLOSED:'Đã khóa đăng ký',ONGOING:'Đang thi đấu',COMPLETED:'Đã kết thúc'};
+export const matchStates={SCHEDULED:'Chưa bắt đầu',IN_PROGRESS:'Đang thi đấu',COMPLETED:'Đã hoàn tất',CANCELLED:'Đã hủy'};
+export const tournamentStates={DRAFT:'Bản nháp',REGISTRATION_OPEN:'Đang đăng ký',REGISTRATION_CLOSED:'Đã khóa đăng ký',ONGOING:'Đang thi đấu',PAUSED:'Tạm dừng',CANCELLED:'Đã hủy',COMPLETED:'Đã kết thúc'};
+export const registrationStates = { PENDING: 'Chờ duyệt', APPROVED: 'Đã duyệt và chốt', REJECTED: 'Đã từ chối' };
+const tournamentFeeFormat = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 2 });
+export const formatTournamentFee = amount => tournamentFeeFormat.format(amount);
+export function registrationIsOpen(tournament, date = new Date()) {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+  const start = tournament.registrationStart?.slice(0, 10);
+  const end = tournament.registrationEnd?.slice(0, 10);
+  return tournament.status === 'REGISTRATION_OPEN' && !!start && !!end && today >= start && today <= end;
+}
 export const nextTournamentStatus={DRAFT:'REGISTRATION_OPEN',REGISTRATION_OPEN:'REGISTRATION_CLOSED',REGISTRATION_CLOSED:'ONGOING',ONGOING:'COMPLETED'};
+export const canCancelTournament = status => ['DRAFT', 'UPCOMING', 'REGISTRATION_OPEN', 'REGISTRATION_CLOSED'].includes(status);
 const positive=v=>Number.isSafeInteger(Number(v))&&Number(v)>0;
 export function nominatedUsers(text){
   const values=text.trim().split(/[\s,;]+/).filter(Boolean).map(Number);
@@ -9,10 +19,11 @@ export function nominatedUsers(text){
 }
 export function matchCapabilities(state,canManage){
   const teams=state?.team1Id&&state?.team2Id&&state.team1Id!==state.team2Id;
-  const ongoing=!!canManage&&teams&&state.bracketType==='SINGLE_ELIMINATION'&&state.tournamentStatus==='ONGOING';
+  const canManageFormat=!!canManage&&teams&&['SINGLE_ELIMINATION','ROUND_ROBIN'].includes(state.bracketType);
+  const ongoing=canManageFormat&&state.tournamentStatus==='ONGOING';
   const roster=state?.players||[];
   return {start:!!(ongoing&&state.status==='SCHEDULED'&&[state.team1Id,state.team2Id].every(t=>roster.some(p=>p.tournamentTeamId===t&&p.eligible))),
-    result:!!(ongoing&&state.status==='IN_PROGRESS'),walkover:!!(ongoing&&state.status==='SCHEDULED'&&roster.length),completed:state?.status==='COMPLETED'};
+    result:!!(canManageFormat&&state.status==='IN_PROGRESS'&&['ONGOING','PAUSED'].includes(state.tournamentStatus)),walkover:!!(ongoing&&state.status==='SCHEDULED'&&roster.length),completed:state?.status==='COMPLETED'};
 }
 export function startCommand(state,users,canManage=true){
   const selected=new Set(users);
@@ -32,7 +43,21 @@ export function resultCommand(state,draft,canManage=true){
   const a=Number(draft.team1Score),b=Number(draft.team2Score);
   if(draft.team1Score===''||draft.team2Score===''||![a,b].every(v=>Number.isInteger(v)&&v>=0&&v<=2147483647))throw new Error('Tỉ số phải là số nguyên không âm.');
   const command={kind:'NORMAL',team1Score:a,team2Score:b};
-  if(a===b){
+  const group = !!state.groupName || state.bracketType === 'ROUND_ROBIN';
+  const wholeNumber = value => /^\d+$/.test(String(value ?? '')) && Number(value) <= 2147483647;
+  if (group) {
+    for (const side of ['home', 'away']) {
+      const cards = draft[side + 'Cards'] ?? {};
+      const fields = ['yellow', 'indirectRed', 'directRed'];
+      if (fields.some(field => !wholeNumber(cards[field] ?? 0))) throw new Error('Số thẻ phải là số nguyên không âm.');
+      command[side + 'Cards'] = Object.fromEntries(fields.map(field => [field, Number(cards[field] ?? 0)]));
+    }
+  } else if (a === b && state.usesTournamentEngine) {
+    if (!wholeNumber(draft.penaltiesHome) || !wholeNumber(draft.penaltiesAway) || Number(draft.penaltiesHome) === Number(draft.penaltiesAway))
+      throw new Error('Nhập hai tỷ số luân lưu khác nhau.');
+    command.penaltiesHome = Number(draft.penaltiesHome);
+    command.penaltiesAway = Number(draft.penaltiesAway);
+  } else if (a === b) {
     const winner=Number(draft.tieBreakWinnerTeamId),type=(draft.tieBreakType||'').trim();
     if(![state.team1Id,state.team2Id].includes(winner)||!type||type.length>50)throw new Error('Trận hòa Single Elimination cần đội thắng phân định và hình thức phân định, kể cả chung kết.');
     Object.assign(command,{tieBreakWinnerTeamId:winner,tieBreakType:type});
@@ -40,6 +65,10 @@ export function resultCommand(state,draft,canManage=true){
   return command; // DRAW Elo is decided by the server; no Elo values/deltas sent.
 }
 export function tournamentError(error){
+  const code = error.response?.data?.code;
+  if (code === 'ActiveSeasonRequired') return 'Môn này cần mùa xếp hạng đang hoạt động và trong thời hạn để bắt đầu trận Elo.';
+  if (code === 'ValidEnrollmentRequired') return 'Có người chơi chưa có đăng ký hợp lệ trong mùa xếp hạng đang hoạt động.';
+  if (code === 'RegisteredRanksRequired') return 'Có người chơi chưa có Rank của môn thi đấu.';
   const labels={400:'Dữ liệu không hợp lệ.',401:'Phiên đăng nhập đã hết hạn.',403:'Bạn không còn quyền thực hiện thao tác này.',404:'Không tìm thấy trận hoặc giải đấu.',409:'Dữ liệu hoặc điều kiện đã thay đổi. Hãy đọc lại trạng thái máy chủ.'};
   return labels[error.response?.status]||(!error.response?'Chưa xác nhận được kết quả gửi. Đọc lại trạng thái trước khi tiếp tục.':'Máy chủ chưa xử lý được yêu cầu. Hãy thử đọc lại trạng thái.');
 }

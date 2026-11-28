@@ -1,7 +1,8 @@
+import UserAvatar from '@/components/ui/user-avatar';
 import { useLocation, Link, useNavigate } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import {
-  Search, Bell, User, Menu, X, Moon, Sun, ChevronDown, Send,
+  Search, Bell, User, Menu, X, Moon, Sun, ChevronDown,
   LogOut, Shield, KeyRound, CalendarDays, Users, Trophy
 } from 'lucide-react';
 import { cn } from '@/services/utils';
@@ -9,7 +10,9 @@ import { jwtDecode } from "jwt-decode";
 import { getAuthClaims } from '@/services/authz';
 import { canManageSeasons } from '@/services/season-contract';
 import axiosClient from '@/config/axiosClient';
+import teamService from '@/services/teamService';
 import { UserFooter } from './user-footer';
+import { SupportWidget } from './support-widget';
 import { useDrawerFocus } from '@/hooks/use-drawer-focus';
 
 const navLinks = [
@@ -39,13 +42,41 @@ export function UserLayout({ children }) {
   },[]);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [chatWidgetOpen, setChatWidgetOpen] = useState(false);
-  const [chatInput, setChatInput] = useState('');
 
   const [userProfile, setUserProfile] = useState(null);
 
   // 1. Lấy thông tin xác thực từ token và auth claims
   const token = typeof window !== 'undefined' ? localStorage.getItem('accessToken') : null;
   const { roles, username: authUsername, email: authEmail, isAuthenticated } = getAuthClaims();
+  const [invitationCount, setInvitationCount] = useState(0);
+  useEffect(() => {
+    setInvitationCount(0);
+    if (!isAuthenticated) return;
+    let requestId = 0;
+    const refresh = async () => {
+      const id = ++requestId;
+      try {
+        const { data } = await teamService.myInvitations({ page: 1, size: 1 });
+        if (id === requestId) setInvitationCount(data.totalItems ?? 0);
+      } catch {
+        // Keep the last known count until the next refresh.
+      }
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 30000);
+    window.addEventListener('focus', refresh);
+    window.addEventListener('team-invitations-changed', refresh);
+    return () => {
+      requestId++;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('team-invitations-changed', refresh);
+    };
+  }, [isAuthenticated, token]);
+  const invitationBadge = isAuthenticated && invitationCount > 0 && (
+    <span className="ml-1.5 inline-flex rounded-full bg-primary px-1.5 text-xs text-primary-foreground"
+      aria-label={`${invitationCount} lời mời tham gia đội đang chờ`}>{invitationCount > 99 ? '99+' : invitationCount}</span>
+  );
   const canAccessSeasons = canManageSeasons(getAuthClaims());
   let username = authUsername;
   let email = authEmail;
@@ -54,169 +85,10 @@ export function UserLayout({ children }) {
     ['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF', 'ADMIN', 'OWNER', 'STAFF'].includes(r)
   );
 
-  // =========================================================================
-  // DỮ LIỆU MOCK HỖ TRỢ TRỰC TUYẾN (DÙNG ĐỂ TEST GIAO DIỆN & GỬI BẠN LÀM API)
-  // =========================================================================
-  const [supportConversations, setSupportConversations] = useState([
-    { id: 101, subject: 'Đặt sân', status: 'IN_PROGRESS' },
-    { id: 102, subject: 'Thanh toán', status: 'CLOSED' }
-  ]);
-
-  const [mockMessagesDb, setMockMessagesDb] = useState({
-    101: [
-      {
-        id: 1,
-        content: 'Chào bạn! SportHub có thể hỗ trợ gì về lịch đặt sân cho bạn hôm nay ạ?',
-        sentAt: new Date(Date.now() - 1000 * 60 * 15).toISOString(),
-        sender: {
-          username: 'staff_thuy',
-          fullName: 'Nguyễn Thu Thủy (CSKH)',
-          phone: '0912 345 678',
-          roles: ['ROLE_STAFF']
-        }
-      },
-      {
-        id: 2,
-        content: 'Mình muốn hỏi về việc dời lịch đặt sân tennis tối nay sang ngày mai được không ạ?',
-        sentAt: new Date(Date.now() - 1000 * 60 * 10).toISOString(),
-        sender: {
-          username: username || 'current_user',
-          fullName: userProfile?.fullName || username,
-          roles: ['ROLE_USER']
-        }
-      },
-      {
-        id: 3,
-        content: 'Dạ hoàn toàn được bạn nhé! Bạn vui lòng cung cấp mã đơn hoặc số điện thoại đặt sân để mình kiểm tra khung giờ trống nha.',
-        sentAt: new Date(Date.now() - 1000 * 60 * 5).toISOString(),
-        sender: {
-          username: 'admin_sporthub',
-          fullName: 'Trần Văn Bảo (Quản lý)',
-          phone: '0988 776 655',
-          roles: ['ROLE_ADMIN']
-        }
-      }
-    ],
-    102: [
-      {
-        id: 4,
-        content: 'Đơn hàng SH20092601 của bạn đã được hệ thống xác nhận thanh toán thành công qua VNPay.',
-        sentAt: new Date(Date.now() - 1000 * 60 * 60 * 24).toISOString(),
-        sender: {
-          username: 'system_accountant',
-          fullName: 'Kế toán SportHub',
-          phone: '028 7300 8888',
-          roles: ['ROLE_STAFF']
-        }
-      }
-    ]
-  });
-
-  const [supportConversationId, setSupportConversationId] = useState(101);
-  const [widgetMessages, setWidgetMessages] = useState([]);
-  const [newSupportMode, setNewSupportMode] = useState(false);
-  const [supportSubject, setSupportSubject] = useState('Đặt sân');
-
-  const activeConversation = supportConversations.find((item) => item.id === supportConversationId) || null;
-
-  function getSupportRoleLabel(roles = []) {
-    if (roles.includes('ADMIN') || roles.includes('ROLE_ADMIN')) return 'Admin';
-    if (roles.includes('STAFF') || roles.includes('ROLE_STAFF')) return 'Nhân viên hỗ trợ';
-    if (roles.includes('OWNER') || roles.includes('ROLE_OWNER')) return 'Chủ sân';
-    return 'Thành viên';
-  }
-
-  // Load tin nhắn tương ứng với cuộc hội thoại đang chọn
-  useEffect(() => {
-    if (supportConversationId && mockMessagesDb[supportConversationId]) {
-      setWidgetMessages(mockMessagesDb[supportConversationId]);
-    } else {
-      setWidgetMessages([]);
-    }
-  }, [supportConversationId, mockMessagesDb]);
-
-  const handleSelectSupportConversation = (conversationId) => {
-    const id = Number(conversationId);
-    setSupportConversationId(id);
-    setNewSupportMode(false);
-  };
-
-  const handleNewSupportConversation = () => {
-    setSupportConversationId(null);
-    setWidgetMessages([]);
-    setNewSupportMode(true);
-    setSupportSubject('Đặt sân');
-  };
-
   const handleOpenSupportChat = () => {
-    if (!isAuthenticated) {
-      navigate('/login');
-      return;
-    }
-    setChatWidgetOpen((v) => !v);
+    if (!getAuthClaims().isAuthenticated) { navigate('/login'); return; }
+    setChatWidgetOpen(value => !value);
   };
-
-  // Mock gửi tin nhắn và tự động phản hồi
-  const handleSendWidgetMsg = (e) => {
-    e.preventDefault();
-    const content = chatInput.trim();
-    if (!content) return;
-
-    let targetConvId = supportConversationId;
-
-    // Nếu đang tạo yêu cầu mới
-    if (!targetConvId) {
-      targetConvId = Date.now();
-      const newConv = {
-        id: targetConvId,
-        subject: supportSubject,
-        status: 'OPEN'
-      };
-      setSupportConversations((prev) => [newConv, ...prev]);
-      setSupportConversationId(targetConvId);
-      setNewSupportMode(false);
-    }
-
-    // Tạo tin nhắn của user
-    const userMsg = {
-      id: Date.now(),
-      content: content,
-      sentAt: new Date().toISOString(),
-      sender: {
-        username: username || 'current_user',
-        fullName: userProfile?.fullName || username,
-        roles: ['ROLE_USER']
-      }
-    };
-
-    setMockMessagesDb((prev) => ({
-      ...prev,
-      [targetConvId]: [...(prev[targetConvId] || []), userMsg]
-    }));
-    setChatInput('');
-
-    // Mock giả lập nhân viên trả lời sau 1 giây
-    setTimeout(() => {
-      const staffReply = {
-        id: Date.now() + 1,
-        content: `SportHub đã tiếp nhận yêu cầu về "${supportSubject}". Nhân viên phụ trách sẽ hỗ trợ bạn ngay lập tức!`,
-        sentAt: new Date().toISOString(),
-        sender: {
-          username: 'staff_hotline',
-          fullName: 'Lê Minh Trí (Trực ca)',
-          phone: '0903 999 888',
-          roles: ['ROLE_STAFF']
-        }
-      };
-
-      setMockMessagesDb((prev) => ({
-        ...prev,
-        [targetConvId]: [...(prev[targetConvId] || []), staffReply]
-      }));
-    }, 1000);
-  };
-
-  // =========================================================================
 
   const [isDark, setIsDark] = useState(() => {
     if (typeof window !== 'undefined') {
@@ -269,6 +141,7 @@ export function UserLayout({ children }) {
   }, [pathname]);
 
   const handleLogout = () => {
+    setChatWidgetOpen(false);
     localStorage.removeItem("accessToken");
     localStorage.removeItem("user");
     navigate("/login");
@@ -307,6 +180,7 @@ export function UserLayout({ children }) {
                   )}
                 >
                   {item.title}
+                  {item.href === '/my-teams' && invitationBadge}
                 </Link>
               );
             })}
@@ -336,17 +210,8 @@ export function UserLayout({ children }) {
                   onClick={() => setUserMenuOpen((v) => !v)}
                   className="flex items-center gap-2 rounded-full p-1 hover:bg-muted transition-colors cursor-pointer border border-border/60"
                 >
-                  {avatarUrl ? (
-                    <img
-                      src={avatarUrl}
-                      alt="Avatar"
-                      className="size-7 rounded-full object-cover border border-border"
-                    />
-                  ) : (
-                    <div className="flex size-7 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
-                      {username?.charAt(0)?.toUpperCase() || "A"}
-                    </div>
-                  )}
+                  <UserAvatar src={avatarUrl} name={currentDisplayName}
+                    className="size-7 rounded-full object-cover border border-border text-xs" />
 
                   <span className="text-xs font-bold hidden sm:inline-block max-w-[120px] truncate">
                     {currentDisplayName}
@@ -463,6 +328,7 @@ export function UserLayout({ children }) {
                       )}
                     >
                       {item.title}
+                      {item.href === '/my-teams' && invitationBadge}
                     </Link>
                   );
                 })}
@@ -489,114 +355,9 @@ export function UserLayout({ children }) {
       </main>
 
       {/* Footer */}
-      <div inert={mobileOpen}><UserFooter /></div>
+      <div inert={mobileOpen}><UserFooter onOpenSupport={() => { if (!getAuthClaims().isAuthenticated) navigate('/login'); else setChatWidgetOpen(true); }} /></div>
 
-      {/* FLOATING CHAT WIDGET POPUP OVERLAY */}
-      {chatWidgetOpen && (
-        <div inert={mobileOpen} className="fixed bottom-20 right-6 z-50 w-80 sm:w-96 rounded-2xl bg-card border border-border shadow-2xl overflow-hidden flex flex-col h-[480px] animate-in fade-in slide-in-from-bottom-5 duration-200">
-          <div className="p-3.5 bg-primary text-primary-foreground flex items-center justify-between shrink-0 shadow-sm">
-            <div className="flex items-center gap-2.5">
-              <div className="flex size-8 items-center justify-center rounded-full bg-white/20 font-bold text-white text-xs border border-white/30">AD</div>
-              <div>
-                <h4 className="font-bold text-xs leading-tight text-white">SportHub Support</h4>
-                <p className="text-[10px] text-white/80 flex items-center gap-1 font-medium"><span className="size-1.5 rounded-full bg-emerald-400" /> Trực tuyến hỗ trợ</p>
-              </div>
-            </div>
-
-            <button onClick={() => setChatWidgetOpen(false)} className="p-1 rounded-md hover:bg-white/10 text-white/90 hover:text-white transition cursor-pointer" title="Đóng">
-              <X className="size-4" />
-            </button>
-          </div>
-
-          <div className="border-b border-border bg-card p-2.5">
-            <div className="flex gap-2">
-              <select value={supportConversationId || ''} onChange={(e) => handleSelectSupportConversation(e.target.value)} className="min-w-0 flex-1 rounded-lg border border-border bg-background px-2 py-1.5 text-[11px]">
-                <option value="" disabled>Chọn yêu cầu hỗ trợ</option>
-                {supportConversations.map((conversation) => (
-                  <option key={conversation.id} value={conversation.id}>
-                    #{conversation.id} - {conversation.subject} - {conversation.status}
-                  </option>
-                ))}
-              </select>
-
-              <button type="button" onClick={handleNewSupportConversation} className="rounded-lg bg-primary px-2.5 py-1.5 text-[11px] font-bold text-primary-foreground cursor-pointer">
-                + Mới
-              </button>
-            </div>
-
-            {newSupportMode && (
-              <select value={supportSubject} onChange={(e) => setSupportSubject(e.target.value)} className="mt-2 w-full rounded-lg border border-border bg-background px-2 py-1.5 text-[11px]">
-                <option value="Đặt sân">Đặt sân</option>
-                <option value="Thanh toán">Thanh toán</option>
-                <option value="Mã giảm giá">Mã giảm giá</option>
-                <option value="Giải đấu">Giải đấu</option>
-                <option value="Tài khoản">Tài khoản</option>
-                <option value="Khác">Khác</option>
-              </select>
-            )}
-          </div>
-
-          <div className="flex-1 p-3.5 overflow-y-auto space-y-3 bg-muted/20 text-xs">
-            {widgetMessages.map((m) => {
-              const isUser = m.sender?.username === username;
-              const senderName = m.sender?.fullName || m.sender?.username || 'SportHub';
-
-              return (
-                <div key={m.id} className={cn('flex flex-col', isUser ? 'items-end' : 'items-start')}>
-                  <div className={cn('max-w-[82%] rounded-2xl px-3.5 py-2 text-xs shadow-sm leading-relaxed', isUser ? 'bg-primary text-primary-foreground rounded-br-none' : 'bg-card border border-border text-foreground rounded-bl-none')}>
-                    {m.content}
-                  </div>
-                  {!isUser && (
-                    <span className="text-[10px] text-muted-foreground mt-1 px-1">
-                      {senderName} - {m.sender?.phone || 'Chưa cập nhật SĐT'} - {getSupportRoleLabel(m.sender?.roles)}
-                    </span>
-                  )}
-                  <span className="text-[9px] text-muted-foreground font-mono mt-0.5 px-1">
-                    {m.sentAt ? new Date(m.sentAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : ''}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="px-3 py-1.5 bg-card border-t border-border/50 flex gap-1.5 overflow-x-auto text-[10px] shrink-0">
-            <button
-              onClick={() => setChatInput('Hỗ trợ đổi lịch sân bóng')}
-              className="px-2.5 py-1 rounded-full bg-muted hover:bg-primary/10 hover:text-primary transition shrink-0 font-medium cursor-pointer"
-            >
-              Hỏi đặt sân
-            </button>
-            <button
-              onClick={() => setChatInput('Kiểm tra thanh toán đơn SH20092601')}
-              className="px-2.5 py-1 rounded-full bg-muted hover:bg-primary/10 hover:text-primary transition shrink-0 font-medium cursor-pointer"
-            >
-              Hỗ trợ thanh toán
-            </button>
-          </div>
-
-          {activeConversation?.status === 'CLOSED' && !newSupportMode ? (
-            <div className="border-t border-border bg-card p-3 text-center">
-              <p className="text-xs text-muted-foreground">Yêu cầu này đã được đóng.</p>
-              <button type="button" onClick={handleNewSupportConversation} className="mt-2 text-xs font-bold text-primary hover:underline cursor-pointer">
-                Tạo yêu cầu hỗ trợ mới
-              </button>
-            </div>
-          ) : (
-            <form onSubmit={handleSendWidgetMsg} className="p-2.5 border-t border-border bg-card flex items-center gap-1.5 shrink-0">
-              <input
-                type="text"
-                placeholder={newSupportMode ? `Nhập nội dung về ${supportSubject}...` : 'Nhập tin nhắn...'}
-                value={chatInput}
-                onChange={(e) => setChatInput(e.target.value)}
-                className="flex-1 bg-muted/50 border border-border rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-1 focus:ring-primary text-foreground"
-              />
-              <button type="submit" className="flex size-8 items-center justify-center rounded-xl bg-primary text-primary-foreground hover:brightness-110 transition shrink-0 cursor-pointer shadow-sm">
-                <Send className="size-3.5" />
-              </button>
-            </form>
-          )}
-        </div>
-      )}
+      <SupportWidget open={chatWidgetOpen} onClose={() => setChatWidgetOpen(false)} inert={mobileOpen} />
 
       {/* Floating Messenger Button */}
       <button

@@ -44,10 +44,17 @@ public sealed class DatabaseMigrationTests
             "20261119082232_PersistCourtPricePeakHours",
             "20261119110000_PreserveUc07MatchOccupancy",
             "20261121120000_AddCourtBookingSchema",
+            "20261122120000_AddTournamentFormats",
+            "20261123082459_AddGoogleAuthentication",
+            "20261123130131_AddPasswordReset",
+            "20261124120000_AllowVoidExpiredUpcomingRankSeason",
+            "20261124123000_AddTournamentCancellationReason",
+            "20261126085235_AddSupportPolicyB",
             "20261127064707_AddPayOSPayments",
-            "20261127093647_AddReviewEditTimestamp"
+            "20261127093647_AddReviewEditTimestamp",
+            "20261128023345_AddSupportNotificationOutbox"
         }, context.Database.GetMigrations().Where(name => !name.EndsWith("_AddRankSeasonsAndSeasonResults") && !name.EndsWith("_AddSeasonEnrollmentsAndResultSequence") && !name.EndsWith("_AddSeasonEnrollmentActivationProof") && !name.EndsWith("_AddRankSeasonVoidLifecycle") && !name.EndsWith("_AddRankSeasonLifecycleAudits") && !name.EndsWith("_AddRankSeasonFinalizationAudit") && !name.EndsWith("_ManageSupplementalRankedSchema")));
-        Assert.Equal("20261127093647_AddReviewEditTimestamp", context.Database.GetMigrations().Last());
+        Assert.Equal("20261128023345_AddSupportNotificationOutbox", context.Database.GetMigrations().Last());
     }
 
     [Fact]

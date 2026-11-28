@@ -83,7 +83,7 @@ export default function UserHomePage() {
             ...v,
             id: v.id,
             name: v.name,
-            image: v.imageUrl || v.image || getDefaultVenueImage(v.name),
+            image: v.imageUrl || v.image || getDefaultVenueImage(),
             address: [v.address, v.ward, v.district, v.city].filter(Boolean).join(', ') || 'Chưa cập nhật địa chỉ',
             facilityList: getVenueActiveFacilityNames(v.id, v.description),
             rating: null,

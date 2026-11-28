@@ -36,13 +36,14 @@ public sealed class DevelopmentDemoAccountsTests
         {
             var user=users.Single(u=>u.Username==spec.Username);
             Assert.NotEqual(SharedDemoPassword,user.PasswordHash);
+            Assert.NotNull(user.PasswordHash);
             Assert.Equal(PasswordVerificationResult.Success,Hasher.VerifyHashedPassword(user,user.PasswordHash,SharedDemoPassword));
             Assert.Equal(ids[spec.Role],Assert.Single(user.UserRoles).RoleId);
             Assert.Equal(user.Id,user.Profile!.UserId);
         }
         Assert.Equal(20,DevelopmentSeeder.Accounts.Count);
-        Assert.Equal(43,await db.Permissions.CountAsync());Assert.Equal(before,await db.RolePermissions.CountAsync());
-        Assert.DoesNotContain(await db.RolePermissions.Select(r=>r.Permission.Name).ToListAsync(),
+        Assert.Equal(46,await db.Permissions.CountAsync());Assert.Equal(before,await db.RolePermissions.CountAsync());
+        Assert.DoesNotContain(await db.RolePermissions.Where(r=>r.Role.Name!="ADMIN").Select(r=>r.Permission.Name).ToListAsync(),
             p=>p is Permissions.ManageRankSeasons or Permissions.FinalizeRankSeasons);
         Assert.Empty(db.UserSportRanks);Assert.Empty(db.RankSeasons);Assert.Empty(db.UserSeasonRankResults);
         Assert.Empty(DevelopmentSeeder.BuildMissingDemoAccounts(users,ids,_=>throw new Exception("Existing credential lookup"),Hasher,Now));

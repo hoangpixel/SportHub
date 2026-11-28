@@ -15,6 +15,7 @@ public sealed record FinalizationPreview(int SeasonId,int SportId,string Name,st
     bool CandidateGatePassed,IReadOnlyList<string> Blockers,int? ExpectedSnapshotCount,long? TotalEloBefore,long? TotalEloAfter,
     string PolicyId,string EvidenceFingerprint,DateTime CapturedAtUtc,int Total,int Page,int Size,IReadOnlyList<FinalizationPlayer> Items)
 {
+    public int MatchParticipantCount { get; init; }
     public bool ProductionFinalizeEnabled=>false;
     public bool ControlledFinalizeEnabled { get; init; }
     public bool CanFinalize { get; init; }
@@ -37,8 +38,7 @@ public sealed class SeasonFinalizationInspector(AppDbContext context,MatchEviden
         await using var snapshot=await ReadOnlyInspectionTransaction.BeginAsync(context,token);
         var season=await context.RankSeasons.AsNoTracking().SingleOrDefaultAsync(s=>s.Id==id,token)??throw new KeyNotFoundException("Season does not exist.");
         var captured=await CaptureAsync(season,page,size,token,closeIfActive:complete);
-        var enabled=runtime?.ControlledEnabled==true && runtime.SeasonIds.Contains(season.Id)
-            && (runtime.ManualSportId is null || runtime.ManualSportId==season.SportId);
+        var enabled=runtime?.Allows(season.Id,season.SportId)==true;
         var authorized=await SeasonFinalizationAuthorization.HasAsync(context,actor,Permissions.FinalizeRankSeasons,token);
         return captured with {
             ControlledFinalizeEnabled=enabled,RuntimeMode=enabled?runtime!.Mode:"Disabled",
@@ -75,6 +75,8 @@ public sealed class SeasonFinalizationInspector(AppDbContext context,MatchEviden
             Ranks=ranks.Select(r=>new{r.Id,r.UserId,r.SportId,r.RatingPoints,r.RankTier,r.RankedMatches,r.Wins,r.Losses,r.Draws,r.UpdatedAt}),
             Enrollments=enrolled.Select(e=>new{e.Id,e.UserId,e.SportId,e.SeasonId,e.UserSportRankId,e.ActivationVersion,e.InitialRating,e.InitialRankTier,e.BaselineRankedMatches,e.BaselineWins,e.BaselineLosses,e.BaselineDraws,e.EnrollmentSource,e.EnrolledAt,e.CreatedAt}),Matches=evidence});
         var bound=records.Where(m=>m.SeasonId==season.Id).ToArray();
+        var participantCount = bound.SelectMany(match => graph[match.Id].History)
+            .Select(participant => participant.UserId).Distinct().Count();
         if(closeIfActive && season.Status==RankSeasonStatus.ACTIVE && now>=season.EndAt && season.EnrollmentActivatedAt is not null)
             season=season.ProjectClosing(now);
         var blockers=new List<string>();
@@ -93,6 +95,7 @@ public sealed class SeasonFinalizationInspector(AppDbContext context,MatchEviden
         }
         var rows=plan?.Snapshots.Select(r=>new FinalizationPlayer(r.UserId,r.FinalRating,r.FinalTier.ToString(),r.FinalPosition,r.RankedMatches,r.Wins,r.Losses,r.Draws,r.NextSeasonInitialRating)).ToArray()??[];
         return new(season.Id,season.SportId,season.Name,observed.Status.ToString(),observed.Version,ranks.Count,bound.Count(m=>m.Status=="COMPLETED"),bound.Count(m=>m.Status!="COMPLETED"),blockers.Count==0,
-            blockers,plan?.Snapshots.Count,plan is null?null:rows.Sum(r=>(long)r.FinalRating),plan is null?null:rows.Sum(r=>(long)r.NextSeasonInitialRating),RankSeasonFinalizationAudit.Policy,fingerprint,now,rows.Length,page,size,rows.Skip((page-1)*size).Take(size).ToArray());
+            blockers,plan?.Snapshots.Count,plan is null?null:rows.Sum(r=>(long)r.FinalRating),plan is null?null:rows.Sum(r=>(long)r.NextSeasonInitialRating),RankSeasonFinalizationAudit.Policy,fingerprint,now,rows.Length,page,size,rows.Skip((page-1)*size).Take(size).ToArray())
+            { MatchParticipantCount = participantCount };
     }
 }

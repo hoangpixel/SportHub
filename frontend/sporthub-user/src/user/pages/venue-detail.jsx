@@ -43,7 +43,7 @@ export default function UserVenueDetailPage() {
             ...v,
             id: v.id,
             name: v.name,
-            image: v.imageUrl || v.image || getDefaultVenueImage(v.name),
+            image: v.imageUrl || v.image || getDefaultVenueImage(),
             description: cleanDesc,
             rawDescription: v.description || '',
             address: [v.address, v.ward, v.district, v.city].filter(Boolean).join(', ') || 'Chưa cập nhật địa chỉ',
@@ -65,7 +65,7 @@ export default function UserVenueDetailPage() {
               venueId: c.venueId,
               sportId: c.sportId,
               name: c.name,
-              image: c.imageUrl || getDefaultCourtImage(c.sportId, sportsRes.status === 'fulfilled' ? sportsRes.value : [], c.name),
+              image: c.imageUrl || getDefaultCourtImage(),
               indoor: (c.courtType || '').toLowerCase().includes('trong nhà'),
               capacity: c.capacity ? `${c.capacity} người` : 'Chưa cập nhật',
               minPrice: c.minPrice,
@@ -108,7 +108,7 @@ export default function UserVenueDetailPage() {
           return {
             ...prev,
             name: latestVenue.name || prev.name,
-            image: latestVenue.imageUrl || latestVenue.image || getDefaultVenueImage(latestVenue.name),
+            image: latestVenue.imageUrl || latestVenue.image || getDefaultVenueImage(),
             description: cleanDesc,
             rawDescription: latestVenue.description || '',
             address: [latestVenue.address, latestVenue.ward, latestVenue.district, latestVenue.city].filter(Boolean).join(', ') || prev.address,
@@ -187,7 +187,7 @@ export default function UserVenueDetailPage() {
               src={venue.image}
               alt={venue.name}
               className="size-full object-cover"
-              onError={(e) => { e.currentTarget.src = '/images/venue-football.png'; }}
+              onError={(e) => { if (!e.currentTarget.src.endsWith(getDefaultVenueImage())) e.currentTarget.src = getDefaultVenueImage(); }}
             />
             <div className="absolute top-4 left-4 bg-black/70 backdrop-blur-md rounded-full px-3 py-1 text-xs font-bold text-white border border-white/20">
               PLAY MOVE BELONG
@@ -264,7 +264,7 @@ export default function UserVenueDetailPage() {
                         src={court.image}
                         alt={court.name}
                         className="size-full object-cover transition-transform duration-300 group-hover:scale-105"
-                        onError={(e) => { e.currentTarget.src = '/images/venue-football.png'; }}
+                        onError={(e) => { if (!e.currentTarget.src.endsWith(getDefaultCourtImage())) e.currentTarget.src = getDefaultCourtImage(); }}
                       />
                     </div>
                     <CardContent className="p-4 space-y-3">

@@ -44,7 +44,7 @@ public sealed class RankSeasonVoidService(AppDbContext context, TimeProvider clo
             var audit = await context.RankSeasonVoidAudits.AsNoTracking().SingleOrDefaultAsync(a => a.SeasonId == seasonId, token);
             if (season.Status == RankSeasonStatus.VOIDED)
                 return !await AuthorizeLocked() ? new(false, "Forbidden", seasonId) : audit is not null && audit.Matches(season) ? new(true, "AlreadyVoided", seasonId, audit.Id, audit.VoidedAt, season.Version) : new(false, "IntegrityConflict", seasonId);
-            if (season.Status != RankSeasonStatus.CLOSING || audit is not null) return new(false, "InvalidState", seasonId);
+            if (season.Status is not (RankSeasonStatus.UPCOMING or RankSeasonStatus.CLOSING) || audit is not null) return new(false, "InvalidState", seasonId);
             var now = SeasonEnrollmentService.UtcNow(clock);
             if (now < season.EndAt) return new(false, "SeasonNotEnded", seasonId);
             var evidence = await EmptySeasonVoidEvidence.AssessAsync(context, season, token);

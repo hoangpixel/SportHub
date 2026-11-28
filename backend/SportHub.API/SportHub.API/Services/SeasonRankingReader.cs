@@ -9,7 +9,10 @@ public sealed record SeasonPage<T>(int Total, int Page, int Size, IReadOnlyList<
 public sealed record PublicRankSeason(int Id, int SportId, string SportName, int SeasonNumber, string Name,
     string Status, DateTime StartAt, DateTime EndAt, DateTime? ClosedAt);
 public sealed record SeasonStanding(int UserId, int Position, int RatingPoints, string RankTier,
-    int RankedMatches, int Wins, int Losses, int Draws, int? NextSeasonInitialRating = null);
+    int RankedMatches, int Wins, int Losses, int Draws, int? NextSeasonInitialRating = null)
+{
+    public string? PlayerName { get; init; }
+}
 public sealed record SeasonLeaderboard(PublicRankSeason? Season, string DataStatus, string Sort,
     int Total, int Page, int Size, IReadOnlyList<SeasonStanding> Items);
 public sealed record OwnSeasonRank(PublicRankSeason Season, string DataStatus, SeasonStanding? Current,
@@ -106,7 +109,8 @@ public sealed class SeasonRankingReader(AppDbContext context)
             var total = await query.CountAsync(token);
             // (SeasonId, FinalPosition) is unique; the immutable position is already a total order.
             var results = await query.OrderBy(r => r.FinalPosition).Skip((page - 1) * size).Take(size).ToListAsync(token);
-            return new(view, total == 0 ? "SNAPSHOT_UNAVAILABLE" : "FINAL", "FinalPosition ASC", total, page, size, results.Select(Final).ToArray());
+            return new(view, total == 0 ? "SNAPSHOT_UNAVAILABLE" : "FINAL", "FinalPosition ASC", total, page, size,
+                await WithPlayerNames(results.Select(Final).ToArray(), token));
         }
         if (season.Status is not (RankSeasonStatus.ACTIVE or RankSeasonStatus.CLOSING))
             return new(view, season.Status == RankSeasonStatus.VOIDED ? "VOIDED_NO_ACHIEVEMENT" : "SCHEDULED", CurrentSort, 0, page, size, []);
@@ -117,7 +121,17 @@ public sealed class SeasonRankingReader(AppDbContext context)
         var users = rows.Select(r => r.UserId).ToArray();
         var baselines = await context.UserSeasonEnrollments.AsNoTracking().Where(e => e.SeasonId == season.Id && users.Contains(e.UserId)).ToDictionaryAsync(e => e.UserId, token);
         return new(view, season.Status == RankSeasonStatus.CLOSING ? "PROVISIONAL_CLOSING" : "CURRENT", CurrentSort, count, page, size,
-            rows.Select((r, i) => Current(season, r, baselines[r.UserId], (page - 1) * size + i + 1)).ToArray());
+            await WithPlayerNames(rows.Select((r, i) => Current(season, r, baselines[r.UserId], (page - 1) * size + i + 1)).ToArray(), token));
+    }
+    private async Task<SeasonStanding[]> WithPlayerNames(SeasonStanding[] rows, CancellationToken token)
+    {
+        if (rows.Length == 0) return rows;
+        var ids = rows.Select(row => row.UserId).ToArray();
+        var names = await context.Users.AsNoTracking().Where(user => ids.Contains(user.Id))
+            .Select(user => new { user.Id, user.Username, FullName = user.Profile == null ? null : user.Profile.FullName })
+            .ToDictionaryAsync(user => user.Id,
+                user => string.IsNullOrWhiteSpace(user.FullName) ? user.Username : user.FullName.Trim(), token);
+        return rows.Select(row => row with { PlayerName = names.GetValueOrDefault(row.UserId) }).ToArray();
     }
     public async Task<SeasonPage<OwnSeasonRank>> MineAsync(int userId, int? sportId, int page, int size, CancellationToken token)
     {

@@ -47,7 +47,7 @@ export function CompletionActions({data:p,sportName,loading,error,busy,intent,on
   const Icon=busy?LoaderCircle:state.disabled?CircleHelp:ShieldCheck;
   return <section aria-label="Hoàn tất mùa giải" aria-busy={busy||loading} className={`min-w-0 rounded-2xl border p-5 sm:p-6 ${state.disabled?'bg-muted/20':'border-primary/30 bg-primary/5'}`}>
     <div className="flex items-start gap-3"><span className="rounded-xl border bg-background p-2.5"><Flag className="size-5 text-foreground" aria-hidden="true"/></span><div className="min-w-0 flex-1"><h2 className="text-xl font-bold tracking-tight sm:text-2xl">Hoàn tất mùa giải</h2><p className="mt-1 break-words font-medium [overflow-wrap:anywhere]">{p.name}</p><div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground"><span>{sportName||`Môn #${p.sportId}`}</span><SeasonStatus status={p.status}/></div></div></div>
-    <dl className="my-5 grid grid-cols-1 gap-3 min-[380px]:grid-cols-3">{[['Người chơi',p.playerCount],['Trận hoàn tất',p.completedMatchCount],['Snapshot dự kiến',p.expectedSnapshotCount]].map(([label,value])=><div key={label} className="rounded-xl border bg-background/80 p-3"><dt className="text-xs font-medium text-muted-foreground sm:text-sm">{label}</dt><dd className="mt-1 text-2xl font-bold tabular-nums">{value??'Chưa xác định'}</dd></div>)}</dl>
+    <dl className="my-5 grid grid-cols-1 gap-3 min-[380px]:grid-cols-3">{[['Người đã tham gia trận',p.matchParticipantCount],['Trận hoàn tất',p.completedMatchCount],['Snapshot dự kiến',p.expectedSnapshotCount]].map(([label,value])=><div key={label} className="rounded-xl border bg-background/80 p-3"><dt className="text-xs font-medium text-muted-foreground sm:text-sm">{label}</dt><dd className="mt-1 text-2xl font-bold tabular-nums">{value??'Chưa xác định'}</dd></div>)}</dl>
     <div className="flex flex-col gap-4 border-t pt-4 xl:flex-row xl:items-center xl:justify-between"><div className="min-w-0 space-y-1"><p id="completion-action-status" role="status" className="flex items-center gap-2 font-semibold"><Icon className={`size-4 shrink-0 ${busy?'animate-spin motion-reduce:animate-none':''}`} aria-hidden="true"/>{state.title}</p>{state.reason&&<p id="completion-action-reason" className="max-w-2xl text-sm leading-relaxed text-muted-foreground">{state.reason}</p>}</div>{!terminal&&<Button size="lg" variant={state.disabled?'outline':'default'} className="h-auto min-h-12 w-full gap-2 whitespace-normal px-5 py-3 text-left text-base font-semibold motion-reduce:transition-none xl:w-auto" disabled={state.disabled} aria-describedby={`completion-action-status${state.reason?' completion-action-reason':''}`} onClick={onConfirm}><Flag className="size-5" aria-hidden="true"/>Kết thúc mùa giải &amp; Reset Elo 50%</Button>}</div>
   </section>;
 }
@@ -64,7 +64,7 @@ export function previewState(p) {
 }
 export function PreviewKpiSummary({data = {}, loading = false, error = null}) {
   const metrics = [
-    {key:'playerCount', label:'Người chơi', Icon:Users},
+    {key:'matchParticipantCount', label:'Người đã tham gia trận', Icon:Users},
     {key:'completedMatchCount', label:'Trận hoàn tất', Icon:CircleCheck},
     {key:'pendingMatchCount', label:'Trận chưa hoàn tất', Icon:Clock3},
     {key:'expectedSnapshotCount', label:'Số bản ghi thành tích cuối mùa dự kiến', Icon:Files},

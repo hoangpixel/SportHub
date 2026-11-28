@@ -86,6 +86,7 @@ namespace SportHub.API.Helpers
         public const string ViewTournaments = "VIEW_TOURNAMENTS";
         public const string RegisterTournament = "REGISTER_TOURNAMENT";
         public const string ManageTournaments = "MANAGE_TOURNAMENTS";
+        public const string DeleteTournaments = "DELETE_TOURNAMENTS";
 
         // ==============================
         // MATCH
@@ -100,6 +101,8 @@ namespace SportHub.API.Helpers
         // ==============================
         public const string ViewSupport = "VIEW_SUPPORT";
         public const string ManageSupport = "MANAGE_SUPPORT";
+        public const string ViewGeneralSupport = "VIEW_GENERAL_SUPPORT";
+        public const string ManageGeneralSupport = "MANAGE_GENERAL_SUPPORT";
 
         // ==============================
         // ALL PERMISSIONS
@@ -166,6 +169,7 @@ namespace SportHub.API.Helpers
             ViewTournaments,
             RegisterTournament,
             ManageTournaments,
+            DeleteTournaments,
 
             // Match
             ViewMatches,
@@ -175,7 +179,9 @@ namespace SportHub.API.Helpers
 
             // Support
             ViewSupport,
-            ManageSupport
+            ManageSupport,
+            ViewGeneralSupport,
+            ManageGeneralSupport
         };
     }
 }

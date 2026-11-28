@@ -237,6 +237,8 @@ namespace SportHub.API.Services
                 Username = user.Username,
                 Email = user.Email,
                 FullName = user.Profile?.FullName,
+                HasPassword = !string.IsNullOrEmpty(user.PasswordHash),
+                GoogleLinked = user.AuthProviders.Any(p => p.Provider == UserAuthProvider.Google),
                 Phone = user.Profile?.Phone,
                 Gender = user.Profile?.Gender,
                 DateOfBirth = user.Profile?.DateOfBirth,
@@ -307,33 +309,26 @@ namespace SportHub.API.Services
         public async Task<bool> ChangePasswordAsync(int userId, ChangePasswordRequest request)
         {
             RequestValidation.Validate(request);
-            var user = await _userRepository.GetByIdAsync(userId);
-            if (user == null) return false;
-
-            var verifyResult = _passwordHasher.VerifyHashedPassword(
-                user,
-                user.PasswordHash,
-                request.OldPassword
-            );
-
-            if (verifyResult == PasswordVerificationResult.Failed)
+            return await _userRepository.ChangeCredentialAsync(userId, user =>
             {
-                throw new ArgumentException("Mật khẩu hiện tại không chính xác.");
-            }
-
-            if (request.OldPassword == request.NewPassword)
-            {
-                throw new ArgumentException("Mật khẩu mới phải khác mật khẩu hiện tại.");
-            }
-
-            user.PasswordHash = _passwordHasher.HashPassword(
-                user,
-                request.NewPassword
-            );
-
-            user.UpdatedAt = DateTime.Now;
-            await _userRepository.SaveChangesAsync();
-            return true;
+                if (user.Status != UserStatus.Active) throw new ArgumentException("Tài khoản hiện không hoạt động.");
+                if (user.PasswordHash is null)
+                {
+                    var identities = user.AuthProviders.Where(p => p.Provider == UserAuthProvider.Google).ToList();
+                    if (identities.Count != 1 || string.IsNullOrWhiteSpace(identities[0].ProviderSubject))
+                        throw new ArgumentException("Tài khoản chưa có phương thức xác thực hợp lệ.");
+                }
+                else
+                {
+                    if (string.IsNullOrWhiteSpace(request.OldPassword) || string.IsNullOrEmpty(user.PasswordHash) ||
+                        _passwordHasher.VerifyHashedPassword(user, user.PasswordHash, request.OldPassword) == PasswordVerificationResult.Failed)
+                        throw new ArgumentException("Mật khẩu hiện tại không chính xác.");
+                    if (_passwordHasher.VerifyHashedPassword(user, user.PasswordHash, request.NewPassword) != PasswordVerificationResult.Failed)
+                        throw new ArgumentException("Mật khẩu mới phải khác mật khẩu hiện tại.");
+                }
+                user.PasswordHash = _passwordHasher.HashPassword(user, request.NewPassword);
+                user.UpdatedAt = DateTime.UtcNow;
+            });
         }
 
         // Cập nhật URL ảnh đại diện của người dùng

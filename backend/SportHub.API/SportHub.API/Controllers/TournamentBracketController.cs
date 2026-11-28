@@ -53,23 +53,33 @@ public class TournamentBracketController(TournamentBracketStore store) : Control
         var bracket = await store.GetBracketAsync(id);
         return Ok(new
         {
-            message = "Sinh nhánh đấu Single Elimination 8 đội thành công.",
+            message = "Đã sinh lịch thi đấu.",
             bracket
         });
+    }
+
+    [HttpGet("tournaments/{id:int}/standings")]
+    public async Task<IActionResult> GetStandings(int id)
+    {
+        var tournament = await store.GetTournamentByIdAsync(id);
+        if (tournament is null) return NotFound();
+        return Ok(await store.GetRoundRobinStandingsAsync(id));
     }
 
     [Authorize(Policy = Permissions.ManageMatches)]
     [HttpPut("matches/{id:int}/schedule")]
     public async Task<IActionResult> ScheduleMatch(int id, [FromBody] ScheduleMatchRequest request)
     {
-        var (success, error) = await store.ScheduleMatchAsync(id, request.CourtId, request.ScheduledStartAt, request.ScheduledEndAt, GetCurrentUserId());
-        if (!success)
+        var (status, error) = await store.ScheduleMatchAsync(id, request.CourtId, request.ScheduledStartAt, request.ScheduledEndAt, GetCurrentUserId());
+        return status switch
         {
-            if (error == "Forbidden") return Forbid();
-            if (error == "OccupancyUnknown") return StatusCode(503, new { message = CourtUsageReader.UnavailableMessage });
-            return Conflict(new { message = error });
-        }
-        return Ok(new { message = "Xếp lịch sân cho trận đấu thành công." });
+            200 => Ok(new { message = "Xếp lịch sân cho trận đấu thành công." }),
+            400 => BadRequest(new { message = error }),
+            403 => Forbid(),
+            503 => StatusCode(503, new { message = CourtUsageReader.UnavailableMessage }),
+            404 => NotFound(new { message = error }),
+            _ => Conflict(new { message = error })
+        };
     }
 
     [Authorize(Policy = Permissions.ManageMatches)]

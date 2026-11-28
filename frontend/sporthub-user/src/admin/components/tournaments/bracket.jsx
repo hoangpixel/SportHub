@@ -1,156 +1,117 @@
-import { Trophy, Radio, MapPin, Calendar, Clock, Award } from 'lucide-react';
-import { findTeam, matches as mockMatches, tournamentRounds as mockRounds } from '@/services/mock-data';
+import { useEffect, useRef, useState } from 'react';
+import { Trophy, Radio, MapPin, Clock, Shield } from 'lucide-react';
 import { cn } from '@/services/utils';
 
-export function Bracket({ tournamentId, bracketRounds, onSelectMatch, allowMock = true }) {
-    // If real bracket rounds are provided from API, use them. Otherwise fallback to mock data.
-    let rounds = [];
-    if (bracketRounds && bracketRounds.length > 0) {
-        rounds = bracketRounds.slice().sort((a, b) => a.roundNumber - b.roundNumber);
-    } else if (allowMock && tournamentId) {
-        rounds = mockRounds.filter((r) => r.tournamentId === tournamentId).sort((a, b) => a.order - b.order);
-    }
-
-    const getRoundMatches = (round) => {
-        if (round.matches && round.matches.length > 0) {
-            return round.matches.slice().sort((a, b) => a.matchNumber - b.matchNumber);
+function BracketConnectors({ bracketRef, matches }) {
+    const [paths, setPaths] = useState([]);
+    useEffect(() => {
+        const bracket = bracketRef.current;
+        if (!bracket) return;
+        const cards = new Map([...bracket.querySelectorAll('[data-bracket-match]')]
+            .map(card => [card.dataset.bracketMatch, card]));
+        function measure() {
+            const origin = bracket.getBoundingClientRect();
+            setPaths(matches.flatMap(match => {
+                const card = cards.get(String(match.id));
+                const target = match.nextMatchId == null ? null : cards.get(String(match.nextMatchId));
+                if (!card || !target) return [];
+                const a = card.getBoundingClientRect();
+                const b = target.getBoundingClientRect();
+                if (a.left === b.left) return [];
+                const forward = a.left < b.left;
+                const x1 = (forward ? a.right : a.left) - origin.left;
+                const x2 = (forward ? b.left : b.right) - origin.left;
+                const y1 = a.top + a.height / 2 - origin.top;
+                const y2 = b.top + b.height / 2 - origin.top;
+                const middle = (x1 + x2) / 2;
+                return [{ id: match.id, d: `M ${x1} ${y1} H ${middle} V ${y2} H ${x2}` }];
+            }));
         }
-        return allowMock ? mockMatches.filter(m => m.roundId === round.id).sort((a, b) => a.matchOrder - b.matchOrder) : [];
-    };
-
-    const finalRound = rounds[rounds.length - 1];
-    const sfRound = rounds[rounds.length - 2];
-    const qfRound = rounds[rounds.length - 3];
-
-    const finalMatch = finalRound ? getRoundMatches(finalRound)[0] : null;
-    const sfMatches = sfRound ? getRoundMatches(sfRound) : [];
-    const qfMatches = qfRound ? getRoundMatches(qfRound) : [];
-
-    const leftQf = qfMatches.slice(0, Math.ceil(qfMatches.length / 2));
-    const rightQf = qfMatches.slice(Math.ceil(qfMatches.length / 2));
-
-    const leftSf = sfMatches.slice(0, Math.ceil(sfMatches.length / 2));
-    const rightSf = sfMatches.slice(Math.ceil(sfMatches.length / 2));
-
-    return (
-        <div className="overflow-x-auto bg-transparent p-4 md:p-8 min-h-[520px] flex items-center justify-center text-foreground select-none">
-            <div className="flex min-w-[960px] items-stretch justify-center gap-0">
-                {/* --- TRÁI: TỨ KẾT --- */}
-                {qfRound && (
-                    <div className="flex flex-col justify-around gap-6 w-[250px] px-4 py-4">
-                        <div className="text-center font-bold text-xs uppercase tracking-wider text-muted-foreground pb-2">
-                            {qfRound.name || 'Tứ kết'} (Nhánh A)
-                        </div>
-                        {leftQf.map((m, i) => (
-                            <div key={m.id} className="relative">
-                                <MatchCard match={m} onSelect={() => onSelectMatch?.(m)} />
-                                {/* Đường nối sang Bán kết */}
-                                <div className={cn(
-                                    "absolute -right-[20px] w-[20px] border-r-[3px] border-slate-300 dark:border-slate-600",
-                                    i % 2 === 0 ? "top-1/2 bottom-[-50%] border-t-[3px] rounded-tr-lg" : "bottom-1/2 top-[-50%] border-b-[3px] rounded-br-lg"
-                                )} />
-                            </div>
-                        ))}
-                    </div>
-                )}
-
-                {/* --- TRÁI: BÁN KẾT --- */}
-                {sfRound && (
-                    <div className="flex flex-col justify-around gap-6 w-[250px] px-4 py-4">
-                        <div className="text-center font-bold text-xs uppercase tracking-wider text-muted-foreground pb-2">
-                            {sfRound.name || 'Bán kết'} 1
-                        </div>
-                        {leftSf.map((m) => (
-                            <div key={m.id} className="relative">
-                                <div className="absolute -left-[20px] top-1/2 w-[20px] border-t-[3px] border-slate-300 dark:border-slate-600" />
-                                <MatchCard match={m} onSelect={() => onSelectMatch?.(m)} />
-                                <div className="absolute -right-[20px] top-1/2 w-[20px] border-t-[3px] border-slate-300 dark:border-slate-600" />
-                            </div>
-                        ))}
-                    </div>
-                )}
-
-                {/* --- CHUNG KẾT (TRUNG TÂM) --- */}
-                {finalRound && (
-                    <div className="flex flex-col justify-center items-center w-[300px] px-4 py-4 relative z-10">
-                        <div className="absolute -top-14 flex flex-col items-center">
-                            <Trophy className="size-14 text-amber-500 drop-shadow-[0_0_15px_rgba(245,158,11,0.5)] animate-bounce" />
-                            <span className="font-black text-sm tracking-widest text-amber-600 dark:text-amber-400 uppercase">CHAMPIONSHIP</span>
-                        </div>
-                        <div className="relative w-full">
-                            <div className="absolute -left-[20px] top-1/2 w-[20px] border-t-[3px] border-slate-300 dark:border-slate-600" />
-                            {finalMatch ? (
-                                <MatchCard match={finalMatch} isFinal onSelect={() => onSelectMatch?.(finalMatch)} />
-                            ) : (
-                                <div className="h-24 w-full border-[3px] border-dashed border-slate-300 dark:border-slate-600 rounded-lg flex items-center justify-center text-muted-foreground font-semibold bg-card relative z-20">
-                                    Chưa xác định
-                                </div>
-                            )}
-                            <div className="absolute -right-[20px] top-1/2 w-[20px] border-t-[3px] border-slate-300 dark:border-slate-600" />
-                        </div>
-                    </div>
-                )}
-
-                {/* --- PHẢI: BÁN KẾT --- */}
-                {sfRound && (
-                    <div className="flex flex-col justify-around gap-6 w-[250px] px-4 py-4">
-                        <div className="text-center font-bold text-xs uppercase tracking-wider text-muted-foreground pb-2">
-                            {sfRound.name || 'Bán kết'} 2
-                        </div>
-                        {rightSf.map((m) => (
-                            <div key={m.id} className="relative">
-                                <div className="absolute -left-[20px] top-1/2 w-[20px] border-t-[3px] border-slate-300 dark:border-slate-600" />
-                                <MatchCard match={m} isRightSide onSelect={() => onSelectMatch?.(m)} />
-                                <div className="absolute -right-[20px] top-1/2 w-[20px] border-t-[3px] border-slate-300 dark:border-slate-600" />
-                            </div>
-                        ))}
-                    </div>
-                )}
-
-                {/* --- PHẢI: TỨ KẾT --- */}
-                {qfRound && (
-                    <div className="flex flex-col justify-around gap-6 w-[250px] px-4 py-4">
-                        <div className="text-center font-bold text-xs uppercase tracking-wider text-muted-foreground pb-2">
-                            {qfRound.name || 'Tứ kết'} (Nhánh B)
-                        </div>
-                        {rightQf.map((m, i) => (
-                            <div key={m.id} className="relative">
-                                <div className={cn(
-                                    "absolute -left-[20px] w-[20px] border-l-[3px] border-slate-300 dark:border-slate-600",
-                                    i % 2 === 0 ? "top-1/2 bottom-[-50%] border-t-[3px] rounded-tl-lg" : "bottom-1/2 top-[-50%] border-b-[3px] rounded-bl-lg"
-                                )} />
-                                <MatchCard match={m} isRightSide onSelect={() => onSelectMatch?.(m)} />
-                            </div>
-                        ))}
-                    </div>
-                )}
-            </div>
-        </div>
-    );
+        measure();
+        if (typeof ResizeObserver === 'undefined') return;
+        const observer = new ResizeObserver(measure);
+        observer.observe(bracket);
+        cards.forEach(card => observer.observe(card));
+        return () => observer.disconnect();
+    }, [bracketRef, matches]);
+    return <svg aria-hidden="true" className="pointer-events-none absolute inset-0 size-full text-slate-400/80 dark:text-slate-500">
+        {paths.map(path => <path key={path.id} d={path.d} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />)}
+    </svg>;
 }
 
-function MatchCard({ match, isFinal, isRightSide, onSelect }) {
-    if (!match) return null;
+const orderedMatches = round => (round?.matches ?? []).slice().sort((a, b) => a.matchNumber - b.matchNumber);
 
-    // Resolve team names
-    let homeName = '--';
-    let awayName = '--';
+export function Bracket({ bracketRounds, onSelectMatch }) {
+    const bracketRef = useRef(null);
+    const rounds = bracketRounds.slice().sort((a, b) => a.roundNumber - b.roundNumber);
+    const finalRound = rounds.at(-1);
+    const finalMatches = orderedMatches(finalRound).filter(match => !match.isThirdPlace);
+    const thirdPlaces = rounds.flatMap(orderedMatches).filter(match => match.isThirdPlace);
+    const onMatch = match => onSelectMatch && (() => onSelectMatch(match));
+    const allMatches = rounds.flatMap(orderedMatches);
 
-    if (match.team1Name || match.team2Name) {
-        homeName = match.team1Name || 'Chờ xác định';
-        awayName = match.team2Name || 'Chờ xác định';
-    } else {
-        const home = match.homeTeamId ? findTeam(match.homeTeamId) : null;
-        const away = match.awayTeamId ? findTeam(match.awayTeamId) : null;
-        homeName = home ? (home.shortName || home.name) : 'Chờ xác định';
-        awayName = away ? (away.shortName || away.name) : 'Chờ xác định';
+    const card = (match, isFinal = false) => <div key={match.id} data-bracket-match={match.id} className="relative">
+        <MatchCard match={match} isFinal={isFinal} onSelect={onMatch(match)} />
+    </div>;
+
+    function column(key, label, matches) {
+        return <section key={key} className="flex w-[250px] shrink-0 flex-col gap-5 px-4 py-4">
+            <h3 className="text-center text-xs font-bold uppercase tracking-wide text-muted-foreground">{label}</h3>
+            <div className="flex flex-1 flex-col justify-around gap-5">{matches.map(match => card(match))}</div>
+        </section>;
     }
 
-    const homeScore = match.team1Score ?? match.homeScore ?? null;
-    const awayScore = match.team2Score ?? match.awayScore ?? null;
+    if (!allMatches.length) return <p className="p-6 text-sm text-muted-foreground">Chưa có trận đấu.</p>;
 
-    const isLive = match.status === 'live' || match.status === 'IN_PROGRESS';
-    const isFinished = match.status === 'finished' || match.status === 'COMPLETED';
+    const semi = rounds.at(-2);
+    const quarter = rounds.at(-3);
+    const semis = orderedMatches(semi).filter(match => !match.isThirdPlace);
+    const quarters = orderedMatches(quarter).filter(match => !match.isThirdPlace);
+    const leftSemi = semis.filter(match => match.nextMatchSlot === 'TEAM1');
+    const leftQuarter = quarters.filter(match => leftSemi.some(next => next.id === match.nextMatchId));
+
+    return <div className="min-w-0 max-w-full text-foreground">
+        <div className="overflow-x-auto p-4 sm:p-6" role="region" aria-label="Sơ đồ nhánh đấu" tabIndex={0}>
+            <div ref={bracketRef} className={cn('relative mx-auto flex justify-center',
+                rounds.length > 1 && 'min-h-[420px] w-max min-w-full')}>
+                <BracketConnectors bracketRef={bracketRef} matches={allMatches} />
+                {rounds.length > 3 ? rounds.map(round => column(round.id, round.name,
+                    orderedMatches(round).filter(match => !match.isThirdPlace))) : <>
+                    {quarter && column('quarter-left', quarter.name + ' (Nhánh A)', leftQuarter)}
+                    {semi && column('semi-left', semi.name + ' 1', leftSemi)}
+                    <section className={cn('relative flex min-w-0 flex-col items-center justify-start gap-5 py-4',
+                        rounds.length > 1 ? 'w-[280px] shrink-0 px-4' : 'w-full max-w-xs')}>
+                        <div className="flex flex-col items-center gap-2">
+                            <Trophy className="size-12 animate-bounce text-amber-500 drop-shadow-[0_0_15px_rgba(245,158,11,0.5)] motion-reduce:animate-none" />
+                            <h3 className="text-center text-sm font-black uppercase tracking-widest text-amber-600 dark:text-amber-400">{finalRound.name || 'Chung kết'}</h3>
+                        </div>
+                        <div className="w-full space-y-3">
+                            {finalMatches.length ? finalMatches.map(match => card(match, true))
+                                : <p className="rounded-lg border border-dashed bg-card p-5 text-center text-sm text-muted-foreground">Chưa xác định</p>}
+                        </div>
+                    </section>
+                    {semi && column('semi-right', semi.name + ' 2', semis.filter(match => !leftSemi.includes(match)))}
+                    {quarter && column('quarter-right', quarter.name + ' (Nhánh B)', quarters.filter(match => !leftQuarter.includes(match)))}
+                </>}
+            </div>
+        </div>
+        {!!thirdPlaces.length && <section className="mx-auto max-w-xs space-y-2 px-4 pb-6">
+            <h3 className="text-center text-sm font-semibold">Tranh hạng ba</h3>
+            {thirdPlaces.map(match => <MatchCard key={match.id} match={match} onSelect={onMatch(match)} />)}
+        </section>}
+    </div>;
+}
+
+function MatchCard({ match, isFinal, onSelect }) {
+    if (!match) return null;
+
+    const homeName = match.team1Name || 'Chờ xác định';
+    const awayName = match.team2Name || 'Chờ xác định';
+
+    const isLive = match.status === 'IN_PROGRESS';
+    const isFinished = match.status === 'COMPLETED';
+    const homeScore = isLive || isFinished ? match.team1Score ?? null : null;
+    const awayScore = isLive || isFinished ? match.team2Score ?? null : null;
 
     const homeWin = isFinished && (match.winnerTeamId ? match.winnerTeamId === match.team1Id : (homeScore ?? 0) > (awayScore ?? 0));
     const awayWin = isFinished && (match.winnerTeamId ? match.winnerTeamId === match.team2Id : (awayScore ?? 0) > (homeScore ?? 0));
@@ -159,17 +120,18 @@ function MatchCard({ match, isFinal, isRightSide, onSelect }) {
     const courtName = match.courtName || (match.courtId ? `Sân #${match.courtId}` : null);
     const timeDisplay = match.scheduledStartAt 
         ? new Date(match.scheduledStartAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
-        : (match.time || match.minute || null);
+        : null;
 
     return (
         <div 
             onClick={onSelect}
             className={cn(
-                "bg-card border border-slate-300 dark:border-slate-700 rounded-lg shadow-md hover:shadow-xl transition-all cursor-pointer overflow-hidden flex flex-col relative z-20 hover:scale-[1.02]",
+                "bg-card border border-slate-300 dark:border-slate-700 rounded-lg shadow-md overflow-hidden flex flex-col relative z-20",
+                onSelect && "cursor-pointer transition-all hover:scale-[1.02] hover:shadow-xl",
                 isFinal && "ring-2 ring-amber-500 shadow-amber-500/20",
                 isLive && "ring-2 ring-red-500"
             )}
-            title="Bấm để xếp lịch sân hoặc cập nhật tỉ số"
+            title={onSelect ? "Bấm để xếp lịch sân hoặc cập nhật tỉ số" : undefined}
         >
             {/* Header: Trạng thái & Giờ thi đấu */}
             <div className="bg-muted/80 px-2.5 py-1 flex items-center justify-between border-b border-border text-[11px]">
@@ -193,7 +155,7 @@ function MatchCard({ match, isFinal, isRightSide, onSelect }) {
                     </span>
                 ) : (
                     <span className="text-[10px] text-muted-foreground">
-                        Sắp đấu
+                        {match.status === 'CANCELLED' ? 'Đã hủy' : match.status === 'WAITING' ? 'Chờ kết quả' : 'Sắp đấu'}
                     </span>
                 )}
             </div>
@@ -208,15 +170,16 @@ function MatchCard({ match, isFinal, isRightSide, onSelect }) {
 
             {/* Danh sách 2 đội */}
             <div className="flex flex-col">
-                <TeamRow name={homeName} score={homeScore} isWinner={homeWin} isRightSide={isRightSide} />
+                <TeamRow name={homeName} logoUrl={match.team1LogoUrl} score={homeScore} isWinner={homeWin} />
                 <div className="h-[1px] bg-border w-full" />
-                <TeamRow name={awayName} score={awayScore} isWinner={awayWin} isRightSide={isRightSide} />
+                <TeamRow name={awayName} logoUrl={match.team2LogoUrl} score={awayScore} isWinner={awayWin} />
             </div>
         </div>
     );
 }
 
-function TeamRow({ name, score, isWinner, isRightSide }) {
+function TeamRow({ name, logoUrl, score, isWinner }) {
+    const [failedUrl, setFailedUrl] = useState(null);
     return (
         <div className={cn(
             "flex items-center justify-between px-3 py-2 transition-colors",
@@ -227,10 +190,12 @@ function TeamRow({ name, score, isWinner, isRightSide }) {
                     "size-5 rounded-md overflow-hidden flex items-center justify-center text-[10px] font-bold shrink-0",
                     isWinner ? "bg-amber-500 text-white" : "bg-muted text-muted-foreground"
                 )}>
-                    {name !== '--' && name !== 'Chờ xác định' ? name.substring(0, 1).toUpperCase() : '?'}
+                    {logoUrl && failedUrl !== logoUrl
+                        ? <img src={logoUrl} alt={`Logo ${name}`} className="size-full object-contain" onError={() => setFailedUrl(logoUrl)} />
+                        : <Shield className="size-3.5" aria-hidden="true" />}
                 </div>
                 <span className={cn(
-                    "text-xs truncate max-w-[130px]",
+                    "text-xs truncate min-w-0",
                     isWinner ? "font-bold text-amber-700 dark:text-amber-300" : "font-medium text-foreground",
                     name === 'Chờ xác định' && "italic text-muted-foreground"
                 )}>
@@ -238,7 +203,7 @@ function TeamRow({ name, score, isWinner, isRightSide }) {
                 </span>
             </div>
             <span className={cn(
-                "text-xs font-mono font-bold w-6 text-right",
+                "text-xs font-mono font-bold w-6 shrink-0 text-right",
                 isWinner ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground",
                 score === null && "opacity-20"
             )}>

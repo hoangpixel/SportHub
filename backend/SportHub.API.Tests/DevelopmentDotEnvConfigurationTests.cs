@@ -155,11 +155,12 @@ public sealed class DevelopmentDotEnvConfigurationTests : IDisposable
     }
 
     [Fact]
-    public void DotEnvCannotEnableDemoSeederOrPlannedIntegrations()
+    public void DotEnvAllowsImplementedGoogleAuthButNotDemoSeederOrPlannedMail()
     {
         WriteDotEnv("DemoAccounts__Enabled=true\nDemoSeed2026__AutoSeedOnStartup=true\nGoogleAuth__Enabled=true\nMail__AppPassword=synthetic-only");
         using var config = Factory("Development", [], new(), new());
-        foreach (var key in new[] { "DemoAccounts:Enabled", "DemoSeed2026:AutoSeedOnStartup", "GoogleAuth:Enabled", "Mail:AppPassword" })
+        Assert.Equal("true", config["GoogleAuth:Enabled"]);
+        foreach (var key in new[] { "DemoAccounts:Enabled", "DemoSeed2026:AutoSeedOnStartup", "Mail:AppPassword" })
             Assert.Null(config[key]);
     }
 

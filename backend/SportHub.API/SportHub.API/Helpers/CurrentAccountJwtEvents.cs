@@ -15,7 +15,7 @@ public sealed class CurrentAccountJwtEvents(IUserRepository users, JwtHelper jwt
             return;
         }
         var user = await users.GetByIdAsync(id);
-        if (user == null || user.Status != UserStatus.Active ||
+        if (user == null || user.Status != UserStatus.Active || !jwt.HasCredential(user) ||
             context.Principal?.FindFirstValue("credential_version") != jwt.CredentialVersion(user))
         {
             context.Fail("Account or credentials are no longer valid.");

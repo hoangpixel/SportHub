@@ -47,7 +47,7 @@ public sealed class MergeCourtUsageMySqlTests
         Assert.True(legacy.IsKnown);
         Assert.Equal(day.AddHours(8), Assert.Single(legacy.Reservations).Start);
 
-        await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO tournaments (sport_id, venue_id, created_by, name, start_date, end_date) VALUES ({sport.Id}, {venue.Id}, {owner.Id}, 'Merge fixture', {day}, {day})");
+        await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO tournaments (sport_id, venue_id, created_by, name, start_date, end_date, match_duration_minutes) VALUES ({sport.Id}, {venue.Id}, {owner.Id}, 'Merge fixture', {day}, {day}, 60)");
         await db.Database.ExecuteSqlRawAsync("INSERT INTO tournament_rounds (tournament_id, round_number) SELECT id, 1 FROM tournaments");
         await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO matches (tournament_id, round_id, court_id, match_number, scheduled_start_at, scheduled_end_at) SELECT tournament_id, id, {court.Id}, 1, {day.AddHours(10)}, {day.AddHours(11)} FROM tournament_rounds");
         var slot = new TimeSlot { StartTime = TimeSpan.FromHours(12), EndTime = TimeSpan.FromHours(13) };
@@ -72,10 +72,12 @@ public sealed class MergeCourtUsageMySqlTests
             RolePermissions = [new RolePermission { Permission = new Permission { Name = Permissions.ManageMatches } }] } });
         await db.SaveChangesAsync();
         var matchId = all.Reservations.Single(window => window.MatchId.HasValue).MatchId!.Value;
+        db.CourtSchedules.Add(new CourtSchedule { CourtId = court.Id, DayOfWeek = day.DayOfWeek == DayOfWeek.Sunday ? 7 : (int)day.DayOfWeek, OpenTime = TimeSpan.Zero, CloseTime = TimeSpan.FromHours(23), IsActive = true });
+        await db.SaveChangesAsync();
         var scheduler = new TournamentBracketStore(db, usage: reader);
-        Assert.True((await scheduler.ScheduleMatchAsync(matchId, court.Id, day.AddHours(10), day.AddHours(11), owner.Id)).Success);
+        Assert.Equal(200, (await scheduler.ScheduleMatchAsync(matchId, court.Id, day.AddHours(10), day.AddHours(11), owner.Id)).StatusCode);
         foreach (var hour in new[] { 8, 12, 14 })
-            Assert.False((await scheduler.ScheduleMatchAsync(matchId, court.Id, day.AddHours(hour), day.AddHours(hour + 1), owner.Id)).Success);
+            Assert.Equal(409, (await scheduler.ScheduleMatchAsync(matchId, court.Id, day.AddHours(hour), day.AddHours(hour + 1), owner.Id)).StatusCode);
 
         await db.Database.ExecuteSqlRawAsync("RENAME TABLE booking_match_occupancy TO missing_occupancy_fixture");
         try

@@ -4,6 +4,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
 using System.Security.Cryptography;
+using SportHub.API.DTOs.Auth;
 
 namespace SportHub.API.Helpers
 {
@@ -103,9 +104,30 @@ namespace SportHub.API.Helpers
                 .WriteToken(token);
         }
 
-        public string CredentialVersion(User user) => Convert.ToHexString(
+        public LoginResponse CreateLoginResponse(User user) => new()
+        {
+            AccessToken = GenerateToken(user), UserId = user.Id, Username = user.Username,
+            Email = user.Email, AvatarUrl = user.Profile?.AvatarUrl,
+            Roles = user.UserRoles.Select(r => r.Role.Name).ToList(),
+            Permissions = user.UserRoles.SelectMany(r => r.Role.RolePermissions)
+                .Select(p => p.Permission.Name).Distinct().ToList()
+        };
+
+        public bool HasCredential(User user) => !string.IsNullOrEmpty(user.PasswordHash)
+            || user.AuthProviders.Count(p => p.Provider == UserAuthProvider.Google
+                && !string.IsNullOrWhiteSpace(p.ProviderSubject)) == 1;
+
+        public string CredentialVersion(User user)
+        {
+            if (!HasCredential(user)) throw new InvalidOperationException("Account has no supported credential.");
+            // Preserve every existing password JWT version byte-for-byte. Google-only versions
+            // are domain-separated and bound to user + immutable subject, never HMAC(empty).
+            var credential = !string.IsNullOrEmpty(user.PasswordHash) ? user.PasswordHash
+                : $"google-only:v1:{user.Id}:{user.AuthProviders.Single(p => p.Provider == UserAuthProvider.Google).ProviderSubject}";
+            return Convert.ToHexString(
             HMACSHA256.HashData(Encoding.UTF8.GetBytes(_configuration["Jwt:Key"]
                 ?? throw new InvalidOperationException("JWT Key chưa được cấu hình.")),
-                Encoding.UTF8.GetBytes(user.PasswordHash)));
+                Encoding.UTF8.GetBytes(credential)));
+        }
     }
 }

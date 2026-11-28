@@ -1,575 +1,405 @@
-import { CheckCheck, Clock3, MoreHorizontal, Search, Send, UserRound } from 'lucide-react';
-import Swal from 'sweetalert2';
+import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { PageHeader } from '@/components/shared';
-import { useMemo, useState } from 'react';
+import { getAuthClaims } from '@/services/authz';
+import staffChatService from '@/services/support-chat/staffChatService';
+import { supportText, supportReason } from '@/services/support-chat/support-contract';
+import { subscribeSupportRealtime } from '@/services/support-chat/support-realtime';
+import { SupportIcon, SupportAvatar, SupportStatus, SupportTime, SupportEmpty, SupportBubble, SupportMessageList, SupportQuickReplies, supportSubjects, supportName } from '@/components/support/support-ui';
 
-function initials(name) {
-  if (!name) return 'KH';
-  return name.split(' ').slice(-2).map((part) => part[0]).join('').toUpperCase();
+const role = (claims, name) => claims.roles?.some(value => value.replace(/^ROLE_/, '') === name);
+const permission = (claims, name) => claims.permissions?.includes(name) === true;
+// Navigation/UI hints only. ACTIVE, exact grants and OWNER ownership are backend authority.
+export function supportOperatorEligible(claims) {
+  if (!claims.isAuthenticated) return false;
+  if (role(claims, 'ADMIN')) return true;
+  const scoped = permission(claims, 'VIEW_SUPPORT') || permission(claims, 'MANAGE_SUPPORT');
+  const general = permission(claims, 'VIEW_GENERAL_SUPPORT') || permission(claims, 'MANAGE_GENERAL_SUPPORT');
+  return (role(claims, 'STAFF') && (scoped || general)) || (role(claims, 'OWNER') && scoped);
 }
-
-function formatTime(value) {
-  if (!value) return '';
-  return new Date(value).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+function actorId(claims) {
+  const value = String(claims.userId ?? '');
+  const id = /^[1-9]\d*$/.test(value) ? Number(value) : NaN;
+  return Number.isSafeInteger(id) && id <= 2147483647 ? id : null;
 }
-
-function formatDateTime(value) {
-  if (!value) return 'Chưa có';
-  return new Date(value).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' });
+function capabilities(claims, conversation) {
+  if (!conversation || !supportOperatorEligible(claims)) return {};
+  const admin = role(claims, 'ADMIN');
+  const scoped = conversation.venueId != null || conversation.tournamentId != null;
+  const reply = admin || (scoped ? permission(claims, 'MANAGE_SUPPORT') :
+    role(claims, 'STAFF') && permission(claims, 'MANAGE_GENERAL_SUPPORT'));
+  const manage = admin || (scoped && role(claims, 'OWNER') && permission(claims, 'MANAGE_SUPPORT'));
+  const mine = conversation.assignedStaff?.id === actorId(claims);
+  return { reply: reply && conversation.status !== 'CLOSED', manage,
+    claim: reply && conversation.status !== 'CLOSED' && (!conversation.assignedStaff || mine || manage),
+    status: manage || (reply && mine) };
 }
-
-function statusLabel(status) {
-  if (status === 'OPEN') return 'Đang xử lý';
-  if (status === 'RESOLVED') return 'Đã xử lý';
-  if (status === 'CLOSED') return 'Đã đóng';
-  return status || 'Không rõ';
-}
-
-function statusClass(status) {
-  if (status === 'OPEN') return 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400';
-  if (status === 'RESOLVED') return 'bg-amber-500/10 text-amber-600 dark:text-amber-400';
-  if (status === 'CLOSED') return 'bg-muted text-muted-foreground';
-  return 'bg-muted text-muted-foreground';
-}
-
-// =========================================================================
-// DỮ LIỆU MOCK ĐỂ TEST GIAO DIỆN VÀ GIAO TÁC VỤ CHO THÀNH VIÊN KHÁC
-// =========================================================================
-const INITIAL_CONVERSATIONS = [
-  {
-    id: 101,
-    subject: 'Hỗ trợ dời lịch đặt sân tennis',
-    status: 'OPEN',
-    createdAt: new Date(Date.now() - 3600000 * 3).toISOString(),
-    lastMessageAt: new Date(Date.now() - 60000 * 5).toISOString(),
-    customer: {
-      id: 1,
-      username: 'minhhuy',
-      fullName: 'Lê Minh Huy',
-      phone: '0901 234 567',
-    },
-    assignedStaff: {
-      id: 99,
-      username: 'admin',
-      fullName: 'Quản trị viên SportHub',
-    },
-  },
-  {
-    id: 102,
-    subject: 'Xác nhận thanh toán đơn SH20092601',
-    status: 'OPEN',
-    createdAt: new Date(Date.now() - 3600000 * 12).toISOString(),
-    lastMessageAt: new Date(Date.now() - 3600000 * 2).toISOString(),
-    customer: {
-      id: 2,
-      username: 'thanhcong',
-      fullName: 'Bùi Thành Công',
-      phone: '0912 345 678',
-    },
-    assignedStaff: null,
-  },
-  {
-    id: 103,
-    subject: 'Khiếu nại đèn sân bóng rổ',
-    status: 'RESOLVED',
-    createdAt: new Date(Date.now() - 3600000 * 24).toISOString(),
-    lastMessageAt: new Date(Date.now() - 3600000 * 8).toISOString(),
-    customer: {
-      id: 3,
-      username: 'hoangphuc',
-      fullName: 'Võ Hoàng Phúc Hy',
-      phone: '0988 776 655',
-    },
-    assignedStaff: {
-      id: 99,
-      username: 'admin',
-      fullName: 'Quản trị viên SportHub',
-    },
-  },
-  {
-    id: 104,
-    subject: 'Hỏi về quy định giải đấu mùa hè',
-    status: 'CLOSED',
-    createdAt: new Date(Date.now() - 3600000 * 48).toISOString(),
-    lastMessageAt: new Date(Date.now() - 3600000 * 26).toISOString(),
-    customer: {
-      id: 4,
-      username: 'ducthang',
-      fullName: 'Trịnh Việt Thắng',
-      phone: '0933 112 233',
-    },
-    assignedStaff: {
-      id: 88,
-      username: 'staff_thuy',
-      fullName: 'Nguyễn Thu Thủy',
-    },
-  },
-];
-
-const INITIAL_MESSAGES_MAP = {
-  101: [
-    {
-      id: 1,
-      content: 'Chào admin, tối nay mình có lịch đặt sân tennis lúc 19:00 mà trời mưa to quá, mình có thể dời sang ngày mai được không ạ?',
-      sentAt: new Date(Date.now() - 60000 * 30).toISOString(),
-      sender: {
-        id: 1,
-        username: 'minhhuy',
-        fullName: 'Lê Minh Huy',
-        roles: ['ROLE_USER'],
-      },
-    },
-    {
-      id: 2,
-      content: 'Dạ chào bạn Huy! SportHub hỗ trợ dời lịch miễn phí khi thời tiết xấu bạn nhé. Bạn muốn dời sang khung giờ nào ngày mai ạ?',
-      sentAt: new Date(Date.now() - 60000 * 20).toISOString(),
-      sender: {
-        id: 99,
-        username: 'admin',
-        fullName: 'Quản trị viên SportHub',
-        roles: ['ROLE_ADMIN'],
-      },
-    },
-    {
-      id: 3,
-      content: 'Khoảng 18:00 hoặc 19:00 ngày mai sân 1 còn trống không admin kiểm tra giúp mình với nhé.',
-      sentAt: new Date(Date.now() - 60000 * 5).toISOString(),
-      sender: {
-        id: 1,
-        username: 'minhhuy',
-        fullName: 'Lê Minh Huy',
-        roles: ['ROLE_USER'],
-      },
-    },
-  ],
-  102: [
-    {
-      id: 4,
-      content: 'Mình vừa chuyển khoản qua VNPay cho đơn SH20092601 nhưng hệ thống vẫn báo chờ thanh toán ạ.',
-      sentAt: new Date(Date.now() - 3600000 * 2).toISOString(),
-      sender: {
-        id: 2,
-        username: 'thanhcong',
-        fullName: 'Bùi Thành Công',
-        roles: ['ROLE_USER'],
-      },
-    },
-  ],
-  103: [
-    {
-      id: 5,
-      content: 'Sân bóng rổ số 2 bị chập 1 bóng đèn ở góc phải sân, mong bên mình sửa sớm giúp tụi mình.',
-      sentAt: new Date(Date.now() - 3600000 * 12).toISOString(),
-      sender: {
-        id: 3,
-        username: 'hoangphuc',
-        fullName: 'Võ Hoàng Phúc Hy',
-        roles: ['ROLE_USER'],
-      },
-    },
-    {
-      id: 6,
-      content: 'Cảm ơn phản hồi của bạn. Đội kỹ thuật đã thay bóng đèn mới và kiểm tra an toàn rồi nhé ạ.',
-      sentAt: new Date(Date.now() - 3600000 * 8).toISOString(),
-      sender: {
-        id: 99,
-        username: 'admin',
-        fullName: 'Quản trị viên SportHub',
-        roles: ['ROLE_ADMIN'],
-      },
-    },
-  ],
-  104: [
-    {
-      id: 7,
-      content: 'Cho mình hỏi hạn chót đăng ký giải đấu hè là ngày mấy vậy shop?',
-      sentAt: new Date(Date.now() - 3600000 * 28).toISOString(),
-      sender: {
-        id: 4,
-        username: 'ducthang',
-        fullName: 'Trịnh Việt Thắng',
-        roles: ['ROLE_USER'],
-      },
-    },
-    {
-      id: 8,
-      content: 'Dạ giải đấu đã chốt danh sách vào ngày hôm qua rồi bạn nhé. Hẹn bạn ở giải đấu mùa thu tới!',
-      sentAt: new Date(Date.now() - 3600000 * 26).toISOString(),
-      sender: {
-        id: 88,
-        username: 'staff_thuy',
-        fullName: 'Nguyễn Thu Thủy',
-        roles: ['ROLE_STAFF'],
-      },
-    },
-  ],
-};
+const sessionNow = () => getAuthClaims().isAuthenticated ? localStorage.getItem('accessToken') : null;
+const validVersion = value => Number.isSafeInteger(value) && value >= 0;
+const statusLabel = { OPEN: 'Đang mở', RESOLVED: 'Đã xử lý', CLOSED: 'Đã đóng' };
+const button = 'support-button';
+const input = 'support-input';
+const errorText = error => ({ 400: 'Thông tin không hợp lệ. Hãy kiểm tra nội dung và lý do.',
+  401: 'Phiên đăng nhập không còn hợp lệ.', 403: 'Quyền truy cập đã bị từ chối. Dữ liệu được ẩn.',
+  404: 'Hội thoại không còn tồn tại.', 409: 'Xung đột trạng thái. Hãy kiểm tra dữ liệu vừa tải lại trước khi gửi tiếp.'
+}[error?.status] || 'Không thể xác nhận kết quả. Không tự động gửi lại thao tác.');
 
 export default function MessagesPage() {
-  const [conversations, setConversations] = useState(INITIAL_CONVERSATIONS);
-  const [selectedConversation, setSelectedConversation] = useState(INITIAL_CONVERSATIONS[0]);
-  const [messagesMap, setMessagesMap] = useState(INITIAL_MESSAGES_MAP);
+  const [, observe] = useState(sessionNow);
+  useEffect(() => {
+    const sync = () => observe(sessionNow());
+    window.addEventListener('storage', sync); window.addEventListener('focus', sync);
+    const timer = window.setInterval(sync, 250);
+    return () => { window.clearInterval(timer); window.removeEventListener('storage', sync); window.removeEventListener('focus', sync); };
+  }, []);
+  const session = sessionNow();
+  const claims = getAuthClaims();
+  if (!session) return <p>Vui lòng <Link to="/login">đăng nhập</Link>.</p>;
+  if (!supportOperatorEligible(claims)) return <p role="alert">Bạn không có quyền mở mục hỗ trợ.</p>;
+  return <OperatorSupport key={session} session={session} />;
+}
 
-  // Tài khoản Admin thao tác (giả lập)
-  const [operator] = useState({
-    id: 99,
-    username: 'admin',
-    fullName: 'Quản trị viên SportHub',
-    roles: ['ADMIN', 'ROLE_ADMIN'],
-  });
-
-  const [query, setQuery] = useState('');
-  const [draft, setDraft] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
-
-  const messages = useMemo(() => {
-    if (!selectedConversation?.id) return [];
-    return messagesMap[selectedConversation.id] || [];
-  }, [selectedConversation?.id, messagesMap]);
-
-  const filtered = useMemo(() => {
-    let list = conversations;
-    if (statusFilter) {
-      list = list.filter((conv) => conv.status === statusFilter);
-    }
-    const keyword = query.trim().toLowerCase();
-    if (keyword) {
-      list = list.filter((conversation) => {
-        const customerName = conversation.customer?.fullName || '';
-        const username = conversation.customer?.username || '';
-        const subject = conversation.subject || '';
-        return (
-          customerName.toLowerCase().includes(keyword) ||
-          username.toLowerCase().includes(keyword) ||
-          subject.toLowerCase().includes(keyword)
-        );
-      });
-    }
-    return list;
-  }, [conversations, query, statusFilter]);
-
-  const openCount = conversations.filter((conversation) => conversation.status === 'OPEN').length;
-  const isAdmin = operator?.roles?.includes('ADMIN') || operator?.roles?.includes('ROLE_ADMIN');
-  const isAssignedToMe = selectedConversation?.assignedStaff?.id === operator?.id;
-  const canReply = Boolean(selectedConversation && selectedConversation.status !== 'CLOSED' && (isAdmin || isAssignedToMe));
-
-  const updateConversationInState = (updated) => {
-    setSelectedConversation(updated);
-    setConversations((current) => current.map((item) => (item.id === updated.id ? updated : item)));
-  };
-
-  const handleAssignToMe = () => {
-    if (!selectedConversation || !operator?.id) return;
-    const updated = {
-      ...selectedConversation,
-      assignedStaff: {
-        id: operator.id,
-        username: operator.username,
-        fullName: operator.fullName,
-      },
-    };
-    updateConversationInState(updated);
-    Swal.fire({ icon: 'success', title: 'Đã nhận xử lý', timer: 1200, showConfirmButton: false });
-  };
-
-  const handleStatusChange = (status) => {
-    if (!selectedConversation) return;
-    const updated = { ...selectedConversation, status };
-    updateConversationInState(updated);
-  };
-
-  const sendMessage = () => {
-    const content = draft.trim();
-    if (!content || !selectedConversation) return;
-
-    if (!canReply) {
-      const message = selectedConversation.status === 'CLOSED'
-        ? 'Hội thoại này đã đóng.'
-        : 'Bạn cần nhận xử lý hội thoại trước khi trả lời.';
-      Swal.fire({ icon: 'warning', title: 'Chưa thể gửi tin nhắn', text: message });
+function OperatorSupport({ session }) {
+  const [unread, setUnread] = useState({}), [previews, setPreviews] = useState({});
+  const realtime = useRef(null), realtimeDirty = useRef(false);
+  const [inbox, setInbox] = useState(null), [detail, setDetail] = useState(null), [messages, setMessages] = useState(null);
+  const [recent, setRecent] = useState([]), [filter, setFilter] = useState('');
+  const [search, setSearch] = useState(''), [createOpen, setCreateOpen] = useState(false);
+  const [loading, setLoading] = useState(false), [pending, setPending] = useState(false);
+  const [draft, setDraftState] = useState(''), [reason, setReason] = useState(''), [nextStatus, setNextStatus] = useState('RESOLVED');
+  const draftRef = useRef('');
+  const [notice, setNotice] = useState(''), [blocked, setBlocked] = useState(false);
+  const [unknown, setUnknownState] = useState(null), [reviewed, setReviewed] = useState(false);
+  const [actionRevision, setActionRevision] = useState(0), actionRevisionRef = useRef(0);
+  const mounted = useRef(false), epoch = useRef(0), selected = useRef(null), controllers = useRef(new Set());
+  const lock = useRef(null), unknownRef = useRef(null), blockedRef = useRef(false), detailRef = useRef(null);
+  const claims = getAuthClaims(), id = actorId(claims), caps = capabilities(claims, detail);
+  function setDraft(value) { draftRef.current = value; setDraftState(value); }
+  function setUnknown(value) { unknownRef.current = value; setUnknownState(value); }
+  function invalidate() { epoch.current++; for (const controller of controllers.current) controller.abort(); controllers.current.clear(); }
+  function current(generation, conversationId) {
+    return mounted.current && !blockedRef.current && sessionNow() === session && supportOperatorEligible(getAuthClaims()) &&
+      epoch.current === generation && selected.current === conversationId;
+  }
+  function clear() { setInbox(null); setDetail(null); detailRef.current = null; setMessages(null); setRecent([]); selected.current = null; }
+  function showFailure(error, generation, conversationId, mutation = false, reconciling = false) {
+    if (!current(generation, conversationId)) return;
+    if (error?.code === 'CANCELED' && !mutation) return;
+    setNotice(errorText(error)); setLoading(false);
+    if (error?.status === 404 && reconciling && unknownRef.current?.id === conversationId) {
+      // A missing read is not evidence of rollback. Remove server data, retain only the
+      // session-owned draft/reason and unresolved ID, and keep all sending locked.
+      invalidate(); clear(); setReviewed(false);
+      setUnknown({ id: conversationId, missing: true });
+      setNotice('Không tìm thấy hội thoại khi đối soát. 404 không chứng minh thao tác đã rollback. Không gửi lại tự động.');
       return;
     }
+    if ([401, 403, 404].includes(error?.status)) {
+      setUnread({}); setPreviews({});
+      invalidate(); clear(); setDraft(''); setReason('');
+      if (error.status !== 404) { blockedRef.current = true; setBlocked(true); setUnknown(null); }
+    } else if (mutation && error?.outcomeUnknown) {
+      setUnknown({ id: conversationId }); setReviewed(false);
+    }
+  }
+  async function readInbox(page = 0, status = filter) {
+    if (lock.current || blockedRef.current) return;
+    invalidate(); selected.current = null; clear(); setLoading(true);
+    const generation = epoch.current, controller = new AbortController(); controllers.current.add(controller);
+    try {
+      if (!current(generation, null)) return;
+      const result = await staffChatService.getConversations({ page, size: 10, ...(status ? { status } : {}), signal: controller.signal });
+      if (current(generation, null)) { setInbox(result); return true; }
+    } catch (error) { showFailure(error, generation, null); }
+    finally { controllers.current.delete(controller); if (mounted.current && epoch.current === generation) setLoading(false); }
+    return false;
+  }
+  async function readDetail(conversationId, page = 0, reconciling = false) {
+    invalidate(); selected.current = conversationId; setDetail(null); detailRef.current = null; setMessages(null); setRecent([]); setLoading(true);
+    const generation = epoch.current, controller = new AbortController(); controllers.current.add(controller);
+    try {
+      if (!current(generation, conversationId)) return false;
+      const conversation = await staffChatService.getConversation(conversationId, { signal: controller.signal });
+      if (!current(generation, conversationId)) return false;
+      const result = await staffChatService.getMessages(conversationId, { page, size: 30, signal: controller.signal });
+      if (!current(generation, conversationId)) return false;
+      detailRef.current = conversation; setDetail(conversation); setNextStatus(conversation.status); setMessages(result); return true;
+    } catch (error) { showFailure(error, generation, conversationId, false, reconciling); }
+    finally { controllers.current.delete(controller); if (mounted.current && epoch.current === generation) setLoading(false); }
+    return false;
+  }
+  useEffect(() => {
+    mounted.current = true; void readInbox();
+    return () => { mounted.current = false; invalidate(); };
+  }, []);
 
-    const newMessage = {
-      id: Date.now(),
-      content,
-      sentAt: new Date().toISOString(),
-      sender: {
-        id: operator.id,
-        username: operator.username,
-        fullName: operator.fullName,
-        roles: operator.roles,
-      },
-    };
-
-    setMessagesMap((prev) => ({
-      ...prev,
-      [selectedConversation.id]: [...(prev[selectedConversation.id] || []), newMessage],
-    }));
-
-    const lastMessageAt = newMessage.sentAt;
-    const updated = { ...selectedConversation, lastMessageAt };
-    updateConversationInState(updated);
-    setDraft('');
+  realtime.current = async event => {
+    if (!mounted.current || blockedRef.current || sessionNow() !== session) return;
+    if (event.type === 'message' && event.conversationId !== selected.current)
+      setUnread(value => ({ ...value, [event.conversationId]: (value[event.conversationId] || 0) + 1 }));
+    if (lock.current || unknownRef.current || loading) { realtimeDirty.current = true; return; }
+    realtimeDirty.current = false;
+    const activeId = selected.current;
+    if (activeId && (event.type === 'resync' || event.conversationId === activeId))
+      await readDetail(activeId, messages?.number ?? 0);
+    if (!mounted.current || blockedRef.current || sessionNow() !== session || lock.current || unknownRef.current) return;
+    const generation = epoch.current, controller = new AbortController(); controllers.current.add(controller);
+    try {
+      const result = await staffChatService.getConversations({ page: inbox?.number ?? 0, size: 10,
+        ...(filter ? { status: filter } : {}), signal: controller.signal });
+      if (current(generation, activeId) && !lock.current && !unknownRef.current) setInbox(result);
+      if (event.type === 'message' && current(generation, activeId) && !lock.current && !unknownRef.current) {
+        const latest = await staffChatService.getMessages(event.conversationId, { page: 0, size: 1, signal: controller.signal });
+        if (current(generation, activeId) && !lock.current && !unknownRef.current)
+          setPreviews(value => ({ ...value, [event.conversationId]: latest.content[0]?.content || '' }));
+      }
+    } catch (error) { showFailure(error, generation, activeId); }
+    finally { controllers.current.delete(controller); }
   };
+  useEffect(() => subscribeSupportRealtime(session, event => void realtime.current?.(event)), [session]);
+  useEffect(() => {
+    if (detail?.id) setUnread(value => { if (!value[detail.id]) return value; const next = { ...value }; delete next[detail.id]; return next; });
+  }, [detail?.id]);
+  useEffect(() => {
+    if (!pending && !unknown && !loading && realtimeDirty.current) void realtime.current?.({ type: 'resync' });
+  }, [pending, unknown, loading]);
 
-  const customer = selectedConversation?.customer;
-  const assignedStaff = selectedConversation?.assignedStaff;
-
-  return (
-    <div className="flex flex-col gap-6">
-      <PageHeader title="Tin nhắn khách hàng" description="Theo dõi và hỗ trợ khách hàng qua hệ thống SportHub.">
-        <div className="flex items-center gap-2 rounded-full bg-success/10 px-3 py-2 text-xs font-semibold text-success">
-          <span className="size-2 rounded-full bg-success" /> {openCount} yêu cầu đang mở
+  async function mutate(kind, event) {
+    event?.preventDefault();
+    const conversation = detailRef.current, conversationId = selected.current, generation = epoch.current;
+    if (actionRevision !== actionRevisionRef.current || lock.current || unknownRef.current || loading || !conversation || conversation.id !== conversationId ||
+        !validVersion(conversation.version) || !current(generation, conversationId)) return;
+    const actor = getAuthClaims(), hints = capabilities(actor, conversation), actorNumber = actorId(actor);
+    let payload, context;
+    try {
+      if (kind === 'reply') {
+        if (!hints.reply) return;
+        payload = { content: supportText(draftRef.current, 10000), expectedVersion: conversation.version };
+      } else if (kind === 'claim') {
+        if (!hints.claim || !actorNumber) return;
+        const previous = conversation.assignedStaff?.id ?? null;
+        const value = supportReason(reason === '' ? undefined : reason, previous != null && previous !== actorNumber);
+        payload = { staffId: actorNumber, expectedVersion: conversation.version, ...(value === undefined ? {} : { reason: value }) };
+        context = { previousAssigneeId: previous };
+      } else {
+        if (!hints.status || !['OPEN', 'RESOLVED', 'CLOSED'].includes(nextStatus)) return;
+        if (nextStatus !== conversation.status && ((nextStatus === 'OPEN' && !hints.manage) || (conversation.status === 'CLOSED' && nextStatus !== 'OPEN'))) return;
+        const value = supportReason(reason === '' ? undefined : reason, nextStatus === 'OPEN' && conversation.status !== 'OPEN');
+        payload = { status: nextStatus, expectedVersion: conversation.version, ...(value === undefined ? {} : { reason: value }) };
+        context = { previousStatus: conversation.status };
+      }
+    } catch { setNotice('Nội dung tối đa 10.000, lý do tối đa 500 ký tự; lý do không được trống khi mở lại hoặc nhận thay người khác.'); return; }
+    const operation = { id: conversationId }; lock.current = operation;
+    actionRevisionRef.current++; setActionRevision(actionRevisionRef.current); setPending(true); setNotice('');
+    try {
+      const result = kind === 'reply' ? await staffChatService.sendMessage(conversationId, payload) : kind === 'claim' ?
+        await staffChatService.assignConversation(conversationId, payload, context) : await staffChatService.updateConversationStatus(conversationId, payload, context);
+      if (!current(generation, conversationId)) return;
+      const updated = kind === 'reply' ? result.conversation : result;
+      detailRef.current = updated; setDetail(updated); setNextStatus(updated.status);
+      // Do not invent new totals or retain a row outside a filtered inbox after transition.
+      setInbox(previous => filter && updated.status !== filter ? null : previous &&
+        { ...previous, content: previous.content.map(item => item.id === updated.id ? updated : item) });
+      if (kind === 'reply') {
+        setDraft(''); setRecent(previous => [result.message, ...previous.filter(item => item.id !== result.message.id)].slice(0, 30));
+      } else setReason('');
+    } catch (error) {
+      if (!current(generation, conversationId)) return;
+      showFailure(error, generation, conversationId, true);
+      if (error?.status === 409) await readDetail(conversationId);
+    } finally {
+      if (lock.current === operation) {
+        lock.current = null; actionRevisionRef.current++;
+        if (mounted.current) { setActionRevision(actionRevisionRef.current); setPending(false); }
+      }
+    }
+  }
+  async function reconcile() {
+    if (lock.current || !unknownRef.current) return;
+    setReviewed(false);
+    const generationBefore = epoch.current;
+    const ok = await readDetail(unknownRef.current.id, 0, true);
+    if (ok && current(generationBefore + 1, selected.current) && unknownRef.current) {
+      setUnknown({ id: unknownRef.current.id }); setReviewed(true);
+    }
+  }
+  function discardMissingContext() {
+    if (lock.current || loading || !unknownRef.current?.missing || !current(epoch.current, null)) return;
+    // Explicitly discard local context, never replay or claim the original write failed.
+    invalidate(); clear(); setUnknown(null); setReviewed(false); setDraft(''); setReason('');
+    actionRevisionRef.current++; setActionRevision(actionRevisionRef.current);
+    setNotice('Đã bỏ bản nháp và rời ngữ cảnh chưa xác định kết quả; không xác nhận rollback, không gửi lại thao tác.');
+    void readInbox(0);
+  }
+  // A child-only update (for example an old mutation's finally) may render before the
+  // parent's observer runs. Never expose this subtree's state under another credential.
+  if (sessionNow() !== session || !supportOperatorEligible(getAuthClaims()))
+    return <p role="status">Phiên hỗ trợ đã thay đổi. Đang chờ đồng bộ đăng nhập.</p>;
+  const valid = detail && validVersion(detail.version);
+  const busy = pending || loading || !!unknown;
+  const shown = messages ? [...new Map([...(messages.number === 0 ? recent : []), ...messages.content].map(item => [item.id, item])).values()].slice(0, messages.size).reverse() : [];
+  const title = item => item.customer.fullName || item.customer.username || 'Khách hàng';
+  const matching = (inbox?.content || []).filter(item => `${title(item)} ${item.customer.username} ${item.subject || ''} ${item.id}`.toLocaleLowerCase('vi').includes(search.toLocaleLowerCase('vi')));
+  const canCreate = role(claims, 'ADMIN') || permission(claims, 'MANAGE_SUPPORT') || (role(claims, 'STAFF') && permission(claims, 'MANAGE_GENERAL_SUPPORT'));
+  return <div className="support-workspace flex flex-col gap-5">
+    <PageHeader title="Tin nhắn khách hàng" description="Mỗi cuộc trò chuyện, một trải nghiệm tốt hơn." />
+    {notice && <p role="alert" className="support-alert">{notice}</p>}
+    {unknown && <div role="alert" className="support-alert">
+      <p>Chưa xác nhận kết quả. Giữ bản nháp và đối soát trước khi gửi tiếp; không tự động gửi lại.</p>
+      {unknown.missing && <div className="my-3 space-y-2">
+        <p>Ngữ cảnh chưa xác định kết quả: hội thoại #{unknown.id}. Thông tin hội thoại đã được ẩn.</p>
+        <label className="support-field">Bản nháp chưa gửi<textarea aria-label="Bản nháp chưa gửi" className={input} readOnly value={draft} /></label>
+        {reason && <label className="support-field">Lý do chưa gửi<textarea aria-label="Lý do chưa gửi" className={input} readOnly value={reason} /></label>}
+        <p>Nút bên dưới sẽ bỏ bản nháp và ngữ cảnh cục bộ. Kết quả thao tác trước đó vẫn chưa được xác nhận.</p>
+        <button className={button} disabled={pending || loading || blocked} onClick={discardMissingContext}>Bỏ bản nháp và về inbox</button>
+      </div>}
+      <button className={button} disabled={pending || loading || blocked} onClick={reconcile}>Tải lại để đối soát</button>
+      {reviewed && <button className={button} onClick={() => { setUnknown(null); setReviewed(false); }}>Tôi đã kiểm tra, cho phép thao tác tiếp</button>}
+    </div>}
+    {!blocked && <div className="support-admin-grid" inert={createOpen}>
+      <aside className="support-inbox" aria-label="Hộp thư hỗ trợ">
+        <div className="support-inbox-tools">
+          <label className="support-field">Tìm hội thoại<div className="support-search"><SupportIcon name="search" /><input aria-label="Tìm hội thoại trong trang" className={input} placeholder="Tìm khách hàng / chủ đề…" value={search} onChange={event => setSearch(event.target.value)} maxLength={100} /></div><span className="support-field-hint">Tìm trong trang hội thoại đang hiển thị.</span></label>
+          <button type="button" className={`${button} support-button-primary`} disabled={busy || !canCreate} onClick={() => setCreateOpen(true)}><SupportIcon name="plus" />Tạo cuộc hội thoại</button>
+          <label className="support-field">Trạng thái inbox<select aria-label="Trạng thái inbox" className={input} value={filter} disabled={pending || !!unknown} onChange={event => { setFilter(event.target.value); setDraft(''); setReason(''); void readInbox(0, event.target.value); }}>
+            <option value="">Tất cả trạng thái</option>{Object.entries(statusLabel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select></label>
+          <button className={button} disabled={pending || !!unknown} onClick={() => void readInbox()}><SupportIcon name="refresh" />Làm mới inbox</button>
         </div>
-      </PageHeader>
-
-      <div className="mt-6 grid min-h-[650px] overflow-hidden rounded-2xl border border-border bg-card shadow-sm lg:grid-cols-[320px_minmax(0,1fr)_260px]">
-        {/* Cột danh sách hội thoại */}
-        <aside className="border-b border-border lg:border-b-0 lg:border-r">
-          <div className="space-y-3 border-b border-border p-4">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <input
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Tìm khách hàng / chủ đề..."
-                className="h-10 w-full rounded-lg border border-input bg-muted/50 pl-9 pr-3 text-sm outline-none ring-primary focus:ring-2"
-              />
-            </div>
-            <select
-              value={statusFilter}
-              onChange={(event) => setStatusFilter(event.target.value)}
-              className="h-9 w-full rounded-lg border border-input bg-background px-3 text-xs outline-none focus:ring-2 focus:ring-primary"
-            >
-              <option value="">Tất cả trạng thái</option>
-              <option value="OPEN">Đang xử lý</option>
-              <option value="RESOLVED">Đã xử lý</option>
-              <option value="CLOSED">Đã đóng</option>
-            </select>
+        <div className="support-inbox-scroll" aria-busy={loading}>
+          {loading && !detail && <p role="status" className="p-4 text-xs text-muted-foreground">Đang tải…</p>}
+          {inbox && <>
+            {inbox.empty ? <SupportEmpty title="Không có yêu cầu hỗ trợ.">Các hội thoại bạn được phép xem sẽ xuất hiện ở đây.</SupportEmpty> : matching.length === 0 && <SupportEmpty title="Không tìm thấy hội thoại">Thử từ khóa khác hoặc chuyển trang.</SupportEmpty>}
+            {matching.map(item => <button key={item.id} type="button" data-conversation-id={item.id} aria-current={selected.current === item.id} disabled={pending || !!unknown} className="support-conversation-row" onClick={() => { setNotice(''); setDraft(''); setReason(''); void readDetail(item.id); }}>
+              <SupportAvatar person={item.customer} /><span className="support-row-copy"><span className="support-row-heading"><strong>{title(item)}</strong><SupportTime value={item.lastMessageAt ?? item.updatedAt} /></span><span className="support-row-subject">#{item.id} — {item.subject ?? 'Yêu cầu hỗ trợ'}</span>{previews[item.id] && <span className="support-row-subject">{previews[item.id]}</span>}<SupportStatus status={item.status} />{unread[item.id] > 0 && <span className="support-status" aria-label="Tin nhắn chưa đọc">{unread[item.id]} mới</span>}</span>
+            </button>)}
+          </>}
+        </div>
+        {inbox && <div className="support-pagination">
+          <button className={button} disabled={busy || inbox.first} onClick={() => void readInbox(inbox.number - 1)}>Trang trước</button>
+          <span>{inbox.number + 1} / {Math.max(1, inbox.totalPages)} · {inbox.totalElements} yêu cầu</span>
+          <button className={button} disabled={busy || inbox.last} onClick={() => void readInbox(inbox.number + 1)}>Trang sau</button>
+        </div>}
+      </aside>
+      <section className="support-chat-main" aria-label="Nội dung hội thoại">
+        {pending && <p role="status" className="px-4 py-2 text-xs text-primary">Đang xử lý…</p>}
+        {!detail ? <SupportEmpty title={loading ? 'Đang tải hội thoại…' : 'Chọn một hội thoại để xử lý.'}>Trao đổi, giải đáp và đồng hành cùng khách hàng của SportHub.</SupportEmpty> : <>
+          <header className="support-chat-header"><div className="support-chat-person"><SupportAvatar person={detail.customer} /><div><h2>{title(detail)} <span className="text-xs font-normal text-muted-foreground">· #{detail.id}</span></h2><p>@{detail.customer.username} · {detail.subject ?? 'Yêu cầu hỗ trợ'}</p></div></div><SupportStatus status={detail.status} /></header>
+          <SupportMessageList conversationId={detail.id} page={messages?.number} revision={shown.map(item => item.id).join(',')}>
+            {messages && <>
+              <p className="support-message-meta">Trang tin nhắn {messages.number + 1} (trang 1 mới nhất)</p>
+              {shown.map(item => <SupportBubble message={item} own={item.sender.id === id} key={item.id} />)}
+              {messages.empty && shown.length === 0 && <SupportEmpty title="Chưa có tin nhắn.">Nội dung trao đổi sẽ hiển thị tại đây.</SupportEmpty>}
+              {messages.number > 0 && recent.length > 0 && <aside aria-label="Tin nhắn vừa gửi"><p className="support-message-meta">Tin vừa gửi (ngoài trang lịch sử)</p>{[...recent].reverse().map(item => <SupportBubble message={item} own={item.sender.id === id} key={item.id} />)}</aside>}
+              <div className="flex flex-wrap justify-center gap-2 py-3">
+                <button className={button} disabled={busy || messages.first} onClick={() => void readDetail(detail.id, messages.number - 1)}>Tin mới hơn</button>
+                <button className={button} disabled={busy || messages.last} onClick={() => void readDetail(detail.id, messages.number + 1)}>Tin cũ hơn</button>
+                <button className={button} disabled={busy} onClick={() => void readDetail(detail.id)}>Tải tin mới nhất</button>
+              </div>
+            </>}
+          </SupportMessageList>
+          <div className="support-composer">
+            {caps.reply ? <form onSubmit={event => void mutate('reply', event)}>
+              <SupportQuickReplies disabled={busy} onChoose={setDraft} />
+              <label className="support-field"><span>Nội dung trả lời <span className="support-field-hint">· Enter để gửi, Shift+Enter để xuống dòng</span></span><div className="support-composer-row"><textarea aria-label="Nội dung trả lời" className={input} placeholder="Nhập tin nhắn…" maxLength={10000} value={draft} disabled={pending} onChange={event => setDraft(event.target.value)} onKeyDown={event => {
+                if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); void mutate('reply'); }
+              }} /><button type="submit" className={`${button} support-button-primary support-send`} disabled={busy || !valid || !draft.trim()}><SupportIcon name="send" /><span className="sr-only">Gửi trả lời</span></button></div></label>
+            </form> : <p className="text-xs text-muted-foreground">{detail.status === 'CLOSED' ? 'Hội thoại đã đóng.' : 'Chỉ xem theo quyền hiện tại.'}</p>}
           </div>
-
-          <div className="flex max-h-[570px] flex-col overflow-y-auto">
-            {filtered.length === 0 ? (
-              <div className="p-5 text-center text-xs text-muted-foreground">Không có yêu cầu hỗ trợ.</div>
-            ) : (
-              filtered.map((conversation) => {
-                const name = conversation.customer?.fullName || conversation.customer?.username || 'Khách hàng';
-                const active = selectedConversation?.id === conversation.id;
-                return (
-                  <button
-                    key={conversation.id}
-                    onClick={() => setSelectedConversation(conversation)}
-                    className={`flex items-start gap-3 border-b border-border p-4 text-left transition hover:bg-muted/60 ${active ? 'bg-primary/8' : ''}`}
-                  >
-                    <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-bold text-primary">
-                      {initials(name)}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="flex items-center justify-between gap-2">
-                        <strong className="truncate text-sm">{name}</strong>
-                        <small className="shrink-0 text-[10px] text-muted-foreground">
-                          {formatTime(conversation.lastMessageAt)}
-                        </small>
-                      </span>
-                      <span className="mt-1 block truncate text-xs text-muted-foreground">
-                        {conversation.subject || 'Yêu cầu hỗ trợ'}
-                      </span>
-                      <span className={`mt-2 inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${statusClass(conversation.status)}`}>
-                        {statusLabel(conversation.status)}
-                      </span>
-                    </span>
-                  </button>
-                );
-              })
-            )}
+        </>}
+      </section>
+      <aside className="support-info" aria-label="Thông tin khách hàng">
+        {detail ? <>
+          <div className="support-info-person"><SupportAvatar person={detail.customer} large /><h3>{title(detail)}</h3><p>@{detail.customer.username}</p><SupportStatus status={detail.status} /></div>
+          <dl><div><dt>Mã khách hàng</dt><dd>#{detail.customer.id}</dd></div><div><dt>Chủ đề</dt><dd>{detail.subject ?? 'Yêu cầu hỗ trợ'}</dd></div><div><dt>Người phụ trách</dt><dd>{detail.assignedStaff?.fullName || detail.assignedStaff?.username || 'Chưa phân công'}</dd></div><div><dt>Tạo lúc</dt><dd><SupportTime value={detail.createdAt} date /></dd></div><div><dt>Hoạt động gần nhất</dt><dd><SupportTime value={detail.lastMessageAt ?? detail.updatedAt} date /></dd></div></dl>
+          <div className="support-info-actions"><h4>Tác vụ hội thoại</h4>
+            {(caps.claim || caps.status) && <label className="support-field">Lý do<textarea aria-label="Lý do" className={input} placeholder="Lý do thay đổi, nếu cần…" maxLength={500} value={reason} disabled={pending} onChange={event => setReason(event.target.value)} /></label>}
+            {caps.claim && <button className={button} disabled={busy || !valid || !id} onClick={() => void mutate('claim')}>Nhận xử lý</button>}
+            {caps.claim && !id && <p>Không xác định được ID operator hợp lệ; không thể nhận xử lý.</p>}
+            {caps.status && <form onSubmit={event => void mutate('status', event)} className="space-y-2">
+              <label className="support-field">Trạng thái mới<select aria-label="Trạng thái mới" className={input} value={nextStatus} disabled={pending} onChange={event => setNextStatus(event.target.value)}>
+                {Object.entries(statusLabel).filter(([value]) => value === detail.status || (value === 'OPEN' ? caps.manage : detail.status !== 'CLOSED')).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select></label>
+              <button type="submit" className={button} disabled={busy || !valid}>Cập nhật trạng thái</button>
+            </form>}
           </div>
-        </aside>
+        </> : <SupportEmpty title="Thông tin khách hàng">Chọn hội thoại để xem chi tiết.</SupportEmpty>}
+      </aside>
+    </div>}
+    {!blocked && createOpen && <CreateOperatorConversation session={session} onClose={() => setCreateOpen(false)} onCreated={result => { setCreateOpen(false); setNotice('Đã tạo và gửi tin nhắn.'); void readDetail(result.id); }} onReconcile={() => readInbox(0)} onDenied={error => { invalidate(); clear(); setDraft(''); setReason(''); setUnknown(null); blockedRef.current = true; setBlocked(true); setCreateOpen(false); setNotice(errorText(error)); }} />}
+  </div>;
+}
 
-        {/* Khung chat nội dung */}
-        <section className="flex min-h-[650px] flex-col">
-          {!selectedConversation ? (
-            <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
-              Chọn một hội thoại để bắt đầu xử lý.
-            </div>
-          ) : (
-            <>
-              <header className="flex items-center justify-between gap-3 border-b border-border px-5 py-4">
-                <div className="flex min-w-0 items-center gap-3">
-                  <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/15 text-sm font-bold text-primary">
-                    {initials(customer?.fullName || customer?.username)}
-                  </span>
-                  <div className="min-w-0">
-                    <h3 className="truncate font-bold">{customer?.fullName || customer?.username || 'Khách hàng'}</h3>
-                    <p className="truncate text-xs text-muted-foreground">
-                      @{customer?.username} · {selectedConversation.subject || 'Yêu cầu hỗ trợ'}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  {!assignedStaff && (
-                    <button onClick={handleAssignToMe} className="rounded-lg bg-primary px-3 py-2 text-xs font-bold text-primary-foreground hover:brightness-95">
-                      Nhận xử lý
-                    </button>
-                  )}
-                  {selectedConversation.status === 'OPEN' && (
-                    <button onClick={() => handleStatusChange('RESOLVED')} className="rounded-lg border border-border px-3 py-2 text-xs font-semibold hover:bg-muted">
-                      Đã xử lý
-                    </button>
-                  )}
-                  {selectedConversation.status !== 'CLOSED' && (
-                    <button onClick={() => handleStatusChange('CLOSED')} className="rounded-lg border border-border px-3 py-2 text-xs font-semibold text-destructive hover:bg-destructive/10">
-                      Đóng
-                    </button>
-                  )}
-                  {selectedConversation.status === 'CLOSED' && (
-                    <button onClick={() => handleStatusChange('OPEN')} className="rounded-lg border border-border px-3 py-2 text-xs font-semibold hover:bg-muted">
-                      Mở lại
-                    </button>
-                  )}
-                  <button onClick={() => Swal.fire({ icon: 'info', title: 'Đã làm mới dữ liệu mock', timer: 1000, showConfirmButton: false })} className="rounded-lg p-2 text-muted-foreground hover:bg-muted" title="Làm mới">
-                    <MoreHorizontal className="size-4" />
-                  </button>
-                </div>
-              </header>
-
-              <div className="flex-1 space-y-4 overflow-y-auto bg-muted/20 p-5">
-                {messages.length === 0 ? (
-                  <div className="text-center text-xs text-muted-foreground">Chưa có tin nhắn.</div>
-                ) : (
-                  messages.map((message) => {
-                    const isCustomerMessage = message.sender?.id === customer?.id;
-                    const senderName = message.sender?.fullName || message.sender?.username || 'Người dùng';
-                    const senderRole = message.sender?.roles?.join(', ') || '';
-                    return (
-                      <div key={message.id} className={`flex flex-col ${isCustomerMessage ? 'items-start' : 'items-end'}`}>
-                        <div className={`max-w-[78%] rounded-2xl px-4 py-3 text-sm ${isCustomerMessage ? 'rounded-bl-md bg-card shadow-sm' : 'rounded-br-md bg-primary text-primary-foreground'}`}>
-                          <p>{message.content}</p>
-                          <div className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${isCustomerMessage ? 'text-muted-foreground' : 'text-primary-foreground/70'}`}>
-                            <span>{formatTime(message.sentAt)}</span>
-                            {!isCustomerMessage && <CheckCheck className="size-3" />}
-                          </div>
-                        </div>
-                        <span className="mt-1 px-1 text-[10px] text-muted-foreground">
-                          {senderName}{senderRole ? ` · ${senderRole}` : ''}
-                        </span>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-
-              <div className="border-t border-border bg-card p-4">
-                {selectedConversation.status === 'CLOSED' ? (
-                  <div className="rounded-xl bg-muted px-4 py-3 text-center text-xs text-muted-foreground">
-                    Hội thoại đã đóng. Mở lại nếu cần tiếp tục hỗ trợ.
-                  </div>
-                ) : !canReply ? (
-                  <div className="rounded-xl bg-amber-500/10 px-4 py-3 text-center text-xs font-medium text-amber-700 dark:text-amber-400">
-                    Hội thoại đang thuộc nhân viên khác hoặc chưa được giao cho bạn. Hãy nhận xử lý trước khi trả lời.
-                  </div>
-                ) : (
-                  <>
-                    <div className="mb-2 flex gap-2">
-                      <button
-                        className="rounded-full border border-border px-3 py-1 text-[11px] text-muted-foreground hover:bg-muted"
-                        onClick={() => setDraft('Mình đã kiểm tra và sẽ hỗ trợ bạn ngay nhé.')}
-                      >
-                        Mẫu trả lời nhanh
-                      </button>
-                      <button
-                        className="rounded-full border border-border px-3 py-1 text-[11px] text-muted-foreground hover:bg-muted"
-                        onClick={() => setDraft('Bạn vui lòng gửi thêm thông tin giúp mình nhé.')}
-                      >
-                        Xin thêm thông tin
-                      </button>
-                    </div>
-                    <div className="flex items-end gap-2 rounded-xl border border-input bg-muted/30 p-2">
-                      <textarea
-                        value={draft}
-                        onChange={(event) => setDraft(event.target.value)}
-                        onKeyDown={(event) => {
-                          if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
-                            event.preventDefault();
-                            sendMessage();
-                          }
-                        }}
-                        placeholder="Nhập tin nhắn..."
-                        rows={1}
-                        className="max-h-24 min-h-9 flex-1 resize-none bg-transparent px-1 py-2 text-sm outline-none"
-                      />
-                      <button
-                        onClick={sendMessage}
-                        disabled={!draft.trim()}
-                        className="rounded-lg bg-primary p-2 text-primary-foreground shadow-sm transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
-                        aria-label="Gửi tin nhắn"
-                      >
-                        <Send className="size-4" />
-                      </button>
-                    </div>
-                  </>
-                )}
-              </div>
-            </>
-          )}
-        </section>
-
-        {/* Cột thông tin chi tiết khách hàng bên phải */}
-        <aside className="hidden border-l border-border bg-muted/20 p-5 lg:block">
-          {!selectedConversation ? (
-            <div className="text-center text-xs text-muted-foreground">Chưa chọn khách hàng.</div>
-          ) : (
-            <>
-              <div className="flex flex-col items-center border-b border-border pb-5">
-                <span className="flex size-20 items-center justify-center rounded-full bg-primary/15 text-xl font-bold text-primary">
-                  {initials(customer?.fullName || customer?.username)}
-                </span>
-                <h3 className="mt-3 text-center font-bold">{customer?.fullName || customer?.username}</h3>
-                <p className="text-xs text-muted-foreground">@{customer?.username}</p>
-                <span className={`mt-2 rounded-full px-2.5 py-1 text-[10px] font-bold ${statusClass(selectedConversation.status)}`}>
-                  {statusLabel(selectedConversation.status)}
-                </span>
-              </div>
-              <div className="space-y-4 py-5 text-xs">
-                <div>
-                  <p className="mb-1 text-muted-foreground">Mã khách hàng</p>
-                  <p className="font-mono font-medium">#{customer?.id}</p>
-                </div>
-                <div>
-                  <p className="mb-1 text-muted-foreground">Số điện thoại</p>
-                  <p className="font-medium">{customer?.phone || 'Chưa cập nhật'}</p>
-                </div>
-                <div>
-                  <p className="mb-1 text-muted-foreground">Chủ đề</p>
-                  <p className="font-medium">{selectedConversation.subject || 'Yêu cầu hỗ trợ'}</p>
-                </div>
-                <div>
-                  <p className="mb-1 text-muted-foreground">Người phụ trách</p>
-                  <p className="font-medium">{assignedStaff?.fullName || assignedStaff?.username || 'Chưa phân công'}</p>
-                </div>
-                <div>
-                  <p className="mb-1 text-muted-foreground">Tạo lúc</p>
-                  <p className="font-medium">{formatDateTime(selectedConversation.createdAt)}</p>
-                </div>
-                <div>
-                  <p className="mb-1 text-muted-foreground">Hoạt động gần nhất</p>
-                  <p className="font-medium">{formatDateTime(selectedConversation.lastMessageAt)}</p>
-                </div>
-              </div>
-              <div className="border-t border-border pt-4">
-                <p className="mb-3 text-xs font-bold uppercase tracking-wider text-muted-foreground">Tác vụ nhanh</p>
-                <button className="flex w-full items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-xs font-semibold hover:bg-muted">
-                  <UserRound className="size-4" /> Khách hàng #{customer?.id}
-                </button>
-                <div className="mt-2 flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-xs">
-                  <Clock3 className="size-4" />
-                  <span>{statusLabel(selectedConversation.status)}</span>
-                </div>
-              </div>
-            </>
-          )}
-        </aside>
+function CreateOperatorConversation({ session, onClose, onCreated, onDenied, onReconcile }) {
+  const [query, setQuery] = useState(''), [contacts, setContacts] = useState(null), [customer, setCustomer] = useState(null);
+  const [subject, setSubject] = useState('Đặt sân'), [heading, setHeading] = useState(''), [content, setContent] = useState('');
+  const [pending, setPending] = useState(false), [loading, setLoading] = useState(false), [notice, setNotice] = useState('');
+  const [uncertain, setUncertain] = useState(false), [checked, setChecked] = useState(false), [contactPage, setContactPage] = useState(0);
+  const panel = useRef(null), alive = useRef(false), generation = useRef(0), lock = useRef(false), unknown = useRef(false), denied = useRef(false);
+  const live = () => alive.current && !denied.current && sessionNow() === session && supportOperatorEligible(getAuthClaims());
+  useEffect(() => {
+    alive.current = true; const opener = document.activeElement; panel.current?.querySelector('input')?.focus();
+    const keyboard = event => {
+      if (event.key === 'Escape') { event.preventDefault(); if (!lock.current && !unknown.current && live()) onClose(); }
+      if (event.key === 'Tab') {
+        const nodes = [...(panel.current?.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled)') || [])];
+        const first = nodes[0], last = nodes.at(-1);
+        if (event.shiftKey && (document.activeElement === first || !panel.current?.contains(document.activeElement))) { event.preventDefault(); last?.focus(); }
+        else if (!event.shiftKey && (document.activeElement === last || !panel.current?.contains(document.activeElement))) { event.preventDefault(); first?.focus(); }
+      }
+    };
+    document.addEventListener('keydown', keyboard);
+    return () => { alive.current = false; generation.current++; document.removeEventListener('keydown', keyboard); if (sessionNow() === session) opener?.focus(); };
+  }, []);
+  useEffect(() => {
+    const version = ++generation.current, controller = new AbortController();
+    setContacts(null); setLoading(true);
+    const timer = window.setTimeout(async () => {
+      try {
+        if (!live()) return;
+        const page = await staffChatService.searchCustomers({ keyword: query, page: contactPage, size: 8, signal: controller.signal });
+        if (live() && version === generation.current) setContacts(page);
+      } catch (error) {
+        if (live() && version === generation.current && error?.code !== 'CANCELED') {
+          if ([401, 403].includes(error?.status)) { denied.current = true; onDenied(error); } else setNotice('Không thể tải danh sách khách hàng. Hãy tìm lại.');
+        }
+      } finally { if (live() && version === generation.current) setLoading(false); }
+    }, 200);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [query, contactPage]);
+  const finalSubject = heading.trim() ? `${subject} — ${heading}` : subject;
+  const valid = !!customer && content.trim().length > 0 && content.length <= 10000 && finalSubject.length <= 200;
+  async function submit(event) {
+    event.preventDefault(); if (!live() || lock.current || unknown.current || !valid) return;
+    const claims = getAuthClaims();
+    if (!(role(claims, 'ADMIN') || permission(claims, 'MANAGE_SUPPORT') || (role(claims, 'STAFF') && permission(claims, 'MANAGE_GENERAL_SUPPORT')))) return;
+    let body; try { body = { customerUserId: customer.id, subject: supportText(finalSubject, 200), initialMessage: supportText(content, 10000) }; } catch { setNotice('Kiểm tra chủ đề và nội dung tin nhắn.'); return; }
+    lock.current = true; setPending(true); setNotice('');
+    let completed = false;
+    try { const result = await staffChatService.createConversation(body); if (live()) { completed = true; onCreated(result); } }
+    catch (error) {
+      if (!live()) return;
+      if ([401, 403].includes(error?.status)) { denied.current = true; onDenied(error); return; }
+      if (error?.outcomeUnknown) { unknown.current = true; setUncertain(true); }
+      setNotice(errorText(error));
+    } finally { if (!completed) lock.current = false; if (live() && !completed) setPending(false); }
+  }
+  if (sessionNow() !== session || !supportOperatorEligible(getAuthClaims())) return null;
+  return <div className="support-modal-overlay"><div ref={panel} role="dialog" aria-modal="true" aria-labelledby="support-create-title" aria-describedby="support-create-description" className="support-modal">
+    <div className="support-modal-heading"><div><h2 id="support-create-title">Tạo cuộc hội thoại mới</h2><p id="support-create-description">Gửi lời hỗ trợ đầu tiên đến khách hàng.</p></div><button className={button} aria-label="Đóng tạo hội thoại" disabled={pending || uncertain} onClick={onClose}><SupportIcon name="close" /></button></div>
+    {notice && <p role="alert" className="support-alert mb-4">{notice}</p>}
+    {uncertain && <div role="alert" className="support-alert mb-4"><p>Chưa xác nhận kết quả tạo. Không gửi lại; kiểm tra inbox trước khi đóng.</p><button type="button" className={button} disabled={pending || loading} onClick={async () => { if (!live()) return; setLoading(true); try { const ok = await onReconcile(); if (live() && ok !== false) setChecked(true); } finally { if (live()) setLoading(false); } }}>Kiểm tra inbox</button>{checked && <button type="button" className={button} onClick={onClose}>Tôi đã kiểm tra, đóng yêu cầu</button>}</div>}
+    <form onSubmit={submit}>
+      <div className="support-field"><label htmlFor="support-customer-search">Khách hàng <span aria-hidden="true">*</span></label><div className="support-search"><SupportIcon name="search" /><input id="support-customer-search" aria-label="Tìm khách hàng" className={input} maxLength={100} placeholder="Tìm tên hoặc username…" disabled={pending || uncertain} value={query} onChange={event => { setQuery(event.target.value); setContactPage(0); }} /></div>
+        {customer && <span className="support-field-hint">Đã chọn: {supportName(customer)} · Khách hàng #{customer.id}</span>}
+        {loading && <p role="status" className="support-field-hint">Đang tìm khách hàng…</p>}
+        {contacts && <div role="listbox" aria-label="Khách hàng có thể liên hệ" className="support-customer-options">{contacts.content.map(item => <button type="button" role="option" aria-selected={customer?.id === item.id} key={item.id} disabled={pending || uncertain} className="support-customer-option" onClick={() => setCustomer(item)}><SupportAvatar person={item} /><span>{supportName(item)}<small>@{item.username} · Khách hàng #{item.id}</small></span></button>)}{contacts.empty && <p className="p-3 text-xs text-muted-foreground">Không tìm thấy khách hàng được phép liên hệ.</p>}</div>}
+        {contacts && (!contacts.first || !contacts.last) && <div className="flex gap-2"><button type="button" className={button} disabled={loading || pending || uncertain || contacts.first} onClick={() => setContactPage(value => value - 1)}>Khách hàng trước</button><button type="button" className={button} disabled={loading || pending || uncertain || contacts.last} onClick={() => setContactPage(value => value + 1)}>Khách hàng sau</button></div>}
       </div>
-    </div>
-  );
+      <label className="support-field"><span>Chủ đề <span aria-hidden="true">*</span></span><select aria-label="Chủ đề hội thoại mới" className={input} disabled={pending || uncertain} value={subject} onChange={event => setSubject(event.target.value)}>{supportSubjects.map(value => <option key={value}>{value}</option>)}</select></label>
+      <label className="support-field">Tiêu đề chi tiết (tùy chọn)<input aria-label="Tiêu đề chi tiết" className={input} maxLength={Math.max(0, 200 - subject.length - 3)} value={heading} disabled={pending || uncertain} onChange={event => setHeading(event.target.value)} placeholder="Thêm thông tin ngắn về yêu cầu" /></label>
+      <label className="support-field"><span>Nội dung tin nhắn <span aria-hidden="true">*</span></span><textarea aria-label="Tin nhắn đầu tiên của operator" className={input} maxLength={10000} value={content} disabled={pending || uncertain} onChange={event => setContent(event.target.value)} placeholder="Nhập lời nhắn đầu tiên…" /><span className="support-field-hint">{content.length.toLocaleString('vi-VN')} / 10.000 ký tự</span></label>
+      <div className="support-modal-actions"><button type="button" className={button} disabled={pending || uncertain} onClick={onClose}>Hủy</button><button type="submit" className={`${button} support-button-primary`} disabled={!valid || pending || uncertain}><SupportIcon name="send" />{pending ? 'Đang tạo…' : 'Tạo & gửi tin nhắn'}</button></div>
+    </form>
+  </div></div>;
 }

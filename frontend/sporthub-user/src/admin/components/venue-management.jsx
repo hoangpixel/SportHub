@@ -512,7 +512,7 @@ function VenueEditor({ initial, onCancel, onSaved }) {
       const payload = {
         ...form,
         ...venueCoordinatePayload(form),
-        imageUrl: (form.imageUrl || '').trim() || getDefaultVenueImage(form.name),
+        imageUrl: (form.imageUrl || '').trim() || getDefaultVenueImage(),
         ownerId: Number(form.ownerId || 0),
         openTime: form.openTime ? apiTime(form.openTime) : null,
         closeTime: form.closeTime ? apiTime(form.closeTime) : null
@@ -828,7 +828,7 @@ function CourtEditor({ initial, venueId, sports, onCancel, onSaved }) {
     try {
       const payload = {
         ...form,
-        imageUrl: (form.imageUrl || '').trim() || getDefaultCourtImage(form.sportId, sports, form.name),
+        imageUrl: (form.imageUrl || '').trim() || getDefaultCourtImage(),
         venueId,
         sportId: Number(form.sportId),
         capacity: form.capacity ? Number(form.capacity) : null,

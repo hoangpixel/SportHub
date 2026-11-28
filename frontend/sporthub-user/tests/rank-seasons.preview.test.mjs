@@ -6,20 +6,20 @@ const require=createRequire(import.meta.url),React=require('react'),{renderToSta
 let server,ui,api,client;
 before(async()=>{server=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom'});ui=await server.ssrLoadModule('/src/admin/components/season-finalization-preview.jsx');({seasonService:api}=await server.ssrLoadModule('/src/services/seasonService.js'));({default:client}=await server.ssrLoadModule('/src/config/axiosClient.js'));});
 after(async()=>{await server?.close();});
-const base={name:'Mùa thử',sportId:3,status:'CLOSING',version:3,playerCount:1,completedMatchCount:1,pendingMatchCount:0,candidateGatePassed:true,blockers:[],expectedSnapshotCount:1,totalEloBefore:609,totalEloAfter:304,total:1,page:1,size:20,items:[{userId:123,finalPosition:9,finalTier:'GOLD',finalRating:609,nextSeasonInitialRating:304,rankedMatches:1,wins:1,losses:0,draws:0}],capturedAtUtc:'2026-11-17T00:00:00Z',evidenceFingerprint:'A'.repeat(64),policyId:'RANK_SEASON_FINALIZATION_V1'};
+const base={name:'Mùa thử',sportId:3,status:'CLOSING',version:3,matchParticipantCount:1,completedMatchCount:1,pendingMatchCount:0,candidateGatePassed:true,blockers:[],expectedSnapshotCount:1,totalEloBefore:609,totalEloAfter:304,total:1,page:1,size:20,items:[{userId:123,finalPosition:9,finalTier:'GOLD',finalRating:609,nextSeasonInitialRating:304,rankedMatches:1,wins:1,losses:0,draws:0}],capturedAtUtc:'2026-11-17T00:00:00Z',evidenceFingerprint:'A'.repeat(64),policyId:'RANK_SEASON_FINALIZATION_V1'};
 
 const kpis = props => renderToStaticMarkup(React.createElement(ui.PreviewKpiSummary,props));
 const kpiValues = html => [...html.matchAll(/<dd\b[^>]*><span[^>]*>([^<]*)<\/span>/g)].map(match=>match[1]);
 test('KPI cards preserve all six API values including zero and negative floor totals',()=>{
-  const html=kpis({data:{...base,playerCount:20,completedMatchCount:7,pendingMatchCount:0,expectedSnapshotCount:20,totalEloBefore:0,totalEloAfter:-2}});
+  const html=kpis({data:{...base,matchParticipantCount:20,completedMatchCount:7,pendingMatchCount:0,expectedSnapshotCount:20,totalEloBefore:0,totalEloAfter:-2}});
   assert.deepEqual(kpiValues(html),['20','7','0','20','0','-2']);
-  for(const label of ['Tổng quan kết quả cuối mùa','Người chơi','Trận hoàn tất','Trận chưa hoàn tất','Số bản ghi thành tích cuối mùa dự kiến','Tổng Elo cuối mùa','Tổng Elo dự kiến sau giảm 50%'])assert.ok(html.includes(label),label);
+  for(const label of ['Tổng quan kết quả cuối mùa','Người đã tham gia trận','Trận hoàn tất','Trận chưa hoàn tất','Số bản ghi thành tích cuối mùa dự kiến','Tổng Elo cuối mùa','Tổng Elo dự kiến sau giảm 50%'])assert.ok(html.includes(label),label);
   const afterCard=html.slice(html.indexOf('Tổng Elo dự kiến sau giảm 50%'));
   assert.ok(!/text-(red|destructive)|bg-(red|destructive)/.test(afterCard));
   assert.ok(!html.includes('<button'));
 });
 test('all KPI null and missing values remain unknown rather than becoming zero',()=>{
-  for(const data of [{},{playerCount:null,completedMatchCount:null,pendingMatchCount:null,expectedSnapshotCount:null,totalEloBefore:null,totalEloAfter:null}]){
+  for(const data of [{},{matchParticipantCount:null,completedMatchCount:null,pendingMatchCount:null,expectedSnapshotCount:null,totalEloBefore:null,totalEloAfter:null}]){
     const html=kpis({data});
     assert.deepEqual(kpiValues(html),Array(6).fill('Chưa xác định'));
     assert.ok(!html.includes('Dữ liệu đã được xác minh'));
@@ -98,9 +98,9 @@ test('completion preview GET and atomic command POST use separate actual endpoin
 
 test('completion action is prominent, enabled only by completion authorization and render never submits',()=>{
   let clicked=0;
-  const data={...base,canFinalize:true,hasFinalizePermission:true,controlledFinalizeEnabled:true,playerCount:20,completedMatchCount:7,expectedSnapshotCount:20};
+  const data={...base,canFinalize:true,hasFinalizePermission:true,controlledFinalizeEnabled:true,matchParticipantCount:20,completedMatchCount:7,expectedSnapshotCount:20};
   const html=renderToStaticMarkup(React.createElement(ui.CompletionActions,{data,onConfirm:()=>clicked++}));
-  for(const term of ['Hoàn tất mùa giải','Kết thúc mùa giải &amp; Reset Elo 50%','Đủ điều kiện hoàn tất','Người chơi','Trận hoàn tất','Snapshot dự kiến','min-h-12','whitespace-normal','aria-describedby'])assert.ok(html.includes(term),term);
+  for(const term of ['Hoàn tất mùa giải','Kết thúc mùa giải &amp; Reset Elo 50%','Đủ điều kiện hoàn tất','Người đã tham gia trận','Trận hoàn tất','Snapshot dự kiến','min-h-12','whitespace-normal','aria-describedby'])assert.ok(html.includes(term),term);
   assert.ok(!/<button[^>]*\sdisabled(?:=|\s|>)/.test(html));assert.equal(clicked,0);
   assert.ok(!html.includes('Đóng nhận trận, kiểm tra lại dữ liệu'));
   assert.ok(!html.includes('sticky')); // top action stays in flow, never overlays the table
@@ -126,7 +126,7 @@ test('exact-name confirmation remains required and cannot confirm while busy',()
   assert.equal(ui.canConfirmSeason(undefined,''),false);
 });
 test('terminal season has no new reset action and zero counts differ from missing counts',()=>{
-  const closed=renderToStaticMarkup(React.createElement(ui.CompletionActions,{data:{...base,status:'CLOSED',canFinalize:false,playerCount:0,expectedSnapshotCount:null}}));
+  const closed=renderToStaticMarkup(React.createElement(ui.CompletionActions,{data:{...base,status:'CLOSED',canFinalize:false,matchParticipantCount:0,expectedSnapshotCount:null}}));
   assert.ok(!closed.includes('<button'));assert.ok(closed.includes('Không thực hiện reset lần nữa'));
   assert.ok(closed.includes('>0</dd>'));assert.ok(closed.includes('Chưa xác định'));
 });

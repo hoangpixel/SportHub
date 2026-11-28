@@ -23,7 +23,12 @@ export default function TeamInvitations({ teamId, revision, onChanged }) {
   }, [teamId, page, revision, refresh]);
   const respond = async (invitation, operation) => {
     setBusy(true); setError('');
-    try { await operation(invitation.id); showToast(teamId ? 'Đã hủy lời mời.' : operation === teamService.acceptInvitation ? 'Đã tham gia đội.' : 'Đã từ chối lời mời.'); onChanged(); }
+    try {
+      await operation(invitation.id);
+      if (!teamId) window.dispatchEvent(new Event('team-invitations-changed'));
+      showToast(teamId ? 'Đã hủy lời mời.' : operation === teamService.acceptInvitation ? 'Đã tham gia đội.' : 'Đã từ chối lời mời.');
+      onChanged();
+    }
     catch (e) { setError(e.response?.data?.message || 'Không xử lý được lời mời.'); }
     finally { setBusy(false); setRefresh(v => v + 1); }
   };

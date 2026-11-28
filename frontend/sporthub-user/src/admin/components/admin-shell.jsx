@@ -88,6 +88,14 @@ export function AdminShell({ children }) {
   const isAdmin = roles.includes('ROLE_ADMIN') || roles.includes('ADMIN');
 
   const visibleOperations = operations.filter((item) => {
+    if (item.href === '/admin/messages') {
+      // Navigation hint only; exact visibility/ACTIVE status remains backend Policy B.
+      const actor = getAuthClaims();
+      const hasRole = name => actor.roles.some(value => value.replace(/^ROLE_/, '') === name);
+      const scoped = actor.permissions.some(value => ['VIEW_SUPPORT', 'MANAGE_SUPPORT'].includes(value));
+      const general = actor.permissions.some(value => ['VIEW_GENERAL_SUPPORT', 'MANAGE_GENERAL_SUPPORT'].includes(value));
+      return actor.isAuthenticated && (hasRole('ADMIN') || (hasRole('STAFF') && (scoped || general)) || (hasRole('OWNER') && scoped));
+    }
     if (!item.permissions || item.permissions.length === 0) return true;
     return hasPermission(item.permissions, item.requireAllPermissions === true);
   });
@@ -177,7 +185,6 @@ export function AdminShell({ children }) {
           {visibleOperations.map((item) => {
             const Icon = item.icon;
             const active = activePath(pathname, item.href);
-            const isMessages = item.href === '/admin/messages';
 
             return (
               <Link
@@ -189,11 +196,6 @@ export function AdminShell({ children }) {
               >
                 <Icon className={cn('size-4.5 shrink-0 transition-colors', active ? 'text-primary' : 'text-muted-foreground group-hover:text-foreground')} />
                 <span className="rail-label truncate flex-1 font-medium">{item.title}</span>
-                {isMessages && (
-                  <span className="ml-auto flex size-4.5 items-center justify-center rounded-full bg-amber-500 font-mono text-[9px] font-bold text-white shadow-2xs">
-                    3
-                  </span>
-                )}
               </Link>
             );
           })}

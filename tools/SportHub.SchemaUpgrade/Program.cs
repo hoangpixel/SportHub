@@ -26,8 +26,8 @@ var expected = await SchemaSnapshot.ReadAsync(reference);
 var actual = await SchemaSnapshot.ReadAsync(connection);
 await using var ordinary = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseMySQL(cs.ConnectionString).Options);
 await using var referenceDb = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseMySQL(referenceCs.ConnectionString).Options);
-if ((await referenceDb.Database.GetPendingMigrationsAsync()).Any() || expected.Parts[0].Rows.Count != 7 || expected.Parts[4].Rows.Count != 9)
-    throw new InvalidOperationException("Reference must be a fully migrated clean database with all nine protective triggers");
+if ((await referenceDb.Database.GetPendingMigrationsAsync()).Any(id => string.CompareOrdinal(id, SchemaProof.MigrationId) <= 0) || expected.Parts[0].Rows.Count != 7 || expected.Parts[4].Rows.Count != 9)
+    throw new InvalidOperationException("Reference must include the full V003-V005 baseline and all nine protective triggers");
 foreach (var table in SchemaSnapshot.Tables)
     if ((await SchemaSnapshot.ReadRows(reference, $"SELECT COUNT(*) AS n FROM `{table}`"))[0]["n"] != "0") throw new InvalidOperationException("Reference supplemental seed data must be empty");
 File.WriteAllText(Path.Combine(output, "schema-before.json"), JsonSerializer.Serialize(actual, json));
@@ -42,7 +42,12 @@ if (!File.Exists(backup) || Convert.ToHexString(SHA256.HashData(await File.ReadA
     throw new InvalidOperationException("Completed backup and reviewed SHA256 required before any DDL");
 var pending = (await ordinary.Database.GetPendingMigrationsAsync()).ToArray();
 string[] allowed = [SchemaProof.MigrationId, "20261121120000_AddCourtBookingSchema", "20261127064707_AddPayOSPayments", "20261127093647_AddReviewEditTimestamp"];
-if (!pending.SequenceEqual(allowed)) throw new InvalidOperationException("Expected exactly the four reviewed pending migrations");
+string[] integrated = [SchemaProof.MigrationId, "20261121120000_AddCourtBookingSchema", "20261122120000_AddTournamentFormats",
+    "20261123082459_AddGoogleAuthentication", "20261123130131_AddPasswordReset", "20261124120000_AllowVoidExpiredUpcomingRankSeason",
+    "20261124123000_AddTournamentCancellationReason", "20261126085235_AddSupportPolicyB", "20261127064707_AddPayOSPayments",
+    "20261127093647_AddReviewEditTimestamp", "20261128023345_AddSupportNotificationOutbox"];
+if (!pending.SequenceEqual(allowed) && !pending.SequenceEqual(integrated))
+    throw new InvalidOperationException("Pending migrations differ from the reviewed baseline or integrated chain");
 var historyBefore = (await ordinary.Database.GetAppliedMigrationsAsync()).ToArray();
 var before = await DataSnapshot.ReadAsync(connection);
 File.WriteAllText(Path.Combine(output, "data-before.json"), JsonSerializer.Serialize(before, json));

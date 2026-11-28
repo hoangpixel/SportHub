@@ -42,12 +42,15 @@ public static class PermissionCatalog
             [Permissions.ViewTournaments]=("Tournaments","Xem giải đấu."),
             [Permissions.RegisterTournament]=("Tournaments","Đăng ký đội tham gia giải theo điều kiện nghiệp vụ."),
             [Permissions.ManageTournaments]=("Tournaments","Quản lý giải, duyệt danh sách đội và nhánh đấu."),
+            [Permissions.DeleteTournaments]=("Tournaments","Xóa giải chưa có hồ sơ đăng ký hoặc lịch thi đấu."),
             [Permissions.ViewMatches]=("Matches","Xem trận đấu."),
             [Permissions.ManageMatches]=("Matches","Bắt đầu trận, xếp lịch và ghi kết quả theo các kiểm tra nghiệp vụ."),
             [Permissions.ManageRankSeasons]=("Rank Seasons","Quản lý mùa: tạo, kích hoạt, đóng nhận trận và hủy mùa rỗng theo gate; không tự có quyền Finalize."),
-            [Permissions.FinalizeRankSeasons]=("Rank Seasons","Chốt snapshot và reset Elo 50% khi có quyền riêng, dữ liệu hợp lệ và runtime cho phép. Không cấp mặc định."),
+            [Permissions.FinalizeRankSeasons]=("Rank Seasons","Chốt snapshot và reset Elo 50% khi có quyền riêng, dữ liệu hợp lệ và runtime cho phép. Cấp mặc định cho ADMIN."),
             [Permissions.ViewSupport]=("Support","Xem hội thoại hỗ trợ theo phạm vi được phép."),
             [Permissions.ManageSupport]=("Support","Tiếp nhận và xử lý hội thoại hỗ trợ."),
+            [Permissions.ViewGeneralSupport]=("Support","Xem hội thoại hỗ trợ GENERAL với vai trò STAFF; không cho phép trả lời."),
+            [Permissions.ManageGeneralSupport]=("Support","Xem và trả lời hội thoại GENERAL với vai trò STAFF; không tự cấp quyền quản trị phân công hoặc mở lại."),
         };
     public static void Validate()
     {

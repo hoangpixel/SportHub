@@ -55,7 +55,7 @@ export default function VenuesPage() {
                         province: v.city || '',
                         district: v.district || '',
                         ward: v.ward || '',
-                        image: v.imageUrl || getDefaultVenueImage(v.name),
+                        image: v.imageUrl || getDefaultVenueImage(),
                         openTime: timeText(v.openTime),
                         closeTime: timeText(v.closeTime),
                         courtCount: v.totalCourts ?? 0,
@@ -92,7 +92,7 @@ export default function VenuesPage() {
         { name: 'ward', label: 'Phường / Xã', placeholder: 'VD: Phường Bến Nghé' },
         { name: 'address', label: 'Số nhà, Tên đường', required: true, placeholder: 'VD: 123 Nguyễn Huệ' },
         { name: 'location', label: 'Vị trí trên bản đồ', type: 'venue-location' },
-        { name: 'image', label: 'Hình ảnh cơ sở', type: 'image', folder: 'venues', placeholder: 'Nhập đường dẫn ảnh cơ sở hoặc tải lên (để trống dùng ảnh mặc định)...', defaultImage: (fd) => getDefaultVenueImage(fd.name) },
+        { name: 'image', label: 'Hình ảnh cơ sở', type: 'image', folder: 'venues', placeholder: 'Nhập đường dẫn ảnh cơ sở hoặc tải lên (để trống dùng ảnh mặc định)...', defaultImage: getDefaultVenueImage },
         { name: 'openTime', label: 'Giờ mở cửa', required: true, placeholder: 'VD: 06:00' },
         { name: 'closeTime', label: 'Giờ đóng cửa', required: true, placeholder: 'VD: 23:00' },
         {
@@ -158,7 +158,7 @@ export default function VenuesPage() {
                 district: formData.district,
                 ward: formData.ward || '',
                 address: formData.address,
-                imageUrl: (formData.image || '').trim() || getDefaultVenueImage(formData.name),
+                imageUrl: (formData.image || '').trim() || getDefaultVenueImage(),
                 isActive: formData.status !== 'inactive',
                 openTime: formData.openTime ? apiTime(formData.openTime) : null,
                 closeTime: formData.closeTime ? apiTime(formData.closeTime) : null,
@@ -261,7 +261,7 @@ export default function VenuesPage() {
                                             src={v.image}
                                             alt={v.name}
                                             className="size-full object-cover transition-transform duration-300 group-hover:scale-105"
-                                            onError={(e) => { e.currentTarget.src = getDefaultVenueImage(v.name); }}
+                                            onError={(e) => { e.currentTarget.src = getDefaultVenueImage(); }}
                                         />
                                         <div className="absolute top-2 right-2">
                                             <StatusBadge tone={meta.tone}>{meta.label}</StatusBadge>

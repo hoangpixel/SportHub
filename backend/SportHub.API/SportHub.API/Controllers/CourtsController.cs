@@ -22,7 +22,7 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
         Ward = court.Venue.Ward, SportId = court.SportId,
         SportName = court.Sport != null ? court.Sport.Name : null,
         DefaultMatchDurationMinutes = court.Sport != null ? court.Sport.DefaultMatchDurationMinutes : null,
-        ImageUrl = court.ImageUrl,
+        ImageUrl = FacilityImage.Resolve(court.ImageUrl),
         CourtType = court.CourtType, Capacity = court.Capacity, Status = court.Status, Description = court.Description,
         IsActive = court.Status != "INACTIVE",
         BasePrice = court.CourtPrices.Where(price => price.Status == "ACTIVE" && price.TimeSlot!.Status == "ACTIVE"
@@ -149,7 +149,7 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
             Ward = court.Venue.Ward, SportId = court.SportId,
         SportName = court.Sport != null ? court.Sport.Name : null,
         DefaultMatchDurationMinutes = court.Sport != null ? court.Sport.DefaultMatchDurationMinutes : null,
-        ImageUrl = court.ImageUrl,
+        ImageUrl = FacilityImage.Resolve(court.ImageUrl),
             CourtType = court.CourtType, Capacity = court.Capacity, Status = court.Status,
             IsActive = court.Status != "INACTIVE", Description = court.Description,
             Schedules = court.CourtSchedules.Select(ToSchedule).ToList(),
@@ -216,7 +216,7 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
             SportId = dto.SportId,
             Name = dto.Name.Trim(),
             Description = dto.Description,
-            ImageUrl = string.IsNullOrWhiteSpace(dto.ImageUrl) ? DefaultCourtImage(sport.Name, dto.Name) : dto.ImageUrl.Trim(),
+            ImageUrl = FacilityImage.Resolve(dto.ImageUrl),
             CourtType = dto.CourtType,
             Capacity = dto.Capacity,
             Status = dto.Status ?? "AVAILABLE"
@@ -327,8 +327,7 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
             if (error != null) return error;
         }
         if (dto.SportId.HasValue) court.SportId = dto.SportId.Value;
-        var sportNameForImg = await context.Sports.Where(s => s.Id == (dto.SportId ?? court.SportId)).Select(s => s.Name).FirstOrDefaultAsync();
-        court.Name = dto.Name.Trim(); court.Description = dto.Description; court.ImageUrl = string.IsNullOrWhiteSpace(dto.ImageUrl) ? DefaultCourtImage(sportNameForImg, dto.Name) : dto.ImageUrl.Trim();
+        court.Name = dto.Name.Trim(); court.Description = dto.Description; court.ImageUrl = FacilityImage.Resolve(dto.ImageUrl);
         court.CourtType = dto.CourtType; court.Capacity = dto.Capacity; court.Status = status;
         court.UpdatedAt = DateTime.UtcNow;
         if (dto.BasePrice.HasValue || dto.PeakPrice.HasValue)
@@ -636,16 +635,6 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
         var reservations = await usage.ReadAsync(id, CourtUsageReader.LocalNow);
         if (!reservations.IsKnown) return StatusCode(503, new { message = CourtUsageReader.UnavailableMessage });
         return reservations.Reservations.Count > 0 ? Conflict(new { message = "Sân còn booking hoặc lịch thi đấu chưa kết thúc." }) : null;
-    }
-
-    private static string DefaultCourtImage(string? sportName, string? courtName)
-    {
-        var s = $"{sportName} {courtName}".ToLowerInvariant();
-        if (s.Contains("cầu lông") || s.Contains("cau long") || s.Contains("badminton")) return "/images/venue-badminton.png";
-        if (s.Contains("tennis") || s.Contains("quần vợt") || s.Contains("quan vot")) return "/images/venue-tennis.png";
-        if (s.Contains("bóng rổ") || s.Contains("bong ro") || s.Contains("basketball")) return "/images/venue-basketball.png";
-        if (s.Contains("pickleball")) return "/images/venue-pickleball.png";
-        return "/images/venue-football.png";
     }
 
     private static int ToDay(DayOfWeek day) => day == DayOfWeek.Sunday ? 7 : (int)day;

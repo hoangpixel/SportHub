@@ -3,7 +3,11 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import * as api from '@/services/venueService';
-import { commandGate, matchCapabilities, matchStates, nextTournamentStatus, nominatedUsers, resultCommand, startCommand, tournamentError, tournamentStates } from '@/services/tournament-workflow';
+import { tournamentService as registrationApi } from '@/services/tournamentService';
+import { teamService } from '@/services/teamService';
+import { hasPermission } from '@/services/authz';
+import { RemoteState, useRemote } from '@/components/shared/venue-api';
+import { canCancelTournament, commandGate, matchCapabilities, matchStates, nextTournamentStatus, nominatedUsers, registrationIsOpen, registrationStates, resultCommand, startCommand, tournamentError, tournamentStates } from '@/services/tournament-workflow';
 
 const selectClass='h-10 w-full rounded-lg border bg-background px-3 text-foreground';
 export function TournamentMatchWorkflow({matchId,canManage,onChanged,onBusy,externalBusy=false}) {
@@ -54,7 +58,21 @@ export function TournamentMatchWorkflow({matchId,canManage,onChanged,onBusy,exte
           <label className="block space-y-1"><span>Loại kết quả</span><select aria-label="Loại kết quả" className={selectClass} value={available.result?draft.kind:'WALKOVER'} onChange={e=>change('kind',e.target.value)}>{available.result?<><option value="NORMAL">Tỉ số (thắng, thua hoặc hòa)</option><option value="FORFEIT">Bỏ cuộc sau khi bắt đầu</option></>:<option value="WALKOVER">Thắng không thi đấu (trận chưa bắt đầu)</option>}</select></label>
           {available.result&&draft.kind==='NORMAL'?<>
             <div className="grid grid-cols-2 gap-3">{['team1Score','team2Score'].map((key,i)=><label key={key} className="space-y-1"><span>Tỉ số đội #{i===0?state.team1Id:state.team2Id}</span><Input type="number" min="0" max="2147483647" step="1" value={draft[key]} onChange={e=>change(key,e.target.value)}/></label>)}</div>
-            {Number(draft.team1Score)===Number(draft.team2Score)&&<div className="space-y-3"><p>Trận hòa vẫn tính Elo HÒA. Cần phân định đội đi tiếp/thắng chung kết.</p><label className="block space-y-1"><span>Đội thắng phân định</span><select aria-label="Đội thắng phân định" className={selectClass} value={draft.tieBreakWinnerTeamId} onChange={e=>change('tieBreakWinnerTeamId',e.target.value)}><option value="">Chọn đội</option>{[state.team1Id,state.team2Id].map(id=><option key={id} value={id}>Đội #{id}</option>)}</select></label><label className="block space-y-1"><span>Hình thức phân định</span><Input maxLength={50} value={draft.tieBreakType} onChange={e=>change('tieBreakType',e.target.value)}/></label></div>}
+                        {(state.groupName || state.bracketType === 'ROUND_ROBIN') && ['home', 'away'].map((side, index) => (
+              <fieldset key={side} className="grid gap-2 sm:grid-cols-3">
+                <legend>Thẻ phạt đội {index + 1}</legend>
+                {Object.entries({ yellow: 'Thẻ vàng', indirectRed: 'Thẻ đỏ gián tiếp', directRed: 'Thẻ đỏ trực tiếp' }).map(([field, label]) => (
+                  <label key={field}>{label}<Input type="number" min={0} step={1} value={draft[side + 'Cards']?.[field] ?? 0}
+                    onChange={event => change(side + 'Cards', { ...draft[side + 'Cards'], [field]: event.target.value })} /></label>
+                ))}
+              </fieldset>
+            ))}
+            {!state.groupName && state.bracketType !== 'ROUND_ROBIN' && state.usesTournamentEngine && Number(draft.team1Score) === Number(draft.team2Score) &&
+              <div className="grid grid-cols-2 gap-3">
+                <label>Luân lưu đội 1<Input type="number" min={0} step={1} value={draft.penaltiesHome ?? ''} onChange={event => change('penaltiesHome', event.target.value)} /></label>
+                <label>Luân lưu đội 2<Input type="number" min={0} step={1} value={draft.penaltiesAway ?? ''} onChange={event => change('penaltiesAway', event.target.value)} /></label>
+              </div>}
+            {!state.groupName&&!state.usesTournamentEngine&&state.bracketType!=='ROUND_ROBIN'&&Number(draft.team1Score)===Number(draft.team2Score)&&<div className="space-y-3"><p>Trận hòa vẫn tính Elo HÒA. Cần phân định đội đi tiếp/thắng chung kết.</p><label className="block space-y-1"><span>Đội thắng phân định</span><select aria-label="Đội thắng phân định" className={selectClass} value={draft.tieBreakWinnerTeamId} onChange={e=>change('tieBreakWinnerTeamId',e.target.value)}><option value="">Chọn đội</option>{[state.team1Id,state.team2Id].map(id=><option key={id} value={id}>Đội #{id}</option>)}</select></label><label className="block space-y-1"><span>Hình thức phân định</span><Input maxLength={50} value={draft.tieBreakType} onChange={e=>change('tieBreakType',e.target.value)}/></label></div>}
           </>:<><p>Không tạo điểm Elo hoặc bộ đếm trận xếp hạng từ kết quả hành chính này.</p><label className="block space-y-1"><span>Đội bỏ cuộc</span><select aria-label="Đội bỏ cuộc" className={selectClass} value={draft.forfeitingTeamId} onChange={e=>change('forfeitingTeamId',e.target.value)}><option value="">Chọn đội</option>{[state.team1Id,state.team2Id].map(id=><option key={id} value={id}>Đội #{id}</option>)}</select></label><label className="block space-y-1"><span>Lý do (1–500 ký tự)</span><textarea className={selectClass+' h-20 py-2'} maxLength={500} value={draft.reason} onChange={e=>change('reason',e.target.value)}/></label></>}
           <Button disabled={disabled} onClick={()=>{if(!available.result){try{submit({action:'result',body:resultCommand(state,{...draft,kind:'WALKOVER'},canManage)});}catch(e){setError(e);}}else result();}}>Xác nhận ghi kết quả</Button>
         </fieldset>}
@@ -63,41 +81,204 @@ export function TournamentMatchWorkflow({matchId,canManage,onChanged,onBusy,exte
   </section>;
 }
 
-export function TournamentRegistrationWorkflow({tournament,canManage,onChanged}) {
-  const [rows,setRows]=useState([]),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(null),[denied,setDenied]=useState(false);
-  const [team,setTeam]=useState(''),[users,setUsers]=useState(''),[editing,setEditing]=useState(null);
-  const [pending,setPending]=useState(null);
-  const gate=useRef(commandGate()),generation=useRef(0);
-  async function read(){
-    const request=++generation.current;setLoading(true);setRows([]);
-    try{const list=await api.getTournamentRegistrations(tournament.id);const full=await Promise.all(list.map(r=>api.getTournamentRegistration(tournament.id,r.id)));if(request===generation.current){setRows(full);setError(null);setDenied(false);}}
-    catch(e){if(request===generation.current){setError(e);setRows([]);if(e.response?.status===403)setDenied(true);}throw e;}
-    finally{if(request===generation.current)setLoading(false);}
+export function TournamentRegistrationWorkflow({ tournament, canManage, onChanged }) {
+  const [rows, setRows] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const [denied, setDenied] = useState(false);
+  const [team, setTeam] = useState('');
+  const [users, setUsers] = useState('');
+  const [editing, setEditing] = useState(null);
+  const [pending, setPending] = useState(null);
+  const [cancelling, setCancelling] = useState(false);
+  const [reason, setReason] = useState('');
+  const gate = useRef(commandGate());
+  const generation = useRef(0);
+  const open = registrationIsOpen(tournament);
+  const canNominate = canManage && hasPermission(['REGISTER_TOURNAMENT']);
+  const useTeamDirectory = canNominate && hasPermission(['VIEW_TEAMS']);
+  const teams = useRemote(async () => {
+    if (!open || !useTeamDirectory) return [];
+    const params = { sportId: tournament.sportId, status: 'ACTIVE', size: 100 };
+    const first = (await teamService.list(params)).data;
+    const pages = await Promise.all(Array.from({ length: Math.max(0, first.totalPages - 1) },
+      (_, index) => teamService.list({ ...params, page: index + 2 })));
+    return [...first.items, ...pages.flatMap(page => page.data.items)];
+  }, [open, useTeamDirectory, tournament.sportId]);
+  const members = useRemote(async () => {
+    if (!open || !useTeamDirectory || !team) return null;
+    const response = await teamService.members(team);
+    return { team, items: response.data.filter(member => member.status === 'ACTIVE') };
+  }, [open, useTeamDirectory, team]);
+
+  async function read() {
+    const request = ++generation.current;
+    setLoading(true);
+    setRows([]);
+    try {
+      const list = await registrationApi.listRegistrations(tournament.id);
+      const full = await Promise.all(list.map(row => registrationApi.registration(tournament.id, row.id)));
+      if (request === generation.current) {
+        setRows(full);
+        setError(null);
+        setDenied(false);
+      }
+    } catch (failure) {
+      if (request === generation.current) {
+        setError(failure);
+        setDenied(failure.response?.status === 403);
+      }
+      throw failure;
+    } finally {
+      if (request === generation.current) setLoading(false);
+    }
   }
-  useEffect(()=>{if(canManage)read().catch(()=>{});return()=>{generation.current++;};},[tournament.id,canManage]);
-  async function mutate(action){
-    if(gate.current.running)return;
-    if(pending&&action!==pending.write)return;
-    let acknowledged=false;
-    try{await gate.current.run(async()=>{setBusy(true);setError(null);const result=await action();acknowledged=true;return result;},async()=>{await read();await onChanged?.();});setPending(null);setEditing(null);setUsers('');setTeam('');}
-    catch(e){setError(e);if(!e.response&&!acknowledged)setPending({write:action});else setPending(null);if(e.response?.status===403){setDenied(true);setRows([]);}}
-    finally{setBusy(false);}
+
+  useEffect(() => {
+    if (canManage) read().catch(() => {});
+    return () => { generation.current++; };
+  }, [tournament.id, canManage]);
+
+  function resetDraft() {
+    setEditing(null);
+    setUsers('');
+    setTeam('');
   }
-  function nominate(){try{const ids=nominatedUsers(users);if(!editing&&(!Number.isSafeInteger(Number(team))||Number(team)<=0))throw new Error('Nhập mã đội hợp lệ.');mutate(()=>editing?api.nominateTournamentRoster(tournament.id,editing,{userIds:ids}):api.registerTournamentTeam(tournament.id,{teamId:Number(team),userIds:ids}));}catch(e){setError(e);}}
-  if(!canManage)return <p className="text-sm">Quy trình đăng ký và chốt đội hình cần quyền quản lý giải đấu.</p>;
-  return <Card><CardContent className="space-y-4"><h2 className="text-lg font-bold">Đăng ký và chốt đội hình</h2><p>Trạng thái máy chủ: {tournamentStates[tournament.status]||tournament.status}. Chỉ người chơi đang hoạt động, là thành viên hợp lệ và đạt điều kiện của giải mới được duyệt.</p>
-    {error&&<p role="alert">{error.response||error.isAxiosError?tournamentError(error):error.message}</p>}{loading&&<p role="status">Đang đọc đăng ký và đội hình…</p>}
-    <Button variant="outline" disabled={busy} onClick={()=>read().catch(()=>{})}>Đọc lại danh sách đăng ký</Button>
-    {pending&&<p role="alert">Kết quả ghi chưa được xác nhận. Đọc lại trạng thái; chỉ gửi lại đúng yêu cầu trước đó.</p>}
-    {pending&&!denied&&!loading&&<Button disabled={busy} onClick={()=>mutate(pending.write)}>Gửi lại yêu cầu đăng ký đã xác nhận</Button>}
-    {!denied&&<>
-      <ul className="space-y-3">{rows.map(r=><li key={r.id} className="space-y-2 rounded-lg border p-3"><p className="font-medium">Đội #{r.teamId} · {r.status==='APPROVED'?'Đã duyệt và chốt':r.status==='REJECTED'?'Đã từ chối':'Chờ duyệt'}</p><p className="text-sm">{r.status==='APPROVED'?'Đội hình bất biến':'Danh sách đề cử'}: {(r.status==='APPROVED'?r.frozenRoster?.map(p=>p.userId):r.nominatedUserIds)?.map(id=>'#'+id).join(', ')||'Chưa có người chơi'}</p>
-        {r.status==='PENDING'&&tournament.status==='REGISTRATION_OPEN'&&<div className="flex flex-wrap gap-2"><Button disabled={busy||loading||!!pending} onClick={()=>mutate(()=>api.reviewTournamentRegistration(tournament.id,r.id,true))}>Duyệt và chốt đội #{r.teamId}</Button><Button variant="outline" disabled={busy||loading||!!pending} onClick={()=>mutate(()=>api.reviewTournamentRegistration(tournament.id,r.id,false))}>Từ chối đội #{r.teamId}</Button><Button variant="outline" disabled={busy||loading||!!pending} onClick={()=>{setEditing(r.id);setTeam(String(r.teamId));setUsers(r.nominatedUserIds.join(', '));}}>Sửa đề cử đội #{r.teamId}</Button></div>}
-      </li>)}</ul>
-      {!loading&&!rows.length&&<p>Chưa có đăng ký.</p>}
-      {tournament.status==='REGISTRATION_OPEN'&&<fieldset disabled={busy||loading||!!pending} className="space-y-3 rounded-lg border p-3"><legend>{editing?'Sửa danh sách chưa chốt':'Đăng ký đội và đề cử người chơi'}</legend><label className="block space-y-1"><span>Mã đội</span><Input type="number" min="1" step="1" disabled={!!editing} value={team} onChange={e=>setTeam(e.target.value)}/></label><label className="block space-y-1"><span>Mã thành viên đề cử, phân cách bằng dấu phẩy</span><Input value={users} onChange={e=>setUsers(e.target.value)}/></label><p className="text-sm">Mã phải thuộc thành viên của đội. Máy chủ xác minh điều kiện; mã được nhập không tự tạo quyền hoặc điều kiện thi đấu.</p><Button onClick={nominate}>{editing?'Lưu đề cử':'Đăng ký đội'}</Button>{editing&&<Button variant="outline" onClick={()=>{setEditing(null);setUsers('');setTeam('');}}>Hủy sửa đề cử</Button>}</fieldset>}
-      {nextTournamentStatus[tournament.status]&&<Button disabled={busy||loading||!!pending} variant="outline" onClick={()=>{if(window.confirm('Xác nhận chuyển giải sang '+tournamentStates[nextTournamentStatus[tournament.status]]+'?'))mutate(()=>api.setTournamentStatus(tournament.id,nextTournamentStatus[tournament.status]));}}>Chuyển sang {tournamentStates[nextTournamentStatus[tournament.status]]}</Button>}
-      <p className="text-sm text-muted-foreground">Sau khi đủ 8 đội đã duyệt: khóa đăng ký, sinh nhánh đấu rồi chuyển giải sang đang thi đấu. Đội hình đã chốt không thể sửa. Máy chủ kiểm tra ngày và mọi điều kiện ở từng thao tác.</p>
+
+  async function mutate(action) {
+    if (gate.current.running || pending && action !== pending.write) return;
+    let acknowledged = false;
+    try {
+      await gate.current.run(async () => {
+        setBusy(true);
+        setError(null);
+        await action();
+        acknowledged = true;
+      }, async () => { await read(); await onChanged?.(); });
+      setPending(null);
+      resetDraft();
+    } catch (failure) {
+      setError(failure);
+      setPending(!failure.response && !acknowledged ? { write: action } : null);
+      if (failure.response?.status === 403) {
+        setDenied(true);
+        setRows([]);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const selectedIds = users ? users.split(',').map(Number) : [];
+  const availableMembers = members.data?.team === team ? members.data.items : null;
+  const selectedMembers = availableMembers?.filter(member => selectedIds.includes(member.userId)) ?? [];
+
+  function nominate(event) {
+    event.preventDefault();
+    try {
+      const ids = useTeamDirectory ? nominatedUsers(selectedMembers.map(member => member.userId).join(',')) : nominatedUsers(users);
+      if (!editing && (!Number.isSafeInteger(Number(team)) || Number(team) <= 0 || Number(team) > 2147483647)) throw new Error('Nhập mã đội hợp lệ.');
+      mutate(() => editing
+        ? registrationApi.nominate(tournament.id, editing, ids)
+        : registrationApi.register(tournament.id, team, ids));
+    } catch (failure) { setError(failure); }
+  }
+
+  if (!canManage) return <p className="text-sm">Cần quyền quản lý giải để xét duyệt hồ sơ.</p>;
+  const seats = Math.max(0, tournament.maxTeams - tournament.approvedTeamsCount);
+  const disabled = busy || loading || !!pending;
+
+  return <Card><CardContent className="space-y-4">
+    <h2 className="text-lg font-bold">Đăng ký và chốt đội hình</h2>
+    <p>{tournamentStates[tournament.status] || tournament.status}</p>
+    {tournament.cancellationReason && <p>Lý do hủy giải: {tournament.cancellationReason}</p>}
+    {tournament.status === 'PAUSED' && <p>Giải đang tạm dừng. Các trận đã bắt đầu vẫn có thể ghi kết quả.</p>}
+    <p>{tournament.registeredTeamsCount} hồ sơ · {tournament.approvedTeamsCount}/{tournament.maxTeams} đội đã duyệt · {seats} chỗ còn lại</p>
+    {error && <p role="alert">{api.apiError(error)}</p>}
+    {loading && <p role="status">Đang đọc đăng ký và đội hình…</p>}
+    <Button variant="outline" disabled={busy || loading} onClick={() => read().then(() => onChanged?.()).catch(setError)}>Đọc lại danh sách đăng ký</Button>
+    {pending && <p role="alert">Kết quả ghi chưa được xác nhận. Đọc lại trạng thái trước khi gửi lại yêu cầu.</p>}
+    {pending && !denied && !loading && <Button disabled={busy} onClick={() => mutate(pending.write)}>Gửi lại yêu cầu đăng ký đã xác nhận</Button>}
+    {!denied && <>
+      <ul className="space-y-3">
+        {rows.map(row => {
+          const name = row.teamName || 'Đội #' + row.teamId;
+          const rosterIds = row.status === 'APPROVED' ? row.frozenRoster?.map(member => member.userId) : row.nominatedUserIds;
+          const roster = row.nominees?.map(member => member.name).join(', ')
+            || rosterIds?.map(id => '#' + id).join(', ');
+          return <li key={row.id} className="space-y-2 rounded-lg border p-3">
+            <p className="font-medium">{name} · {registrationStates[row.status] || row.status}</p>
+            <p className="text-sm">{row.status === 'APPROVED' ? 'Đội hình đã khóa' : 'Danh sách đề cử'} · {roster || 'Chưa có người chơi'}</p>
+            {row.status === 'PENDING' && open && <div className="flex flex-wrap gap-2">
+              <Button disabled={disabled || seats === 0} onClick={() => mutate(() => registrationApi.review(tournament.id, row.id, 'APPROVED'))}>Duyệt và chốt {name}</Button>
+              <Button variant="outline" disabled={disabled} onClick={() => mutate(() => registrationApi.review(tournament.id, row.id, 'REJECTED'))}>Từ chối {name}</Button>
+              {canNominate && <Button variant="outline" disabled={disabled} onClick={() => { setEditing(row.id); setTeam(String(row.teamId)); setUsers(row.nominatedUserIds.join(',')); }}>Sửa đề cử {name}</Button>}
+            </div>}
+          </li>;
+        })}
+      </ul>
+      {!loading && !error && !rows.length && <p>Chưa có đăng ký.</p>}
+      {open && canNominate && <form onSubmit={nominate}>
+        <fieldset disabled={disabled} className="space-y-3 rounded-lg border p-3">
+          <legend>{editing ? 'Sửa danh sách chưa chốt' : 'Đăng ký đội và đề cử người chơi'}</legend>
+          {useTeamDirectory ? <>
+            <RemoteState resource={teams} />
+            <label className="block space-y-1"><span>Đội</span>
+              <select className={selectClass} disabled={!!editing || teams.loading || !!teams.error} value={team}
+                onChange={event => { setTeam(event.target.value); setUsers(''); }}>
+                <option value="">Chọn đội</option>
+                {editing
+                  ? <option value={team}>{rows.find(row => row.id === editing)?.teamName || 'Đội #' + team}</option>
+                  : teams.data?.filter(candidate => !rows.some(row => row.teamId === candidate.id))
+                    .map(candidate => <option key={candidate.id} value={candidate.id}>{candidate.name}</option>)}
+              </select>
+            </label>
+            {team && <>
+              <RemoteState resource={members} />
+              {availableMembers && <div className="space-y-1">
+                <p className="font-medium">Thành viên đề cử ({selectedMembers.length})</p>
+                {!availableMembers.length && <p>Đội chưa có thành viên đang hoạt động.</p>}
+                {availableMembers.map(member => <label key={member.userId} className="flex items-center gap-2">
+                  <input type="checkbox" checked={selectedIds.includes(member.userId)} onChange={event => {
+                    setUsers((event.target.checked ? [...selectedIds, member.userId] : selectedIds.filter(id => id !== member.userId)).join(','));
+                  }} />
+                  {member.fullName}{member.teamRole === 'OWNER' ? ' · Chủ đội' : member.teamRole === 'CAPTAIN' ? ' · Đội trưởng' : ''}
+                </label>)}
+                {selectedMembers.length > 100 && <p role="alert">Chọn tối đa 100 thành viên.</p>}
+              </div>}
+            </>}
+          </> : <>
+            <label className="block space-y-1"><span>Mã đội</span><Input type="number" min="1" max="2147483647" step="1" required disabled={!!editing} value={team} onChange={event => setTeam(event.target.value)} /></label>
+            <label className="block space-y-1"><span>Mã thành viên đề cử, phân cách bằng dấu phẩy</span><Input required value={users} onChange={event => setUsers(event.target.value)} /></label>
+            <p className="text-sm">Tài khoản thiếu quyền xem danh sách đội. Nhập 1–100 mã thành viên đang hoạt động, không trùng và thuộc đúng đội.</p>
+          </>}
+          <Button type="submit" disabled={useTeamDirectory && (!team || members.loading || !!members.error || !selectedMembers.length || selectedMembers.length > 100)}>
+            {editing ? 'Lưu đề cử' : 'Đăng ký đội'}
+          </Button>
+          {editing && <Button type="button" variant="outline" onClick={resetDraft}>Hủy sửa đề cử</Button>}
+        </fieldset>
+      </form>}
+      {nextTournamentStatus[tournament.status] && <Button disabled={disabled} variant="outline" onClick={() => {
+        if (window.confirm('Xác nhận chuyển giải sang ' + tournamentStates[nextTournamentStatus[tournament.status]] + '?'))
+          mutate(() => api.setTournamentStatus(tournament.id, nextTournamentStatus[tournament.status]));
+      }}>Chuyển sang {tournamentStates[nextTournamentStatus[tournament.status]]}</Button>}
+      {['ONGOING', 'PAUSED'].includes(tournament.status) && <Button disabled={disabled} variant="outline" onClick={() => {
+        const resume = tournament.status === 'PAUSED';
+        if (window.confirm(resume ? 'Tiếp tục giải đấu?' : 'Tạm dừng giải và chặn bắt đầu trận mới?'))
+          mutate(() => api.setTournamentStatus(tournament.id, resume ? 'ONGOING' : 'PAUSED'));
+      }}>{tournament.status === 'PAUSED' ? 'Tiếp tục giải' : 'Tạm dừng giải'}</Button>}
+      {canCancelTournament(tournament.status) && (cancelling ? <form className="space-y-2" onSubmit={event => {
+        event.preventDefault();
+        if (reason.trim()) mutate(() => api.setTournamentStatus(tournament.id, 'CANCELLED', reason.trim()));
+      }}>
+        <label className="block space-y-1"><span>Lý do hủy giải</span><Input required maxLength={500} value={reason} onChange={event => setReason(event.target.value)} /></label>
+        <p className="text-sm text-muted-foreground">Hồ sơ đăng ký được lưu để tra cứu. Các trận chưa bắt đầu sẽ bị hủy và lịch sân được giải phóng.</p>
+        <div className="flex gap-2">
+          <Button type="submit" variant="destructive" disabled={disabled || !reason.trim()}>Xác nhận hủy giải</Button>
+          <Button type="button" variant="outline" disabled={disabled} onClick={() => setCancelling(false)}>Quay lại</Button>
+        </div>
+      </form> : <Button disabled={disabled} variant="destructive" onClick={() => setCancelling(true)}>Hủy giải</Button>)}
     </>}
   </CardContent></Card>;
 }

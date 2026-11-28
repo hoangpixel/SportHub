@@ -91,12 +91,33 @@ builder.Services.AddRankSeasonFinalization();
 // Services (Async)
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<GoogleAuthService>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddScoped<PasswordResetCrypto>();
+builder.Services.AddScoped<PasswordResetService>();
+builder.Services.AddScoped<IPasswordResetMail, SmtpPasswordResetMail>();
+builder.Services.AddSingleton<PasswordResetQueue>();
+builder.Services.AddSingleton<IPasswordResetQueue>(sp => sp.GetRequiredService<PasswordResetQueue>());
+builder.Services.AddHostedService<PasswordResetMailWorker>();
+builder.Services.AddSingleton<IGoogleTokenVerifier, GoogleTokenVerifier>();
+builder.Services.AddHttpClient("GoogleIdentityMetadata", client => client.Timeout = TimeSpan.FromSeconds(10));
+builder.Services.AddSingleton<Microsoft.IdentityModel.Protocols.IConfigurationManager<Microsoft.IdentityModel.Protocols.OpenIdConnect.OpenIdConnectConfiguration>>(services =>
+    new Microsoft.IdentityModel.Protocols.ConfigurationManager<Microsoft.IdentityModel.Protocols.OpenIdConnect.OpenIdConnectConfiguration>(
+        "https://accounts.google.com/.well-known/openid-configuration",
+        new Microsoft.IdentityModel.Protocols.OpenIdConnect.OpenIdConnectConfigurationRetriever(),
+        new Microsoft.IdentityModel.Protocols.HttpDocumentRetriever(services.GetRequiredService<IHttpClientFactory>().CreateClient("GoogleIdentityMetadata")) { RequireHttps = true }));
 builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.AddScoped<IRoleService, RoleService>();
 builder.Services.AddScoped<ISportService, SportService>();
-builder.Services.AddScoped<IBookingService,BookingService>();
-builder.Services.AddScoped<ISupportChatService, SupportChatService>();
+builder.Services.AddScoped<IBookingService, BookingService>();
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
+// N3.3.1 infrastructure only. Existing Support controllers/workflows are not switched here.
+builder.Services.AddSupportInfrastructure();
+builder.Services.AddSupportReads();
+builder.Services.AddSupportCreation();
+builder.Services.AddSupportReplies();
+builder.Services.AddSupportAdministration();
+builder.Services.AddSupportNotifications();
 builder.Services.AddScoped<IEloRatingService, EloRatingService>();
 builder.Services.AddScoped<IUserSportRankService, UserSportRankService>();
 
@@ -207,6 +228,8 @@ builder.Services.AddPermissionPolicies();
 
 var app = builder.Build();
 app.UseMiddleware<DatabaseConflictMiddleware>();
+// Inside the global conflict handler, outside authentication/MVC. Path matching needs no route metadata.
+app.UseMiddleware<SupportExceptionMiddleware>();
 
 if (app.Environment.IsDevelopment())
 {
@@ -225,7 +248,7 @@ if (autoFreshDemoAccounts)
 }
 else
 {
-    try
+    await PermissionBootstrap.RunAsync(async () =>
     {
         using var scope = app.Services.CreateScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -239,12 +262,7 @@ else
 
         // Demo accounts/history/venues require a separate approved sandbox command.
         // Normal startup never runs DevelopmentSeeder or DataSeeder.
-    }
-    catch (Exception ex)
-    {
-        app.Logger.LogError(ex, "Không thể khởi tạo dữ liệu nền Auth/Role/Permission.");
-        if (!app.Environment.IsDevelopment()) throw;
-    }
+    }, app.Logger);
 }
 
 // ==============================
@@ -271,5 +289,6 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapHub<SupportHub>("/hubs/support", options => options.CloseOnAuthenticationExpiration = true);
 
 app.Run();
