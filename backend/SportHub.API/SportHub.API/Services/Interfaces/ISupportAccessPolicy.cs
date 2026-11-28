@@ -18,6 +18,7 @@ public interface ISupportAccessPolicy
     Task<bool> CanReplyConversationAsync(int actorId, int conversationId, CancellationToken token = default);
     Task<bool> CanManageConversationAsync(int actorId, int conversationId, CancellationToken token = default);
     Task<bool> CanContactCustomerAsync(int actorId, int customerId, CancellationToken token = default);
+    Task<IReadOnlyList<int>?> ReadEmploymentContactVenuesAsync(int actorId, int customerId, CancellationToken token = default);
     Task RequireOperatorAsync(int actorId, CancellationToken token = default);
     Task RequireContactAsync(int actorId, int customerId, CancellationToken token = default);
     // Requires current operator capability. Filters ACTIVE USER candidates before count/page;

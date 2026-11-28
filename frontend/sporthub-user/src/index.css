@@ -51,6 +51,9 @@
   --color-success-foreground: var(--success-foreground);
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
+  --color-warning-text: var(--warning-text);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
@@ -90,12 +93,15 @@
   --muted-foreground: #586980;
   --accent: #f1f5f9;
   --accent-foreground: #0f172a;
-  --destructive: #b91c1c;
+  --destructive: #991b1b;
   --destructive-foreground: #ffffff;
-  --success: #10b981;
+  --success: #065f46;
   --success-foreground: #ffffff;
   --warning: #f59e0b;
-  --warning-foreground: #ffffff;
+  --warning-foreground: #0f172a;
+  --warning-text: #713f12;
+  --info: #075985;
+  --info-foreground: #ffffff;
   --border: #e2e8f0;
   --input: #e2e8f0;
   --ring: #059669;
@@ -126,6 +132,21 @@
   }
 }
 
+html .swal2-popup {
+  --swal2-background: var(--popover);
+  --swal2-color: var(--popover-foreground);
+  --swal2-confirm-button-background-color: var(--primary);
+  --swal2-confirm-button-color: var(--primary-foreground);
+  --swal2-cancel-button-background-color: var(--secondary);
+  --swal2-cancel-button-color: var(--secondary-foreground);
+  --swal2-close-button-color: var(--muted-foreground);
+}
+
+html .swal2-popup .swal2-destructive-action {
+  --swal2-confirm-button-background-color: var(--destructive);
+  --swal2-confirm-button-color: var(--destructive-foreground);
+}
+
 /* Jolt Minimalist Tech & Lifestyle Storefront Theme applied */
 
 /* Dark Mode: Deep Midnight Navy/Slate with High Contrast Sports Emerald Accents */
@@ -146,12 +167,15 @@ html.dark,
   --muted-foreground: #94a9c9;
   --accent: #1e2c44;
   --accent-foreground: #f8fafc;
-  --destructive: #fb7185;
-  --destructive-foreground: #ffffff;
-  --success: #10b981;
-  --success-foreground: #ffffff;
+  --destructive: #fda4af;
+  --destructive-foreground: #0f172a;
+  --success: #6ee7b7;
+  --success-foreground: #052e24;
   --warning: #f59e0b;
   --warning-foreground: #0b0f17;
+  --warning-text: #fcd34d;
+  --info: #7dd3fc;
+  --info-foreground: #082f49;
   --border: #25334c;
   --input: #1f2c42;
   --ring: #10b981;
@@ -199,11 +223,11 @@ html.dark,
 .follow-button-active { background: #022c22; color: #a7f3d0; }
 .hero-match-grid { display: grid; grid-template-columns: repeat(4, minmax(150px, 1fr)); gap: 12px; align-items: stretch; }
 .match-card { display: flex; min-width: 0; flex-direction: column; justify-content: flex-end; gap: 8px; border-radius: 11px; background: var(--card); padding: 16px; border: 1px solid var(--border); box-shadow: 0 8px 18px rgba(0, 0, 0, 0.05); }
-.match-scoreline { display: flex; align-items: center; justify-content: space-between; color: #df6063; font-size: 16px; font-weight: 800; }
+.match-scoreline { display: flex; align-items: center; justify-content: space-between; color: var(--destructive); font-size: 16px; font-weight: 800; }
 .team-badges { color: var(--muted-foreground); font-size: 13px; letter-spacing: 8px; }
 .match-image { width: 100%; height: 78px; border-radius: 7px; object-fit: cover; }
 .match-meta { display: flex; align-items: center; justify-content: space-between; color: var(--muted-foreground); font-size: 9px; font-weight: 700; text-transform: uppercase; }
-.live-label, .live-text { color: #df6063; }
+.live-label, .live-text { color: var(--destructive); }
 .match-teams { display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; font-size: 13px; font-weight: 600; color: var(--foreground); }
 .match-teams b { text-align: right; font-size: 16px; }
 .odds { display: flex; gap: 5px; margin-top: 5px; }
@@ -215,7 +239,9 @@ html.dark,
 .standings-panel { border-left: 1px solid var(--border); padding: 36px 22px 22px; }.standings-title small { color: var(--muted-foreground); font-size: 8px; font-weight: 800; }.standings-title > div:last-child { display: flex; gap: 12px; color: var(--muted-foreground); }.club-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px 10px; margin-top: 32px; }.club-item { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }.club-avatar { display: grid; size: 42px; place-items: center; border: 1px solid var(--border); border-radius: 50%; background: var(--muted); color: var(--foreground); font-size: 10px; font-weight: 800; }.club-item span { color: var(--foreground); font-size: 10px; line-height: 1.2; }.view-all { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 28px; border-top: 1px solid var(--border); padding-top: 18px; color: var(--primary); font-size: 11px; font-weight: 700; }.mini-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 20px 24px 30px; }
 .mini-stats div { display: flex; flex-direction: column; gap: 4px; background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px 20px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.02); }.mini-stats strong { font-size: 22px; font-weight: 800; color: var(--primary); }.mini-stats span { color: var(--muted-foreground); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
 .subpage-heading { display: flex; flex-direction: column; gap: 16px; border-bottom: 1px solid var(--border); padding: 24px 0 18px; }
-.subpage-heading-mark { display: block; width: 4px; min-height: 54px; border-radius: 999px; background: var(--primary); box-shadow: 0 0 0 5px color-mix(in oklch, var(--primary) 14%, transparent); }
+.subpage-heading-accent { position: relative; padding-inline-start: 1rem; }
+.subpage-heading-accent::before { content: ""; position: absolute; inset-inline-start: 0; top: 0; height: 54px; }
+.subpage-heading-mark, .subpage-heading-accent::before { display: block; flex-shrink: 0; width: 4px; min-height: 54px; border-radius: 999px; background: var(--primary); box-shadow: 0 0 0 5px color-mix(in oklch, var(--primary) 14%, transparent); }
 .subpage-kicker { margin: 0 0 2px; color: color-mix(in oklch, var(--foreground) 45%, transparent); font-size: 9px; font-weight: 900; letter-spacing: .16em; }
 .subpage-heading > :last-child { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .sports-subpage-card { border-color: color-mix(in oklch, var(--border) 82%, var(--primary)); box-shadow: 0 8px 22px rgba(60,50,20,.035); transition: transform 220ms ease, box-shadow 220ms ease, border-color 220ms ease; }

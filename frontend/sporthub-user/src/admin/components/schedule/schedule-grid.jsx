@@ -505,7 +505,7 @@ export function ScheduleGrid({ staffOnly = false }) {
       {(loadingCourts || loadingSlots) && <p role="status">Đang tải sân và khung giờ...</p>}
       {(gridError || venueLoadError) && <p role="alert">{gridError || venueLoadError} <Button onClick={reloadSlots}>Thử lại</Button></p>}
       {!loadingCourts && !loadingSlots && courtsWithUnknownPeak.length > 0 && (
-        <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+        <div role="status" className="rounded-xl border border-warning/30 bg-warning/10 p-3 text-xs text-warning-text">
           <p>Chưa có cấu hình cao điểm đã lưu cho một số khung giờ của: {courtsWithUnknownPeak.map(court => court.name).join(', ')}.</p>
           <p>Mở Cơ sở → Cấu hình lịch &amp; giá, chọn giờ cao điểm rồi bấm Áp dụng bảng giá. Dữ liệu cũ chỉ có giá nên không thể tự xác định giờ cao điểm.</p>
           <Button type="button" variant="outline" size="sm" className="mt-2" onClick={reloadSlots}>Tải lại cấu hình cao điểm</Button>
@@ -549,9 +549,9 @@ export function ScheduleGrid({ staffOnly = false }) {
               variant="outline"
               size="sm"
               onClick={() => scrollToCurrentTime(true)}
-              className="h-8 px-2.5 rounded-lg border-emerald-500/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-2xs"
+              className="h-8 px-2.5 rounded-lg border-primary/40 text-primary hover:bg-primary/10 text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-2xs"
             >
-              <span className="size-2 rounded-full bg-red-500 animate-ping"></span>
+              <span className="size-2 rounded-full bg-destructive animate-ping"></span>
               <span>Bây giờ ({nowTimeStr})</span>
             </Button>
           )}
@@ -562,7 +562,7 @@ export function ScheduleGrid({ staffOnly = false }) {
             onClick={() => setIsTimeSlotModalOpen(true)}
             className="flex items-center gap-1.5 cursor-pointer bg-card border-border hover:bg-muted"
           >
-            <Clock className="size-3.5 text-emerald-600" /> Quản lý khung giờ
+            <Clock className="size-3.5 text-primary" /> Quản lý khung giờ
           </Button>}
 
           {/* Phóng to / Thu nhỏ ô lịch để không bị chi chít */}
@@ -604,10 +604,10 @@ export function ScheduleGrid({ staffOnly = false }) {
             <span className="size-2.5 rounded-full border border-border" /> Còn trống
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="size-2.5 rounded-full bg-slate-300" /> Đã qua giờ
+            <span className="size-2.5 rounded-full bg-muted" /> Đã qua giờ
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="size-2.5 rounded-full bg-amber-200" /> Đang trong giờ / ca đã bắt đầu
+            <span className="size-2.5 rounded-full bg-warning/10" /> Đang trong giờ / ca đã bắt đầu
           </span>
           <span className="flex items-center gap-1.5">
             <span className="size-2.5 rounded-full bg-warning/30" /> Chờ xác nhận
@@ -628,7 +628,7 @@ export function ScheduleGrid({ staffOnly = false }) {
             <span className="size-2.5 rounded-full bg-warning/30" /> Đang chờ
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="size-2.5 rounded-full bg-emerald-600" /> Đang chọn
+            <span className="size-2.5 rounded-full bg-primary" /> Đang chọn
           </span>
           <span className="flex items-center gap-1.5" title="Tiêu đề được đánh dấu khi ít nhất một sân có ca cao điểm.">
             <span className="schedule-peak-swatch size-2.5 rounded-full" /> Cao điểm (đã lưu)
@@ -671,7 +671,7 @@ export function ScheduleGrid({ staffOnly = false }) {
                 >
                   <div className="flex flex-col items-center justify-center leading-tight">
                     {isCurrent && (
-                      <span className="text-[9px] uppercase tracking-wider bg-emerald-600 text-white font-black px-1.5 py-0.2 rounded-full flex items-center gap-1 mb-0.5">
+                      <span className="text-[9px] uppercase tracking-wider bg-primary text-primary-foreground font-black px-1.5 py-0.2 rounded-full flex items-center gap-1 mb-0.5">
                         <span className="size-1 rounded-full bg-white"></span>
                         Hiện tại
                       </span>
@@ -715,9 +715,9 @@ export function ScheduleGrid({ staffOnly = false }) {
 
       {/* THANH THAO TÁC NỔI KHI CHỌN KHUNG GIỜ LIÊN TIẾP */}
       {selectedCourt && selectedSlots.length > 0 && (
-        <div className="sticky bottom-4 z-30 bg-card/95 backdrop-blur-md border border-emerald-500/50 p-4 rounded-2xl shadow-xl flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 animate-in fade-in slide-in-from-bottom-2">
+        <div className="sticky bottom-4 z-30 bg-card/95 backdrop-blur-md border border-primary/50 p-4 rounded-2xl shadow-xl flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 animate-in fade-in slide-in-from-bottom-2">
           <div className="flex items-center gap-3">
-            <div className="size-10 rounded-xl bg-emerald-500/15 text-emerald-600 flex items-center justify-center font-bold text-lg shrink-0">
+            <div className="size-10 rounded-xl bg-primary/15 text-primary flex items-center justify-center font-bold text-lg shrink-0">
               ⚡
             </div>
             <div className="space-y-0.5">
@@ -725,12 +725,12 @@ export function ScheduleGrid({ staffOnly = false }) {
                 <span className="font-extrabold text-sm text-foreground">
                   {selectedCourt.name}
                 </span>
-                <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+                <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-primary/10 text-primary">
                   {totalMinutes} phút ({selectedSlots.length} khung giờ liên tiếp)
                 </span>
               </div>
               <p className="text-xs text-muted-foreground font-mono">
-                📅 {dateDisplay} · ⏰ Ca: <strong className="text-foreground">{selectedRangeText}</strong> · Tạm tính: <strong className="text-emerald-600 font-bold">{formatVND(estimatedPrice)}</strong>
+                📅 {dateDisplay} · ⏰ Ca: <strong className="text-foreground">{selectedRangeText}</strong> · Tạm tính: <strong className="text-primary font-bold">{formatVND(estimatedPrice)}</strong>
               </p>
             </div>
           </div>
@@ -752,7 +752,7 @@ export function ScheduleGrid({ staffOnly = false }) {
               type="button"
               size="sm"
               onClick={() => setIsBookingModalOpen(true)}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer shadow-xs"
+              className="bg-primary hover:bg-primary/90 text-primary-foreground font-bold cursor-pointer shadow-xs"
             >
               Tạo phiếu đặt sân ({selectedRangeText})
             </Button>
@@ -800,7 +800,7 @@ export function ScheduleGrid({ staffOnly = false }) {
             </div>
             <div className="flex items-center justify-between rounded-md bg-muted px-3 py-2 text-sm">
               <span className="text-muted-foreground">Tạm tính ({selectedSlots.length} ô liên tiếp)</span>
-              <span className="font-mono font-semibold text-emerald-600 text-base">
+              <span className="font-mono font-semibold text-primary text-base">
                 {formatVND(estimatedPrice)}
               </span>
             </div>
@@ -812,7 +812,7 @@ export function ScheduleGrid({ staffOnly = false }) {
             <Button
               onClick={handleCreateBooking}
               disabled={isSubmitting}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer font-bold"
+              className="bg-primary hover:bg-primary/90 text-primary-foreground cursor-pointer font-bold"
             >
               {isSubmitting ? 'Đang xử lý...' : `Tạo phiếu & giữ sân (${selectedRangeText})`}
             </Button>
@@ -862,7 +862,7 @@ function CourtRow({
     <>
       <div className="sticky left-0 z-10 flex flex-col justify-center border-b border-r bg-card px-3 py-2 h-14 whitespace-nowrap shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)]" role="rowheader">
         <div className="flex items-center gap-1.5">
-          {isThisCourtFocused && <span className="size-2 rounded-full bg-emerald-500 animate-pulse"></span>}
+          {isThisCourtFocused && <span className="size-2 rounded-full bg-primary animate-pulse"></span>}
           <span className="text-sm font-bold truncate text-foreground">{court.name}</span>
         </div>
         <span className="text-[11px] text-muted-foreground truncate">{court.courtType || court.type || 'Sân tiêu chuẩn'}</span>
@@ -920,9 +920,9 @@ function CourtRow({
                     : b.status === 'occupied'
                     ? 'bg-primary text-primary-foreground'
                     : ['in-progress', 'started'].includes(b.status)
-                    ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                    ? 'bg-warning/10 text-warning-text'
                     : b.status === 'past'
-                    ? 'bg-slate-200/70 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
+                    ? 'bg-muted text-muted-foreground'
                     : 'bg-muted/70 text-muted-foreground'
                 )}
               >
@@ -935,7 +935,7 @@ function CourtRow({
                 className={cn(
                   'flex h-full w-full flex-col justify-center overflow-hidden px-1.5 text-left leading-tight transition-opacity hover:opacity-90',
                   pending
-                    ? 'border border-warning bg-warning/30 text-warning-foreground'
+                    ? 'border border-warning bg-warning/30 text-warning-text'
                     : 'bg-primary text-primary-foreground',
                   isStart && 'rounded-l-md',
                   isEnd && 'rounded-r-md'
@@ -953,13 +953,13 @@ function CourtRow({
                 type="button"
                 onClick={() => onCellClick(idx)}
                 title={`Đang chọn: ${court.name} · ${slot.start} - ${slot.end}`}
-                className="flex h-full w-full items-center justify-center rounded-md bg-emerald-600 text-white font-bold transition-all shadow-xs cursor-pointer hover:bg-emerald-700"
+                className="flex h-full w-full items-center justify-center rounded-md bg-primary text-primary-foreground font-bold transition-all shadow-xs cursor-pointer hover:bg-primary/90"
               >
                 <Check className="size-4 text-white" />
               </button>
             ) : inDrag ? (
               <div
-                className="flex h-full w-full items-center justify-center rounded-md bg-blue-600 text-white font-bold transition-all shadow-xs scale-[1.02]"
+                className="flex h-full w-full items-center justify-center rounded-md bg-info text-info-foreground font-bold transition-all shadow-xs scale-[1.02]"
               >
                 ✓
               </div>

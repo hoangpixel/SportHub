@@ -226,15 +226,15 @@ export default function UserChangePasswordPage() {
                     </p>
                     <ul className="space-y-2.5 text-xs">
                       <li className="flex items-center gap-2 text-foreground font-medium">
-                        <CheckCircle2 className="size-4 text-emerald-500 shrink-0" />
+                        <CheckCircle2 className="size-4 text-primary shrink-0" />
                         Từ 8 đến 100 ký tự
                       </li>
                       <li className="flex items-center gap-2 text-foreground font-medium">
-                        <CheckCircle2 className="size-4 text-emerald-500 shrink-0" />
+                        <CheckCircle2 className="size-4 text-primary shrink-0" />
                         Bao gồm chữ và số
                       </li>
                       <li className="flex items-center gap-2 text-foreground font-medium">
-                        <CheckCircle2 className="size-4 text-emerald-500 shrink-0" />
+                        <CheckCircle2 className="size-4 text-primary shrink-0" />
                         Không sử dụng mật khẩu cũ
                       </li>
                     </ul>

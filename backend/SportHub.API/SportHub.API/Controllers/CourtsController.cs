@@ -172,10 +172,8 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
     private IQueryable<Court> AssignedStaffCourts()
     {
         var userId = VenueAccess.UserId(User);
-        return context.Courts.Where(court => context.VenueStaffAssignments.Any(assignment =>
-            assignment.VenueId == court.VenueId && assignment.UserId == userId && assignment.IsActive
-            && assignment.User.Status == SportHub.API.Enums.UserStatus.Active
-            && assignment.User.UserRoles.Any(link => link.Role.Name == "STAFF")));
+        var venues = ContractVenueScope.StaffVenues(context, userId, DateTime.UtcNow);
+        return context.Courts.Where(court => venues.Contains(court.VenueId));
     }
 
     [Authorize(Policy = Permissions.ViewCourts)]
@@ -198,6 +196,7 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
     }
 
     [Authorize(Policy = Permissions.ManageOwnCourts)]
+    [RequireOwnerEntitlement]
     [HttpPost("/api/owner/courts")]
     public async Task<IActionResult> CreateCourt(CreateCourtDto dto)
     {
@@ -305,6 +304,7 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
     }
 
     [Authorize(Policy = Permissions.ManageOwnCourts)]
+    [RequireOwnerEntitlement]
     [HttpPut("/api/owner/courts/{id:int}")]
     public async Task<IActionResult> UpdateCourt(int id, UpdateCourtDto dto)
     {
@@ -346,6 +346,7 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
     }
 
     [Authorize(Policy = Permissions.ManageOwnCourts)]
+    [RequireOwnerEntitlement]
     [HttpPut("/api/owner/courts/{id:int}/status")]
     public async Task<IActionResult> ToggleCourtStatus(int id, [FromQuery] bool isActive)
     {
@@ -375,6 +376,7 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
     }
 
     [Authorize(Policy = Permissions.ManageOwnCourts)]
+    [RequireOwnerEntitlement]
     [HttpPut("/api/owner/courts/{id:int}/schedule")]
     public async Task<IActionResult> UpdateCourtSchedule(int id, List<SetCourtScheduleDto> schedules)
     {
@@ -432,6 +434,7 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
     }
 
     [Authorize(Policy = Permissions.ManageOwnCourts)]
+    [RequireOwnerEntitlement]
     [HttpPut("/api/owner/courts/{id:int}/prices")]
     public async Task<IActionResult> UpdateCourtPrices(int id, List<SetCourtPriceDto> prices)
     {
@@ -495,6 +498,7 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
     }
 
     [Authorize(Policy = Permissions.ManageOwnCourts)]
+    [RequireOwnerEntitlement]
     [HttpPost("/api/owner/courts/{id:int}/auto-generate-prices")]
     public async Task<IActionResult> AutoGenerateCourtPrices(int id, [FromBody] AutoGenerateCourtPricesDto dto)
     {

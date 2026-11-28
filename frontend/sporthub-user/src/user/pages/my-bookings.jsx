@@ -122,7 +122,7 @@ export default function UserMyBookingsPage() {
                       </span>
                     )}
                     {booking.status === 'pending' && (
-                      <span className="rounded-full bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-700 dark:text-amber-400 border border-amber-200">
+                      <span className="rounded-full bg-warning/10 px-3 py-1 text-xs font-semibold text-warning-text border border-warning/30">
                         ⏱ Chờ thanh toán
                       </span>
                     )}
@@ -214,7 +214,7 @@ export default function UserMyBookingsPage() {
                       <span className="text-muted-foreground">Tạm tính</span>
                       <span className="font-bold text-foreground font-mono">160.000đ</span>
                     </div>
-                    <div className="flex justify-between text-emerald-600 font-bold">
+                    <div className="flex justify-between text-primary font-bold">
                       <span>Mã giảm giá SPORT20</span>
                       <span className="font-mono">-32.000đ</span>
                     </div>

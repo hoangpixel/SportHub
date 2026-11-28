@@ -223,10 +223,12 @@ public sealed class TournamentBracketTests
             permissions.AddRange(names.Where(name => permissions.All(permission => permission.Name != name))
                 .Select(name => new Permission { Name = name }).ToArray());
             var role = new Role { Name = "UC10_" + suffix };
+            await context.Database.ExecuteSqlRawAsync("INSERT INTO Roles(Name,CreatedAt) VALUES('ADMIN',UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE Name='ADMIN'");
+            var admin = await context.Roles.SingleAsync(item => item.Name == "ADMIN");
             var owner = new User
             {
                 Username = "uc10_" + suffix, Email = suffix + "@example.test",
-                UserRoles = [new UserRole { Role = role }]
+                UserRoles = [new UserRole { Role = role }, new UserRole { Role = admin }]
             };
             context.RolePermissions.AddRange(permissions.Select(permission => new RolePermission { Role = role, Permission = permission }));
             var sport = new Sport { Name = "UC10_" + suffix };

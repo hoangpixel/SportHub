@@ -315,7 +315,7 @@ export default function VenueDetailPage() {
                     <Card className="venue-detail-summary">
                         <CardContent className="venue-detail-summary-content">
                             <div className="flex items-start justify-between gap-2">
-                                <div className="flex flex-col gap-1">
+                                <div className="subpage-heading-accent flex flex-col gap-1">
                                     <h2 className="text-xl font-bold leading-tight text-balance">{venue.name}</h2>
                                     <span className="flex items-start gap-1 text-sm text-muted-foreground">
                                         <MapPin className="mt-0.5 size-4 shrink-0" /> {venue.address}, {venue.district} {venue.province ? `, ${venue.province}` : ''}
@@ -531,8 +531,8 @@ export default function VenueDetailPage() {
                     </TabsContent>
 
                     {/* Tab: Nhân viên phân công (Staff) */}
-                    {!staffOnly && <TabsContent value="staff" className="venue-detail-panel venue-detail-staff">
-                        <VenueStaffManager venueId={venue.id} />
+                    {!staffOnly && <TabsContent value="staff">
+                        <VenueStaffManager venue={venue} />
                     </TabsContent>}
 
                     {/* Tab: Vận hành sân và đón khách */}
@@ -582,13 +582,13 @@ export default function VenueDetailPage() {
                                                 className={cn(
                                                     'flex items-center justify-between rounded-xl border px-3.5 py-3 text-sm transition-all cursor-pointer select-none',
                                                     has
-                                                        ? 'border-emerald-500/40 bg-emerald-500/10 text-foreground shadow-2xs'
+                                                        ? 'border-primary/40 bg-primary/10 text-foreground shadow-2xs'
                                                         : 'border-dashed border-border text-muted-foreground hover:bg-muted/40'
                                                 )}
                                             >
                                                 <span className="flex items-center gap-2 font-semibold">
                                                     {has ? (
-                                                        <Check className="size-4 text-emerald-600 shrink-0" />
+                                                        <Check className="size-4 text-primary shrink-0" />
                                                     ) : (
                                                         <span className="size-4 rounded-full border border-muted-foreground/40 shrink-0" />
                                                     )}

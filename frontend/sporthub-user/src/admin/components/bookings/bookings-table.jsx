@@ -168,7 +168,7 @@ function BookingSheet({ booking, onClose }) {
               <section className="flex flex-col gap-2">
                 <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Chi tiết đặt sân</h3>
                 <div className="rounded-lg border">
-                  {(b.slotIds || [3, 4]).map((sid, i) => { const s = findSlot(sid); const price = s?.peak ? c?.peakPrice : c?.basePrice; return <div key={sid} className={cn('flex items-center justify-between px-3 py-2 text-sm', i > 0 && 'border-t')}><div className="flex flex-col leading-tight"><span className="font-medium">{c?.name} · {v?.name}</span><span className="font-mono text-xs text-muted-foreground">{b.date.split('-').reverse().join('/')} · {s?.start}–{s?.end}{s?.peak && <span className="ml-1.5 text-warning-foreground">Cao điểm</span>}</span></div><span className="font-mono">{formatVND(price ?? 0)}</span></div>; })}
+                  {(b.slotIds || [3, 4]).map((sid, i) => { const s = findSlot(sid); const price = s?.peak ? c?.peakPrice : c?.basePrice; return <div key={sid} className={cn('flex items-center justify-between px-3 py-2 text-sm', i > 0 && 'border-t')}><div className="flex flex-col leading-tight"><span className="font-medium">{c?.name} · {v?.name}</span><span className="font-mono text-xs text-muted-foreground">{b.date.split('-').reverse().join('/')} · {s?.start}–{s?.end}{s?.peak && <span className="ml-1.5 text-warning-text">Cao điểm</span>}</span></div><span className="font-mono">{formatVND(price ?? 0)}</span></div>; })}
                   <div className="flex justify-between border-t bg-muted/50 px-3 py-2 text-sm font-semibold"><span>Tổng cộng</span><span className="font-mono">{formatVND(b.total - b.discount)}</span></div>
                 </div>
               </section>
@@ -283,7 +283,7 @@ function BookingSheetLegacy({ booking, onClose }) {
                           </span>
                           <span className="font-mono text-xs text-muted-foreground">
                             {b.date.split('-').reverse().join('/')} · {s?.start}–{s?.end}
-                            {s?.peak && <span className="ml-1.5 text-warning-foreground">Cao điểm</span>}
+                            {s?.peak && <span className="ml-1.5 text-warning-text">Cao điểm</span>}
                           </span>
                         </div>
                         <span className="font-mono">{formatVND(price ?? 0)}</span>

@@ -89,7 +89,7 @@ export default function VenuesPage() {
         { name: 'description', label: 'Mô tả chi tiết', type: 'textarea', placeholder: 'Nhập giới thiệu, mô tả về cơ sở vật chất...' },
         { name: 'province', label: 'Tỉnh / Thành phố', type: 'province', required: true, defaultValue: 'Thành phố Hồ Chí Minh' },
         { name: 'district', label: 'Quận / Huyện', type: 'district', required: true, defaultValue: 'Quận 1' },
-        { name: 'ward', label: 'Phường / Xã', placeholder: 'VD: Phường Bến Nghé' },
+        { name: 'ward', label: 'Phường / Xã', type: 'ward' },
         { name: 'address', label: 'Số nhà, Tên đường', required: true, placeholder: 'VD: 123 Nguyễn Huệ' },
         { name: 'location', label: 'Vị trí trên bản đồ', type: 'venue-location' },
         { name: 'image', label: 'Hình ảnh cơ sở', type: 'image', folder: 'venues', placeholder: 'Nhập đường dẫn ảnh cơ sở hoặc tải lên (để trống dùng ảnh mặc định)...', defaultImage: getDefaultVenueImage },

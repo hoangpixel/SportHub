@@ -68,7 +68,7 @@ export function TimeSlotManager({ onUpdated }) {
         <CardContent className="p-4 space-y-3">
           <div className="flex items-center justify-between">
             <span className="font-bold text-xs text-foreground flex items-center gap-1.5">
-              <Clock className="size-4 text-emerald-600" />
+              <Clock className="size-4 text-primary" />
               {form.id ? 'Chỉnh sửa khung giờ' : 'Thêm khung giờ mới'}
             </span>
 
@@ -125,7 +125,7 @@ export function TimeSlotManager({ onUpdated }) {
               <Button
                 type="submit"
                 size="sm"
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
+                className="bg-primary hover:bg-primary/90 text-primary-foreground font-bold cursor-pointer"
               >
                 <Plus className="size-4 mr-1" />
                 {form.id ? 'Lưu thay đổi' : 'Thêm khung giờ'}
@@ -139,7 +139,7 @@ export function TimeSlotManager({ onUpdated }) {
             </fieldset>
           </form>
 
-          {error && <p className="text-xs text-red-500 font-semibold">{error}</p>}
+          {error && <p className="text-xs text-destructive font-semibold">{error}</p>}
         </CardContent>
       </Card>
 
@@ -160,7 +160,7 @@ export function TimeSlotManager({ onUpdated }) {
                 showToast(res?.message || 'Đã tạo dải khung giờ tiêu chuẩn!', 'success');
               })
             }
-            className="text-xs text-emerald-600 border-emerald-300 dark:border-emerald-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 font-semibold cursor-pointer"
+            className="text-xs text-primary border-primary/30 hover:bg-primary/10 font-semibold cursor-pointer"
           >
             ⚡ Tạo nhanh dải khung giờ chuẩn (30p, 60p, 90p)
           </Button>
@@ -198,7 +198,7 @@ export function TimeSlotManager({ onUpdated }) {
                         disabled={saving}
                         onClick={() => setForm({ id: slot.id, startTime: startText, endTime: endText })}
                         title="Sửa giờ"
-                        className="size-7 hover:bg-amber-50 text-amber-600"
+                        className="size-7 hover:bg-warning/10 text-warning-text"
                       >
                         <Edit2 className="size-3.5" />
                       </Button>
@@ -208,7 +208,7 @@ export function TimeSlotManager({ onUpdated }) {
                         disabled={saving}
                         onClick={() => save(() => deactivateTimeSlot(slot.id))}
                         title="Ngừng áp dụng"
-                        className="size-7 hover:bg-red-50 text-red-600"
+                        className="size-7 hover:bg-destructive/10 text-destructive"
                       >
                         <Ban className="size-3.5" />
                       </Button>
@@ -227,7 +227,7 @@ export function TimeSlotManager({ onUpdated }) {
                           })
                         )
                       }
-                      className="text-emerald-600 text-[10px] gap-1 px-2 h-6"
+                      className="text-primary text-[10px] gap-1 px-2 h-6"
                     >
                       <CheckCircle className="size-3" /> Bật lại
                     </Button>

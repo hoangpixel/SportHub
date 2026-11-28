@@ -3,7 +3,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { getVietnamProvinces, getVietnamWards } from '@/services/vietnam-address';
 import { sameLocation } from '@/services/venue-location';
 
-function useAddressData(load, key) {
+export function useAddressData(load, key) {
   const [state, setState] = useState({ key: null, data: [], loading: false, error: false });
   const [attempt, setAttempt] = useState(0);
 

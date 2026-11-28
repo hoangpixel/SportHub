@@ -21,7 +21,7 @@ function ChampionLogo({ logoUrl, alt = '' }) {
   const [failedUrl, setFailedUrl] = useState(null);
   return logoUrl && failedUrl !== logoUrl
     ? <img src={logoUrl} alt={alt} className="size-full object-contain" onError={() => setFailedUrl(logoUrl)} />
-    : <Trophy aria-hidden="true" className="size-3/5 text-amber-500" />;
+    : <Trophy aria-hidden="true" className="size-3/5 text-warning-text" />;
 }
 
 export function ChampionCelebration({ viewerKey, tournamentId, finalId, teamId, name, logoUrl, themeColor = 'gold' }) {
@@ -72,7 +72,7 @@ export function ChampionCelebration({ viewerKey, tournamentId, finalId, teamId, 
   return <>
     <Button type="button" size="sm" variant="outline" className="rounded-full"
       aria-label="Xem lại màn ăn mừng" onClick={() => { setPlay(value => value + 1); setShow(true); }}>
-      <Trophy aria-hidden="true" className="text-amber-500" /> Ăn mừng
+      <Trophy aria-hidden="true" className="text-warning-text" /> Ăn mừng
     </Button>
     {show && createPortal(
       <div key={play} className="pointer-events-none fixed inset-0 z-[100] grid place-items-center p-4">

@@ -409,9 +409,13 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
         if (match is null) return (404, "Không tìm thấy trận đấu.");
         await using var transaction = await context.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted);
         await RankSeasonWriteLock.AcquireAsync(context, match.SportId);
+        if (!await ContractVenueScope.CanOperateMatch(context, userId, matchId, DateTime.UtcNow))
+            return (403, null);
         var courts = await context.Courts.FromSqlInterpolated($"SELECT * FROM courts WHERE id={courtId} FOR UPDATE").AsNoTracking().ToListAsync();
         var court = courts.SingleOrDefault();
         if (court is null) return (404, "Không tìm thấy sân thi đấu.");
+        if (!await ContractVenueScope.CanOperateVenue(context, userId, court.VenueId, DateTime.UtcNow))
+            return (403, null);
         if (court.Status != "AVAILABLE")
             return (409, "Sân thi đấu không ở trạng thái sẵn sàng.");
 

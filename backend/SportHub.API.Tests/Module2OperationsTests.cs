@@ -30,8 +30,9 @@ public sealed class Module2OperationsTests : IDisposable
         context.Sports.AddRange(new Sport { Id = 1, Name = "Tennis" }, new Sport { Id = 2, Name = "Badminton" });
         context.SaveChanges();
         usage = new(context);
-        assignments = new(context);
-        operations = new(context, usage);
+        var contracts = new ValidVenueContracts(context);
+        assignments = new(context, contracts);
+        operations = new(context, usage, contracts);
         Login(assignments, 1, "OWNER");
         Login(operations, 3, "STAFF");
     }
@@ -41,6 +42,19 @@ public sealed class Module2OperationsTests : IDisposable
     {
         Assert.IsType<ForbidResult>(await assignments.Assign(2, 3));
         Assert.Empty(context.VenueStaffAssignments);
+    }
+
+    [Fact]
+    public async Task StaffSearchUsesTheSelectedVenuesOwner()
+    {
+        var own = Assert.IsType<OkObjectResult>(await assignments.FindPeople(venueId: 1));
+        Assert.Single(Assert.IsAssignableFrom<System.Collections.IEnumerable>(own.Value));
+        Assert.IsType<ForbidResult>(await assignments.FindPeople(venueId: 2));
+
+        Login(assignments, 1, "ADMIN");
+        Assert.IsType<BadRequestObjectResult>(await assignments.FindPeople());
+        var other = Assert.IsType<OkObjectResult>(await assignments.FindPeople(venueId: 2));
+        Assert.Empty(Assert.IsAssignableFrom<System.Collections.IEnumerable>(other.Value));
     }
 
     [Fact]
@@ -227,5 +241,25 @@ public sealed class Module2OperationsTests : IDisposable
         public override Task<CourtUsageResult> ReadAsync(int courtId, DateTime from, DateTime? until = null) => Task.FromResult(new CourtUsageResult(Known, Reservations));
         public override Task<bool?> HasCourtHistoryAsync(int courtId) => Task.FromResult(History);
         public override Task<CurrentBookingResult> FindCurrentBookingAsync(int courtId, string bookingCode) => Task.FromResult(new CurrentBookingResult(Known, Booking));
+    }
+
+    // These tests isolate the court workflow after a valid contract has been established.
+    private sealed class ValidVenueContracts(AppDbContext db) : IContractVenueScope
+    {
+        public Task<bool> OwnerEntitled(int owner, DateTime now, CancellationToken token = default) => Task.FromResult(owner == 1);
+
+        public IQueryable<int> ActiveEmployees(int owner, DateTime now) => db.Users
+            .Where(user => owner == 1 && user.Status == UserStatus.Active && user.UserRoles.Any(role => role.Role.Name == "STAFF"))
+            .Select(user => user.Id);
+
+        public IQueryable<ContractVenueAssignment> StaffAssignments(DateTime now) => db.VenueStaffAssignments
+            .Where(assignment => assignment.IsActive && assignment.RevokedAt == null
+                && assignment.User.Status == UserStatus.Active
+                && assignment.User.UserRoles.Any(role => role.Role.Name == "STAFF"))
+            .Select(assignment => new ContractVenueAssignment(assignment.VenueId, assignment.UserId));
+
+        public Task<long?> FindAssignableContract(int owner, int staff, DateTime now) => Task.FromResult<long?>(1);
+
+        public Task BindAssignment(int venue, int staff, long contract) => Task.CompletedTask;
     }
 }

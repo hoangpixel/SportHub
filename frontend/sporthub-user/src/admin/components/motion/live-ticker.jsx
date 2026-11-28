@@ -49,7 +49,7 @@ export function LiveTicker() {
         </>),
     }));
     const row = (keyPrefix, ariaHidden = false) => (<ul className="flex shrink-0 items-center gap-8 pr-8" aria-hidden={ariaHidden}>
-      {items.map((it, i) => (<li key={`${keyPrefix}-${i}`} className={cn('flex items-center gap-2 whitespace-nowrap text-xs', it.tone === 'live' && 'text-destructive', it.tone === 'gold' && 'text-warning-foreground dark:text-warning', !it.tone && 'text-muted-foreground')}>
+      {items.map((it, i) => (<li key={`${keyPrefix}-${i}`} className={cn('flex items-center gap-2 whitespace-nowrap text-xs', it.tone === 'live' && 'text-destructive', it.tone === 'gold' && 'text-warning-text', !it.tone && 'text-muted-foreground')}>
           {it.icon}
           <span className={it.tone ? 'text-foreground' : undefined}>{it.text}</span>
         </li>))}

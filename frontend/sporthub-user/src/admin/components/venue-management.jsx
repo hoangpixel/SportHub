@@ -799,7 +799,7 @@ function ManagedCourts({ venue, courts, sports, reload }) {
       </div>
       {!visible.length && <p className="text-muted-foreground text-sm">Chưa có sân phù hợp.</p>}
 
-      <VenueStaffManager venueId={venue.id} />
+      <VenueStaffManager venue={venue} />
       <CourtOperations initialVenueId={venue.id} />
     </div>
   );

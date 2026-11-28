@@ -104,7 +104,7 @@ export default function ForgotPassword({ initialEmail = '', onBack }) {
       <h1 ref={heading} tabIndex={-1} id="reset-title" className="text-2xl font-bold tracking-tight">{step === 'success' ? 'Mật khẩu đã được cập nhật' : 'Quên mật khẩu?'}</h1>
       <p className="mb-6 mt-2 text-sm text-muted-foreground">Khôi phục mật khẩu tài khoản SportHub bằng mã xác thực gửi qua email. Tài khoản chỉ dùng Google hãy tiếp tục đăng nhập bằng Google.</p>
       {message && <p role="status" className="mb-4 rounded-xl bg-muted p-3 text-sm">{message}</p>}
-      {error && <p ref={alert} tabIndex={-1} role="alert" className="mb-4 text-sm text-red-700 dark:text-red-300">{error}</p>}
+      {error && <p ref={alert} tabIndex={-1} role="alert" className="mb-4 text-sm text-destructive">{error}</p>}
       {step === 'email' && <form onSubmit={request} className="space-y-4">
         <label className="block space-y-2 text-sm font-medium"><span>Email đã đăng ký</span><input ref={input} className={inputClass} type="email" autoComplete="email" required maxLength={150} value={email} onChange={e => setEmail(e.target.value)} disabled={busy} /></label>
         {resendAfter > 0 && <p className="text-sm text-muted-foreground">Bạn có thể yêu cầu mã mới sau {resendAfter} giây.</p>}

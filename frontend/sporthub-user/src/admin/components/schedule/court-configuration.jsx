@@ -337,8 +337,8 @@ function ConfigurationForm({ courtId, data: [savedSchedule, savedPrices, initial
   return (
     <div className="space-y-6 text-foreground">
       {error && (
-        <div className="p-4 rounded-xl border border-red-300 bg-red-50 dark:bg-red-950/40 dark:border-red-800 text-xs text-red-700 dark:text-red-300 font-semibold flex items-start gap-2.5 shadow-xs" role="alert">
-          <AlertTriangle className="size-4 shrink-0 mt-0.5 text-red-600" />
+        <div className="p-4 rounded-xl border border-destructive/30 bg-destructive/10 text-xs text-destructive font-semibold flex items-start gap-2.5 shadow-xs" role="alert">
+          <AlertTriangle className="size-4 shrink-0 mt-0.5 text-destructive" />
           <span>{error}</span>
         </div>
       )}
@@ -374,7 +374,7 @@ function ConfigurationForm({ courtId, data: [savedSchedule, savedPrices, initial
                           <td className="py-3 px-4 font-semibold text-foreground whitespace-nowrap">
                             <span>{days[row.dayOfWeek]}</span>
                             {isWeekend && (
-                              <span className="ml-2 text-[10px] px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-400 font-semibold border border-amber-500/30">
+                              <span className="ml-2 text-[10px] px-2 py-0.5 rounded-full bg-warning/15 text-warning-text font-semibold border border-warning/30">
                                 Cuối tuần
                               </span>
                             )}
@@ -387,7 +387,7 @@ function ConfigurationForm({ courtId, data: [savedSchedule, savedPrices, initial
                                 onChange={event => changeSchedule(index, 'isClosed', !event.target.checked)}
                                 className="size-4 rounded accent-primary cursor-pointer"
                               />
-                              <span className={cn("font-medium", !row.isClosed ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground")}>
+                              <span className={cn("font-medium", !row.isClosed ? "text-primary" : "text-muted-foreground")}>
                                 {!row.isClosed ? "Mở cửa" : "Đóng / Nghỉ"}
                               </span>
                             </label>
@@ -434,7 +434,7 @@ function ConfigurationForm({ courtId, data: [savedSchedule, savedPrices, initial
         <CardHeader className="pb-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
             <CardTitle className="text-base flex items-center gap-2">
-              <DollarSign className="size-4 text-emerald-600" /> Bảng giá theo khung giờ & ngày trong tuần
+              <DollarSign className="size-4 text-primary" /> Bảng giá theo khung giờ & ngày trong tuần
             </CardTitle>
             <CardDescription className="text-xs">
               Môn thi đấu: <span className="font-bold text-foreground">{courtInfo?.sportName || 'Chung'}</span> · Thiết lập nhanh theo ca hoặc tùy chỉnh từng khung giờ bên dưới.
@@ -448,16 +448,16 @@ function ConfigurationForm({ courtId, data: [savedSchedule, savedPrices, initial
             onClick={() => setIsTimeSlotModalOpen(true)}
             className="flex items-center gap-1.5 text-xs font-semibold cursor-pointer border-border hover:bg-muted shrink-0 w-fit"
           >
-            <Clock className="size-3.5 text-emerald-600" /> Quản lý danh mục khung giờ
+            <Clock className="size-3.5 text-primary" /> Quản lý danh mục khung giờ
           </Button>
         </CardHeader>
 
         <CardContent className="space-y-5">
           {/* KHỐI 1: THIẾT LẬP NHANH THEO CA (GIỜ THƯỜNG & GIỜ CAO ĐIỂM) */}
-          <fieldset disabled={isBusy} className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 space-y-3">
+          <fieldset disabled={isBusy} className="rounded-xl border border-primary/30 bg-primary/5 p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Zap className="size-4 text-emerald-600" />
+                <Zap className="size-4 text-primary" />
                 <span className="text-xs font-bold text-foreground">Thiết lập nhanh bảng giá theo Ca trong ngày</span>
               </div>
               <span className="text-[11px] text-muted-foreground">
@@ -498,8 +498,8 @@ function ConfigurationForm({ courtId, data: [savedSchedule, savedPrices, initial
               </div>
 
               <div className="space-y-1">
-                <Label className="text-[11px] font-semibold text-amber-700 dark:text-amber-400 flex items-center gap-1">
-                  <Flame className="size-3 text-amber-500" /> Giá cao điểm (VNĐ / khung giờ)
+                <Label className="text-[11px] font-semibold text-warning-text flex items-center gap-1">
+                  <Flame className="size-3 text-warning-text" /> Giá cao điểm (VNĐ / khung giờ)
                 </Label>
                 <div className="relative">
                   <Input
@@ -508,7 +508,7 @@ function ConfigurationForm({ courtId, data: [savedSchedule, savedPrices, initial
                     step="5000"
                     value={autoGenForm.peakPrice}
                     onChange={(e) => setAutoGenForm(prev => ({ ...prev, peakPrice: e.target.value }))}
-                    className="h-9 pr-11 font-mono font-bold text-xs bg-background border-amber-500/40"
+                    className="h-9 pr-11 font-mono font-bold text-xs bg-background border-warning/40"
                   />
                   <span className="absolute right-2.5 top-2.5 text-[10px] text-muted-foreground font-semibold">VNĐ</span>
                 </div>
@@ -547,7 +547,7 @@ function ConfigurationForm({ courtId, data: [savedSchedule, savedPrices, initial
                 type="button"
                 disabled={isBusy}
                 onClick={handleRunAutoGenerate}
-                className="h-9 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs cursor-pointer shadow-xs w-full"
+                className="h-9 bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-xs cursor-pointer shadow-xs w-full"
               >
                 <Zap className="size-3.5 mr-1.5" />
                 {isAutoGenerating ? 'Đang áp dụng...' : 'Áp dụng bảng giá'}
@@ -559,9 +559,9 @@ function ConfigurationForm({ courtId, data: [savedSchedule, savedPrices, initial
           <form onSubmit={event => save(event, 'prices')} className="space-y-3">
             <fieldset disabled={isBusy} className="space-y-3">
               {conflictingIndices.size > 0 && (
-                <div className="p-3 rounded-xl border border-amber-300 bg-amber-50 dark:bg-amber-950/40 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-300 flex flex-wrap items-center justify-between gap-2 shadow-xs">
+                <div className="p-3 rounded-xl border border-warning/30 bg-warning/10 text-xs text-warning-text flex flex-wrap items-center justify-between gap-2 shadow-xs">
                   <div className="flex items-center gap-2">
-                    <Info className="size-4 shrink-0 text-amber-600" />
+                    <Info className="size-4 shrink-0 text-warning-text" />
                     <span>
                       <strong>Phát hiện {conflictingIndices.size} dòng bị trùng khung giờ & thứ áp dụng.</strong>
                     </span>
@@ -571,7 +571,7 @@ function ConfigurationForm({ courtId, data: [savedSchedule, savedPrices, initial
                     size="xs"
                     variant="outline"
                     onClick={handleRemoveDuplicates}
-                    className="border-amber-400 bg-white hover:bg-amber-100 text-amber-900 font-semibold cursor-pointer"
+                    className="border-warning/30 bg-card hover:bg-warning/10 text-warning-text font-semibold cursor-pointer"
                   >
                     Tự động lọc bỏ dòng trùng
                   </Button>
@@ -649,7 +649,7 @@ function ConfigurationForm({ courtId, data: [savedSchedule, savedPrices, initial
                           key={index}
                           className={cn(
                             "transition-colors",
-                            isConflict ? "bg-red-500/10 hover:bg-red-500/15" : "hover:bg-muted/20",
+                            isConflict ? "bg-destructive/10 hover:bg-destructive/15" : "hover:bg-muted/20",
                             !row.isActive && "opacity-60 bg-muted/20"
                           )}
                         >
@@ -657,7 +657,7 @@ function ConfigurationForm({ courtId, data: [savedSchedule, savedPrices, initial
                             <select
                               className={cn(
                                 "h-8 w-full min-w-[205px] rounded-md border bg-background px-2.5 font-mono text-xs",
-                                isConflict ? "border-red-400 focus:ring-red-400" : "border-border"
+                                isConflict ? "border-destructive/30 focus:ring-destructive" : "border-border"
                               )}
                               required
                               value={row.timeSlotId}
@@ -679,8 +679,8 @@ function ConfigurationForm({ courtId, data: [savedSchedule, savedPrices, initial
 
                           <td className="py-2 px-4">
                             {isPeak ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30">
-                                <Flame className="size-3 text-amber-500" /> Giờ cao điểm
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-warning/15 text-warning-text border border-warning/30">
+                                <Flame className="size-3 text-warning-text" /> Giờ cao điểm
                               </span>
                             ) : row.isPeak === false ? (
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-muted text-muted-foreground border border-border">
@@ -700,7 +700,7 @@ function ConfigurationForm({ courtId, data: [savedSchedule, savedPrices, initial
                             <select
                               className={cn(
                                 "h-8 w-full rounded-md border bg-background px-2.5 text-xs font-medium",
-                                isConflict ? "border-red-400 focus:ring-red-400" : "border-border"
+                                isConflict ? "border-destructive/30 focus:ring-destructive" : "border-border"
                               )}
                               value={row.dayOfWeek}
                               onChange={event => changePrice(index, 'dayOfWeek', event.target.value)}
@@ -739,7 +739,7 @@ function ConfigurationForm({ courtId, data: [savedSchedule, savedPrices, initial
                                 onChange={event => changePrice(index, 'isActive', event.target.checked)}
                                 className="size-4 rounded accent-primary cursor-pointer"
                               />
-                              <span className={row.isActive ? "text-emerald-600 dark:text-emerald-400 font-semibold" : "text-muted-foreground"}>
+                              <span className={row.isActive ? "text-primary font-semibold" : "text-muted-foreground"}>
                                 {row.isActive ? 'Bật' : 'Tắt'}
                               </span>
                             </label>

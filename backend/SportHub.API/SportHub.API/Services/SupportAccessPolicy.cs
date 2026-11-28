@@ -13,16 +13,24 @@ public sealed class SupportAccessDeniedException() : Exception("Support access d
 // Standalone N3.2 policy. No controller/workflow/production DI integration in this phase.
 public sealed class SupportAccessPolicy(AppDbContext db, ISupportResourceOwnershipReader ownership) : ISupportAccessPolicy
 {
-    private sealed record Actor(int Id, UserStatus Status, HashSet<string> Roles, HashSet<string> Permissions);
+    private sealed record Actor(int Id, UserStatus Status, HashSet<string> Roles, HashSet<string> Permissions, bool VenueStaff);
     private async Task<Actor?> LoadActor(int id, CancellationToken token)
     {
         if (id <= 0) return null;
         // Avoid EF identity-map snapshots loaded earlier in a request. Nothing is cached across calls.
         var u = await db.Users.AsNoTracking().Include(u => u.UserRoles).ThenInclude(r => r.Role)
             .ThenInclude(r => r.RolePermissions).ThenInclude(p => p.Permission).SingleOrDefaultAsync(u => u.Id == id, token);
-        return u is null ? null : new(u.Id, u.Status,
-            u.UserRoles.Select(r => r.Role.Name).ToHashSet(StringComparer.Ordinal),
-            u.UserRoles.SelectMany(r => r.Role.RolePermissions).Select(p => p.Permission.Name).ToHashSet(StringComparer.Ordinal));
+        if (u is null) return null;
+        var roles = u.UserRoles.Select(r => r.Role.Name).ToHashSet(StringComparer.Ordinal);
+        var venueStaff = u.Status == UserStatus.Active && roles.Contains("STAFF") && !roles.Contains("OWNER")
+            && !roles.Contains("ADMIN") && db.Database.IsRelational()
+            && await db.Database.SqlQuery<int>($"""
+                SELECT staff_user_id AS Value FROM owner_staff_contracts
+                WHERE staff_user_id={id} AND staff_signed_at IS NOT NULL
+                """).AnyAsync(token);
+        return new(u.Id, u.Status, roles,
+            u.UserRoles.SelectMany(r => r.Role.RolePermissions).Select(p => p.Permission.Name).ToHashSet(StringComparer.Ordinal),
+            venueStaff);
     }
     private static bool Role(Actor? a, string role) => a?.Roles.Contains(role) == true;
     private static bool Active(Actor? a) => a?.Status == UserStatus.Active;
@@ -30,15 +38,37 @@ public sealed class SupportAccessPolicy(AppDbContext db, ISupportResourceOwnersh
     private static bool Operator(Actor? a) => Active(a) && (Role(a, "ADMIN") || Role(a, "STAFF") || Role(a, "OWNER"));
     private static bool Permission(Actor? a, string code) => Admin(a) || a?.Permissions.Contains(code) == true;
     // Like J2EE helpers, GENERAL helpers require STAFF; global ADMIN bypass is at conversation level.
-    private static bool GeneralView(Actor? a) => Operator(a) && Role(a, "STAFF") &&
+    private static bool GeneralView(Actor? a) => Operator(a) && a?.VenueStaff == false && Role(a, "STAFF") &&
         (Permission(a, Permissions.ViewGeneralSupport) || Permission(a, Permissions.ManageGeneralSupport));
-    private static bool GeneralReply(Actor? a) => Operator(a) && Role(a, "STAFF") && Permission(a, Permissions.ManageGeneralSupport);
+    private static bool GeneralReply(Actor? a) => Operator(a) && a?.VenueStaff == false && Role(a, "STAFF") && Permission(a, Permissions.ManageGeneralSupport);
     private static bool ScopedView(Actor? a) => Operator(a) && (Permission(a, Permissions.ViewSupport) || Permission(a, Permissions.ManageSupport));
     private static bool General(Conversation c) => c.VenueId is null && c.TournamentId is null;
     private Task<Conversation?> Conversation(int id, CancellationToken token) =>
         db.Conversations.AsNoTracking().SingleOrDefaultAsync(c => c.Id == id, token);
     private Task<SupportContactGrant?> Grant(int actor, int customer, CancellationToken token) =>
         db.Set<SupportContactGrant>().AsNoTracking().SingleOrDefaultAsync(g => g.OperatorId == actor && g.CustomerId == customer, token);
+
+    private sealed record BookedVenue(int CustomerId, int VenueId);
+
+    private IQueryable<BookedVenue> StaffBookings(int actor)
+    {
+        var venues = ContractVenueScope.StaffVenues(db, actor, DateTime.UtcNow);
+        return db.Database.SqlQueryRaw<BookedVenue>("""
+            SELECT DISTINCT b.user_id AS CustomerId, c.venue_id AS VenueId
+            FROM bookings b JOIN booking_details d ON d.booking_id=b.id
+            JOIN courts c ON c.id=d.court_id
+            """).Where(booking => venues.Contains(booking.VenueId));
+    }
+
+    public async Task<IReadOnlyList<int>?> ReadEmploymentContactVenuesAsync(int actorId, int customerId, CancellationToken token = default)
+    {
+        var actor = await LoadActor(actorId, token);
+        if (actor?.VenueStaff != true) return null;
+        if (!Permission(actor, Permissions.ManageSupport)) return [];
+        return await StaffBookings(actorId).Where(booking => booking.CustomerId == customerId)
+            .Select(booking => booking.VenueId).Order().ToListAsync(token);
+    }
+
     private async Task<bool> OwnsScope(Actor a, SupportContactGrant g, CancellationToken token)
     {
         if (!Role(a, "OWNER")) return true;
@@ -61,6 +91,9 @@ public sealed class SupportAccessPolicy(AppDbContext db, ISupportResourceOwnersh
         if (!Operator(a)) return false;
         if (General(c)) return GeneralView(a);
         if (!ScopedView(a)) return false;
+        if (a.VenueStaff)
+            return c.VenueId.HasValue && !c.TournamentId.HasValue && await StaffBookings(a.Id)
+                .AnyAsync(booking => booking.VenueId == c.VenueId && booking.CustomerId == c.CustomerId, token);
         var grant = await Grant(a.Id, c.CustomerId, token);
         return grant is not null && grant.VenueId == c.VenueId && grant.TournamentId == c.TournamentId
             && await OwnsScope(a, grant, token);
@@ -69,6 +102,9 @@ public sealed class SupportAccessPolicy(AppDbContext db, ISupportResourceOwnersh
     {
         if (!Operator(a) || customerId <= 0) return false;
         if (Admin(a) || GeneralReply(a)) return true;
+        if (a!.VenueStaff)
+            return Permission(a, Permissions.ManageSupport)
+                && await StaffBookings(a.Id).AnyAsync(booking => booking.CustomerId == customerId, token);
         var grant = await Grant(a!.Id, customerId, token);
         return grant is not null && await OwnsScope(a, grant, token);
     }
@@ -116,6 +152,13 @@ public sealed class SupportAccessPolicy(AppDbContext db, ISupportResourceOwnersh
         if (!OperatorAccess(a)) throw new SupportAccessDeniedException();
         var eligible = source.Where(u => u.Status == UserStatus.Active && u.UserRoles.Any(r => r.Role.Name == "USER"));
         if (Admin(a) || GeneralReply(a)) return eligible;
+        if (a!.VenueStaff)
+        {
+            var bookings = StaffBookings(actorId);
+            return Permission(a, Permissions.ManageSupport)
+                ? eligible.Where(u => bookings.Any(booking => booking.CustomerId == u.Id))
+                : eligible.Where(_ => false);
+        }
         var owner = Role(a, "OWNER");
         var grants = db.Set<SupportContactGrant>().AsNoTracking().Where(g => g.OperatorId == actorId);
         var venues = db.Venues.AsNoTracking();
@@ -136,6 +179,12 @@ public sealed class SupportAccessPolicy(AppDbContext db, ISupportResourceOwnersh
         if (!Operator(a)) return source.Where(c => false);
         if (Admin(a)) return source;
         var general = GeneralView(a); var scoped = ScopedView(a);
+        if (a!.VenueStaff)
+        {
+            var bookings = StaffBookings(actorId);
+            return source.Where(c => scoped && c.VenueId != null && c.TournamentId == null
+                && bookings.Any(booking => booking.VenueId == c.VenueId && booking.CustomerId == c.CustomerId));
+        }
         var owner = Role(a, "OWNER");
         var grants = db.Set<SupportContactGrant>().AsNoTracking().Where(g => g.OperatorId == actorId);
         var venues = db.Venues.AsNoTracking();

@@ -12,7 +12,7 @@ public class CreateSupportConversationRequest
 public sealed class CreateStaffSupportConversationRequest : CreateSupportConversationRequest
 {
     [Range(1, int.MaxValue)] public int CustomerUserId { get; set; }
-    // Final scope is resolved from the actor/customer grant, never a client assertion.
+    [Range(1, int.MaxValue)] public int? VenueId { get; set; }
 }
 public sealed class SendSupportMessageRequest
 {

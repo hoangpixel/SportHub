@@ -1,3 +1,4 @@
+export { VenueStaffManager } from './venue-staff-manager';
 import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/components/ui/card';
@@ -8,9 +9,6 @@ import { decideCourtReservation } from '@/services/venueService';
 import {
   apiError,
   findVenuePeople,
-  getVenueStaff,
-  assignVenueStaff,
-  revokeVenueStaff,
   getAssignedVenues,
   getOwnerVenues,
   getSports,
@@ -19,7 +17,7 @@ import {
   checkInCourt,
   finishCourtUse
 } from '@/services/venueService';
-import { UserCheck, UserMinus, Shield, Search, CheckCircle, RefreshCw, Key, LogIn, LogOut } from 'lucide-react';
+import { Search, RefreshCw, Key, LogIn, LogOut } from 'lucide-react';
 
 const courtStatusLabels = {
   AVAILABLE: 'Còn trống',
@@ -148,109 +146,6 @@ export function PeoplePicker({ role, value, onChange, label }) {
         </p>
       )}
     </div>
-  );
-}
-
-export function VenueStaffManager({ venueId }) {
-  const staff = useRemote(() => getVenueStaff(venueId), [venueId]);
-  const [userId, setUserId] = useState('');
-  const [keyword, setKeyword] = useState('');
-  const [status, setStatus] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-
-  const run = async (action) => {
-    setBusy(true);
-    setError('');
-    try {
-      await action();
-      setUserId('');
-      staff.reload();
-    } catch (failure) {
-      setError(apiError(failure));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const visible = staff.data?.filter(person =>
-    `${person.username} ${person.fullName || ''}`.toLocaleLowerCase().includes(keyword.toLocaleLowerCase()) &&
-    (!status || String(person.isActive) === status)
-  ) || [];
-
-  return (
-    <Card className="border-border shadow-xs">
-      <CardHeader className="pb-3">
-        <CardTitle className="text-base flex items-center gap-2">
-          <UserCheck className="size-4 text-primary" /> Phân công nhân viên vận hành cơ sở
-        </CardTitle>
-        <CardDescription className="text-xs">
-          Chủ sân phân công nhân viên phụ trách xác nhận khách đến, đổi trạng thái sân và tiếp đón khách tại cơ sở này.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <form onSubmit={event => { event.preventDefault(); run(() => assignVenueStaff(venueId, Number(userId))); }}>
-          <fieldset disabled={busy} className="space-y-3">
-            <PeoplePicker role="STAFF" value={userId} onChange={setUserId} />
-            <Button type="submit" disabled={!userId} className="font-bold cursor-pointer">
-              <UserCheck className="size-4 mr-1.5" /> Phân công nhân viên
-            </Button>
-          </fieldset>
-        </form>
-
-        {error && (
-          <p role="alert" className="text-xs text-red-500 font-semibold p-2.5 rounded bg-red-50 border border-red-200">
-            {error}
-          </p>
-        )}
-
-        <div className="grid gap-3 sm:grid-cols-2 pt-2 border-t">
-          <Field label="Tìm nhân viên đã phân công" value={keyword} onChange={setKeyword} placeholder="Tìm theo tên hoặc tên đăng nhập..." />
-          <label className="space-y-1 text-xs">
-            <span className="font-semibold block">Trạng thái phân công</span>
-            <select className={selectClass} value={status} onChange={event => setStatus(event.target.value)}>
-              <option value="">Tất cả</option>
-              <option value="true">Đang phụ trách</option>
-              <option value="false">Đã thu hồi</option>
-            </select>
-          </label>
-        </div>
-
-        <RemoteState resource={staff} />
-
-        <div className="space-y-2">
-          {visible.map(person => (
-            <div key={person.userId} className="flex flex-wrap justify-between items-center gap-3 border rounded-xl p-3 bg-card">
-              <div>
-                <p className="font-semibold text-xs text-foreground">
-                  {person.fullName || person.username} (@{person.username})
-                </p>
-                <p className="text-[11px] text-muted-foreground">
-                  {person.isActive
-                    ? person.canOperate ? '✓ Đang có quyền vận hành cơ sở' : '⚠ Đã phân công nhưng tài khoản chưa có quyền vận hành'
-                    : 'Đã thu hồi quyền'}
-                </p>
-              </div>
-              <Button
-                disabled={busy}
-                size="sm"
-                variant={person.isActive ? 'outline' : 'default'}
-                className="text-xs cursor-pointer"
-                onClick={() => run(() => person.isActive ? revokeVenueStaff(venueId, person.userId) : assignVenueStaff(venueId, person.userId))}
-              >
-                {person.isActive ? 'Thu hồi quyền' : 'Phân công lại'}
-              </Button>
-            </div>
-          ))}
-        </div>
-
-        {staff.data && !visible.length && (
-          <p className="text-xs text-muted-foreground text-center py-4 border border-dashed rounded-lg">
-            Cơ sở này hiện chưa có nhân viên nào được phân công.
-          </p>
-        )}
-      </CardContent>
-    </Card>
   );
 }
 
@@ -391,7 +286,7 @@ function CourtOperationCard({ court, reload }) {
                     type="submit"
                     size="sm"
                     disabled={court.configuredStatus !== 'AVAILABLE' || court.status === 'UNKNOWN' || court.status === 'INACTIVE'}
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer whitespace-nowrap h-8"
+                    className="bg-primary hover:bg-primary/90 text-primary-foreground font-bold cursor-pointer whitespace-nowrap h-8"
                   >
                     <LogIn className="size-3.5 mr-1" /> Xác nhận khách đến
                   </Button>
@@ -441,7 +336,7 @@ function CourtOperationCard({ court, reload }) {
         )}
 
         {error && (
-          <p role="alert" className="text-xs text-red-500 font-semibold">{error}</p>
+          <p role="alert" className="text-xs text-destructive font-semibold">{error}</p>
         )}
       </CardContent>
     </Card>

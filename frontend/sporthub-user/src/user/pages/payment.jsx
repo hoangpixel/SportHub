@@ -68,7 +68,7 @@ export default function UserPaymentPage() {
                         <span className="text-muted-foreground">Tạm tính</span>
                         <span className="font-bold text-foreground font-mono">160.000đ</span>
                       </div>
-                      <div className="flex justify-between text-emerald-600 font-bold">
+                      <div className="flex justify-between text-primary font-bold">
                         <span>Giảm giá (SPORT20)</span>
                         <span className="font-mono">-32.000đ</span>
                       </div>

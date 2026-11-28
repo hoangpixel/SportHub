@@ -82,8 +82,8 @@ export function VenueLocationPanel({ latitude, longitude, address, onChange, dis
       {['waiting', 'loading'].includes(status) && <p role="status" className="text-xs">Đang tìm vị trí theo địa chỉ...</p>}
       {status === 'insufficient' && <p className="text-xs text-muted-foreground">Nhập số nhà/tên đường, tỉnh/thành và phường/xã hoặc quận/huyện để tìm địa chỉ.</p>}
       {status === 'manual' && <p className="text-xs text-muted-foreground">Đang dùng ghim bạn chọn. Chỉ tự tìm lại khi địa chỉ thay đổi đáng kể.</p>}
-      {status === 'empty' && <p role="status" className="text-xs text-amber-700">Không tìm thấy địa chỉ. Vị trí hiện tại được giữ nguyên.</p>}
-      {status === 'error' && <p role="alert" className="text-xs text-amber-700">{warning || 'Không tìm được địa chỉ. Vị trí hiện tại được giữ nguyên.'}</p>}
+      {status === 'empty' && <p role="status" className="text-xs text-warning-text">Không tìm thấy địa chỉ. Vị trí hiện tại được giữ nguyên.</p>}
+      {status === 'error' && <p role="alert" className="text-xs text-warning-text">{warning || 'Không tìm được địa chỉ. Vị trí hiện tại được giữ nguyên.'}</p>}
       {suggestion && status === 'found' && <div className="space-y-1 text-xs">
         <p>Tìm thấy: {suggestion.displayName || composeVenueAddress(address)} ({Number(suggestion.latitude).toFixed(7)}, {Number(suggestion.longitude).toFixed(7)}).</p>
         <Button type="button" size="sm" variant="outline" onClick={() => selectManually(suggestion)}>Dùng vị trí từ địa chỉ</Button>

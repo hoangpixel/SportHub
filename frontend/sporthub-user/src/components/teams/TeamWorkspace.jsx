@@ -111,7 +111,7 @@ export default function TeamWorkspace({ admin = false }) {
 
   return <section className="space-y-6" aria-label={admin ? 'Quản lý đội thể thao' : 'Đội của tôi'}>
     <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-6">
-      <div><span className="text-[11px] font-bold text-muted-foreground uppercase tracking-widest">{admin ? 'ĐỘI THỂ THAO' : 'ĐỘI CỦA TÔI'}</span>
+      <div className={admin ? "subpage-heading-accent" : undefined}><span className="text-[11px] font-bold text-muted-foreground uppercase tracking-widest">{admin ? 'ĐỘI THỂ THAO' : 'ĐỘI CỦA TÔI'}</span>
         <h1 className="text-2xl font-black sm:text-3xl">{admin ? 'Quản lý đội thể thao' : 'Cùng đồng đội, tiến xa hơn.'}</h1>
         <p className="text-xs text-muted-foreground mt-1">Quản lý đội và thành viên lâu dài của SportHub.</p></div>
       <div className="flex gap-2">
