@@ -1,0 +1,118 @@
+import test, { before, after, beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import { createServer } from 'vite';
+
+let server, Refund, Reviews, AdminVouchers, AdminReviews, client, vouchers, fixture;
+const receipt = { bookingId: 501, bookingStatus: 'CONFIRMED', totalAmount: 312000 };
+const quote = { bookingId: 501, paidAmount: 312000, percentage: 100, refundAmount: 312000, retainedAmount: 0, policyVersion: 'A-20261110', quotedAtUtc: '2030-01-01T00:00:00Z', mockEnabled: true, reason: 'Snapshot policy' };
+const response = (config, data) => ({ status: 200, statusText: 'OK', headers: {}, config, data });
+const tick = () => new Promise(resolve => setImmediate(resolve));
+function nodes(node, predicate) {
+  if (!node || typeof node !== 'object') return [];
+  if (Array.isArray(node)) return node.flatMap(child => nodes(child, predicate));
+  return [...(predicate(node) ? [node] : []), ...nodes(node.props?.children, predicate)];
+}
+function text(node) {
+  if (node == null || typeof node === 'boolean') return '';
+  if (typeof node !== 'object') return String(node);
+  return Array.isArray(node) ? node.map(text).join('') : text(node.props?.children);
+}
+const button = (tree, label) => nodes(tree, node => typeof node.props?.onClick === 'function' && text(node).includes(label))[0];
+const render = (Component = Refund, props = fixture.props) => { fixture.index = 0; return Component(props); };
+async function loaded(Component = Refund, props = fixture.props) { render(Component, props); await tick(); return render(Component, props); }
+
+before(async () => {
+  server = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), server: { middlewareMode: true, hmr: false }, appType: 'custom', plugins: [{
+    name: 'completion-hooks', enforce: 'pre',
+    transform(code, id) {
+      if (!['/components/shared/paid-cancellation.jsx', '/components/shared/court-reviews.jsx', '/admin/pages/vouchers.jsx', '/admin/pages/reviews.jsx'].some(path => id.endsWith(path))) return;
+      return code.replace("from 'react'", "from 'completion-hooks'").replace("from '@/services/authz'", "from 'completion-authz'")
+        .replace("from '@/components/shared'", "from 'completion-shared'");
+    },
+    resolveId(id) { if (id.startsWith('completion-')) return '\0' + id; },
+    load(id) {
+      if (id === '\0completion-hooks') return 'export const useState=value=>globalThis.__completion.useState(value); export const useRef=value=>globalThis.__completion.useRef(value); export const useEffect=(callback,deps)=>globalThis.__completion.useEffect(callback,deps); export const useLayoutEffect=useEffect;';
+      if (id === '\0completion-authz') return 'export const hasPermission=()=>true;';
+      if (id === '\0completion-shared') return 'export const PageHeader=()=>null;';
+    },
+  }] });
+  ({ PaidCancellation: Refund } = await server.ssrLoadModule('/src/components/shared/paid-cancellation.jsx'));
+  ({ CourtReviews: Reviews } = await server.ssrLoadModule('/src/components/shared/court-reviews.jsx'));
+  ({ default: AdminVouchers } = await server.ssrLoadModule('/src/admin/pages/vouchers.jsx'));
+  ({ default: AdminReviews } = await server.ssrLoadModule('/src/admin/pages/reviews.jsx'));
+  ({ default: client } = await server.ssrLoadModule('/src/config/axiosClient.js'));
+  vouchers = await server.ssrLoadModule('/src/services/voucherAdminService.js');
+});
+after(async () => { await server?.close(); delete globalThis.__completion; });
+beforeEach(() => {
+  fixture = { index: 0, slots: [], effects: new Map(), cleanups: new Map(), calls: [], reloads: 0 };
+  fixture.props = { receipt, onChanged: async () => { fixture.reloads++; } };
+  fixture.useState = value => { const index = fixture.index++; if (!(index in fixture.slots)) fixture.slots[index] = typeof value === 'function' ? value() : value; return [fixture.slots[index], next => { fixture.slots[index] = typeof next === 'function' ? next(fixture.slots[index]) : next; }]; };
+  fixture.useRef = value => { const index = fixture.index++; return fixture.slots[index] ??= { current: value }; };
+  fixture.useEffect = (callback, deps) => {
+    const index = fixture.index++;
+    if (fixture.effects.get(index) !== JSON.stringify(deps)) {
+      fixture.cleanups.get(index)?.();
+      fixture.effects.set(index, JSON.stringify(deps));
+      fixture.cleanups.set(index, callback());
+    }
+  };
+  globalThis.__completion = fixture; globalThis.localStorage = { getItem: () => null };
+  const storage = new Map(); globalThis.sessionStorage = { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) };
+  client.defaults.adapter = async config => { fixture.calls.push(config); return response(config, quote); };
+});
+afterEach(() => { for (const cleanup of fixture.cleanups.values()) cleanup?.(); });
+
+test('refund preview is read-only then explicit confirmation guards double click and uses server amount', async () => {
+  await button(render(), 'Xem trước').props.onClick();
+  assert.equal(fixture.calls.filter(call => call.method === 'post').length, 0);
+  const confirm = button(render(), 'Xác nhận hủy');
+  await Promise.all([confirm.props.onClick(), confirm.props.onClick()]);
+  const posts = fixture.calls.filter(call => call.method === 'post'); assert.equal(posts.length, 1);
+  assert.equal(JSON.parse(posts[0].data).expectedRefundAmount, 312000); assert.equal(JSON.parse(posts[0].data).policyVersion, 'A-20261110');
+  assert.equal(fixture.reloads, 1);
+});
+
+test('lost response keeps the same refund requestId on retry', async () => {
+  await button(render(), 'Xem trước').props.onClick(); let posts = 0;
+  client.defaults.adapter = async config => { fixture.calls.push(config); if (config.method === 'post' && posts++ === 0) throw new Error('Lost response'); return response(config, quote); };
+  await button(render(), 'Xác nhận hủy').props.onClick(); await button(render(), 'Xác nhận hủy').props.onClick();
+  const requests = fixture.calls.filter(call => call.method === 'post').map(call => JSON.parse(call.data));
+  assert.equal(requests.length, 2); assert.equal(requests[0].requestId, requests[1].requestId);
+});
+
+test('stale refund quote reloads lower amount and requires a second explicit confirmation', async () => {
+  await button(render(), 'Xem trước').props.onClick();
+  client.defaults.adapter = async config => { fixture.calls.push(config); if (config.method === 'post') throw { response: { status: 409, data: { message: 'Quote changed' } } }; return response(config, { ...quote, percentage: 90, refundAmount: 280800, retainedAmount: 31200 }); };
+  await button(render(), 'Xác nhận hủy').props.onClick();
+  assert.equal(fixture.calls.filter(call => call.method === 'post').length, 1); assert.ok(text(render()).includes('280.800đ'));
+  assert.ok(text(render()).includes('Quote changed'));
+});
+
+test('cancelled refund receipt is displayed after reload and cannot request a second refund', () => {
+  fixture.props.receipt = { ...receipt, bookingStatus: 'CANCELLED', refund: { amount: 280800, percentage: 90, paidAmount: 312000, reference: 'MOCK-REFUND-test' } };
+  const tree = render(); assert.ok(text(tree).includes('280.800đ')); assert.ok(text(tree).includes('MOCK-REFUND-test')); assert.equal(button(tree, 'Xem trước'), undefined);
+});
+
+test('public court reviews use server statistics and pagination', async () => {
+  client.defaults.adapter = async config => { fixture.calls.push(config); return response(config, { averageRating: 4.5, total: 6, items: [{ id: 1, rating: 5, comment: 'Real saved review', author: 'Player', createdAt: '2030-01-01' }] }); };
+  const props = { courtId: 7 }; const tree = await loaded(Reviews, props);
+  assert.ok(text(tree).includes('4.5/5')); assert.ok(text(tree).includes('Real saved review'));
+  button(tree, 'Sau').props.onClick(); await loaded(Reviews, props);
+  assert.equal(fixture.calls.at(-1).url, '/courts/7/reviews'); assert.equal(fixture.calls.at(-1).params.skip, 5);
+});
+
+test('admin voucher service creates edits disables and reads usage via actual API contracts', async () => {
+  const data = { code: 'ADMIN20', discountType: 'PERCENT', discountValue: 20, minAmount: 0, expiryDate: '2030-01-01T00:00', usageLimit: 10, isActive: true };
+  await vouchers.saveAdminVoucher(null, data); await vouchers.saveAdminVoucher(4, data); await vouchers.setVoucherActive(4, false); await vouchers.listVoucherUsages(4, 20);
+  assert.deepEqual(fixture.calls.map(call => [call.method, call.url]), [['post', '/admin/vouchers'], ['put', '/admin/vouchers/4'], ['patch', '/admin/vouchers/4/active'], ['get', '/admin/vouchers/4/usages']]);
+  assert.deepEqual(JSON.parse(fixture.calls[2].data), { isActive: false });
+});
+
+test('admin screens read API lists instead of mock collections', async () => {
+  client.defaults.adapter = async config => { fixture.calls.push(config); return response(config,
+    config.url === '/admin/reviews/filters' ? { venues: [], courts: [] } : { items: [], total: 0 }); };
+  await loaded(AdminVouchers); assert.equal(fixture.calls[0].url, '/admin/vouchers');
+  fixture.slots = []; fixture.effects.clear(); await loaded(AdminReviews); assert.equal(fixture.calls.at(-1).url, '/admin/reviews');
+});

@@ -1,16 +1,17 @@
 import { Link, useSearchParams } from 'react-router-dom';
 import { useState, useEffect } from 'react';
-import { Search, MapPin, Filter, RotateCcw } from 'lucide-react';
+import { Search, MapPin, Filter, RotateCcw, Clock } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { apiError, getVenues, getCourts, getSports, formatVND, getDefaultVenueImage, getDefaultCourtImage, getVenueActiveFacilityNames, cleanVenueDescription } from '@/services/venueService';
+import { apiError, getVenues, getCourts, getSports, formatVND, formatVenueTime, formatCourtType, getDefaultVenueImage, getDefaultCourtImage, getVenueActiveFacilityNames, cleanVenueDescription } from '@/services/venueService';
 import { cn } from '@/services/utils';
 import AddressFilters from '@/components/shared/AddressFilters';
 import { getDistrict, getWard, sameLocation } from '@/services/venue-location';
 import { ScrollReveal } from '@/components/shared/ScrollReveal';
 import { VenueAreaMap } from '../components/venue-area-map';
+import { VenueRating } from '@/components/shared/venue-rating';
 
 const normalizeSearch = (value = '') =>
   value
@@ -65,13 +66,13 @@ export default function UserVenuesPage() {
             ward: v.ward || '',
             address: [v.address, v.ward, v.district, v.city].filter(Boolean).join(', ') || 'Chưa cập nhật địa chỉ',
             phone: v.phoneNumber || 'Chưa cập nhật',
-            openTime: v.openTime ? String(v.openTime).slice(0, 5) : '—',
-            closeTime: v.closeTime ? String(v.closeTime).slice(0, 5) : '—',
+            openTime: formatVenueTime(v.openTime),
+            closeTime: formatVenueTime(v.closeTime),
             courtCount: v.totalCourts ?? 0,
             description: cleanVenueDescription(v.description),
             facilityList: getVenueActiveFacilityNames(v.id, v.description),
-            rating: null,
-            reviewCount: 0,
+            rating: v.averageRating ?? null,
+            reviewCount: v.publicReviewCount ?? 0,
           }));
           setVenuesList(apiVenues);
         } else {
@@ -88,7 +89,7 @@ export default function UserVenuesPage() {
             sportId: c.sportId,
             name: c.name,
             image: c.imageUrl || getDefaultCourtImage(),
-            courtType: c.courtType || 'Sân tiêu chuẩn',
+            courtType: formatCourtType(c.courtType),
             capacity: c.capacity ? `${c.capacity} người` : 'Chưa cập nhật',
             minPrice: c.minPrice,
             rating: null,
@@ -380,9 +381,14 @@ export default function UserVenuesPage() {
                         <Link to={`/venues/${venue.id}`} className="font-bold text-base hover:underline block truncate">
                           {venue.name}
                         </Link>
+                        <VenueRating averageRating={venue.averageRating} publicReviewCount={venue.publicReviewCount} />
                         <p className="text-xs text-muted-foreground flex items-center gap-1">
                           <MapPin className="size-3.5 shrink-0 text-muted-foreground" />
                           {venue.district || venue.city || 'Việt Nam'}
+                        </p>
+                        <p className="text-xs text-muted-foreground flex items-center gap-1">
+                          <Clock className="size-3.5 shrink-0 text-muted-foreground" />
+                          {venue.openTime && venue.closeTime ? `${venue.openTime} – ${venue.closeTime}` : 'Chưa cập nhật giờ mở cửa'}
                         </p>
                         <Link to={`/venues/${venue.id}`} className="inline-flex items-center gap-1 text-xs font-bold text-foreground hover:underline pt-2">
                           Xem cơ sở →
@@ -422,7 +428,13 @@ export default function UserVenuesPage() {
                               </p>
                               {venue && (
                                 <p className="text-xs text-muted-foreground flex items-center gap-1">
-                                  <MapPin className="size-3 text-muted-foreground" /> {venue.name} — {venue.district}
+                                  <MapPin className="size-3 text-muted-foreground" /> {venue.address}
+                                </p>
+                              )}
+                              {venue && (
+                                <p className="text-xs text-muted-foreground flex items-center gap-1">
+                                  <Clock className="size-3 text-muted-foreground" />
+                                  {venue.openTime && venue.closeTime ? `${venue.openTime} – ${venue.closeTime}` : 'Chưa cập nhật giờ mở cửa'}
                                 </p>
                               )}
                             </div>

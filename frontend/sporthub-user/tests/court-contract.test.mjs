@@ -3,11 +3,25 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { validateAvailability, buildSlotColumns, buildCourtTimeline, courtTimelineSlots, gridCellState, pricedSelection, slotMinutes, deduplicatePrices, editableCourtStatus } from '../src/services/court-contract.mjs';
+import { getBookingDurationStarts } from '../src/services/bookingSelection.js';
 
 const date = '2099-11-19';
 const slot = (id = 55, startTime = '09:00:00', endTime = '10:30:00', price = 270000) =>
   ({ timeSlotId: id, startTime, endTime, price, isAvailable: true, isPast: false, isOccupied: false });
 const source = file => readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8');
+
+test('duration suggestions use exact consecutive real slots and one price per ID', () => {
+  const availability = [slot(1, '08:00:00', '09:00:00', 100), slot(2, '09:00:00', '09:30:00', 50)];
+  const timeline = buildSlotColumns(availability);
+  const starts = getBookingDurationStarts(availability, timeline, 90, date, 0);
+  assert.deepEqual(starts.map(item => item.start), ['08:00']);
+  assert.deepEqual(starts[0].indices, [0, 1]);
+  assert.equal(starts[0].totalPrice, 150);
+  assert.deepEqual(getBookingDurationStarts(availability, timeline, 120, date, 0), []);
+  availability[1].isOccupied = true;
+  availability[1].isAvailable = false;
+  assert.deepEqual(getBookingDurationStarts(availability, timeline, 90, date, 0), []);
+});
 
 test('court editor normalizes legacy status without losing maintenance or suspended state', () => {
   for (const [stored, editable] of [

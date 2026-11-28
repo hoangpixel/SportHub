@@ -102,7 +102,10 @@ namespace SportHub.API.Repositories
 
         public async Task<bool> DeleteIfUnreferencedAsync(int id)
         {
-            await using var transaction = await _context.Database.BeginTransactionAsync();
+            // AccessAdministrationGuard may already own the request transaction.
+            // Retain its lock/authorization boundary and commit only our own scope.
+            await using var transaction = _context.Database.CurrentTransaction == null
+                ? await _context.Database.BeginTransactionAsync() : null;
             // Lock the parent before checking FKs; concurrent child inserts cannot slip
             // between the reference checks and a cascading delete.
             var locked = await _context.Users.FromSqlInterpolated(
@@ -115,7 +118,7 @@ namespace SportHub.API.Repositories
                 throw new ConflictException("Người dùng đang được dữ liệu khác tham chiếu. Hãy đổi trạng thái tài khoản thay vì xóa.");
             _context.Users.Remove(user);
             await DatabaseErrors.SaveAsync(_context);
-            await transaction.CommitAsync();
+            if (transaction != null) await transaction.CommitAsync();
             return true;
         }
 

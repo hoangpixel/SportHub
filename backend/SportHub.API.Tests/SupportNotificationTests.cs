@@ -235,7 +235,7 @@ public sealed class SupportNotificationTests : SupportPolicyFixture
         Assert.Contains(tables.Single(t => t.Name == "SupportNotificationDeliveries").Columns, c => c.Name == "LeaseExpiresAt");
         using var db = new AppDbContextFactory().CreateDbContext(["--offline-schema"]);
         Assert.False(db.Database.HasPendingModelChanges());
-        var sql = db.GetService<IMigrator>().GenerateScript("20261126085235_AddSupportPolicyB", "20261128023345_AddSupportNotificationOutbox");
+        var sql = db.GetService<IMigrator>().GenerateScript("20261127093647_AddReviewEditTimestamp", "20261128023345_AddSupportNotificationOutbox");
         Assert.DoesNotContain("ALTER TABLE", sql); Assert.DoesNotContain("DROP TABLE", sql);
         Assert.Equal(System.Data.ConnectionState.Closed, db.Database.GetDbConnection().State);
     }
@@ -252,7 +252,7 @@ public sealed class SupportNotificationTests : SupportPolicyFixture
         using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
             .UseMySQL("Server=offline.invalid;Database=offline_collation_only;User ID=unused;Pooling=false")
             .AddInterceptors(guard).Options);
-        var sql = db.GetService<IMigrator>().GenerateScript("20261126085235_AddSupportPolicyB", "20261128023345_AddSupportNotificationOutbox");
+        var sql = db.GetService<IMigrator>().GenerateScript("20261127093647_AddReviewEditTimestamp", "20261128023345_AddSupportNotificationOutbox");
         var create = Regex.Match(sql, @"CREATE TABLE `" + Regex.Escape(table) + @"` \((?<body>[\s\S]*?)\r?\n\);");
         Assert.True(create.Success);
         Assert.Contains($"`{column}` varchar({length}) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin {(nullable ? "NULL" : "NOT NULL")}", create.Groups["body"].Value);

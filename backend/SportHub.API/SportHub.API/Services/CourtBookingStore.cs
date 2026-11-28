@@ -1,80 +1,112 @@
-using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
 using SportHub.API.Data;
 using SportHub.API.DTOs;
+using SportHub.API.Entities;
+using SportHub.API.Enums;
 
 namespace SportHub.API.Services;
 
-public record CourtBookingReceipt(int Id, string BookingCode, string Status, decimal TotalAmount);
-public record ExistingCourtBooking(CourtBookingReceipt Receipt, int UserId, DateTime Date, string? Note, IReadOnlyList<int> Slots, int CourtId);
-
-public class CourtBookingStore(AppDbContext context)
+public record CourtBookingReceipt(int Id, string BookingCode, string Status, decimal TotalAmount)
 {
-    private DbCommand Command(string sql, params (string Name, object? Value)[] parameters)
+    public decimal Subtotal { get; init; } = TotalAmount;
+    public decimal Discount { get; init; }
+    public string? VoucherCode { get; init; }
+    public DateTime? HoldExpiresAtUtc { get; init; }
+    public int PriceRevision { get; init; }
+    public int? CustomerId { get; init; }
+    public int? CreatedByUserId { get; init; }
+}
+public record ExistingCourtBooking(CourtBookingReceipt Receipt, int UserId, DateTime Date, string? Note, IReadOnlyList<int> Slots, int CourtId)
+{
+    public string? RequestVoucherCode { get; init; }
+    public decimal? RequestTotalAmount { get; init; }
+    public int? CreatedByUserId { get; init; }
+}
+
+public class CourtBookingStore(AppDbContext context, PendingBookingPolicy? pendingPolicy = null)
+{
+    private readonly PendingBookingPolicy policy = pendingPolicy ?? PendingBookingPolicy.Default;
+    private void RequireTransaction()
     {
-        if (context.Database.CurrentTransaction == null) throw new InvalidOperationException("Booking operations require an active transaction.");
-        var command = context.Database.GetDbConnection().CreateCommand();
-        command.Transaction = context.Database.CurrentTransaction.GetDbTransaction();
-        command.CommandText = sql;
-        foreach (var (name, value) in parameters)
-        {
-            var parameter = command.CreateParameter();
-            parameter.ParameterName = name;
-            parameter.Value = value ?? DBNull.Value;
-            command.Parameters.Add(parameter);
-        }
-        return command;
+        if (context.Database.IsRelational() && context.Database.CurrentTransaction == null)
+            throw new InvalidOperationException("Booking operations require an active transaction.");
     }
 
     public virtual async Task<ExistingCourtBooking?> FindAsync(string code)
     {
-        await using var command = Command("""
-            SELECT booking.id, booking.user_id, booking.booking_date, booking.status, booking.total_amount, booking.note,
-                detail.court_id, detail.time_slot_id
-            FROM bookings booking JOIN booking_details detail ON detail.booking_id = booking.id
-            WHERE booking.booking_code = @code ORDER BY detail.time_slot_id
-            """, ("@code", code));
-        await using var reader = await command.ExecuteReaderAsync();
-        if (!await reader.ReadAsync()) return null;
-        var receipt = new CourtBookingReceipt(reader.GetInt32(0), code, reader.GetString(3), reader.GetDecimal(4));
-        var userId = reader.GetInt32(1);
-        var date = reader.GetDateTime(2);
-        var note = reader.IsDBNull(5) ? null : reader.GetString(5);
-        var courtId = reader.GetInt32(6);
-        var slots = new List<int> { reader.GetInt32(7) };
-        while (await reader.ReadAsync())
-        {
-            if (reader.GetInt32(6) != courtId) courtId = -1;
-            slots.Add(reader.GetInt32(7));
-        }
-        return new(receipt, userId, date, note, slots, courtId);
+        RequireTransaction();
+        var booking = await context.Bookings.AsNoTracking().Include(booking => booking.BookingDetails)
+            .SingleOrDefaultAsync(booking => booking.BookingCode == code);
+        if (booking == null) return null;
+        var courts = booking.BookingDetails.Select(detail => detail.CourtId).Distinct().ToList();
+        return new(Receipt(booking),
+            booking.UserId, booking.BookingDate, booking.Note,
+            booking.BookingDetails.Select(detail => detail.TimeSlotId).Order().ToList(), courts.Count == 1 ? courts[0] : -1)
+        { CreatedByUserId = booking.CreatedByUserId,
+          RequestVoucherCode = booking.RequestTotalAmount.HasValue ? booking.RequestVoucherCode : booking.VoucherCode,
+          RequestTotalAmount = booking.RequestTotalAmount ?? booking.TotalAmount };
     }
 
-    public virtual async Task<CourtBookingReceipt> CreateAsync(int userId, int courtId, DateTime date, string code, string? note, IReadOnlyList<CourtBaseSlotDto> slots)
+    public virtual Task<CourtBookingReceipt> CreateAsync(int userId, int courtId, DateTime date, string code, string? note, IReadOnlyList<CourtBaseSlotDto> slots, BookingQuote? quote = null) =>
+        CreateCoreAsync(userId, userId, courtId, date, code, note, slots, quote);
+
+    public Task<CourtBookingReceipt> CreateForCustomerAsync(int customerId, int createdByUserId, int courtId, DateTime date,
+        string code, string? note, IReadOnlyList<CourtBaseSlotDto> slots, BookingQuote quote) =>
+        CreateCoreAsync(customerId, createdByUserId, courtId, date, code, note, slots, quote);
+
+    private async Task<CourtBookingReceipt> CreateCoreAsync(int userId, int createdByUserId, int courtId, DateTime date,
+        string code, string? note, IReadOnlyList<CourtBaseSlotDto> slots, BookingQuote? quote)
     {
-        var total = slots.Sum(slot => slot.Price);
-        await using (var insert = Command("""
-            INSERT INTO bookings (user_id, booking_code, booking_date, subtotal, discount_amount, total_amount, status, booking_type, note, created_at)
-            VALUES (@userId, @code, @date, @total, 0, @total, 'PENDING', 'PRIVATE', @note, UTC_TIMESTAMP())
-            """, ("@userId", userId), ("@code", code), ("@date", date), ("@total", total), ("@note", note)))
-            await insert.ExecuteNonQueryAsync();
-        await using var identity = Command("SELECT LAST_INSERT_ID()");
-        var bookingId = Convert.ToInt32(await identity.ExecuteScalarAsync());
-        foreach (var slot in slots)
+        RequireTransaction();
+        var subtotal = slots.Sum(slot => slot.Price);
+        quote ??= new(subtotal, 0, subtotal, null, null);
+        if (quote.Subtotal != subtotal || quote.Discount < 0 || quote.TotalAmount < 0
+            || quote.TotalAmount != subtotal - quote.Discount)
+            throw new InvalidOperationException("Invalid booking quote.");
+        var created = policy.UtcNow;
+        var booking = new Booking
         {
-            await using var detail = Command("""
-                INSERT INTO booking_details (booking_id, court_id, time_slot_id, booking_date, unit_price, created_at)
-                VALUES (@bookingId, @courtId, @slotId, @date, @price, UTC_TIMESTAMP())
-                """, ("@bookingId", bookingId), ("@courtId", courtId), ("@slotId", slot.TimeSlotId), ("@date", date), ("@price", slot.Price));
-            await detail.ExecuteNonQueryAsync();
-        }
-        return new(bookingId, code, "PENDING", total);
+            UserId = userId, CreatedByUserId = createdByUserId, BookingCode = code, BookingDate = date, Note = note,
+            CreatedAtUtc = created, HoldExpiresAtUtc = policy.Deadline(created, slots.Min(slot => date + slot.StartTime)), DeadlineSource = "CREATED",
+            RequestVoucherCode = quote.VoucherCode, RequestTotalAmount = quote.TotalAmount,
+            Status = BookingStatus.Pending, Subtotal = quote.Subtotal, Discount = quote.Discount, TotalAmount = quote.TotalAmount,
+            VoucherId = quote.VoucherId, VoucherCode = quote.VoucherCode,
+            BookingDetails = slots.Select(slot => new BookingDetail
+            {
+                CourtId = courtId, TimeSlotId = slot.TimeSlotId, Date = date, Price = slot.Price
+            }).ToList()
+        };
+        if (booking.HoldExpiresAtUtc <= policy.UtcNow) throw new BookingRequestException(409, "Da toi gio slot dau, khong the tao hold moi.");
+        context.Bookings.Add(booking);
+        await context.SaveChangesAsync();
+        return Receipt(booking);
     }
+
+    private CourtBookingReceipt Receipt(Booking booking) => new(
+        booking.Id, booking.BookingCode!, policy.Status(booking), booking.TotalAmount)
+    {
+        CustomerId = booking.UserId, CreatedByUserId = booking.CreatedByUserId,
+        Subtotal = booking.Subtotal, Discount = booking.Discount, VoucherCode = booking.VoucherCode,
+        HoldExpiresAtUtc = booking.HoldExpiresAtUtc.HasValue ? DateTime.SpecifyKind(booking.HoldExpiresAtUtc.Value, DateTimeKind.Utc) : null, PriceRevision = booking.PriceRevision
+    };
 
     public virtual async Task<bool> TransitionAsync(int id, string status)
     {
-        await using var command = Command("UPDATE bookings SET status = @status, updated_at = UTC_TIMESTAMP() WHERE id = @id AND status = 'PENDING'", ("@status", status), ("@id", id));
-        return await command.ExecuteNonQueryAsync() == 1;
+        RequireTransaction();
+        if (status is not ("CONFIRMED" or "REJECTED")) return false;
+        var next = status == "CONFIRMED" ? BookingStatus.Confirmed : BookingStatus.Rejected;
+        Booking? booking;
+        if (context.Database.IsRelational())
+            booking = await context.Bookings.FromSqlInterpolated($"SELECT * FROM Bookings WHERE Id = {id} FOR UPDATE").SingleOrDefaultAsync();
+        else booking = await context.Bookings.SingleOrDefaultAsync(booking => booking.Id == id);
+        if (booking == null || booking.Status != BookingStatus.Pending) return false;
+        policy.RequireLive(booking);
+        if (next == BookingStatus.Confirmed)
+            throw new BookingRequestException(409, "Booking PRIVATE chi duoc CONFIRMED khi thanh toan SUCCESS. Hay thanh toan tren don dang cho.");
+        if (await context.Payments.AnyAsync(payment => payment.BookingId == id && payment.Status == PaymentStatus.Success)) return false;
+        if (next == BookingStatus.Rejected) await PendingBookingService.InvalidateAttemptsAsync(context, id, "BOOKING_REJECTED");
+        booking.Status = next;
+        await context.SaveChangesAsync();
+        return true;
     }
 }

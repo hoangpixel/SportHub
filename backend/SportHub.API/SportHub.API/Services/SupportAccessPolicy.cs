@@ -48,16 +48,20 @@ public sealed class SupportAccessPolicy(AppDbContext db, ISupportResourceOwnersh
     private Task<SupportContactGrant?> Grant(int actor, int customer, CancellationToken token) =>
         db.Set<SupportContactGrant>().AsNoTracking().SingleOrDefaultAsync(g => g.OperatorId == actor && g.CustomerId == customer, token);
 
-    private sealed record BookedVenue(int CustomerId, int VenueId);
+    private sealed record BookedVenue
+    {
+        public int CustomerId { get; init; }
+        public int VenueId { get; init; }
+    }
 
     private IQueryable<BookedVenue> StaffBookings(int actor)
     {
         var venues = ContractVenueScope.StaffVenues(db, actor, DateTime.UtcNow);
-        return db.Database.SqlQueryRaw<BookedVenue>("""
-            SELECT DISTINCT b.user_id AS CustomerId, c.venue_id AS VenueId
-            FROM bookings b JOIN booking_details d ON d.booking_id=b.id
-            JOIN courts c ON c.id=d.court_id
-            """).Where(booking => venues.Contains(booking.VenueId));
+        return (from booking in db.Bookings
+                join detail in db.BookingDetails on booking.Id equals detail.BookingId
+                join court in db.Courts on detail.CourtId equals court.Id
+                where venues.Contains(court.VenueId)
+                select new BookedVenue { CustomerId = booking.UserId, VenueId = court.VenueId }).Distinct();
     }
 
     public async Task<IReadOnlyList<int>?> ReadEmploymentContactVenuesAsync(int actorId, int customerId, CancellationToken token = default)

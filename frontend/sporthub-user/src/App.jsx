@@ -69,7 +69,7 @@ export default function App() {
       <Route path="/booking-confirm" element={<ProtectedRoute><UserLayout><UserBookingConfirmPage /></UserLayout></ProtectedRoute>} />
       <Route path="/payment" element={<ProtectedRoute><UserLayout><UserPaymentPage /></UserLayout></ProtectedRoute>} />
       <Route path="/my-bookings" element={<ProtectedRoute><UserLayout><UserMyBookingsPage /></UserLayout></ProtectedRoute>} />
-      <Route path="/review-court" element={<UserLayout><UserReviewPage /></UserLayout>} />
+      <Route path="/review-court" element={<ProtectedRoute><UserLayout><UserReviewPage /></UserLayout></ProtectedRoute>} />
       <Route path="/profile" element={<ProtectedRoute><UserLayout><UserProfilePage /></UserLayout></ProtectedRoute>} />
       <Route path="/profile/matches" element={<ProtectedRoute><UserLayout><ProfileHistoryPage mode="matches" /></UserLayout></ProtectedRoute>} />
       <Route path="/profile/seasons" element={<ProtectedRoute><UserLayout><ProfileHistoryPage mode="seasons" /></UserLayout></ProtectedRoute>} />

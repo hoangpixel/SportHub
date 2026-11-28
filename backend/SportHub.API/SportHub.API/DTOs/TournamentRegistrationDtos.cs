@@ -8,7 +8,7 @@ public sealed class CreateTournamentRequest
     [Required, MaxLength(200)] public string Name { get; set; } = "";
     [MaxLength(10000)] public string? Description { get; set; }
     [Range(1, int.MaxValue)] public int? VenueId { get; set; }
-    [Range(typeof(decimal), "0", "9999999999.99")] public decimal EntryFee { get; set; }
+    [Range(typeof(decimal), "0", "9999999999.99", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true)] public decimal EntryFee { get; set; }
     [Range(1, 1440)] public int? MatchDurationMinutes { get; set; }
     [Required] public DateTime? StartDate { get; set; }
     [Required] public DateTime? EndDate { get; set; }

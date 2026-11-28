@@ -1,44 +1,48 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import * as contract from '../src/services/court-contract.mjs';
-import { loadComponent, render, element, wrapper, icons } from './helpers/render-component.mjs';
+import { bookingPage, slot, court } from './helpers/booking-page.mjs';
 
-const slot = (id, startTime, endTime, flags = {}) => ({ timeSlotId: id, startTime, endTime,
-  price: 100000, isPast: false, isOccupied: false, isAvailable: true, ...flags });
-const court = { id: 1, venueId: 2, name: 'Sân kiểm thử', sportId: 2,
-  schedules: [{ dayOfWeek: 4, openTime: '00:00:00', closeTime: '1.00:00:00', isClosed: false }] };
-
-async function bookingPage(slots, { now = '2026-11-19T05:31:00Z', availability = slots, courts = [court] } = {}) {
-  const oldNow = Date.now;
-  Date.now = () => Date.parse(now);
-  const calls = [];
-  const navigations = [];
-  const { default: Page } = loadComponent('user/pages/court-booking.jsx', {
-    '@/services/court-contract.mjs': contract,
-    'react-router-dom': { useParams: () => ({ courtId: '1' }), useNavigate: () => (...args) => navigations.push(args),
-      Link: ({ children, to }) => element('a', { href: to }, children) },
-    'lucide-react': icons,
-    '@/components/ui/card': { Card: wrapper, CardContent: wrapper },
-    '@/components/ui/button': { Button: ({ children, ...props }) => element('button', props, children) },
-    '@/services/venueService': {
-      getCourt: async id => courts.find(item => item.id === Number(id)), getCourts: async () => courts,
-      getVenue: async () => ({ id: 2, name: 'Real Madrid' }),
-      getCourtBaseSlots: async (id, date) => { calls.push(['base', id, date]); return typeof slots === 'function' ? slots(id, date) : slots; },
-      getAvailability: async (id, date) => { calls.push(['availability', id, date]);
-        if (availability instanceof Error) throw availability;
-        return typeof availability === 'function' ? availability(id, date) : availability; },
-      apiError: error => error.message,
-      getDefaultCourtImage: () => '/images/court_default.jpg',
-    },
-    '@/services/utils': { cn: (...values) => values.filter(Boolean).join(' ') },
-    '@/services/toast': { showToast: () => {} },
-  });
+test('90-minute follow-up: two whole 60-minute slots cannot silently become a 120-minute preset', async () => {
+  const view = await bookingPage([slot(61, '13:00:00', '14:00:00'), slot(62, '14:00:00', '15:00:00')]);
   try {
-    const view = await render(Page);
-    await view.flush();
-    return { ...view, calls, navigations, async cleanup() { await view.cleanup(); Date.now = oldNow; } };
-  } catch (error) { Date.now = oldNow; throw error; }
-}
+    const preset = [...view.container.querySelectorAll('button')].find(button => button.textContent.includes('90 phút'));
+    assert.equal(preset.disabled, true);
+    assert.match(preset.title, /Ngày này chưa có khung 90 phút/);
+    assert.equal(view.container.querySelectorAll('button[data-state="selected"]').length, 0);
+    assert.equal([...view.container.querySelectorAll('button')].find(button => button.textContent.includes('Tiếp tục đặt sân')).disabled, true);
+    assert.equal(view.navigations.length, 0);
+  } finally { await view.cleanup(); }
+});
+
+test('120-minute preset selects two real slots and summarizes one continuous range', async () => {
+  const view = await bookingPage([slot(71, '08:00:00', '09:00:00', { price: 100000 }), slot(72, '09:00:00', '10:00:00', { price: 120000 })], { now: '2026-11-19T00:31:00Z' });
+  try {
+    const preset = [...view.container.querySelectorAll('button')].find(button => button.textContent.includes('120 phút'));
+    await view.event(preset, 'click');
+    await view.event(view.container.querySelector('td[data-time-slot-id="71"] button'), 'mousedown', { button: 0 });
+    await view.event(view.window, 'mouseup', { button: 0 });
+    assert.equal(view.container.querySelectorAll('button[data-state="selected"]').length, 4);
+    assert.match(view.container.textContent, /08:00.*10:00/);
+    assert.match(view.container.textContent, /220.000/);
+  } finally { await view.cleanup(); }
+});
+
+test('90-minute suggestions select and remove an exact 60+30-minute chain', async () => {
+  const view = await bookingPage([slot(81, '08:00:00', '09:00:00', { price: 100000 }), slot(82, '09:00:00', '09:30:00', { price: 50000 })], { now: '2026-11-19T00:31:00Z' });
+  try {
+    const preset = [...view.container.querySelectorAll('button')].find(button => button.textContent.includes('90 phút'));
+    assert.equal(preset.disabled, false);
+    assert.match(view.container.textContent, /08:00/);
+    await view.event(preset, 'click');
+    const suggestion = [...view.container.querySelectorAll('button')].find(button => button.className.includes('booking-start-suggestion'));
+    assert.ok(suggestion);
+    await view.event(suggestion, 'click');
+    assert.equal(view.container.querySelectorAll('button[data-state="selected"]').length, 3);
+    assert.match(view.container.textContent, /150.000/);
+    await view.event(suggestion, 'click');
+    assert.equal(view.container.querySelectorAll('button[data-state="selected"]').length, 0);
+  } finally { await view.cleanup(); }
+});
 
 test('actual booking page classifies past/current/future/conflict independently using real slot IDs', async () => {
   const data = [slot(10, '11:30:00', '12:00:00', { isPast: true, isAvailable: false }),
@@ -51,8 +55,8 @@ test('actual booking page classifies past/current/future/conflict independently 
   const view = await bookingPage(data);
   try {
     assert.deepEqual([...view.container.querySelectorAll('[data-slot-status]')].map(cell => cell.dataset.slotStatus),
-      ['past', 'in-progress', 'available', 'occupied', 'unknown', 'unknown', 'unavailable']);
-    assert.equal(view.container.querySelectorAll('button[data-slot-status]').length, 1);
+      ['past', 'in-progress', 'available', 'available', 'occupied', 'occupied', 'occupied', 'unknown', 'unknown', 'unknown', 'unavailable', 'unavailable']);
+    assert.equal(view.container.querySelectorAll('button[data-slot-status]').length, 2);
     await view.event(view.container.querySelector('button[data-slot-status]'), 'mousedown', { button: 0 });
     await view.event(view.window, 'mouseup', { button: 0 });
     assert.match(view.container.textContent, /13:00/);
@@ -97,8 +101,8 @@ test('End-user marks explicit peak slots, not equal-price normal or expensive le
   try {
     const peak = view.container.querySelector('td[data-time-slot-id="41"]');
     assert.equal(peak.dataset.peak, 'true');
-    assert.ok(peak.classList.contains('schedule-peak-cell'));
-    assert.ok(peak.querySelector('button.bg-transparent'));
+    assert.ok(!peak.classList.contains('schedule-peak-cell'));
+    assert.ok(peak.querySelector('button.booking-timeline-cell[data-peak="true"]'));
     assert.doesNotMatch(view.container.textContent, /Có sân cao điểm/);
     assert.doesNotMatch(peak.textContent, /Cao điểm/);
     assert.match(peak.querySelector('button').title, /Cao điểm \(13:00 - 14:00\)/);
@@ -107,10 +111,10 @@ test('End-user marks explicit peak slots, not equal-price normal or expensive le
     const legacy = view.container.querySelector('td[data-time-slot-id="43"]');
     assert.equal(legacy.dataset.peakUnknown, 'true');
     assert.doesNotMatch(legacy.textContent, /Cao điểm/);
-    assert.deepEqual([...view.container.querySelectorAll('th[data-peak="true"]')].map(node => node.dataset.timeSlotId), ['41']);
+    assert.equal(view.container.querySelectorAll('th[data-peak="true"]').length, 0);
     await view.event(peak.querySelector('button'), 'mousedown', { button: 0 });
     await view.event(view.window, 'mouseup', { button: 0 });
-    assert.ok(peak.querySelector('button.bg-emerald-600'));
+    assert.ok(peak.querySelector('button[data-state="selected"][aria-pressed="true"]'));
     await view.event([...view.container.querySelectorAll('button')].find(button => button.textContent.includes('Tiếp tục đặt sân')), 'click');
     const [route, { state }] = view.navigations[0];
     assert.equal(route, '/booking-confirm');
@@ -119,7 +123,7 @@ test('End-user marks explicit peak slots, not equal-price normal or expensive le
   } finally { await view.cleanup(); }
 });
 
-test('End-user uses Admin peak styling independently of current, past and occupied states', async () => {
+test('End-user retains peak metadata while availability and current time control visual states', async () => {
   const view = await bookingPage([
     slot(51, '11:00:00', '12:00:00', { isPeak: true, isPast: true, isAvailable: false }),
     slot(52, '12:30:00', '13:00:00', { isPeak: true }),
@@ -128,22 +132,22 @@ test('End-user uses Admin peak styling independently of current, past and occupi
   ]);
   try {
     assert.deepEqual([...view.container.querySelectorAll('[data-slot-status]')].map(node => node.dataset.slotStatus),
-      ['past', 'in-progress', 'available', 'occupied']);
-    assert.equal(view.container.querySelectorAll('td[data-peak="true"]').length, 4);
-    assert.equal(view.container.querySelectorAll('button[data-slot-status]').length, 1);
+      ['past', 'past', 'in-progress', 'available', 'available', 'occupied', 'occupied', 'occupied']);
+    assert.equal(view.container.querySelectorAll('td[data-peak="true"]').length, 8);
+    assert.equal(view.container.querySelectorAll('button[data-slot-status]').length, 2);
     for (const id of [51, 52, 54]) {
       const cell = view.container.querySelector(`td[data-time-slot-id="${id}"]`);
       assert.equal(cell.querySelector('button'), null);
-      assert.ok(cell.classList.contains('schedule-peak-cell'));
+      assert.ok(!cell.classList.contains('schedule-peak-cell'));
+      assert.match(cell.title, /Cao điểm/);
       assert.doesNotMatch(cell.textContent, /Cao điểm/);
     }
     assert.match(view.container.querySelector('td[data-time-slot-id="52"]').textContent, /Đang trong giờ/);
     const current = view.container.querySelector('th[data-current="true"]');
     assert.equal(current.dataset.timeSlotId, '52');
-    assert.ok(current.classList.contains('schedule-peak-header'));
+    assert.ok(current.classList.contains('bg-emerald-600'));
     assert.match(current.textContent, /Hiện tại/);
     assert.ok(current.querySelector('.bg-white'));
-    assert.equal(current.querySelector('.animate-pulse'), null);
     assert.equal(view.container.querySelectorAll('th .schedule-peak-swatch').length, 0);
     assert.equal([...view.container.querySelectorAll('button')].find(button => button.textContent.includes('Tiếp tục đặt sân')).disabled, true);
   } finally { await view.cleanup(); }
@@ -170,12 +174,12 @@ test('End-user peak metadata reloads independently by court and day, preserving 
   ];
   const view = await bookingPage(data, { courts: [court, { ...court, id: 2, name: 'Sân thứ hai' }] });
   try {
-    const peakCells = () => [...view.container.querySelectorAll('td[data-peak="true"]')]
-      .map(node => `${node.dataset.courtId}:${node.dataset.timeSlotId}`);
+    const peakCells = () => [...new Set([...view.container.querySelectorAll('td[data-peak="true"]')]
+      .map(node => `${node.dataset.courtId}:${node.dataset.timeSlotId}`))];
     assert.deepEqual(peakCells(), ['1:71']);
     await view.event([...view.container.querySelectorAll('button')].find(button => button.textContent.includes('20/11')), 'click');
     assert.deepEqual(peakCells(), ['2:72']);
-    assert.deepEqual([...view.container.querySelectorAll('th[data-time-slot-id]')].map(node => node.dataset.timeSlotId), ['71', '72']);
+    assert.deepEqual([...new Set([...view.container.querySelectorAll('th[data-time-slot-id]')].map(node => node.dataset.timeSlotId))], ['71', '72']);
     assert.ok(view.calls.some(([kind, id, date]) => kind === 'availability' && id === 2 && date === '2026-11-20'));
     await view.event([...view.container.querySelectorAll('button')].find(button => button.textContent.includes('19/11')), 'click');
     assert.deepEqual(peakCells(), ['1:71']);

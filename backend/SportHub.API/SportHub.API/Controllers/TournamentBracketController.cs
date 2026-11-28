@@ -76,6 +76,7 @@ public class TournamentBracketController(TournamentBracketStore store) : Control
             200 => Ok(new { message = "Xếp lịch sân cho trận đấu thành công." }),
             400 => BadRequest(new { message = error }),
             403 => Forbid(),
+            503 => StatusCode(503, new { message = CourtUsageReader.UnavailableMessage }),
             404 => NotFound(new { message = error }),
             _ => Conflict(new { message = error })
         };

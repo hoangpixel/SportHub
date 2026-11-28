@@ -48,7 +48,9 @@ internal sealed class TeamSuite(HttpClient http, DbContextOptions<AppDbContext> 
         yield return ("team: fresh migration and fixtures", async () =>
         {
             await using var db = Db();
-            Check((await db.Database.GetAppliedMigrationsAsync()).Last().EndsWith("AddTeamInvitations"), "Team invitation migration missing.");
+            var applied = (await db.Database.GetAppliedMigrationsAsync()).ToArray();
+            Check(applied.Any(migration => migration.EndsWith("AddTeamInvitations", StringComparison.Ordinal)), "Team invitation migration missing.");
+            Check(applied.SequenceEqual(db.Database.GetMigrations()), "Integrated migration chain is incomplete.");
             Check(!db.Database.HasPendingModelChanges(), "Pending model changes.");
             var userRole = new Role { Name = "TEAM_FIXTURE_USER" };
             var managerRole = new Role { Name = "TEAM_FIXTURE_MANAGER" };

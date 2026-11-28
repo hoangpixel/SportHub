@@ -1,522 +1,233 @@
-import { useState } from 'react';
-import { ArrowLeft, ArrowRight, CheckCircle2, ChevronRight, Filter, MapPin, MessageSquare, MessageSquareReply, Search, Star } from 'lucide-react';
+﻿import { useEffect, useRef, useState } from 'react';
+import { Eye, EyeOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { Input } from '@/components/ui/input';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { Badge } from '@/components/ui/badge';
-import { PageHeader, Stars } from '@/components/shared';
-import { courts, findCourt, findSport, findUser, findVenue, initials, reviews as initialReviews, sports, venues } from '@/services/mock-data';
-import { cn } from '@/services/utils';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { PageHeader, Stars, StatusBadge } from '@/components/shared';
+import { getCourtReviews, getManagedReviews, getManagedReviewFilters, setReviewVisibility, reviewError } from '@/services/reviewService';
+
+const PAGE_SIZE = 20;
+
+function CourtPublicSummary({ courtId, revision }) {
+  const [summary, setSummary] = useState({ loading: true, data: null, error: '' });
+  useEffect(() => {
+    let active = true;
+    setSummary({ loading: true, data: null, error: '' });
+    // The public endpoint computes total/average before paging. One item is sufficient.
+    getCourtReviews(Number(courtId), 0, 1)
+      .then(data => { if (active) setSummary({ loading: false, data, error: '' }); })
+      .catch(failure => { if (active) setSummary({ loading: false, data: null, error: reviewError(failure) }); });
+    return () => { active = false; };
+  }, [courtId, revision]);
+
+  return <div aria-label="Thống kê đánh giá công khai của sân" className="min-w-0 text-sm text-foreground sm:ml-auto" aria-live="polite" aria-busy={summary.loading}>
+    {summary.loading ? <p className="text-sm text-muted-foreground">Đang tải điểm đánh giá…</p>
+      : summary.error ? <p role="alert" className="text-sm text-destructive">Chưa tải được thống kê công khai. {summary.error}</p>
+      : summary.data.total > 0 ? <div className="flex flex-wrap items-center gap-1.5">
+        <span aria-hidden="true" className="text-base leading-none text-warning">★</span>
+        <strong className="font-mono font-bold">{Number(summary.data.averageRating).toLocaleString('vi-VN', { maximumFractionDigits: 2 })}/5</strong>
+        <span className="text-foreground">· {summary.data.total} đánh giá công khai</span>
+      </div> : <p className="text-sm text-foreground">Chưa có điểm đánh giá</p>}
+  </div>;
+}
 
 export default function ReviewsPage() {
-    const [reviewsList, setReviewsList] = useState(initialReviews);
-    const [selectedVenueId, setSelectedVenueId] = useState(null);
-    const [searchQuery, setSearchQuery] = useState('');
-    const [selectedSport, setSelectedSport] = useState('all');
-    const [starFilter, setStarFilter] = useState('all');
-    const [statusFilter, setStatusFilter] = useState('all');
-    const [replyInputs, setReplyInputs] = useState({});
-    const [replySuccess, setReplySuccess] = useState({});
+  const [page, setPage] = useState({ items: [], total: 0 });
+  const [skip, setSkip] = useState(0);
+  const [venueId, setVenueId] = useState('all');
+  const [courtId, setCourtId] = useState('all');
+  const [rating, setRating] = useState('all');
+  const [publicRevision, setPublicRevision] = useState(0);
+  const [options, setOptions] = useState({ venues: [], courts: [] });
+  const [optionsLoading, setOptionsLoading] = useState(true);
+  const [optionsError, setOptionsError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [selected, setSelected] = useState(null);
+  const [reason, setReason] = useState('');
+  const [expanded, setExpanded] = useState({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [dialogError, setDialogError] = useState('');
+  const [notice, setNotice] = useState('');
+  const inFlight = useRef(false);
+  const opener = useRef(null);
+  const filters = {
+    ...(venueId !== 'all' ? { venueId: Number(venueId) } : {}),
+    ...(courtId !== 'all' ? { courtId: Number(courtId) } : {}),
+    ...(rating !== 'all' ? { rating: Number(rating) } : {}),
+  };
+  const availableCourts = options.courts.filter(court => venueId === 'all' || String(court.venueId) === venueId);
 
-    const selectedVenue = venues.find((v) => v.id === selectedVenueId);
+  useEffect(() => {
+    let active = true;
+    getManagedReviewFilters().then(data => { if (active) setOptions(data); })
+      .catch(failure => { if (active) setOptionsError('Chưa tải được bộ lọc cơ sở và sân. ' + reviewError(failure)); })
+      .finally(() => { if (active) setOptionsLoading(false); });
+    return () => { active = false; };
+  }, []);
 
-    // Tính toán thống kê theo sân
-    const getVenueStats = (venueId) => {
-        const vReviews = reviewsList.filter((r) => r.venueId === venueId);
-        const count = vReviews.length;
-        const unreplied = vReviews.filter((r) => !r.replied).length;
-        const avg = count > 0 ? vReviews.reduce((s, r) => s + r.rating, 0) / count : 0;
-        return { count, unreplied, avg, reviews: vReviews };
-    };
+  useEffect(() => {
+    let active = true;
+    setLoading(true); setError(''); setExpanded({});
+    getManagedReviews(skip, PAGE_SIZE, filters)
+      .then(data => { if (active) setPage(data); })
+      .catch(failure => { if (active) { setPage({ items: [], total: 0 }); setError(reviewError(failure)); } })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [skip, venueId, courtId, rating]);
 
-    // Lọc danh sách sân
-    const filteredVenues = venues.filter((v) => {
-        const matchesQuery =
-            v.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            v.address.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            v.district.toLowerCase().includes(searchQuery.toLowerCase());
+  const changeFilter = (field, value) => {
+    if (inFlight.current) return;
+    if (field === 'venue') { setVenueId(value); setCourtId('all'); }
+    if (field === 'court') setCourtId(value);
+    if (field === 'rating') setRating(value);
+    setSkip(0); setNotice('');
+  };
 
-        if (!matchesQuery) return false;
+  const openModeration = (review, event) => {
+    opener.current = event.currentTarget;
+    setSelected(review); setReason(''); setDialogError(''); setNotice('');
+  };
+  const closeModeration = () => {
+    if (inFlight.current) return;
+    setSelected(null); setReason(''); setDialogError('');
+  };
+  const moderate = async event => {
+    event.preventDefault();
+    const nextReason = reason.trim();
+    if (inFlight.current || !selected || !nextReason || nextReason.length > 500) return;
+    inFlight.current = true; setBusy(true); setDialogError(''); setError('');
+    try {
+      await setReviewVisibility(selected.id, !selected.isHidden, nextReason);
+      setPublicRevision(current => current + 1);
+      setNotice(selected.isHidden ? 'Đã hiển thị lại đánh giá.' : 'Đã ẩn đánh giá khỏi trang công khai.');
+      setSelected(null); setReason('');
+      try { setPage(await getManagedReviews(skip, PAGE_SIZE, filters)); }
+      catch (failure) { setError('Đã lưu thay đổi nhưng chưa tải lại được danh sách. ' + reviewError(failure)); }
+    } catch (failure) { setDialogError(reviewError(failure)); }
+    finally { inFlight.current = false; setBusy(false); }
+  };
 
-        if (selectedSport !== 'all') {
-            const venueCourts = courts.filter((c) => c.venueId === v.id);
-            const hasSport = venueCourts.some((c) => {
-                const sp = sports.find((s) => s.id === c.sportId);
-                return sp && sp.code === selectedSport;
-            });
-            if (!hasSport) return false;
-        }
-
-        return true;
-    });
-
-    // Lọc đánh giá của sân đang chọn
-    const currentVenueReviews = selectedVenue
-        ? reviewsList.filter((r) => {
-              if (r.venueId !== selectedVenue.id) return false;
-              if (starFilter !== 'all' && r.rating !== Number(starFilter)) return false;
-              if (statusFilter === 'unreplied' && r.replied) return false;
-              if (statusFilter === 'replied' && !r.replied) return false;
-              return true;
-          })
-        : [];
-
-    const handleSendReply = (reviewId) => {
-        const text = replyInputs[reviewId]?.trim();
-        if (!text) return;
-
-        setReviewsList((prev) =>
-            prev.map((r) => (r.id === reviewId ? { ...r, replied: true, replyText: text } : r))
-        );
-        setReplySuccess((prev) => ({ ...prev, [reviewId]: true }));
-    };
-
-    const totalAllReviews = reviewsList.length;
-    const totalAllUnreplied = reviewsList.filter((r) => !r.replied).length;
-
-    return (
-        <div className="flex flex-col gap-6">
-            <PageHeader
-                title={selectedVenue ? `Đánh giá · ${selectedVenue.name}` : 'Quản lý Đánh giá Cơ sở & Sân'}
-                description={
-                    selectedVenue
-                        ? `${selectedVenue.address}, ${selectedVenue.district} · Nhấp vào nút quay lại để xem địa điểm khác`
-                        : 'Chọn địa điểm cơ sở sân thể thao bên dưới để xem chi tiết đánh giá và gửi phản hồi cho khách'
-                }
-            >
-                {selectedVenue && (
-                    <Button
-                        variant="outline"
-                        onClick={() => {
-                            setSelectedVenueId(null);
-                            setStarFilter('all');
-                            setStatusFilter('all');
-                        }}
-                        className="gap-1.5 bg-card"
-                    >
-                        <ArrowLeft className="size-4" /> Danh sách địa điểm sân
-                    </Button>
-                )}
-            </PageHeader>
-
-            {/* GIAO DIỆN 1: KHI CHƯA CHỌN SÂN (HIỂN THỊ DANH SÁCH CÁC ĐỊA ĐIỂM SÂN) */}
-            {!selectedVenue && (
-                <div className="flex flex-col gap-5">
-                    {/* Thống kê tổng quan nhanh */}
-                    <div className="grid gap-4 sm:grid-cols-3">
-                        <Card className="bg-card/70">
-                            <CardContent className="flex items-center gap-4 py-4">
-                                <div className="flex size-11 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                                    <MapPin className="size-6" />
-                                </div>
-                                <div>
-                                    <p className="text-xs text-muted-foreground">Tổng địa điểm sân</p>
-                                    <p className="font-mono text-2xl font-bold">{venues.length}</p>
-                                </div>
-                            </CardContent>
-                        </Card>
-                        <Card className="bg-card/70">
-                            <CardContent className="flex items-center gap-4 py-4">
-                                <div className="flex size-11 items-center justify-center rounded-lg bg-accent text-accent-foreground">
-                                    <MessageSquare className="size-6" />
-                                </div>
-                                <div>
-                                    <p className="text-xs text-muted-foreground">Tổng lượt đánh giá</p>
-                                    <p className="font-mono text-2xl font-bold">{totalAllReviews}</p>
-                                </div>
-                            </CardContent>
-                        </Card>
-                        <Card className={cn('bg-card/70', totalAllUnreplied > 0 && 'border-warning/50')}>
-                            <CardContent className="flex items-center gap-4 py-4">
-                                <div className="flex size-11 items-center justify-center rounded-lg bg-warning/15 text-warning-text">
-                                    <MessageSquareReply className="size-6" />
-                                </div>
-                                <div>
-                                    <p className="text-xs text-muted-foreground">Đang chờ phản hồi</p>
-                                    <p className="font-mono text-2xl font-bold text-warning-text">
-                                        {totalAllUnreplied}
-                                    </p>
-                                </div>
-                            </CardContent>
-                        </Card>
-                    </div>
-
-                    {/* Bộ lọc tìm kiếm địa điểm sân */}
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                        <div className="relative flex-1 sm:max-w-md">
-                            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                            <Input
-                                placeholder="Tìm cơ sở theo tên, địa chỉ hoặc quận..."
-                                value={searchQuery}
-                                onChange={(e) => setSearchQuery(e.target.value)}
-                                className="bg-card pl-9"
-                            />
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-xs text-muted-foreground">Môn:</span>
-                            <div className="flex flex-wrap gap-1">
-                                <Button
-                                    size="xs"
-                                    variant={selectedSport === 'all' ? 'default' : 'outline'}
-                                    onClick={() => setSelectedSport('all')}
-                                >
-                                    Tất cả
-                                </Button>
-                                {sports.map((s) => (
-                                    <Button
-                                        key={s.id}
-                                        size="xs"
-                                        variant={selectedSport === s.code ? 'default' : 'outline'}
-                                        onClick={() => setSelectedSport(s.code)}
-                                    >
-                                        {s.name}
-                                    </Button>
-                                ))}
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Danh sách thẻ địa điểm sân */}
-                    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                        {filteredVenues.map((v) => {
-                            const stats = getVenueStats(v.id);
-                            const venueCourts = courts.filter((c) => c.venueId === v.id);
-                            const sportNames = Array.from(
-                                new Set(venueCourts.map((c) => sports.find((s) => s.id === c.sportId)?.name).filter(Boolean))
-                            );
-
-                            return (
-                                <Card
-                                    key={v.id}
-                                    onClick={() => setSelectedVenueId(v.id)}
-                                    className="group cursor-pointer overflow-hidden border transition-all duration-200 hover:border-primary/50 hover:shadow-md"
-                                >
-                                    <div className="relative aspect-[16/9] w-full overflow-hidden bg-muted">
-                                        <img
-                                            src={v.image}
-                                            alt={v.name}
-                                            className="size-full object-cover transition-transform duration-300 group-hover:scale-105"
-                                        />
-                                        <div className="absolute right-3 top-3 flex items-center gap-1 rounded-full bg-background/90 px-2.5 py-1 text-xs font-semibold shadow backdrop-blur">
-                                            <Star className="size-3.5 fill-warning text-warning" />
-                                            <span>{stats.avg > 0 ? stats.avg.toFixed(1) : v.rating.toFixed(1)}</span>
-                                        </div>
-                                        {stats.unreplied > 0 && (
-                                            <div className="absolute left-3 top-3 rounded-full bg-warning px-2.5 py-1 text-xs font-bold text-warning-foreground shadow">
-                                                {stats.unreplied} chưa phản hồi
-                                            </div>
-                                        )}
-                                    </div>
-
-                                    <CardContent className="flex flex-col gap-3 p-4">
-                                        <div className="flex flex-col gap-1">
-                                            <div className="flex items-center justify-between gap-2">
-                                                <h3 className="font-bold leading-tight group-hover:text-primary">
-                                                    {v.name}
-                                                </h3>
-                                                <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-1 group-hover:text-primary" />
-                                            </div>
-                                            <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                                                <MapPin className="size-3.5 shrink-0" /> {v.address}, {v.district}
-                                            </span>
-                                        </div>
-
-                                        <div className="flex flex-wrap gap-1">
-                                            {sportNames.map((sn) => (
-                                                <span
-                                                    key={sn}
-                                                    className="rounded bg-accent px-1.5 py-0.5 text-[11px] font-medium text-accent-foreground"
-                                                >
-                                                    {sn}
-                                                </span>
-                                            ))}
-                                        </div>
-
-                                        <div className="flex items-center justify-between border-t pt-3 text-xs">
-                                            <div className="flex items-center gap-1.5">
-                                                <MessageSquare className="size-3.5 text-muted-foreground" />
-                                                <span className="font-mono font-semibold">
-                                                    {stats.count}
-                                                </span>{' '}
-                                                đánh giá
-                                            </div>
-                                            <span className="font-medium text-primary group-hover:underline">
-                                                Xem đánh giá →
-                                            </span>
-                                        </div>
-                                    </CardContent>
-                                </Card>
-                            );
-                        })}
-                    </div>
-
-                    {filteredVenues.length === 0 && (
-                        <div className="flex flex-col items-center justify-center rounded-xl border border-dashed py-16 text-center text-muted-foreground">
-                            <MapPin className="size-10 opacity-30" />
-                            <p className="mt-3 text-sm font-medium">Không tìm thấy địa điểm sân phù hợp</p>
-                            <p className="text-xs">Hãy thử từ khóa tìm kiếm hoặc môn thể thao khác.</p>
-                        </div>
-                    )}
-                </div>
-            )}
-
-            {/* GIAO DIỆN 2: KHI ĐÃ CHỌN SÂN (XEM ĐÁNH GIÁ CỦA RIÊNG SÂN ĐÓ) */}
-            {selectedVenue && (() => {
-                const stats = getVenueStats(selectedVenue.id);
-                const venueReviewsAll = stats.reviews;
-                const venueAvg = stats.avg;
-                const venueDist = [5, 4, 3, 2, 1].map((star) => ({
-                    star,
-                    count: venueReviewsAll.filter((r) => r.rating === star).length,
-                }));
-
-                return (
-                    <div className="flex flex-col gap-6">
-                        {/* Thanh thông tin sân hiện tại */}
-                        <div className="flex flex-col gap-4 rounded-xl border bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
-                            <div className="flex items-center gap-4">
-                                <img
-                                    src={selectedVenue.image}
-                                    alt={selectedVenue.name}
-                                    className="size-16 rounded-lg object-cover"
-                                />
-                                <div className="flex flex-col gap-1">
-                                    <div className="flex flex-wrap items-center gap-2">
-                                        <h2 className="text-lg font-bold">{selectedVenue.name}</h2>
-                                        <Badge variant="outline" className="text-xs">
-                                            {selectedVenue.courtCount} sân
-                                        </Badge>
-                                    </div>
-                                    <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                                        <MapPin className="size-3.5" /> {selectedVenue.address}, {selectedVenue.district}
-                                    </span>
-                                </div>
-                            </div>
-                            <div className="flex flex-wrap items-center gap-2">
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={() => setSelectedVenueId(null)}
-                                    className="gap-1.5"
-                                >
-                                    <ArrowLeft className="size-4" /> Đổi sân khác
-                                </Button>
-                            </div>
-                        </div>
-
-                        {/* Bố cục 2 cột: Thống kê sao & Danh sách nhận xét */}
-                        <div className="grid gap-6 lg:grid-cols-3">
-                            {/* Cột trái: Thống kê phân bổ sao & Bộ lọc */}
-                            <div className="flex flex-col gap-4">
-                                <Card>
-                                    <CardHeader className="pb-3">
-                                        <CardTitle className="text-base">Tổng quan đánh giá</CardTitle>
-                                        <CardDescription>
-                                            {venueReviewsAll.length} đánh giá · {stats.unreplied} chưa phản hồi
-                                        </CardDescription>
-                                    </CardHeader>
-                                    <CardContent className="flex flex-col gap-4">
-                                        <div className="flex items-end gap-3">
-                                            <span className="font-mono text-4xl font-bold leading-none">
-                                                {venueAvg > 0 ? venueAvg.toFixed(1) : selectedVenue.rating.toFixed(1)}
-                                            </span>
-                                            <div className="flex flex-col gap-1 pb-1">
-                                                <Stars value={venueAvg > 0 ? venueAvg : selectedVenue.rating} />
-                                                <span className="text-xs text-muted-foreground">trên 5 sao</span>
-                                            </div>
-                                        </div>
-
-                                        <ul className="flex flex-col gap-2 border-t pt-3">
-                                            {venueDist.map((d) => (
-                                                <li key={d.star} className="flex items-center gap-2 text-xs">
-                                                    <span className="w-6 font-mono">{d.star}★</span>
-                                                    <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
-                                                        <div
-                                                            className="h-full rounded-full bg-warning"
-                                                            style={{
-                                                                width: `${
-                                                                    venueReviewsAll.length > 0
-                                                                        ? (d.count / venueReviewsAll.length) * 100
-                                                                        : 0
-                                                                }%`,
-                                                            }}
-                                                        />
-                                                    </div>
-                                                    <span className="w-4 text-right font-mono text-muted-foreground">
-                                                        {d.count}
-                                                    </span>
-                                                </li>
-                                            ))}
-                                        </ul>
-                                    </CardContent>
-                                </Card>
-
-                                {/* Bộ lọc đánh giá */}
-                                <Card>
-                                    <CardHeader className="pb-3">
-                                        <CardTitle className="flex items-center gap-2 text-sm font-semibold">
-                                            <Filter className="size-4" /> Lọc đánh giá
-                                        </CardTitle>
-                                    </CardHeader>
-                                    <CardContent className="flex flex-col gap-3">
-                                        <div>
-                                            <label className="text-xs font-medium text-muted-foreground">Số sao:</label>
-                                            <div className="mt-1.5 flex flex-wrap gap-1.5">
-                                                {['all', '5', '4', '3', '2', '1'].map((st) => (
-                                                    <Button
-                                                        key={st}
-                                                        size="xs"
-                                                        variant={starFilter === st ? 'default' : 'outline'}
-                                                        onClick={() => setStarFilter(st)}
-                                                    >
-                                                        {st === 'all' ? 'Tất cả sao' : `${st}★`}
-                                                    </Button>
-                                                ))}
-                                            </div>
-                                        </div>
-
-                                        <div className="border-t pt-3">
-                                            <label className="text-xs font-medium text-muted-foreground">Trạng thái:</label>
-                                            <div className="mt-1.5 flex flex-wrap gap-1.5">
-                                                <Button
-                                                    size="xs"
-                                                    variant={statusFilter === 'all' ? 'default' : 'outline'}
-                                                    onClick={() => setStatusFilter('all')}
-                                                >
-                                                    Tất cả ({venueReviewsAll.length})
-                                                </Button>
-                                                <Button
-                                                    size="xs"
-                                                    variant={statusFilter === 'unreplied' ? 'default' : 'outline'}
-                                                    onClick={() => setStatusFilter('unreplied')}
-                                                >
-                                                    Chưa phản hồi ({stats.unreplied})
-                                                </Button>
-                                                <Button
-                                                    size="xs"
-                                                    variant={statusFilter === 'replied' ? 'default' : 'outline'}
-                                                    onClick={() => setStatusFilter('replied')}
-                                                >
-                                                    Đã phản hồi ({venueReviewsAll.length - stats.unreplied})
-                                                </Button>
-                                            </div>
-                                        </div>
-                                    </CardContent>
-                                </Card>
-                            </div>
-
-                            {/* Cột phải: Danh sách đánh giá của sân */}
-                            <div className="flex flex-col gap-4 lg:col-span-2">
-                                {currentVenueReviews.length === 0 && (
-                                    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed py-16 text-center text-muted-foreground">
-                                        <MessageSquare className="size-10 opacity-30" />
-                                        <p className="mt-3 text-sm font-medium">Chưa có đánh giá nào</p>
-                                        <p className="text-xs">
-                                            {venueReviewsAll.length === 0
-                                                ? 'Sân này hiện tại chưa nhận được phản hồi đánh giá nào từ khách hàng.'
-                                                : 'Không có đánh giá nào phù hợp với bộ lọc hiện tại.'}
-                                        </p>
-                                    </div>
-                                )}
-
-                                {currentVenueReviews.map((r) => {
-                                    const u = findUser(r.userId);
-                                    const c = findCourt(r.courtId);
-                                    const isSuccess = replySuccess[r.id];
-
-                                    return (
-                                        <Card key={r.id} className={cn(!r.replied && 'border-warning/50')}>
-                                            <CardContent className="flex flex-col gap-3.5 p-4">
-                                                <div className="flex items-start gap-3">
-                                                    <Avatar className="size-10">
-                                                        <AvatarFallback className="bg-accent text-xs font-semibold text-accent-foreground">
-                                                            {initials(u?.fullName ?? '')}
-                                                        </AvatarFallback>
-                                                    </Avatar>
-                                                    <div className="flex flex-1 flex-col gap-1">
-                                                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                                                            <span className="font-semibold text-foreground">
-                                                                {u?.fullName}
-                                                            </span>
-                                                            <Stars value={r.rating} />
-                                                            <span className="text-xs text-muted-foreground">
-                                                                {r.createdAt.split('-').reverse().join('/')}
-                                                            </span>
-                                                            {!r.replied ? (
-                                                                <span className="ml-auto rounded bg-warning/20 px-2 py-0.5 text-[11px] font-semibold text-warning-text">
-                                                                    Chưa phản hồi
-                                                                </span>
-                                                            ) : (
-                                                                <span className="ml-auto flex items-center gap-1 text-[11px] font-medium text-success">
-                                                                    <CheckCircle2 className="size-3.5" /> Đã phản hồi
-                                                                </span>
-                                                            )}
-                                                        </div>
-                                                        <span className="text-xs text-muted-foreground">
-                                                            {c?.name} · {selectedVenue.name}
-                                                        </span>
-                                                        <p className="mt-1 text-sm text-pretty leading-relaxed">
-                                                            {r.comment}
-                                                        </p>
-                                                    </div>
-                                                </div>
-
-                                                {/* Phản hồi của chủ sân */}
-                                                {r.replied ? (
-                                                    <div className="ml-13 flex gap-2 rounded-lg bg-muted/60 p-3 text-sm">
-                                                        <MessageSquareReply className="mt-0.5 size-4 shrink-0 text-primary" />
-                                                        <div className="flex flex-col gap-0.5">
-                                                            <span className="text-xs font-semibold text-foreground">
-                                                                Phản hồi của ban quản lý sân
-                                                            </span>
-                                                            <span className="text-xs text-muted-foreground">
-                                                                {r.replyText ||
-                                                                    'Cảm ơn bạn đã ghé sân và để lại đánh giá quý giá, chúc bạn có những trải nghiệm thể thao tuyệt vời!'}
-                                                            </span>
-                                                        </div>
-                                                    </div>
-                                                ) : (
-                                                    <div className="ml-13 flex flex-col gap-2 border-t pt-2.5">
-                                                        <Textarea
-                                                            placeholder="Viết phản hồi gửi tới khách hàng..."
-                                                            value={replyInputs[r.id] || ''}
-                                                            onChange={(e) =>
-                                                                setReplyInputs((prev) => ({
-                                                                    ...prev,
-                                                                    [r.id]: e.target.value,
-                                                                }))
-                                                            }
-                                                            className="min-h-16 bg-background text-sm"
-                                                            aria-label={`Phản hồi đánh giá của ${u?.fullName}`}
-                                                        />
-                                                        <div className="flex items-center justify-between">
-                                                            {isSuccess && (
-                                                                <span className="flex items-center gap-1 text-xs text-success">
-                                                                    <CheckCircle2 className="size-3.5" /> Gửi phản hồi thành công!
-                                                                </span>
-                                                            )}
-                                                            <div className="ml-auto">
-                                                                <Button
-                                                                    size="sm"
-                                                                    onClick={() => handleSendReply(r.id)}
-                                                                >
-                                                                    Gửi phản hồi
-                                                                </Button>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                )}
-                                            </CardContent>
-                                        </Card>
-                                    );
-                                })}
-                            </div>
-                        </div>
-                    </div>
-                );
-            })()}
+  return <>
+    <PageHeader title="Kiểm duyệt đánh giá" description="Xem phản hồi của khách hàng và quản lý nội dung hiển thị công khai." />
+    {error && <p role="alert" className="mb-4 text-sm text-destructive">{error}</p>}
+    {notice && <p role="status" className="mb-4 text-sm text-success">{notice}</p>}
+    <Card className="min-w-0">
+      <CardHeader className="border-b">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+            Danh sách đánh giá
+            <span className="rounded-md bg-muted px-2 py-0.5 font-mono text-xs font-medium text-muted-foreground" aria-live="polite">{page.total} kết quả</span>
+          </CardTitle>
+          {courtId !== 'all' && <CourtPublicSummary key={courtId} courtId={courtId} revision={publicRevision} />}
         </div>
-    );
+      </CardHeader>
+      <CardContent className="min-w-0 p-0">
+        <div className="grid gap-3 border-b px-4 py-4 sm:grid-cols-3" aria-label="Bộ lọc đánh giá">
+          <div className="min-w-0 space-y-2">
+            <Label htmlFor="review-venue-filter">Cơ sở</Label>
+            <Select value={venueId} onValueChange={value => changeFilter('venue', value)} disabled={busy || optionsLoading || !!optionsError}>
+              <SelectTrigger id="review-venue-filter" className="bg-card"><SelectValue>{venueId === 'all' ? 'Tất cả cơ sở' : options.venues.find(venue => String(venue.id) === venueId)?.name}</SelectValue></SelectTrigger>
+              <SelectContent><SelectItem value="all">Tất cả cơ sở</SelectItem>{options.venues.map(venue => <SelectItem key={venue.id} value={String(venue.id)}>{venue.name}</SelectItem>)}</SelectContent>
+            </Select>
+          </div>
+          <div className="min-w-0 space-y-2">
+            <Label htmlFor="review-court-filter">Sân</Label>
+            <Select value={courtId} onValueChange={value => changeFilter('court', value)} disabled={busy || optionsLoading || !!optionsError}>
+              <SelectTrigger id="review-court-filter" className="bg-card"><SelectValue>{courtId === 'all' ? 'Tất cả sân' : availableCourts.find(court => String(court.id) === courtId)?.name}</SelectValue></SelectTrigger>
+              <SelectContent><SelectItem value="all">Tất cả sân</SelectItem>{availableCourts.map(court => <SelectItem key={court.id} value={String(court.id)}>{court.name}</SelectItem>)}</SelectContent>
+            </Select>
+          </div>
+          <div className="min-w-0 space-y-2">
+            <Label htmlFor="review-rating-filter">Số sao</Label>
+            <Select value={rating} onValueChange={value => changeFilter('rating', value)} disabled={busy}>
+              <SelectTrigger id="review-rating-filter" className="bg-card"><SelectValue>{rating === 'all' ? 'Tất cả số sao' : rating + ' sao'}</SelectValue></SelectTrigger>
+              <SelectContent><SelectItem value="all">Tất cả số sao</SelectItem>{[1, 2, 3, 4, 5].map(stars => <SelectItem key={stars} value={String(stars)}>{stars} sao</SelectItem>)}</SelectContent>
+            </Select>
+          </div>
+          {optionsError && <p role="alert" className="text-sm text-destructive sm:col-span-3">{optionsError}</p>}
+        </div>
+        <Table className="min-w-[860px] table-fixed" aria-label="Danh sách đánh giá" aria-busy={loading || busy}>
+          <TableHeader><TableRow>
+            <TableHead className="w-[24%] pl-4">Cơ sở / Sân</TableHead>
+            <TableHead className="w-[34%]">Đánh giá</TableHead>
+            <TableHead className="w-[13%]">Mã đặt sân</TableHead>
+            <TableHead className="w-[12%]">Trạng thái</TableHead>
+            <TableHead className="w-[17%] pr-4 text-right">Thao tác</TableHead>
+          </TableRow></TableHeader>
+          <TableBody>
+            {loading ? <TableRow><TableCell colSpan={5} className="py-12 text-center text-muted-foreground" role="status">Đang tải đánh giá…</TableCell></TableRow>
+              : page.items.map(review => {
+                const isExpanded = !!expanded[review.id];
+                const isLong = review.comment && (review.comment.length > 180 || review.comment.split('\n').length > 3);
+                return <TableRow key={review.id}>
+                  <TableCell className="whitespace-normal py-4 pl-4 align-top">
+                    <p className="font-medium break-words">{review.venueName}</p>
+                    <p className="mt-1 text-xs text-muted-foreground break-words">{review.courtName}</p>
+                  </TableCell>
+                  <TableCell className="whitespace-normal py-4 align-top">
+                    <div className="mb-2 flex items-center gap-2"><Stars value={review.rating} /><span className="font-mono text-xs font-semibold">{review.rating}/5</span></div>
+                    <p id={'review-comment-' + review.id} className={'whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed' + (isLong && !isExpanded ? ' line-clamp-3' : '')}>{review.comment || 'Không có nhận xét'}</p>
+                    {review.updatedAtUtc && <p className="mt-1 text-xs text-muted-foreground">Đã chỉnh sửa</p>}
+                    {isLong && <Button variant="link" size="sm" className="mt-1 h-auto px-0 py-0 text-xs" aria-expanded={isExpanded} aria-controls={'review-comment-' + review.id}
+                      onClick={() => setExpanded(current => ({ ...current, [review.id]: !current[review.id] }))}>{isExpanded ? 'Thu gọn' : 'Xem thêm'}</Button>}
+                  </TableCell>
+                  <TableCell className="py-4 align-top font-mono text-xs font-semibold">{review.bookingCode || '#' + review.bookingId}</TableCell>
+                  <TableCell className="py-4 align-top"><StatusBadge tone={review.isHidden ? 'neutral' : 'success'}>{review.isHidden ? 'Đã ẩn' : 'Công khai'}</StatusBadge></TableCell>
+                  <TableCell className="py-4 pr-4 text-right align-top">
+                    <Button variant="outline" size="sm" disabled={busy} onClick={event => openModeration(review, event)}>
+                      {review.isHidden ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />}
+                      {review.isHidden ? 'Hiện lại' : 'Ẩn đánh giá'}
+                    </Button>
+                  </TableCell>
+                </TableRow>;
+              })}
+            {!loading && !page.items.length && <TableRow><TableCell colSpan={5} className="py-12 text-center text-muted-foreground">{error ? 'Chưa tải được danh sách đánh giá.' : 'Không có đánh giá phù hợp'}</TableCell></TableRow>}
+          </TableBody>
+        </Table>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3">
+          <p className="text-xs text-muted-foreground">{page.total ? `${skip + 1}–${Math.min(skip + PAGE_SIZE, page.total)} trên ${page.total} đánh giá` : '0 đánh giá'}</p>
+          <nav aria-label="Phân trang đánh giá" className="flex items-center gap-2">
+            <Button variant="outline" size="sm" disabled={!skip || busy || loading} onClick={() => setSkip(Math.max(0, skip - PAGE_SIZE))}>Trước</Button>
+            <span className="px-1 text-xs text-muted-foreground">Trang {Math.floor(skip / PAGE_SIZE) + 1}</span>
+            <Button variant="outline" size="sm" disabled={skip + PAGE_SIZE >= page.total || busy || loading} onClick={() => setSkip(skip + PAGE_SIZE)}>Sau</Button>
+          </nav>
+        </div>
+      </CardContent>
+    </Card>
+
+    <Dialog open={!!selected} onOpenChange={open => { if (!open) closeModeration(); }}>
+      <DialogContent finalFocus={opener} showCloseButton={!busy}>
+        <DialogHeader>
+          <DialogTitle>{selected?.isHidden ? 'Hiện lại đánh giá' : 'Ẩn đánh giá'}</DialogTitle>
+          <DialogDescription>{selected?.isHidden ? 'Đánh giá sẽ xuất hiện lại trên trang sân.' : 'Đánh giá sẽ tạm ngừng hiển thị trên trang sân.'} Nhập lý do để lưu thay đổi.</DialogDescription>
+        </DialogHeader>
+        {selected && <form onSubmit={moderate} className="space-y-4">
+          <div className="rounded-lg border bg-muted/30 p-3 text-sm">
+            <p className="font-medium">{selected.courtName}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{selected.venueName} · Đặt sân {selected.bookingCode || '#' + selected.bookingId} · {selected.rating}/5 sao</p>
+          </div>
+          {selected.moderationReason && <div className="space-y-1 text-sm">
+            <p className="font-medium">Lý do trước đó</p>
+            <p className="whitespace-pre-wrap break-words rounded-lg bg-muted p-3 text-muted-foreground">{selected.moderationReason}</p>
+          </div>}
+          <div className="space-y-2">
+            <Label htmlFor="review-moderation-reason">Lý do mới <span className="font-normal text-muted-foreground">(bắt buộc)</span></Label>
+            <Textarea id="review-moderation-reason" required maxLength={500} rows={4} disabled={busy} value={reason}
+              placeholder="Nhập lý do kiểm duyệt…" aria-describedby="review-reason-hint" onChange={event => setReason(event.target.value)} />
+            <p id="review-reason-hint" className="text-xs text-muted-foreground">1–500 ký tự · {reason.length}/500</p>
+          </div>
+          {dialogError && <p role="alert" className="text-sm text-destructive">{dialogError}</p>}
+          <DialogFooter>
+            <Button variant="outline" type="button" disabled={busy} onClick={closeModeration}>Hủy</Button>
+            <Button type="submit" disabled={busy || !reason.trim()}>{busy ? 'Đang lưu…' : selected.isHidden ? 'Hiện lại' : 'Ẩn đánh giá'}</Button>
+          </DialogFooter>
+        </form>}
+      </DialogContent>
+    </Dialog>
+  </>;
 }

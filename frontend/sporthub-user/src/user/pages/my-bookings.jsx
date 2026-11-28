@@ -1,269 +1,117 @@
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { Search, Calendar, MapPin, Clock, ChevronRight, X, AlertCircle } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Search, Calendar, MapPin, ChevronRight, X } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { bookings } from '@/services/mock-data';
+import { getMyBookings, getMyBooking, reviewError } from '@/services/reviewService';
+import { cancelPendingBooking } from '@/services/pendingBookingService';
+import { BookingHold } from '@/components/shared/booking-hold';
 import { cn } from '@/services/utils';
 
 export default function UserMyBookingsPage() {
-  const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState('all'); // 'all' | 'upcoming' | 'unpaid' | 'completed' | 'cancelled'
+  const [activeTab, setActiveTab] = useState('all');
   const [searchCode, setSearchCode] = useState('');
+  const [bookings, setBookings] = useState([]);
   const [selectedBooking, setSelectedBooking] = useState(null);
-  const [showCancelConfirm, setShowCancelConfirm] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [hasMore, setHasMore] = useState(false);
+  const [cancelling, setCancelling] = useState(null);
 
-  const filteredBookings = bookings.filter((b) => {
-    if (searchCode && !b.id.toLowerCase().includes(searchCode.toLowerCase())) return false;
-    if (activeTab === 'upcoming') return b.status === 'confirmed';
-    if (activeTab === 'unpaid') return b.status === 'pending';
-    if (activeTab === 'completed') return b.status === 'completed';
-    if (activeTab === 'cancelled') return b.status === 'cancelled';
-    return true;
-  });
+  useEffect(() => {
+    let active = true;
+    getMyBookings().then(data => { if (active) { setBookings(data); setHasMore(data.length === 50); } })
+      .catch(failure => { if (active) setError(reviewError(failure)); })
+      .finally(() => { if (active) setLoading(false); });
+    const timer = typeof window === 'undefined' ? null : setInterval(() => {
+      getMyBookings(0, 50).then(data => { if (active) setBookings(previous => [...data, ...previous.filter(item => !data.some(fresh => fresh.id === item.id))]); }).catch(() => {});
+    }, 15000);
+    return () => { active = false; if (timer) clearInterval(timer); };
+  }, []);
 
-  const handleCancelBooking = () => {
-    alert(`Đã hủy thành công lịch đặt ${selectedBooking.id}`);
-    setShowCancelConfirm(false);
-    setSelectedBooking(null);
+  const loadMore = async () => {
+    setLoading(true); setError('');
+    try { const data = await getMyBookings(bookings.length); setBookings(previous => [...previous, ...data]); setHasMore(data.length === 50); }
+    catch (failure) { setError(reviewError(failure)); }
+    finally { setLoading(false); }
   };
-
+  const detail = async bookingId => {
+    setError('');
+    try { setSelectedBooking(await getMyBooking(bookingId)); }
+    catch (failure) { setError(reviewError(failure)); }
+  };
+  const refreshBooking = async bookingId => {
+    try { const data = await getMyBooking(bookingId); setBookings(previous => previous.map(item => item.id === bookingId ? data : item)); setSelectedBooking(previous => previous?.id === bookingId ? data : previous); }
+    catch (failure) { setError(reviewError(failure)); }
+  };
+  const cancel = async bookingId => {
+    if (cancelling != null) return;
+    setCancelling(bookingId); setError('');
+    try { await cancelPendingBooking(bookingId); }
+    catch (failure) { setError(reviewError(failure)); }
+    finally { await refreshBooking(bookingId); setCancelling(null); }
+  };
+  const filtered = bookings.filter(booking => (activeTab === 'all' || booking.status === activeTab)
+    && (booking.bookingCode || String(booking.id)).toLowerCase().includes(searchCode.toLowerCase()));
+  const money = value => value.toLocaleString('vi-VN') + 'đ';
   return (
     <div className="py-8 bg-background">
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 space-y-6">
-        
-        {/* Title Header */}
         <div>
-          <div className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-0.5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-2">
-            LỊCH ĐẶT CỦA TÔI
-          </div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">Quản lý lịch đặt sân</h1>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Quản lý các đơn đặt sân, theo dõi lịch trình và trải nghiệm của bạn.
-          </p>
+          <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-widest">LỊCH ĐẶT CỦA TÔI</span>
+          <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">Quản lý lịch đặt sân</h1>
+          <p className="text-xs text-muted-foreground mt-1">Dữ liệu đơn và quyền đánh giá được xác nhận từ server.</p>
         </div>
-
-        {/* Filter Bar & Tabs */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border pb-4">
+        <div className="flex flex-col sm:flex-row gap-4 justify-between border-b border-border pb-4">
           <div className="flex flex-wrap gap-2">
-            {[
-              ['all', 'Tất cả (3)'],
-              ['upcoming', 'Sắp tới (1)'],
-              ['unpaid', 'Chờ thanh toán (1)'],
-              ['completed', 'Hoàn tất (1)'],
-              ['cancelled', 'Đã hủy (0)'],
-            ].map(([tabKey, tabLabel]) => (
-              <button
-                key={tabKey}
-                onClick={() => setActiveTab(tabKey)}
-                className={cn(
-                  'px-4 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer',
-                  activeTab === tabKey
-                    ? 'bg-foreground text-background shadow-xs'
-                    : 'bg-muted/80 text-muted-foreground hover:text-foreground'
-                )}
-              >
-                {tabLabel}
-              </button>
+            {[['all', 'Tất cả'], ['CONFIRMED', 'Sắp tới'], ['PENDING', 'Chờ thanh toán'], ['EXPIRED', 'Hết hạn'], ['COMPLETED', 'Hoàn tất'], ['CANCELLED', 'Đã hủy'], ['REJECTED', 'Từ chối']].map(([key, label]) => (
+              <button key={key} onClick={() => setActiveTab(key)} className={cn('rounded-full px-3 py-2 text-xs font-bold cursor-pointer', activeTab === key ? 'bg-foreground text-background' : 'bg-muted text-muted-foreground')}>{label}</button>
             ))}
           </div>
-
-          <div className="flex items-center gap-2">
-            <div className="relative w-48">
-              <Input
-                placeholder="Tìm mã đặt sân..."
-                value={searchCode}
-                onChange={(e) => setSearchCode(e.target.value)}
-                className="bg-card text-xs pr-8 rounded-full border-border"
-              />
-              <Search className="absolute right-3 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
-            </div>
-            <Button size="sm" variant="outline" className="text-xs font-bold rounded-full border-border hover:bg-muted">
-              <Calendar className="size-3.5 mr-1" /> Chọn ngày
-            </Button>
-          </div>
+          <div className="relative"><Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" /><Input aria-label="Tìm mã booking" className="pl-9" placeholder="Tìm mã booking" value={searchCode} onChange={event => setSearchCode(event.target.value)} /></div>
         </div>
-
-        {/* List of Bookings */}
+        {loading && <p role="status">Đang tải lịch đặt…</p>}
+        {error && <p role="alert" className="text-destructive">{error}</p>}
+        {!loading && !filtered.length && <p className="text-sm text-muted-foreground">Chưa có đơn phù hợp trong dữ liệu đã tải.</p>}
         <div className="space-y-4">
-          {filteredBookings.map((booking) => (
-            <Card key={booking.id} className="rounded-2xl border-border bg-card shadow-xs hover:shadow-md transition-all overflow-hidden">
-              <CardContent className="p-5 flex flex-col sm:flex-row items-center justify-between gap-4">
-                <div className="flex items-start gap-4 w-full sm:w-auto">
-                  <img src={booking.image} alt={booking.courtName} className="size-20 rounded-xl object-cover shrink-0 border border-border" />
-                  <div className="space-y-1">
-                    <h3 className="font-bold text-base text-foreground">{booking.courtName}</h3>
-                    <p className="text-xs text-muted-foreground font-semibold">{booking.venueName}</p>
-                    <p className="text-xs text-muted-foreground flex items-center gap-1">
-                      <MapPin className="size-3.5 text-muted-foreground shrink-0" /> {booking.address}
-                    </p>
-                    <div className="flex items-center gap-4 text-xs font-mono pt-1">
-                      <span className="flex items-center gap-1 text-muted-foreground">
-                        📅 {booking.date} ({booking.dateDayName})
-                      </span>
-                      <span className="flex items-center gap-1 text-muted-foreground">
-                        🕒 {booking.timeSlotText}
-                      </span>
-                    </div>
-                  </div>
+          {filtered.map(booking => <Card key={booking.id} className="rounded-2xl border-border shadow-sm">
+            <CardContent className="p-5 flex flex-col sm:flex-row gap-4 sm:items-center justify-between">
+              <div className="space-y-2">
+                <p className="font-mono text-xs font-bold">#{booking.id} · {booking.bookingCode}</p>
+                <h2 className="font-bold">{booking.slots[0]?.courtName || 'Chưa xác minh sân'}</h2>
+                <p className="text-xs text-muted-foreground flex items-center gap-1"><MapPin className="size-3.5" />{booking.slots[0]?.venueName}</p>
+                <p className="text-xs font-mono flex gap-2 items-center"><Calendar className="size-3.5" />{booking.bookingDate?.slice(0, 10)} · {booking.status}</p>
+                {booking.review && <p className="text-xs">Đã đánh giá {booking.review.rating}/5 sao</p>}
+                {booking.review?.updatedAtUtc && <p className="text-xs text-muted-foreground">Đã chỉnh sửa</p>}
+                {booking.status === 'PENDING' && <BookingHold deadline={booking.holdExpiresAtUtc} serverNow={booking.serverNowUtc} onExpired={() => refreshBooking(booking.id)} />}
+              </div>
+              <div className="space-y-3 sm:text-right">
+                <p className="text-lg font-black font-mono">{money(booking.totalAmount)}</p>
+                <div className="flex flex-wrap gap-2">
+                  {booking.status === 'PENDING' && <Button asChild size="sm"><Link to={'/payment?bookingId=' + booking.id}>Thanh toán / đổi mã</Link></Button>}
+                  {booking.canCancel && <Button size="sm" variant="destructive" disabled={cancelling != null} onClick={() => cancel(booking.id)}>Hủy đơn chờ</Button>}
+                  {['CONFIRMED', 'CANCELLED'].includes(booking.status) && <Button asChild size="sm" variant="outline"><Link to={'/payment?bookingId=' + booking.id}>Thanh toán / hủy và hoàn mô phỏng</Link></Button>}
+                  {booking.status === 'EXPIRED' && <Button asChild size="sm" variant="outline"><Link to="/venues">Chọn lại slot</Link></Button>}
+                  {(booking.canReview || booking.review) && <Button asChild size="sm" variant="outline"><Link to={'/review-court?bookingId=' + booking.id}>{booking.review ? 'Xem đánh giá' : 'Viết đánh giá'}</Link></Button>}
+                  {booking.review && <Button asChild size="sm" variant="outline"><Link to={'/review-court?bookingId=' + booking.id + '&edit=1'}>Sửa đánh giá</Link></Button>}
+                  <Button size="sm" variant="ghost" onClick={() => detail(booking.id)}>Chi tiết <ChevronRight className="size-4" /></Button>
                 </div>
-
-                <div className="flex sm:flex-col items-center sm:items-end justify-between w-full sm:w-auto gap-3 border-t sm:border-t-0 pt-3 sm:pt-0 border-border">
-                  <div className="text-right">
-                    <span className="text-lg font-black text-foreground font-mono block">{booking.total.toLocaleString('vi-VN')}đ</span>
-                    <span className="text-[10px] text-muted-foreground block">Tổng thanh toán</span>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    {booking.status === 'confirmed' && (
-                      <span className="rounded-full bg-muted border border-border px-3 py-1 text-xs font-semibold text-foreground">
-                        ✓ Đã xác nhận
-                      </span>
-                    )}
-                    {booking.status === 'pending' && (
-                      <span className="rounded-full bg-warning/10 px-3 py-1 text-xs font-semibold text-warning-text border border-warning/30">
-                        ⏱ Chờ thanh toán
-                      </span>
-                    )}
-                    {booking.status === 'completed' && (
-                      <span className="rounded-full bg-muted border border-border px-3 py-1 text-xs font-semibold text-muted-foreground">
-                        ✓ Hoàn tất
-                      </span>
-                    )}
-
-                    {booking.status === 'pending' && (
-                      <Button size="sm" onClick={() => navigate('/payment')} className="font-bold text-xs px-4 rounded-full bg-foreground text-background hover:bg-foreground/90">
-                        Thanh toán
-                      </Button>
-                    )}
-                    {booking.status === 'completed' && (
-                      <Button asChild size="sm" variant="outline" className="font-bold text-xs px-4 rounded-full border-border hover:bg-muted">
-                        <Link to="/review-court">Viết đánh giá</Link>
-                      </Button>
-                    )}
-
-                    <button
-                      onClick={() => setSelectedBooking(booking)}
-                      className="text-xs font-bold text-foreground hover:underline flex items-center gap-0.5 ml-2 cursor-pointer"
-                    >
-                      Chi tiết <ChevronRight className="size-4" />
-                    </button>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
+              </div>
+            </CardContent>
+          </Card>)}
         </div>
-
-        {/* MODAL: CHI TIẾT ĐƠN ĐẶT SÂN */}
-        {selectedBooking && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-            <div className="w-full max-w-2xl bg-card rounded-2xl border border-border shadow-xl p-6 sm:p-8 space-y-6 max-h-[90vh] overflow-y-auto relative">
-              <button
-                onClick={() => setSelectedBooking(null)}
-                className="absolute right-4 top-4 text-muted-foreground hover:text-foreground p-1 cursor-pointer"
-              >
-                <X className="size-5" />
-              </button>
-
-              <div className="flex items-center justify-between border-b border-border pb-4">
-                <div>
-                  <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block">
-                    CHI TIẾT ĐƠN ĐẶT SÂN
-                  </span>
-                  <h2 className="text-xl font-bold text-foreground">Đơn đặt sân {selectedBooking.id}</h2>
-                  <p className="text-[11px] text-muted-foreground font-mono">Đặt ngày {selectedBooking.createdAt}</p>
-                </div>
-                <span className="rounded-full bg-muted border border-border px-3 py-1 text-xs font-bold text-foreground">
-                  ✓ {selectedBooking.status === 'confirmed' ? 'Đã xác nhận' : 'Đã hoàn tất'}
-                </span>
-              </div>
-
-              <div className="grid md:grid-cols-2 gap-6">
-                <div className="space-y-4">
-                  <div className="flex items-center gap-3">
-                    <img src={selectedBooking.image} alt={selectedBooking.courtName} className="size-14 rounded-xl object-cover border border-border" />
-                    <div>
-                      <h4 className="font-bold text-sm text-foreground">{selectedBooking.courtName}</h4>
-                      <p className="text-xs text-muted-foreground">{selectedBooking.venueName}</p>
-                    </div>
-                  </div>
-
-                  <div className="space-y-2 text-xs border-t border-border pt-3">
-                    <span className="font-bold text-muted-foreground block uppercase text-[10px]">Thông tin lịch đặt</span>
-                    <div className="space-y-1 font-mono">
-                      <p className="font-semibold text-foreground">Thứ 7, 20/09/2026</p>
-                      <p className="text-muted-foreground">🕒 18:00 - 19:00: 80.000đ</p>
-                      <p className="text-muted-foreground">🕒 19:00 - 20:00: 80.000đ</p>
-                    </div>
-                  </div>
-
-                  <div className="space-y-2 border-t border-border pt-3 text-xs">
-                    <span className="font-bold text-muted-foreground block uppercase text-[10px]">Thông tin liên hệ</span>
-                    <p className="font-semibold text-foreground">{selectedBooking.userName}</p>
-                    <p className="text-muted-foreground font-mono">{selectedBooking.userPhone}</p>
-                    <p className="text-muted-foreground">{selectedBooking.userEmail}</p>
-                  </div>
-                </div>
-
-                <div className="space-y-4 bg-muted/60 border border-border p-4 rounded-xl flex flex-col justify-between">
-                  <div className="space-y-2 text-xs">
-                    <span className="font-bold text-foreground block uppercase mb-2 text-[10px]">Thanh toán</span>
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Tạm tính</span>
-                      <span className="font-bold text-foreground font-mono">160.000đ</span>
-                    </div>
-                    <div className="flex justify-between text-primary font-bold">
-                      <span>Mã giảm giá SPORT20</span>
-                      <span className="font-mono">-32.000đ</span>
-                    </div>
-                    <div className="flex justify-between text-sm font-black pt-2 border-t border-border">
-                      <span className="text-foreground">Tổng thanh toán</span>
-                      <span className="text-foreground font-mono">{selectedBooking.total.toLocaleString('vi-VN')}đ</span>
-                    </div>
-                    <p className="text-[11px] text-muted-foreground font-medium pt-2">
-                      ✓ Trạng thái: Đã thanh toán qua {selectedBooking.paymentMethod}
-                    </p>
-                  </div>
-
-                  <div className="space-y-2 pt-4 border-t border-border">
-                    <Button variant="outline" className="w-full text-xs font-bold rounded-full border-border hover:bg-muted" onClick={() => alert('Đang kết nối tổng đài 1900 1234')}>
-                      Liên hệ hỗ trợ
-                    </Button>
-                    <Button variant="destructive" className="w-full text-xs font-bold rounded-full" onClick={() => setShowCancelConfirm(true)}>
-                      Hủy đặt sân
-                    </Button>
-                  </div>
-                </div>
-              </div>
-
-              {/* Confirm Cancel Popup */}
-              {showCancelConfirm && (
-                <div className="absolute inset-0 z-50 bg-black/70 backdrop-blur-sm rounded-2xl p-6 flex items-center justify-center text-center">
-                  <div className="bg-card p-6 rounded-2xl border border-border space-y-4 max-w-sm shadow-xl">
-                    <div className="size-12 rounded-full bg-muted text-foreground mx-auto flex items-center justify-center font-bold text-xl border border-border">
-                      !
-                    </div>
-                    <h3 className="font-bold text-lg text-foreground">Hủy lịch đặt này?</h3>
-                    <p className="text-xs text-muted-foreground">
-                      Kiểm tra điều kiện hủy trước khi xác nhận.
-                    </p>
-                    <div className="flex gap-3 pt-2">
-                      <Button variant="outline" className="flex-1 font-bold rounded-full border-border hover:bg-muted" onClick={() => setShowCancelConfirm(false)}>
-                        Giữ lịch
-                      </Button>
-                      <Button variant="destructive" className="flex-1 font-bold rounded-full" onClick={handleCancelBooking}>
-                        Xác nhận hủy
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
+        {hasMore && <Button variant="outline" disabled={loading} onClick={loadMore}>Tải thêm đơn</Button>}
+        {selectedBooking && <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <Card className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl"><CardContent className="p-6 space-y-4">
+            <div className="flex justify-between gap-3"><h2 className="font-bold text-xl">Đơn #{selectedBooking.id}</h2><Button variant="ghost" size="sm" aria-label="Đóng chi tiết" onClick={() => setSelectedBooking(null)}><X className="size-4" /></Button></div>
+            <p className="font-mono text-xs break-all">{selectedBooking.bookingCode} · {selectedBooking.status}</p>
+            {selectedBooking.slots.map(slot => <p className="text-sm" key={slot.detailId}>{slot.courtName} · {slot.date.slice(0, 10)} · {slot.startTime}–{slot.endTime} · {money(slot.price)}</p>)}
+            <p>Tạm tính: {money(selectedBooking.subtotal)}</p><p>Giảm giá: {money(selectedBooking.discount)}</p><p className="font-bold">Tổng: {money(selectedBooking.totalAmount)}</p>
+            <p className="text-xs text-muted-foreground">{selectedBooking.reviewBlockReason || 'Có thể đánh giá buổi chơi đã hoàn tất.'}</p>
+            {selectedBooking.review && <p className="text-sm whitespace-pre-wrap">{selectedBooking.review.rating}/5 · {selectedBooking.review.comment || 'Không có nhận xét'}</p>}
+          </CardContent></Card>
+        </div>}
       </div>
     </div>
   );

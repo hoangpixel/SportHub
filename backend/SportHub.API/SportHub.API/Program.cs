@@ -36,6 +36,24 @@ if (explicitDemoCommand || approvedAutoDemo)
 }
 builder.Services.AddScoped<SportHub.API.Services.CourtUsageReader>();
 builder.Services.AddScoped<CourtBookingStore>();
+builder.Services.AddScoped<PrivateBookingWriter>();
+builder.Services.AddScoped<MockPaymentService>();
+builder.Services.AddSingleton(PayOSPaymentOptions.Load(builder.Configuration, builder.Environment));
+builder.Services.AddScoped<IPayOSGateway, PayOSGateway>();
+builder.Services.AddScoped<PayOSPaymentService>();
+builder.Services.AddScoped<BookingCancellationService>();
+builder.Services.AddScoped<VoucherAdminService>();
+builder.Services.AddScoped<ReviewDirectoryService>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton(new BookingHoldOptions(builder.Configuration.GetValue<int?>("Booking:HoldMinutes") ?? 15,
+    builder.Configuration.GetValue<int?>("Booking:SweepSeconds") ?? 30));
+builder.Services.AddSingleton<PendingBookingPolicy>();
+builder.Services.AddScoped<PendingBookingService>();
+builder.Services.AddHostedService<PendingBookingWorker>();
+builder.Services.AddScoped<BookingLifecycleService>();
+builder.Services.AddScoped<PrivateBookingReviewService>();
+builder.Services.AddSingleton(new MockPaymentOptions(
+    builder.Configuration.GetValue<bool?>("Payment:MockEnabled") ?? builder.Environment.IsDevelopment()));
 builder.Services.AddScoped<TournamentBracketStore>();
 builder.Services.AddScoped<TournamentRegistrationService>();
 JwtConfiguration.Configure(builder.Configuration, builder.Environment);
@@ -63,6 +81,7 @@ builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IRoleRepository, RoleRepository>();
 builder.Services.AddScoped<IPermissionRepository, PermissionRepository>();
 builder.Services.AddScoped<ISportRepository, SportRepository>();
+builder.Services.AddScoped<IBookingRepository,BookingRepository>();
 builder.Services.AddScoped<IConversationRepository, ConversationRepository>();
 builder.Services.AddScoped<IMessageRepository, MessageRepository>();
 builder.Services.AddScoped<IUserSportRankRepository, UserSportRankRepository>();
@@ -92,6 +111,7 @@ builder.Services.AddSingleton<Microsoft.IdentityModel.Protocols.IConfigurationMa
 builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.AddScoped<IRoleService, RoleService>();
 builder.Services.AddScoped<ISportService, SportService>();
+builder.Services.AddScoped<IBookingService, BookingService>();
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 // N3.3.1 infrastructure only. Existing Support controllers/workflows are not switched here.
 builder.Services.AddSupportInfrastructure();

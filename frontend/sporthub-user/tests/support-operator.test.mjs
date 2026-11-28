@@ -15,8 +15,9 @@ const message = (id = 20, conversationId = 10, content = 'private customer text'
 const page = (content = [], number = 0, size = 10, total = content.length) => ({ content, number, size, totalElements: total,
   totalPages: Math.ceil(total / size), numberOfElements: content.length, first: number === 0, last: number >= Math.ceil(total / size) - 1, empty: !content.length });
 const service = {};
-for (const name of ['getConversations', 'getConversation', 'getMessages', 'sendMessage', 'assignConversation', 'updateConversationStatus', 'searchCustomers', 'createConversation']) service[name] = async (...args) => {
+for (const name of ['getConversations', 'getConversation', 'getMessages', 'sendMessage', 'assignConversation', 'updateConversationStatus', 'searchCustomers', 'contactVenues', 'createConversation']) service[name] = async (...args) => {
   calls.push({ name, args }); if (overrides[name]) return overrides[name](...args);
+  if (name === 'contactVenues') return { requiresVenue: false, venues: [] };
   if (name === 'searchCustomers') return page([customer], args[0].page, 8);
   if (name === 'createConversation') return conversation(456, { version: 0, assignedStaff: operator });
   if (name === 'getConversations') return page([conversation()], args[0].page);

@@ -76,7 +76,7 @@ namespace SportHub.API.Controllers
             }
 
             var isDuplicate = await _context.TimeSlots.AnyAsync(slot =>
-                slot.Status == "ACTIVE" && slot.StartTime == dto.StartTime && slot.EndTime == dto.EndTime);
+                slot.StartTime == dto.StartTime && slot.EndTime == dto.EndTime);
             if (isDuplicate)
             {
                 return Conflict(new { message = "Khung giờ này đã tồn tại trong hệ thống." });
@@ -181,7 +181,7 @@ namespace SportHub.API.Controllers
             }
 
             var isDuplicate = await _context.TimeSlots.AnyAsync(slot => slot.Id != id &&
-                dto.IsActive && slot.Status == "ACTIVE" && slot.StartTime == dto.StartTime && slot.EndTime == dto.EndTime);
+                slot.StartTime == dto.StartTime && slot.EndTime == dto.EndTime);
             if (isDuplicate)
             {
                 return Conflict(new { message = "Khung giờ này đã tồn tại trong hệ thống." });

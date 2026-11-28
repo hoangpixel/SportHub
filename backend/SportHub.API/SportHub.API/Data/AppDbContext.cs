@@ -35,11 +35,28 @@ namespace SportHub.API.Data
         public DbSet<Permission> Permissions { get; set; }
 
         public DbSet<RolePermission> RolePermissions { get; set; }
+        
+        public DbSet<Booking> Bookings { get; set; }
+
+        public DbSet<BookingDetail> BookingDetails { get; set; }
+
+        public DbSet<Payment> Payments { get; set; }
+        public DbSet<PayOSWebhookEvent> PayOSWebhookEvents { get; set; }
+        public DbSet<BookingRefund> BookingRefunds { get; set; }
+
+        public DbSet<Voucher> Vouchers { get; set; }
+
+        public DbSet<VoucherUsage> VoucherUsages { get; set; }
+
+        public DbSet<Review> Reviews { get; set; }
 
         public DbSet<Conversation> Conversations { get; set; }
         
         public DbSet<Message> Messages { get; set; }
 
+        public DbSet<Team> Teams { get; set; }
+        public DbSet<TeamMember> TeamMembers { get; set; }
+        public DbSet<TeamInvitation> TeamInvitations { get; set; }
         public DbSet<Venue> Venues { get; set; }
         public DbSet<VenueStaffAssignment> VenueStaffAssignments { get; set; }
         public DbSet<CourtUseSession> CourtUseSessions { get; set; }
@@ -47,9 +64,6 @@ namespace SportHub.API.Data
         public DbSet<CourtSchedule> CourtSchedules { get; set; }
         public DbSet<TimeSlot> TimeSlots { get; set; }
         public DbSet<CourtPrice> CourtPrices { get; set; }
-        public DbSet<Team> Teams { get; set; }
-        public DbSet<TeamMember> TeamMembers { get; set; }
-        public DbSet<TeamInvitation> TeamInvitations { get; set; }
 
         private void ProtectSeasonSnapshots()
         {
@@ -81,6 +95,34 @@ namespace SportHub.API.Data
             ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
+            modelBuilder.ApplyConfiguration(new Configurations.TeamConfiguration());
+            modelBuilder.ApplyConfiguration(new Configurations.TeamMemberConfiguration());
+            modelBuilder.ApplyConfiguration(new Configurations.TeamInvitationConfiguration());
+
+            // DBML already specifies a unique role name; enforce races at the database boundary.
+            modelBuilder.Entity<Role>().Property(r => r.Name).HasMaxLength(50);
+            modelBuilder.Entity<Role>().HasIndex(r => r.Name).IsUnique();
+
+            // Keep the established physical table/status representation for integrated
+            // modules; enforce DBML string limits without renaming shared tables.
+            modelBuilder.Entity<User>().Property(u => u.Username).HasMaxLength(100).IsRequired();
+            modelBuilder.Entity<User>().Property(u => u.Email).HasMaxLength(150).IsRequired();
+            modelBuilder.Entity<User>().Property(u => u.PasswordHash).HasMaxLength(255).IsRequired(false);
+            modelBuilder.Entity<User>().Property(u => u.Status).HasColumnType("int");
+
+            modelBuilder.Entity<UserProfile>().Property(p => p.FullName).HasMaxLength(150);
+            modelBuilder.Entity<UserProfile>().Property(p => p.Phone).HasMaxLength(20);
+            modelBuilder.Entity<UserProfile>().Property(p => p.Gender).HasMaxLength(20);
+            modelBuilder.Entity<UserProfile>().Property(p => p.AvatarUrl).HasMaxLength(500);
+            modelBuilder.Entity<UserProfile>().Property(p => p.Address).HasMaxLength(255);
+            modelBuilder.Entity<UserProfile>().Property(p => p.City).HasMaxLength(100);
+
+            modelBuilder.Entity<Role>().Property(r => r.Description).HasMaxLength(255);
+            modelBuilder.Entity<Permission>().Property(p => p.Name).HasMaxLength(100).IsRequired();
+            modelBuilder.Entity<Permission>().Property(p => p.Description).HasMaxLength(255);
+            modelBuilder.Entity<Sport>().Property(s => s.Name).HasMaxLength(100).IsRequired();
+            modelBuilder.Entity<Sport>().Property(s => s.IconUrl).HasMaxLength(500);
+            modelBuilder.Entity<Sport>().Property(s => s.Status).HasMaxLength(30).IsRequired();
             Configurations.SupportNotificationConfiguration.Configure(modelBuilder);
             Configurations.SupportDomainConfiguration.Configure(modelBuilder);
             modelBuilder.ApplyConfiguration(new Configurations.SupportTournamentOwnershipConfiguration());
@@ -145,40 +187,12 @@ namespace SportHub.API.Data
                 .Property(price => price.Status)
                 .HasDefaultValue("ACTIVE");
 
-            modelBuilder.ApplyConfiguration(new Configurations.TeamConfiguration());
-            modelBuilder.ApplyConfiguration(new Configurations.TeamMemberConfiguration());
-            modelBuilder.ApplyConfiguration(new Configurations.TeamInvitationConfiguration());
             modelBuilder.ApplyConfiguration(new Configurations.RankSeasonConfiguration());
             modelBuilder.ApplyConfiguration(new Configurations.UserSeasonRankResultConfiguration());
             modelBuilder.ApplyConfiguration(new Configurations.UserSeasonEnrollmentConfiguration());
             modelBuilder.ApplyConfiguration(new Configurations.RankSeasonVoidAuditConfiguration());
             modelBuilder.ApplyConfiguration(new Configurations.RankSeasonLifecycleAuditConfiguration());
             modelBuilder.ApplyConfiguration(new Configurations.RankSeasonFinalizationAuditConfiguration());
-
-            // DBML already specifies a unique role name; enforce races at the database boundary.
-            modelBuilder.Entity<Role>().Property(r => r.Name).HasMaxLength(50);
-            modelBuilder.Entity<Role>().HasIndex(r => r.Name).IsUnique();
-
-            // Keep the established physical table/status representation for integrated
-            // modules; enforce DBML string limits without renaming shared tables.
-            modelBuilder.Entity<User>().Property(u => u.Username).HasMaxLength(100).IsRequired();
-            modelBuilder.Entity<User>().Property(u => u.Email).HasMaxLength(150).IsRequired();
-            modelBuilder.Entity<User>().Property(u => u.PasswordHash).HasMaxLength(255).IsRequired(false);
-            modelBuilder.Entity<User>().Property(u => u.Status).HasColumnType("int");
-
-            modelBuilder.Entity<UserProfile>().Property(p => p.FullName).HasMaxLength(150);
-            modelBuilder.Entity<UserProfile>().Property(p => p.Phone).HasMaxLength(20);
-            modelBuilder.Entity<UserProfile>().Property(p => p.Gender).HasMaxLength(20);
-            modelBuilder.Entity<UserProfile>().Property(p => p.AvatarUrl).HasMaxLength(500);
-            modelBuilder.Entity<UserProfile>().Property(p => p.Address).HasMaxLength(255);
-            modelBuilder.Entity<UserProfile>().Property(p => p.City).HasMaxLength(100);
-
-            modelBuilder.Entity<Role>().Property(r => r.Description).HasMaxLength(255);
-            modelBuilder.Entity<Permission>().Property(p => p.Name).HasMaxLength(100).IsRequired();
-            modelBuilder.Entity<Permission>().Property(p => p.Description).HasMaxLength(255);
-            modelBuilder.Entity<Sport>().Property(s => s.Name).HasMaxLength(100).IsRequired();
-            modelBuilder.Entity<Sport>().Property(s => s.IconUrl).HasMaxLength(500);
-            modelBuilder.Entity<Sport>().Property(s => s.Status).HasMaxLength(30).IsRequired();
 
             // USER_ROLE
             modelBuilder.Entity<UserRole>()
@@ -273,6 +287,77 @@ namespace SportHub.API.Data
                 .HasForeignKey(rp => rp.PermissionId)
                 .OnDelete(DeleteBehavior.Cascade);
 
+            modelBuilder.Entity<Review>()
+                .HasOne(r => r.Booking)
+                .WithOne(b => b.Review)
+                .HasForeignKey<Review>(r => r.BookingId);
+
+            modelBuilder.Entity<VoucherUsage>()
+                .HasOne(vu => vu.Booking)
+                .WithMany(b => b.VoucherUsages)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<Payment>()
+                .HasOne(p => p.Booking)
+                .WithMany(b => b.Payments)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<BookingRefund>().HasOne(refund => refund.Booking).WithMany()
+                .HasForeignKey(refund => refund.BookingId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<BookingRefund>().HasOne(refund => refund.Payment).WithMany()
+                .HasForeignKey(refund => refund.PaymentId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<BookingRefund>().HasIndex(refund => refund.BookingId).IsUnique();
+            modelBuilder.Entity<BookingRefund>().HasIndex(refund => refund.PaymentId).IsUnique();
+            modelBuilder.Entity<BookingRefund>().HasIndex(refund => refund.RequestId).IsUnique();
+            modelBuilder.Entity<BookingRefund>().HasIndex(refund => refund.Reference).IsUnique();
+            modelBuilder.Entity<BookingRefund>().Property(refund => refund.RequestId).HasMaxLength(36);
+            modelBuilder.Entity<BookingRefund>().Property(refund => refund.Reference).HasMaxLength(50);
+            modelBuilder.Entity<BookingRefund>().Property(refund => refund.PolicyVersion).HasMaxLength(30);
+            modelBuilder.Entity<BookingRefund>().Property(refund => refund.PaidAmount).HasPrecision(18, 2);
+            modelBuilder.Entity<BookingRefund>().Property(refund => refund.Amount).HasPrecision(18, 2);
+            modelBuilder.Entity<Voucher>().Property(voucher => voucher.Code).HasMaxLength(50);
+            modelBuilder.Entity<Voucher>().HasIndex(voucher => voucher.Code).IsUnique();
+            modelBuilder.Entity<Voucher>().Property(voucher => voucher.IsActive).HasDefaultValue(true);
+            modelBuilder.Entity<Review>().HasIndex(review => new { review.CourtId, review.IsHidden, review.CreatedAt });
+            modelBuilder.Entity<Review>().HasOne<User>().WithMany().HasForeignKey(review => review.ModeratedByUserId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<VoucherUsage>().HasIndex(usage => usage.BookingId).IsUnique();
+            modelBuilder.Entity<Payment>().HasIndex(p => p.OrderCode).IsUnique();
+            modelBuilder.Entity<Payment>().HasIndex(p => p.PaymentLinkId).IsUnique();
+            modelBuilder.Entity<Payment>().Property(p => p.PaymentLinkId).HasMaxLength(100);
+            modelBuilder.Entity<Payment>().Property(p => p.CheckoutUrl).HasMaxLength(1000);
+            modelBuilder.Entity<Payment>().Property(p => p.ReconciliationReason).HasMaxLength(60);
+            modelBuilder.Entity<PayOSWebhookEvent>().HasIndex(e => e.EventKey).IsUnique();
+            modelBuilder.Entity<PayOSWebhookEvent>().Property(e => e.EventKey).HasMaxLength(64);
+            modelBuilder.Entity<PayOSWebhookEvent>().Property(e => e.PaymentLinkId).HasMaxLength(100);
+            modelBuilder.Entity<PayOSWebhookEvent>().Property(e => e.Reference).HasMaxLength(200);
+            modelBuilder.Entity<PayOSWebhookEvent>().Property(e => e.Code).HasMaxLength(30);
+            modelBuilder.Entity<PayOSWebhookEvent>().Property(e => e.Currency).HasMaxLength(10);
+            modelBuilder.Entity<PayOSWebhookEvent>().Property(e => e.ProviderTransactionTime).HasMaxLength(100);
+            modelBuilder.Entity<PayOSWebhookEvent>().Property(e => e.Outcome).HasMaxLength(60);
+            modelBuilder.Entity<PayOSWebhookEvent>().HasOne<Payment>().WithMany().HasForeignKey(e => e.PaymentId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<Payment>().Property(payment => payment.RequestId).HasMaxLength(36);
+            modelBuilder.Entity<Payment>().HasIndex(payment => new { payment.BookingId, payment.RequestId }).IsUnique();
+
+
+            modelBuilder.Entity<Booking>().Property(booking => booking.BookingCode).HasMaxLength(34);
+            modelBuilder.Entity<Booking>().HasIndex(booking => booking.BookingCode).IsUnique();
+            modelBuilder.Entity<Booking>().HasOne(booking => booking.CreatedByUser).WithMany()
+                .HasForeignKey(booking => booking.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<Booking>().Property(booking => booking.Note).HasMaxLength(500);
+            modelBuilder.Entity<Booking>().Property(booking => booking.VoucherCode).HasMaxLength(50);
+            modelBuilder.Entity<Booking>().Property(booking => booking.RequestVoucherCode).HasMaxLength(50);
+            modelBuilder.Entity<Booking>().Property(booking => booking.RequestTotalAmount).HasPrecision(18, 2);
+            modelBuilder.Entity<Booking>().Property(booking => booking.DeadlineSource).HasMaxLength(30);
+            modelBuilder.Entity<Booking>().Property(booking => booking.CancellationReason).HasMaxLength(30);
+            modelBuilder.Entity<Booking>().HasIndex(booking => new { booking.Status, booking.HoldExpiresAtUtc });
+            modelBuilder.Entity<Payment>().Property(payment => payment.InvalidationReason).HasMaxLength(30);
+            modelBuilder.Entity<Booking>().HasOne(booking => booking.Voucher).WithMany()
+                .HasForeignKey(booking => booking.VoucherId).OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<BookingDetail>()
+                .HasOne(bd => bd.Booking)
+                .WithMany(b => b.BookingDetails)
+                .OnDelete(DeleteBehavior.Cascade);
             // USER - USER SPORT RANK
             modelBuilder.Entity<UserSportRank>()
                 .HasOne(r => r.User)

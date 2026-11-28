@@ -8,7 +8,7 @@ using SportHub.API.Domain.Tournament;
 namespace SportHub.API.Services;
 
 public class TournamentBracketStore(AppDbContext context, RankedMatchService? matchService = null,
-    SportHub.API.Services.Interfaces.IImageStorageService? imageStorage = null)
+    CourtUsageReader? usage = null, SportHub.API.Services.Interfaces.IImageStorageService? imageStorage = null)
 {
     private DbCommand CreateCommand(string sql, params (string Name, object? Value)[] parameters)
     {
@@ -436,41 +436,13 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
         if (startAt.TimeOfDay < schedule.OpenTime || endAt.TimeOfDay > schedule.CloseTime)
             return (409, "Khung giờ thi đấu nằm ngoài giờ mở cửa của sân.");
 
-        // 3. Check conflict with bookings (excluding cancelled/rejected)
-        await using var checkBooking = CreateCommand("""
-            SELECT COUNT(1) FROM booking_details bd
-            JOIN bookings b ON bd.booking_id = b.id
-            JOIN time_slots ts ON bd.time_slot_id = ts.id
-            WHERE bd.court_id = @courtId
-              AND bd.booking_date = @date
-              AND b.status NOT IN ('CANCELLED', 'CANCELED', 'EXPIRED', 'REJECTED')
-              AND ts.start_time < @endText
-              AND ts.end_time > @startText
-            """, ("@courtId", courtId), ("@date", startAt.Date),
-                 ("@startText", startAt.TimeOfDay), ("@endText", endAt.TimeOfDay));
-
-        var bookingConflicts = Convert.ToInt32(await checkBooking.ExecuteScalarAsync());
-        if (bookingConflicts > 0)
-        {
-            return (409, "Sân đã có khách đặt lịch trong khung giờ này. Vui lòng chọn sân hoặc khung giờ khác.");
-        }
-
-        // 4. Check conflict with other scheduled matches on this court
-        await using var checkMatch = CreateCommand("""
-            SELECT COUNT(1) FROM matches
-            WHERE court_id = @courtId
-              AND id != @matchId
-              AND status IN ('SCHEDULED', 'IN_PROGRESS')
-              AND scheduled_start_at < @endAt
-              AND scheduled_end_at > @startAt
-            """, ("@courtId", courtId), ("@matchId", matchId),
-                 ("@startAt", startAt), ("@endAt", endAt));
-
-        var matchConflicts = Convert.ToInt32(await checkMatch.ExecuteScalarAsync());
-        if (matchConflicts > 0)
-        {
-            return (409, "Sân đã có trận đấu khác được xếp lịch trong khung giờ này.");
-        }
+        // Share pending hold, legacy/ranked match and live-session occupancy with booking.
+        var reader = usage ?? new CourtUsageReader(context,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<CourtUsageReader>.Instance);
+        var occupancy = await reader.ReadAsync(courtId, startAt, endAt);
+        if (!occupancy.IsKnown) return (503, "OccupancyUnknown");
+        if (occupancy.Reservations.Any(window => window.MatchId != matchId && window.Start < endAt && window.End > startAt))
+            return (409, "Sân đã có lượt đặt, trận đấu hoặc phiên sử dụng trong khung giờ này.");
 
         // 5. Update match schedule
         await using var updateCmd = CreateCommand("""

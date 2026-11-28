@@ -29,6 +29,7 @@ test('native map mounts, fits longitude/latitude, reports drag coordinates and d
     remove() { this.removed = true; }
   }
   const { MapboxMap, MapboxMarker, fitMap } = loadComponent('components/shared/mapbox-map.jsx', {
+    './mapbox-map.css': {},
     'mapbox-gl': { Map: MapMock, Marker, Popup, NavigationControl: class {} },
     'mapbox-gl/dist/mapbox-gl.css': {}, '@/services/mapbox.mjs': { MAPBOX_TOKEN: 'test', MAPBOX_STYLE: 'mapbox/streets-v12' },
     '@/services/venue-map.mjs': { VIETNAM_CENTER: [16, 108] },

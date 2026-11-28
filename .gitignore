@@ -70,6 +70,7 @@ dist/
 .DS_Store
 Thumbs.db
 .local-database/
+/backend/SportHub.API/SportHub.API/appsettings.json
 # Runtime uploads are user data, not application assets.
 backend/SportHub.API/SportHub.API/wwwroot/uploads/
 # Source/tests/scripts and README-linked documentation must remain visible.

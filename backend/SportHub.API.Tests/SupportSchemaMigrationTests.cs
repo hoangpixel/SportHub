@@ -44,7 +44,7 @@ public sealed class SupportSchemaMigrationTests : IDisposable
         var assembly = db.GetService<IMigrationsAssembly>(); var ids = assembly.Migrations.Keys.Order(StringComparer.Ordinal).ToArray();
         var position = Array.IndexOf(ids, Current);
         Assert.True(position > 0); Assert.Equal(Previous, ids[position - 1]);
-        Assert.Equal("20261128023345_AddSupportNotificationOutbox", ids[position + 1]);
+        Assert.Equal(new[] { "20261127064707_AddPayOSPayments", "20261127093647_AddReviewEditTimestamp", "20261128023345_AddSupportNotificationOutbox", "20261128030000_AddOwnerContracts" }, ids.Skip(position + 1));
         Assert.IsType<AddSupportPolicyB>(assembly.CreateMigration(assembly.Migrations[Current], db.Database.ProviderName!));
     }
 
@@ -196,6 +196,18 @@ public sealed class SupportSchemaMigrationTests : IDisposable
         foreach (var model in new[] { snapshot, migration.TargetModel })
         {
             var delta = differ.GetDifferences(initializer.Initialize(model, designTime: true).GetRelationalModel(), current);
+            if (!ReferenceEquals(model, snapshot))
+            {
+                // This frozen develop Designer predates integration of Booking/PayOS/Review.
+                // Their tables are verified by their own migration/snapshot tests; retain
+                // strict comparison of every support and shared-table operation here.
+                string[] bookingTables = ["Bookings", "BookingDetails", "BookingRefunds", "Payments", "PayOSWebhookEvents", "Reviews", "Vouchers", "VoucherUsages"];
+                delta = delta.Where(op => !bookingTables.Contains(op switch {
+                    CreateTableOperation t => t.Name, CreateIndexOperation i => i.Table,
+                    AddForeignKeyOperation f => f.Table, AddColumnOperation c => c.Table,
+                    AlterColumnOperation c => c.Table, _ => ""
+                }, StringComparer.Ordinal)).ToArray();
+            }
             if (ReferenceEquals(model, snapshot)) Assert.Empty(delta);
             else
             {

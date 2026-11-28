@@ -193,3 +193,8 @@ script chạy lại tại `scripts/verify-module2-http.ps1` trên database kiể
 - Backward-compatible generation: supplying only `peakPrice` (neither boundary) retains the old 17:00-21:00 default and now persists it explicitly. Supplying neither range nor peak price generates explicit non-peak rows with null boundaries. The older UpdateCourt price shortcut uses saved flags first and retains its 17:00-21:00 rule only for unknown legacy rows; it does not fabricate saved metadata.
 - Owner endpoints retain `MANAGE_OWN_COURTS` plus ownership checks; Admin alone bypasses permission. Public base-slot/availability permissions and occupancy/conflict behavior are unchanged.
 - The editor loads saved ranges, supports all seven days, sends manual metadata and reloads after save/apply without closing. ScheduleGrid styles only `isPeak === true`; legacy rows are labeled unknown, never inferred from relative prices. No fallback grants booking availability.
+
+### Integrated Booking permission boundary
+
+- The authenticated Admin bypass applies only to the six Venue/Court policies: VIEW_VENUES, CREATE_VENUE, UPDATE_OWN_VENUE, VIEW_COURTS, MANAGE_OWN_COURTS, OPERATE_COURTS. Owner still needs the explicit permission and ownership where applicable.
+- Booking, Payment, Voucher, Review and other non-Venue policies still require the exact permission claim, including for Admin. Both booking creation routes use PrivateBookingWriter for active-account validation, real-slot validation, server pricing, occupancy, locking and request replay.
