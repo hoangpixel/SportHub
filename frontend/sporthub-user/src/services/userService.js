@@ -1,4 +1,5 @@
 import axiosClient from '@/config/axiosClient';
+import { normalizePhone } from './phone.mjs';
 
 export const userService = {
   async getMyRanks() {
@@ -18,9 +19,10 @@ export const userService = {
    * @param {Object} data { fullName, phone, gender, dateOfBirth, address, city, avatarUrl }
    */
   async updateProfile(data) {
+    if (data.phone?.trim() && !normalizePhone(data.phone)) throw new Error('Số điện thoại không hợp lệ');
     const response = await axiosClient.put('/users/me', {
       fullName: data.fullName?.trim() || null,
-      phone: data.phone?.trim() || null,
+      phone: data.phone?.trim() ? normalizePhone(data.phone) : null,
       gender: data.gender || null,
       dateOfBirth: data.dateOfBirth ? new Date(data.dateOfBirth).toISOString() : null,
       address: data.address?.trim() || null,
@@ -28,6 +30,12 @@ export const userService = {
       avatarUrl: data.avatarUrl || null,
     });
     return response.data;
+  },
+
+  // The existing profile PUT replaces fields; read the latest profile to preserve them.
+  async updateBookingPhone(phone) {
+    const profile = await this.getProfile();
+    return this.updateProfile({ ...profile, phone });
   },
 
   /**

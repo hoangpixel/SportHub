@@ -91,7 +91,7 @@ public sealed class Module2MySqlTests
         AppDbContext CreateContext() => new(new DbContextOptionsBuilder<AppDbContext>().UseMySQL(connection).Options);
         await using var context = CreateContext();
         var suffix = Guid.NewGuid().ToString("N");
-        var owner = new User { Username = "owner_" + suffix, Email = "owner_" + suffix + "@example.test" };
+        var owner = new User { Username = "owner_" + suffix, Email = "owner_" + suffix + "@example.test", Profile = new() { Phone = "0901234567" } };
         var staffRole = await context.Roles.FirstOrDefaultAsync(role => role.Name == "STAFF") ?? new Role { Name = "STAFF" };
         var staff = new User { Username = "staff_" + suffix, Email = "staff_" + suffix + "@example.test", UserRoles = [new UserRole { Role = staffRole }] };
         var adminRole = await context.Roles.FirstOrDefaultAsync(role => role.Name == "ADMIN") ?? new Role { Name = "ADMIN" };

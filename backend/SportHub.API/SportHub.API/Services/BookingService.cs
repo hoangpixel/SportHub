@@ -13,7 +13,7 @@ public class BookingService(AppDbContext context, CourtUsageReader usage, Privat
         {
             Id = receipt.Id, BookingCode = receipt.BookingCode, UserId = userId, BookingDate = request.Date,
             Status = receipt.Status, Subtotal = receipt.Subtotal, Discount = receipt.Discount,
-            TotalAmount = receipt.TotalAmount, VoucherCode = receipt.VoucherCode, HoldExpiresAtUtc = receipt.HoldExpiresAtUtc, PriceRevision = receipt.PriceRevision
+            TotalAmount = receipt.TotalAmount, VoucherCode = receipt.VoucherCode, HoldExpiresAtUtc = receipt.HoldExpiresAtUtc, PriceRevision = receipt.PriceRevision, ContactPhone = receipt.ContactPhone
         };
     }
 

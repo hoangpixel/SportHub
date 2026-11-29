@@ -172,7 +172,7 @@ public sealed class AdminBookingsController(AppDbContext context, PendingBooking
             {
                 booking.Id, booking.BookingCode, Date = DateOnly.FromDateTime(booking.BookingDate), Status = status,
                 Customer = new { Id = booking.UserId, Name = string.IsNullOrWhiteSpace(booking.User.Profile?.FullName) ? booking.User.Username : booking.User.Profile.FullName.Trim(),
-                    booking.User.Email, Phone = booking.User.Profile?.Phone },
+                    booking.User.Email, Phone = booking.ContactPhone ?? booking.User.Profile?.Phone },
                 CreatedBy = booking.CreatedByUser == null ? null : new { Id = booking.CreatedByUser.Id,
                     Name = booking.CreatedByUser.Profile?.FullName ?? booking.CreatedByUser.Username },
                 Subtotal = booking.Subtotal == 0 ? booking.TotalAmount + booking.Discount : booking.Subtotal,

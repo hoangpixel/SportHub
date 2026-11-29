@@ -1,3 +1,5 @@
+import { usePendingBooking } from '@/components/shared/use-pending-booking';
+import { BookingSummaryBar } from '@/components/shared/booking-summary-bar';
 import { buildBookingTimelineColumns, slotMinutes, pricedSelection, gridCellState, validateAvailability, venueDate, venueTime, shiftVenueDate, slotTime } from '@/services/court-contract.mjs';
 import { useParams, Link, useNavigate, useLocation } from 'react-router-dom';
 import { useState, useEffect, useMemo, useRef } from 'react';
@@ -38,11 +40,12 @@ export default function UserCourtBookingPage() {
   const { courtId } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
+  const recovery = usePendingBooking();
   const bookingRequest = useRef(null);
 
   const [now, setNow] = useState(() => Date.now());
   const daysList = generateUpcomingDays(now);
-  const [selectedDayIndex, setSelectedDayIndex] = useState(() => Math.max(0, daysList.findIndex(day => day.dateStr === location.state?.date)));
+  const [selectedDayIndex, setSelectedDayIndex] = useState(() => Math.max(0, daysList.findIndex(day => day.dateStr === (new URLSearchParams(location.search).get('date') || location.state?.date))));
   const currentDay = daysList[selectedDayIndex] || daysList[0];
 
   const [currentCourt, setCurrentCourt] = useState(null);
@@ -467,6 +470,17 @@ export default function UserCourtBookingPage() {
     }
   }, [selectedCellIndices, selectedSlotsData]);
 
+  const wasPending = useRef(false);
+  useEffect(() => {
+    if (recovery.loading || recovery.error) return;
+    if (wasPending.current && !recovery.pending) {
+      setSelectedCellIndices([]); setSelectedCourt(null); setIsDragging(false);
+      bookingRequest.current = null;
+      setRevision(value => value + 1);
+    }
+    wasPending.current = recovery.pending;
+  }, [recovery.pending, recovery.loading, recovery.error]);
+
   const totalPrice = useMemo(() => {
     return selectedSlotsData.reduce((sum, s) => sum + s.price, 0);
   }, [selectedSlotsData]);
@@ -477,7 +491,7 @@ export default function UserCourtBookingPage() {
     ? selectedSlotsData[0].start + '–' + selectedSlotsData.at(-1).end : 'Chưa chọn', [selectedSlotsData]);
 
   const handleContinue = () => {
-    if (!selectedCourt || selectedSlotsData.length === 0 || isLoadingAvail) return;
+    if (recovery.pending || recovery.loading || recovery.error || !selectedCourt || selectedSlotsData.length === 0 || isLoadingAvail) return;
     try {
       pricedSelection(selectedSlotsData, courtsAvailabilityMap[selectedCourt.id], currentDay.dateStr);
       if (availabilityDate !== currentDay.dateStr) throw new Error('Vui lòng tải lại lịch sân.');
@@ -914,59 +928,12 @@ export default function UserCourtBookingPage() {
         </div>
 
         {/* THANH TỔNG KẾT ĐẶT SÂN & TIẾP TỤC (STICKY BOTTOM BAR) */}
-        <div className="sticky bottom-4 z-30 bg-card/95 backdrop-blur-md border border-border p-4 rounded-2xl shadow-xl flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <div className="size-11 rounded-xl bg-primary/10 text-primary flex items-center justify-center font-bold text-lg shrink-0">
-              {isFootball ? '⚽' : isBadminton ? '🏸' : '🏅'}
-            </div>
-            <div className="space-y-0.5">
-              <div className="flex items-center gap-2">
-                <span className="font-extrabold text-sm text-foreground">
-                  {selectedCourt ? selectedCourt.name : 'Vui lòng chọn khung giờ trên bảng'}
-                </span>
-                {selectedCellIndices.length > 0 && (
-                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
-                    {totalMinutes} phút ({selectedSlotsData.length} khung giờ)
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-muted-foreground font-mono">
-                📅 {currentDay.displayDate} · 🕒 Ca: <strong className="text-foreground">{formattedRange}</strong>
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between sm:justify-end gap-4 border-t sm:border-t-0 pt-3 sm:pt-0">
-            <div className="text-right">
-              <span className="text-[10px] text-muted-foreground uppercase font-bold block">Tổng thanh toán</span>
-              <span className="text-xl font-black font-mono text-foreground">
-                {totalPrice.toLocaleString('vi-VN')}đ
-              </span>
-            </div>
-
-            {selectedCellIndices.length > 0 && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setSelectedCellIndices([]);
-                  setSelectedCourt(null);
-                }}
-                className="text-xs text-muted-foreground hover:text-destructive cursor-pointer"
-              >
-                Bỏ chọn
-              </Button>
-            )}
-
-            <Button
-              onClick={handleContinue}
-              disabled={selectedSlotsData.length === 0 || isLoadingAvail}
-              className="font-bold h-11 px-6 text-sm rounded-full bg-foreground text-background hover:bg-foreground/90 cursor-pointer shadow-md transition-all hover:scale-[1.02] active:scale-[0.98] disabled:opacity-40"
-            >
-              Tiếp tục đặt sân <ArrowRight className="size-4 ml-1.5" />
-            </Button>
-          </div>
-        </div>
+        <BookingSummaryBar recovery={recovery}
+          courtName={selectedCourt?.name} dateText={currentDay.displayDate} timeText={formattedRange} total={totalPrice}
+          icon={isFootball ? String.fromCodePoint(0x26bd) : isBadminton ? String.fromCodePoint(0x1f3f8) : String.fromCodePoint(0x1f3c5)}
+          selectionLabel={selectedCellIndices.length > 0 ? `${totalMinutes} phút (${selectedSlotsData.length} khung giờ)` : ''}
+          canContinue={selectedSlotsData.length > 0 && !isLoadingAvail} onContinue={handleContinue}
+          onClear={selectedCellIndices.length > 0 ? () => { setSelectedCellIndices([]); setSelectedCourt(null); } : undefined} />
 
       </div>
     </div>

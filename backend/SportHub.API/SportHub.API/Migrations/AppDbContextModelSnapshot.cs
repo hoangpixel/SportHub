@@ -2074,6 +2074,10 @@ namespace SportHub.API.Migrations
                     b.Property<DateTime?>("CancelledAtUtc")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<string>("ContactPhone")
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
                     b.Property<DateTime?>("CreatedAtUtc")
                         .HasColumnType("datetime(6)");
 
