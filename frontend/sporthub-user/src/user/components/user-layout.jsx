@@ -363,6 +363,7 @@ export function UserLayout({ children }) {
       <button
         inert={mobileOpen}
         onClick={handleOpenSupportChat}
+        data-support-launcher
         className="fixed bottom-6 right-6 z-40 flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg hover:scale-110 transition-transform cursor-pointer"
         title="Chat hỗ trợ nhanh"
       >

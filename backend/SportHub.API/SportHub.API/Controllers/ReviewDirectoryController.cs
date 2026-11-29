@@ -11,6 +11,8 @@ public sealed record ReviewVisibilityRequest(bool IsHidden, string? Reason);
 [Route("api")]
 public sealed class ReviewDirectoryController(ReviewDirectoryService reviews) : ControllerBase
 {
+    [AllowAnonymous, HttpGet("reviews/public")]
+    public Task<IActionResult> LatestPublic(int take = 3) => Execute(async () => await reviews.LatestPublicAsync(take));
     [AllowAnonymous, HttpGet("courts/{courtId:int}/reviews")]
     public Task<IActionResult> Public(int courtId, int skip = 0, int take = 10) => Execute(async () => await reviews.PublicAsync(courtId, skip, take));
     [Authorize(Policy = Permissions.ModerateReviews), HttpGet("admin/reviews")]

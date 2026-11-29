@@ -10,6 +10,8 @@ public sealed record PublicReviewReceipt(int Id, int Rating, string? Comment, Da
     public DateTime? UpdatedAtUtc { get; init; }
 }
 public sealed record PublicCourtReviews(int CourtId, decimal AverageRating, int Total, int Skip, int Take, IReadOnlyList<PublicReviewReceipt> Items);
+public sealed record LatestPublicReview(int Id, int Rating, string? Comment, DateTime CreatedAt, string Author,
+    string? AvatarUrl, string CourtName, string VenueName);
 public sealed record ManagedReviewReceipt(int Id, int BookingId, int CourtId, string CourtName, string VenueName,
     int Rating, string? Comment, bool IsHidden, string? ModerationReason, DateTime? ModeratedAtUtc)
 {
@@ -22,6 +24,19 @@ public sealed record ReviewFilterOptions(IReadOnlyList<ReviewVenueOption> Venues
 public sealed class ReviewDirectoryService(AppDbContext context, TimeProvider clock)
 {
     private static readonly SemaphoreSlim MemoryGate = new(1, 1);
+    public async Task<IReadOnlyList<LatestPublicReview>> LatestPublicAsync(int take = 3)
+    {
+        if (take is < 1 or > 10) throw new BookingRequestException(400, "Số đánh giá cần lấy phải từ 1 đến 10.");
+        var query = from review in context.Reviews.AsNoTracking()
+                    join court in context.Courts on review.CourtId equals court.Id
+                    join venue in context.Venues on court.VenueId equals venue.Id
+                    where !review.IsHidden && court.Status != "INACTIVE" && venue.Status == "ACTIVE"
+                    orderby review.CreatedAt descending, review.Id descending
+                    select new LatestPublicReview(review.Id, review.Rating, review.Comment, review.CreatedAt,
+                        review.User.Profile != null ? review.User.Profile.FullName ?? "Người chơi SportHub" : "Người chơi SportHub",
+                        review.User.Profile != null ? review.User.Profile.AvatarUrl : null, court.Name, venue.Name);
+        return await query.Take(take).ToListAsync();
+    }
     public async Task<PublicCourtReviews> PublicAsync(int courtId, int skip, int take)
     {
         VoucherAdminService.ValidatePage(skip, take);

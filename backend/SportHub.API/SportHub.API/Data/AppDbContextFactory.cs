@@ -18,10 +18,10 @@ public sealed class AppDbContextFactory : IDesignTimeDbContextFactory<AppDbConte
             ?? Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT")
             ?? "Development";
         var contentRoot = Directory.GetCurrentDirectory();
-        if (!File.Exists(Path.Combine(contentRoot, "appsettings.json")))
+        if (!IsProjectRoot(contentRoot))
         {
             var projectRoot = Path.Combine(contentRoot, "backend", "SportHub.API", "SportHub.API");
-            contentRoot = File.Exists(Path.Combine(projectRoot, "appsettings.json")) ? projectRoot : AppContext.BaseDirectory;
+            contentRoot = IsProjectRoot(projectRoot) ? projectRoot : AppContext.BaseDirectory;
         }
         using var configuration = BuildConfiguration(contentRoot, environment, args);
         var connectionString = Helpers.DatabaseConfiguration.Require(configuration);
@@ -31,6 +31,10 @@ public sealed class AppDbContextFactory : IDesignTimeDbContextFactory<AppDbConte
             .Options;
         return new AppDbContext(options);
     }
+
+    // Local JSON is optional; a checkout using .env/User Secrets is still the EF root.
+    private static bool IsProjectRoot(string path) => File.Exists(Path.Combine(path, "SportHub.API.csproj"))
+        || File.Exists(Path.Combine(path, "appsettings.json"));
 
     // Source overrides let offline verification supply synthetic private providers;
     // normal EF execution uses the standard User Secrets/process providers.

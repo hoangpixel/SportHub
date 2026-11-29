@@ -12,10 +12,19 @@ export async function bookingPage(slots, { now = '2026-11-19T05:31:00Z', availab
   Date.now = () => Date.parse(now);
   const calls = [];
   const navigations = [];
+  const { BookingSummaryBar } = loadComponent('components/shared/booking-summary-bar.jsx', {
+    'react-router-dom': { Link: ({ children, to, ...props }) => element('a', { href: to, ...props }, children) },
+    'lucide-react': icons,
+    './booking-summary-bar.css': {},
+    '@/services/payment-slots.mjs': { groupPaymentSlots: () => [] },
+    '@/components/ui/button': { Button: ({ children, ...props }) => element('button', props, children) },
+  });
   const { default: Page } = loadComponent('user/pages/court-booking.jsx', {
+    '@/components/shared/booking-summary-bar': { BookingSummaryBar },
     '@/services/court-contract.mjs': contract,
     '@/services/bookingSelection': bookingSelection,
     './court-booking.css': {},
+    '@/components/shared/use-pending-booking': { usePendingBooking: () => ({ blocked: false }) },
     '@/components/shared/court-reviews': { CourtReviews: () => null },
     '@/components/shared/recurring-booking-preview': () => null,
     'react-router-dom': { useParams: () => ({ courtId: '1' }), useNavigate: () => (...args) => navigations.push(args),

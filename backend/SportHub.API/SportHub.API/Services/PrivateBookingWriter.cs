@@ -5,17 +5,30 @@ using SportHub.API.Enums;
 
 namespace SportHub.API.Services;
 
-public sealed class BookingRequestException(int statusCode, string message, decimal? currentTotal = null) : Exception(message)
+public sealed class BookingRequestException(int statusCode, string message, decimal? currentTotal = null, int? pendingBookingId = null) : Exception(message)
 {
     public int StatusCode { get; } = statusCode;
     public decimal? CurrentTotal { get; } = currentTotal;
+    public int? PendingBookingId { get; } = pendingBookingId;
 }
 
 public record PrivateBookingResult(CourtBookingReceipt Receipt, bool Replayed);
 
-public class PrivateBookingWriter(AppDbContext context, CourtUsageReader usage, CourtBookingStore store)
+public class PrivateBookingWriter(AppDbContext context, CourtUsageReader usage, CourtBookingStore store, PendingBookingPolicy? pendingPolicy = null)
 {
     private static readonly SemaphoreSlim[] CourtGates = Enumerable.Range(0, 256).Select(index => new SemaphoreSlim(1, 1)).ToArray();
+    private static readonly SemaphoreSlim[] UserGates = Enumerable.Range(0, 256).Select(index => new SemaphoreSlim(1, 1)).ToArray();
+    private readonly PendingBookingPolicy policy = pendingPolicy ?? PendingBookingPolicy.Default;
+
+    public static Task<SportHub.API.Entities.Booking?> FindPersonalHoldAsync(AppDbContext context, int userId, DateTime now) =>
+        context.Bookings.AsNoTracking().Where(booking => booking.UserId == userId
+            && (booking.CreatedByUserId == null || booking.CreatedByUserId == booking.UserId)
+            && booking.Status == BookingStatus.Pending && booking.HoldExpiresAtUtc > now
+            && !booking.Payments.Any(payment => payment.Status == PaymentStatus.Success))
+            .OrderByDescending(booking => booking.Id).FirstOrDefaultAsync();
+
+    public async Task<int?> CurrentPersonalHoldAsync(int userId) =>
+        (await FindPersonalHoldAsync(context, userId, policy.UtcNow))?.Id;
 
     public async Task<BookingQuote> QuoteAsync(int userId, CreateBookingRequest request)
     {
@@ -63,36 +76,55 @@ public class PrivateBookingWriter(AppDbContext context, CourtUsageReader usage, 
         if (createdByUserId.HasValue && !await context.Users.AnyAsync(user => user.Id == createdByUserId && user.Status == UserStatus.Active))
             throw new BookingRequestException(403, "Tai khoan lap phieu khong hoat dong.");
         var voucherCode = BookingVoucherPricing.Normalize(request.VoucherCode);
+        var personal = !createdByUserId.HasValue || createdByUserId.Value == userId;
+        var userGate = !context.Database.IsRelational() ? UserGates[userId % UserGates.Length] : null;
         var gate = context.Database.IsRelational() ? null : CourtGates[request.CourtId % CourtGates.Length];
-        if (gate != null) await gate.WaitAsync();
+        if (userGate != null) await userGate.WaitAsync();
         try
         {
-            await using var transaction = await CourtWriteLock.BeginAsync(context, request.CourtId);
-            var code = "SH" + request.RequestId.ToString("N");
-            var existing = await store.FindAsync(code);
-            if (existing != null)
+            if (gate != null) await gate.WaitAsync();
+            try
             {
-                if (existing.UserId != userId || (existing.CreatedByUserId ?? existing.UserId) != (createdByUserId ?? userId)
-                    || existing.CourtId != request.CourtId || existing.Date != request.Date
-                    || existing.Note != request.Note || existing.RequestVoucherCode != voucherCode
-                    || (request.ExpectedTotal.HasValue && existing.RequestTotalAmount != request.ExpectedTotal)
-                    || !existing.Slots.Order().SequenceEqual(request.TimeSlotIds.Order()))
-                    throw new BookingRequestException(409, "Ma yeu cau da duoc dung cho noi dung khac.");
-                return new(existing.Receipt, true);
+                // Lock the account before the court: requests from different tabs/courts
+                // must observe the hold committed by the preceding request, on any API instance.
+                await using var transaction = await CourtWriteLock.BeginAsync(context, request.CourtId, userId);
+                var code = "SH" + request.RequestId.ToString("N");
+                var existing = await store.FindAsync(code);
+                if (existing != null)
+                {
+                    if (existing.UserId != userId || (existing.CreatedByUserId ?? existing.UserId) != (createdByUserId ?? userId)
+                        || existing.CourtId != request.CourtId || existing.Date != request.Date
+                        || existing.Note != request.Note || existing.RequestVoucherCode != voucherCode
+                        || (request.ExpectedTotal.HasValue && existing.RequestTotalAmount != request.ExpectedTotal)
+                        || !existing.Slots.Order().SequenceEqual(request.TimeSlotIds.Order())
+                        || request.Phone != null && (SportHub.API.Helpers.ContactPhone.Normalize(request.Phone) == null
+                            || SportHub.API.Helpers.ContactPhone.Normalize(request.Phone) != existing.Receipt.ContactPhone))
+                        throw new BookingRequestException(409, "Ma yeu cau da duoc dung cho noi dung khac.");
+                    return new(existing.Receipt, true);
+                }
+                if (personal && await CurrentPersonalHoldAsync(userId) is int pendingId)
+                    throw new BookingRequestException(409, "Bạn có đơn đang chờ thanh toán. Vui lòng tiếp tục đơn hiện tại.", pendingBookingId: pendingId);
+                var profilePhone = await context.UserProfiles.AsNoTracking().Where(profile => profile.UserId == userId).Select(profile => profile.Phone).SingleOrDefaultAsync();
+                var contactPhone = SportHub.API.Helpers.ContactPhone.Normalize(profilePhone);
+                if (personal && contactPhone == null)
+                    throw new BookingRequestException(400, string.IsNullOrWhiteSpace(profilePhone) ? "Vui lòng nhập số điện thoại" : "Số điện thoại không hợp lệ");
+                if (request.Phone != null && (contactPhone == null || SportHub.API.Helpers.ContactPhone.Normalize(request.Phone) != contactPhone))
+                    throw new BookingRequestException(400, "Số điện thoại không hợp lệ hoặc đã thay đổi. Vui lòng kiểm tra và xác nhận lại.");
+                var slots = await ReadSlotsAsync(request);
+                var quote = await BookingVoucherPricing.QuoteAsync(context, slots.Sum(slot => slot.Price), voucherCode);
+                if (request.ExpectedTotal.HasValue && quote.TotalAmount != request.ExpectedTotal)
+                    throw new BookingRequestException(409, "Gia da thay doi. Hay tai lai va xac nhan gia moi.", quote.TotalAmount);
+                var receipt = createdByUserId.HasValue
+                    ? await store.CreateForCustomerAsync(userId, createdByUserId.Value, request.CourtId, request.Date, code, request.Note, slots, quote, contactPhone)
+                    : await store.CreateAsync(userId, request.CourtId, request.Date, code, request.Note, slots, quote, contactPhone);
+                if (transaction != null) await transaction.CommitAsync();
+                return new(receipt, false);
             }
-            var slots = await ReadSlotsAsync(request);
-            var quote = await BookingVoucherPricing.QuoteAsync(context, slots.Sum(slot => slot.Price), voucherCode);
-            if (request.ExpectedTotal.HasValue && quote.TotalAmount != request.ExpectedTotal)
-                throw new BookingRequestException(409, "Gia da thay doi. Hay tai lai va xac nhan gia moi.", quote.TotalAmount);
-            var receipt = createdByUserId.HasValue
-                ? await store.CreateForCustomerAsync(userId, createdByUserId.Value, request.CourtId, request.Date, code, request.Note, slots, quote)
-                : await store.CreateAsync(userId, request.CourtId, request.Date, code, request.Note, slots, quote);
-            if (transaction != null) await transaction.CommitAsync();
-            return new(receipt, false);
+            finally { gate?.Release(); }
         }
         finally
         {
-            gate?.Release();
+            userGate?.Release();
         }
     }
 }

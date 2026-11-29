@@ -1,3 +1,8 @@
+import { usePendingBooking } from '@/components/shared/use-pending-booking';
+import { BookingSummaryBar } from '@/components/shared/booking-summary-bar';
+import { useBookingContact } from '@/components/shared/use-booking-contact';
+import './booking-payment.css';
+import { rememberPendingBooking } from '@/services/pendingBookingRecovery';
 import { getDefaultCourtImage } from '@/services/venueService';
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
@@ -35,6 +40,9 @@ export default function UserBookingConfirmPage() {
   const [quoting, setQuoting] = useState(false);
   const quoteVersion = useRef(0);
   const quoteBusy = useRef(false);
+  const recovery = usePendingBooking(bookingState?.requestId);
+  const [expanded, setExpanded] = useState(false);
+  const contact = useBookingContact();
 
   const loadQuote = async voucherCode => {
     if (inFlight.current || attempt.current) return;
@@ -95,18 +103,23 @@ export default function UserBookingConfirmPage() {
   const amount = value => Number.isFinite(value) ? value.toLocaleString('vi-VN') + 'đ' : '—';
 
   const handlePayment = async () => {
-    if (inFlight.current || quoteBusy.current || !quote || slotConflict) return;
+    if (recovery.blocked || inFlight.current || quoteBusy.current || !quote || slotConflict || !contact.ready) return;
+    if (!contact.validatePhone()) return;
     inFlight.current = true;
     setSubmitting(true);
     setError('');
-    attempt.current ||= {
-      courtId: court.id, date: bookingState.date, timeSlotIds: selectedSlots.map(slot => slot.id),
-      requestId: requestId.current, expectedTotal: total, note, voucherCode: quote.voucherCode,
-    };
     try {
+      if (!attempt.current) {
+        const phone = await contact.savePhone();
+        attempt.current = {
+          courtId: court.id, date: bookingState.date, timeSlotIds: selectedSlots.map(slot => slot.id),
+          requestId: requestId.current, expectedTotal: total, note, voucherCode: quote.voucherCode, phone,
+        };
+      }
       const booking = await createPrivateBooking(attempt.current);
+      rememberPendingBooking(booking.id, bookingState?.requestId);
       navigate('/payment?bookingId=' + booking.id, {
-        replace: true,
+        replace: false,
         state: {
           court, venue, dateText, date: bookingState.date, selectedSlots,
           bookingId: booking.id, bookingCode: booking.bookingCode, bookingStatus: booking.status,
@@ -114,6 +127,18 @@ export default function UserBookingConfirmPage() {
         },
       });
     } catch (failure) {
+      const pendingId = failure.response?.data?.pendingBookingId;
+      if (Number.isSafeInteger(pendingId) && pendingId > 0) {
+        rememberPendingBooking(pendingId);
+        navigate('/payment?bookingId=' + pendingId);
+        return;
+      }
+      const message = failure.response?.data?.message || failure.message || '';
+      if (failure.response?.status === 400 && message.toLowerCase().includes('điện thoại')) {
+        attempt.current = null;
+        contact.rejectPhone(message);
+        return;
+      }
       setError(failure.response?.data?.message || failure.message || 'Không tạo được đơn. Vui lòng thử lại.');
       if (failure.response?.status >= 400 && failure.response.status < 500 && failure.response.status !== 409) {
         attempt.current = null;
@@ -136,8 +161,8 @@ export default function UserBookingConfirmPage() {
   };
 
   return (
-    <div className="py-8 bg-background">
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 space-y-6">
+    <div className="booking-confirm-page py-4 bg-background">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 space-y-3">
         <div>
           <div className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-0.5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-2">
             XÁC NHẬN ĐẶT SÂN
@@ -146,11 +171,11 @@ export default function UserBookingConfirmPage() {
           <p className="text-xs text-muted-foreground mt-0.5">Chúng tôi sẽ gửi xác nhận đặt sân qua thông tin này.</p>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           {/* Left Side: Contact Form & Booking Details */}
-          <div className="lg:col-span-7 space-y-6">
-            <Card className="rounded-2xl border-border bg-card shadow-xs">
-              <CardContent className="p-6 space-y-4">
+          <div className="lg:col-span-7 space-y-3">
+            <Card className="rounded-2xl border-border bg-card shadow-xs py-0">
+              <CardContent className="p-4 space-y-3">
                 <div className="space-y-1.5">
                   <Label className="text-xs font-semibold text-foreground">Họ và tên</Label>
                   <Input
@@ -161,20 +186,26 @@ export default function UserBookingConfirmPage() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold text-foreground">Số điện thoại</Label>
+                  <Label htmlFor="booking-phone" className="text-xs font-semibold text-foreground">Số điện thoại <span aria-hidden="true" className="text-destructive">*</span></Label>
                   <Input
-                    value={currentUser?.phone || 'Chưa cập nhật số điện thoại'}
-                    readOnly
-                    className="bg-muted text-sm font-semibold font-mono rounded-xl border-border"
+                    id="booking-phone" type="tel" autoComplete="tel" required maxLength={20} ref={contact.inputRef}
+                    value={contact.phone} disabled={!contact.ready || recovery.blocked || submitting || Boolean(attempt.current)}
+                    onChange={event => contact.changePhone(event.target.value)} onBlur={contact.touchPhone}
+                    aria-invalid={Boolean(contact.phoneIssue)} aria-describedby="booking-phone-help booking-phone-error"
+                    placeholder="Nhập số điện thoại"
+                    className="text-sm font-semibold font-mono rounded-xl border-border"
                   />
+                  <p id="booking-phone-error" role={contact.phoneIssue ? 'alert' : undefined} className="text-xs text-destructive">{contact.phoneIssue}</p>
+                  <p id="booking-phone-help" className="text-xs text-muted-foreground">Khi xác nhận đặt sân, số điện thoại sẽ được lưu vào hồ sơ và dùng để liên hệ về đơn này.</p>
+                  {contact.loadError && <p role="alert" className="text-xs text-destructive">{contact.loadError}</p>}
                 </div>
 
                 <div className="space-y-1.5">
                   <Label className="text-xs font-semibold text-foreground">Ghi chú (không bắt buộc)</Label>
                   <textarea
-                    rows={3}
+                    rows={2}
                     maxLength={500}
-                    disabled={submitting || !!attempt.current}
+                    disabled={recovery.blocked || submitting || !!attempt.current}
                     placeholder="Ví dụ: Cần hỗ trợ thêm, yêu cầu đặc biệt..."
                     className="w-full rounded-xl border border-border bg-card p-3 text-xs focus:outline-none focus:ring-1 focus:ring-foreground"
                     value={note}
@@ -186,8 +217,8 @@ export default function UserBookingConfirmPage() {
             </Card>
 
             {/* Chi tiết đặt sân Table */}
-            <Card className="rounded-2xl border-border bg-card shadow-xs overflow-hidden">
-              <CardContent className="p-6 space-y-4">
+            <Card className="rounded-2xl border-border bg-card shadow-xs py-0 overflow-hidden">
+              <CardContent className="p-4 space-y-3">
                 <h3 className="font-bold text-sm text-foreground">Chi tiết đặt sân</h3>
 
                 <div className="overflow-x-auto">
@@ -202,7 +233,7 @@ export default function UserBookingConfirmPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border">
-                      {selectedSlots.map((slot, idx) => (
+                      {(expanded ? selectedSlots : selectedSlots.slice(0, 2)).map((slot, idx) => (
                         <tr key={slot.id || idx}>
                           <td className="py-3 px-3 font-semibold">{idx + 1}</td>
                           <td className="py-3 px-3">
@@ -224,15 +255,16 @@ export default function UserBookingConfirmPage() {
                   </table>
                 </div>
 
-                <p className="pt-4 border-t border-border text-xs text-muted-foreground">Đặt trọn khung giờ theo bảng giá sân. Voucher và tổng tiền do server kiểm tra lại khi tạo đơn.</p>
+                {selectedSlots.length > 2 && <Button variant="outline" onClick={() => setExpanded(value => !value)} aria-expanded={expanded}>{expanded ? 'Thu gọn chi tiết' : `Xem tất cả ${selectedSlots.length} khung giờ`}</Button>}
+                <p className="pt-2 border-t border-border text-xs text-muted-foreground">Đặt trọn khung giờ theo bảng giá sân. Voucher và tổng tiền do server kiểm tra lại khi tạo đơn.</p>
               </CardContent>
             </Card>
           </div>
 
           {/* Right Side: Order Summary Card */}
-          <div className="lg:col-span-5 space-y-6">
-            <Card className="rounded-2xl border-border bg-card shadow-xs">
-              <CardContent className="p-6 space-y-4">
+          <div className="lg:col-span-5 space-y-3 lg:sticky lg:top-20 self-start">
+            <Card className="rounded-2xl border-border bg-card shadow-xs py-0">
+              <CardContent className="p-4 space-y-3">
                 <h3 className="font-bold text-base text-foreground">Tóm tắt đơn hàng</h3>
 
                 <div className="flex items-center gap-3 pb-4 border-b border-border">
@@ -258,7 +290,7 @@ export default function UserBookingConfirmPage() {
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">🕒 Khung giờ</span>
                     <span className="font-bold text-foreground font-mono">
-                      {selectedSlots.map((s) => `${s.start}-${s.end}`).join(', ')} ({selectedSlots.length} khung giờ)
+                      {selectedSlots.length > 2 ? `${selectedSlots.length} khung giờ · xem chi tiết` : selectedSlots.map((s) => `${s.start}-${s.end}`).join(', ')}
                     </span>
                   </div>
                   <div className="flex justify-between">
@@ -269,13 +301,13 @@ export default function UserBookingConfirmPage() {
 
                 <div className="border-t border-border pt-3 space-y-2">
                   <Label htmlFor="voucherCode">Mã giảm giá</Label>
-                  <Input id="voucherCode" value={voucherInput} maxLength={50}
-                    disabled={submitting || quoting || Boolean(attempt.current)}
+                  <div className="flex flex-wrap gap-2">
+                  <Input className="min-w-0 flex-1 basis-32" id="voucherCode" value={voucherInput} maxLength={50}
+                    disabled={recovery.blocked || submitting || quoting || Boolean(attempt.current)}
                     onChange={event => setVoucherInput(event.target.value)} />
-                  <div className="flex gap-2">
-                    <Button variant="outline" disabled={submitting || quoting || Boolean(attempt.current)}
+                    <Button variant="outline" disabled={recovery.blocked || submitting || quoting || Boolean(attempt.current)}
                       onClick={() => loadQuote(voucherInput)}>Áp dụng mã</Button>
-                    <Button variant="outline" disabled={submitting || quoting || Boolean(attempt.current)}
+                    <Button variant="outline" disabled={recovery.blocked || submitting || quoting || Boolean(attempt.current)}
                       onClick={() => { setVoucherInput(''); return loadQuote(null); }}>Bỏ mã</Button>
                   </div>
                   <p className="text-xs text-muted-foreground">
@@ -311,7 +343,7 @@ export default function UserBookingConfirmPage() {
                   </Button>
                 )}
                 <Button
-                  disabled={submitting || quoting || !quote || slotConflict}
+                  disabled={recovery.blocked || submitting || quoting || !quote || slotConflict || !contact.ready}
                   onClick={handlePayment}
                   className="w-full font-bold h-11 text-sm shadow-xs mt-2 rounded-full bg-foreground text-background hover:bg-foreground/90 cursor-pointer transition-all hover:scale-[1.01] active:scale-[0.99]"
                 >
@@ -330,6 +362,9 @@ export default function UserBookingConfirmPage() {
             </Card>
           </div>
         </div>
+        {(recovery.pending || recovery.consumed || recovery.loading || recovery.error) && <BookingSummaryBar
+          recovery={recovery} courtName={court.name} dateText={dateText} timeText="Chọn khung giờ mới" total={0} canContinue
+          onContinue={() => navigate(`/court-booking/${court.id}?date=${bookingState.date}`, { state: { date: bookingState.date, resetSelection: true } })} />}
       </div>
     </div>
   );

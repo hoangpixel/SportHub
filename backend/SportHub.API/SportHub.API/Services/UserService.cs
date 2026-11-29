@@ -274,6 +274,7 @@ namespace SportHub.API.Services
         public async Task<UserMeResponse?> UpdateProfileAsync(int userId, UpdateProfileRequest request)
         {
             RequestValidation.Validate(request);
+            var phone = string.IsNullOrWhiteSpace(request.Phone) ? null : ContactPhone.Require(request.Phone);
             var user = await _userRepository.GetByIdAsync(userId);
             if (user == null) return null;
 
@@ -287,7 +288,7 @@ namespace SportHub.API.Services
             }
 
             user.Profile.FullName = request.FullName?.Trim();
-            user.Profile.Phone = request.Phone?.Trim();
+            user.Profile.Phone = phone;
             user.Profile.Gender = request.Gender?.Trim();
             user.Profile.DateOfBirth = request.DateOfBirth;
             if (!string.IsNullOrWhiteSpace(request.AvatarUrl))

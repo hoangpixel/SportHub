@@ -377,12 +377,154 @@ public class PrivateBookingTests
         Assert.StartsWith("sporthub_uc07_verify_", new MySqlConnectionStringBuilder(connection).Database);
         await using var fixture = await Fixture.CreateAsync(connection);
         await CheckPricesAsync(fixture, false);
+        await CancelFixtureHoldsAsync(fixture);
         fixture.Date = fixture.Date.AddDays(7);
         await CheckPricesAsync(fixture, true);
+        await CancelFixtureHoldsAsync(fixture);
         fixture.Date = fixture.Date.AddDays(7);
         await CheckRaceAsync(fixture);
+        await CancelFixtureHoldsAsync(fixture);
         fixture.Date = fixture.Date.AddDays(7);
         await CheckReplayAsync(fixture);
+    }
+
+    private static async Task CancelFixtureHoldsAsync(Fixture fixture)
+    {
+        await using var db = fixture.Context();
+        var holds = await db.Bookings.Where(b => (b.UserId == fixture.FirstUserId || b.UserId == fixture.SecondUserId)
+            && b.Status == BookingStatus.Pending).ToListAsync();
+        foreach (var hold in holds) await new PendingBookingService(db, PendingBookingPolicy.Default).CancelAsync(hold.UserId, hold.Id);
+    }
+
+    [Fact]
+    public async Task SameAccountRacingDifferentCourtsHasOneHoldAndCanBookAfterCancelAndExpiry()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await CheckAccountHoldRaceAsync(fixture);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("123")]
+    public async Task PersonalBookingRequiresAValidProfilePhone(string? phone)
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await using var db = fixture.Context();
+        (await db.UserProfiles.SingleAsync(p => p.UserId == fixture.FirstUserId)).Phone = phone; await db.SaveChangesAsync();
+        var writer = new PrivateBookingWriter(db, new FakeExternalUsage(db), new(db));
+        var failure = await Assert.ThrowsAsync<BookingRequestException>(() => writer.CreateAsync(fixture.FirstUserId, fixture.Request()));
+        Assert.Equal(400, failure.StatusCode); Assert.Empty(await db.Bookings.ToListAsync());
+    }
+
+    [Fact]
+    public async Task ContactPhoneMatchesValidatedProfileAndIsSnapshottedOnTheBooking()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await using var db = fixture.Context();
+        var writer = new PrivateBookingWriter(db, new FakeExternalUsage(db), new(db));
+        var request = fixture.Request(); request.Phone = "0911111111";
+        Assert.Equal(400, (await Assert.ThrowsAsync<BookingRequestException>(() => writer.CreateAsync(fixture.FirstUserId, request))).StatusCode);
+        request.Phone = "";
+        Assert.Equal(400, (await Assert.ThrowsAsync<BookingRequestException>(() => writer.CreateAsync(fixture.FirstUserId, request))).StatusCode);
+        request.Phone = "+84 901 234 567";
+        var created = await writer.CreateAsync(fixture.FirstUserId, request);
+        Assert.Equal("0901234567", created.Receipt.ContactPhone);
+        var profile = await db.UserProfiles.SingleAsync(p => p.UserId == fixture.FirstUserId); profile.Phone = "0911111111"; await db.SaveChangesAsync();
+        Assert.Equal("0901234567", (await db.Bookings.SingleAsync()).ContactPhone);
+        var adminList = Assert.IsType<OkObjectResult>(await AdminController(db, fixture.FirstUserId).List(DateOnly.FromDateTime(fixture.Date), DateOnly.FromDateTime(fixture.Date), null, CancellationToken.None));
+        Assert.Equal("0901234567", JsonSerializer.SerializeToElement(adminList.Value).GetProperty("Items")[0].GetProperty("Customer").GetProperty("Phone").GetString());
+        Assert.Equal(created.Receipt.Id, (await writer.CreateAsync(fixture.FirstUserId, request)).Receipt.Id);
+        request.Phone = profile.Phone;
+        Assert.Equal(409, (await Assert.ThrowsAsync<BookingRequestException>(() => writer.CreateAsync(fixture.FirstUserId, request))).StatusCode);
+    }
+
+    [Fact]
+    public async Task CurrentHoldEndpointUsesAuthenticatedOwnerAndCreateConflictReturnsItsId()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var created = await fixture.SubmitAsync(false, fixture.FirstUserId, fixture.Request());
+        await using var db = fixture.Context();
+        var usage = new FakeExternalUsage(db);
+        var writer = new PrivateBookingWriter(db, usage, new(db));
+        BookingController Controller(int userId) => new(new BookingService(db, usage, writer), writer)
+        {
+            ControllerContext = new() { HttpContext = new DefaultHttpContext { User = new(new ClaimsIdentity(
+                [new Claim(ClaimTypes.NameIdentifier, userId.ToString())], "test")) } }
+        };
+        var own = Assert.IsType<OkObjectResult>(await Controller(fixture.FirstUserId).CurrentPersonalHold());
+        Assert.Equal(created.Id, JsonSerializer.SerializeToElement(own.Value).GetProperty("bookingId").GetInt32());
+        var other = Assert.IsType<OkObjectResult>(await Controller(fixture.SecondUserId).CurrentPersonalHold());
+        Assert.Equal(JsonValueKind.Null, JsonSerializer.SerializeToElement(other.Value).GetProperty("bookingId").ValueKind);
+        var conflict = Assert.IsType<ObjectResult>(await Controller(fixture.FirstUserId).CreateBooking(fixture.Request()));
+        Assert.Equal(409, conflict.StatusCode);
+        Assert.Equal(created.Id, JsonSerializer.SerializeToElement(conflict.Value).GetProperty("pendingBookingId").GetInt32());
+        var selfCreated = await Assert.ThrowsAsync<BookingRequestException>(() => writer.CreateAsync(fixture.FirstUserId, fixture.Request(), fixture.FirstUserId));
+        Assert.Equal(created.Id, selfCreated.PendingBookingId);
+        Assert.Equal(1, await db.Bookings.CountAsync());
+    }
+
+    [PrivateBookingMySqlFact]
+    public async Task MySqlSameAccountDifferentCourtsSerializesAcrossIndependentContexts()
+    {
+        var connection = Environment.GetEnvironmentVariable("SPORTHUB_UC07_TEST_MYSQL")!;
+        Assert.StartsWith("sporthub_uc07_verify_", new MySqlConnectionStringBuilder(connection).Database);
+        await using var fixture = await Fixture.CreateAsync(connection, ensureSchema: true);
+        await CheckAccountHoldRaceAsync(fixture);
+    }
+
+    private static async Task CheckAccountHoldRaceAsync(Fixture fixture)
+    {
+        int otherCourtId;
+        await using (var seed = fixture.Context())
+        {
+            var source = await seed.Courts.SingleAsync(c => c.Id == fixture.CourtId);
+            var second = new Court { Name = "Account hold court 2", VenueId = source.VenueId, SportId = source.SportId };
+            seed.Courts.Add(second);
+            var schedules = await seed.CourtSchedules.Where(s => s.CourtId == fixture.CourtId).AsNoTracking().ToListAsync();
+            foreach (var schedule in schedules) seed.CourtSchedules.Add(new() { Court = second, DayOfWeek = schedule.DayOfWeek,
+                OpenTime = schedule.OpenTime, CloseTime = schedule.CloseTime });
+            var prices = await seed.CourtPrices.Where(p => p.CourtId == fixture.CourtId).AsNoTracking().ToListAsync();
+            foreach (var price in prices) seed.CourtPrices.Add(new() { Court = second, TimeSlotId = price.TimeSlotId, Price = price.Price,
+                DayOfWeek = price.DayOfWeek });
+            await seed.SaveChangesAsync(); otherCourtId = second.Id;
+        }
+        var a = fixture.Request(); var b = fixture.Request(); b.CourtId = otherCourtId;
+        async Task<(bool Created, int Id)> Submit(CreateBookingRequest request)
+        {
+            await using var db = fixture.Context();
+            // Real booking reads/transactions, only external match sources are stubbed.
+            CourtUsageReader usage = new FakeExternalUsage(db);
+            var writer = new PrivateBookingWriter(db, usage, new(db));
+            try { return (true, (await writer.CreateAsync(fixture.FirstUserId, request)).Receipt.Id); }
+            catch (BookingRequestException error) when (error.PendingBookingId.HasValue)
+            { Assert.Equal(409, error.StatusCode); return (false, error.PendingBookingId.Value); }
+        }
+        var results = await Task.WhenAll(Submit(a), Submit(b));
+        Assert.Single(results, r => r.Created);
+        Assert.Equal(results[0].Id, results[1].Id);
+        await using (var check = fixture.Context())
+        {
+            Assert.Equal(1, await check.Bookings.CountAsync());
+            Assert.Equal("0901234567", (await check.Bookings.SingleAsync()).ContactPhone);
+            var writer = new PrivateBookingWriter(check, new FakeExternalUsage(check), new(check));
+            Assert.Equal(results[0].Id, await writer.CurrentPersonalHoldAsync(fixture.FirstUserId));
+            Assert.Null(await writer.CurrentPersonalHoldAsync(fixture.SecondUserId));
+            await new PendingBookingService(check, PendingBookingPolicy.Default).CancelAsync(fixture.FirstUserId, results[0].Id);
+            Assert.Null(await writer.CurrentPersonalHoldAsync(fixture.FirstUserId));
+            var history = await new PrivateBookingReviewService(check, new BookingLifecycleService(check)).GetBookingAsync(fixture.FirstUserId, results[0].Id);
+            Assert.NotEmpty(history.Slots);
+            Assert.Equal(fixture.Date, history.Slots[0].Date);
+            Assert.Contains(history.Slots[0].CourtId, new[] { fixture.CourtId, otherCourtId });
+        }
+        var next = fixture.Request(); next.CourtId = otherCourtId;
+        var afterCancel = await Submit(next); Assert.True(afterCancel.Created);
+        await using (var expire = fixture.Context())
+        {
+            var booking = await expire.Bookings.SingleAsync(x => x.Id == afterCancel.Id);
+            booking.HoldExpiresAtUtc = DateTime.UtcNow.AddMinutes(-1); await expire.SaveChangesAsync();
+        }
+        var afterExpiry = await Submit(fixture.Request()); Assert.True(afterExpiry.Created);
+        Assert.NotEqual(afterCancel.Id, afterExpiry.Id);
     }
 
     private static async Task CheckPricesAsync(Fixture fixture, bool venueApi)
@@ -607,6 +749,7 @@ public class PrivateBookingTests
 
     private sealed class Fixture(DbContextOptions<AppDbContext> options, bool relational) : IAsyncDisposable
     {
+        private bool ownsSchema;
         public DateTime Date { get; set; } = CourtUsageReader.LocalNow.Date.AddDays(2);
         public int CourtId { get; private set; }
         public int FirstUserId { get; private set; }
@@ -617,16 +760,17 @@ public class PrivateBookingTests
         {
             CourtId = CourtId, Date = Date, TimeSlotIds = [.. SlotIds], RequestId = key ?? Guid.NewGuid(), ExpectedTotal = 390m
         };
-        public static async Task<Fixture> CreateAsync(string? connection = null)
+        public static async Task<Fixture> CreateAsync(string? connection = null, bool ensureSchema = false)
         {
             var builder = new DbContextOptionsBuilder<AppDbContext>();
             if (connection == null) builder.UseInMemoryDatabase(Guid.NewGuid().ToString()); else builder.UseMySQL(connection);
             var fixture = new Fixture(builder.Options, connection != null);
             await using var context = fixture.Context();
-            if (connection != null) Assert.Empty(await context.Database.GetPendingMigrationsAsync());
+            if (connection != null && ensureSchema) fixture.ownsSchema = await context.Database.EnsureCreatedAsync();
+            else if (connection != null) Assert.Empty(await context.Database.GetPendingMigrationsAsync());
             var suffix = Guid.NewGuid().ToString("N");
-            var owner = new User { Username = "uc07_owner_" + suffix, Email = suffix + "@owner.test" };
-            var customer = new User { Username = "uc07_customer_" + suffix, Email = suffix + "@customer.test" };
+            var owner = new User { Username = "uc07_owner_" + suffix, Email = suffix + "@owner.test", Profile = new() { Phone = "0901234567" } };
+            var customer = new User { Username = "uc07_customer_" + suffix, Email = suffix + "@customer.test", Profile = new() { Phone = "0912345678" } };
             var sport = new Sport { Name = "UC07_" + suffix };
             var venue = new Venue { Owner = owner, Name = "UC07", Address = "Test" };
             var court = new Court { Venue = venue, Sport = sport, Name = "UC07" };
@@ -662,7 +806,7 @@ public class PrivateBookingTests
             {
                 User = new(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, userId.ToString())], "test"))
             } };
-            var action = venueApi ? await ((CourtReservationsController)controller).Reserve(CourtId, new()
+            var action = venueApi ? await ((CourtReservationsController)controller).Reserve(request.CourtId, new()
             {
                 Date = request.Date, TimeSlotIds = request.TimeSlotIds, ExpectedTotal = request.ExpectedTotal ?? 0,
                 RequestId = request.RequestId, Note = request.Note
@@ -675,7 +819,13 @@ public class PrivateBookingTests
                 _ => (result.StatusCode ?? 500, 0, 0)
             };
         }
-        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        public async ValueTask DisposeAsync()
+        {
+            if (!ownsSchema) return;
+            await using var context = Context();
+            Assert.StartsWith("sporthub_uc07_verify_", context.Database.GetDbConnection().Database);
+            await context.Database.EnsureDeletedAsync();
+        }
     }
 }
 

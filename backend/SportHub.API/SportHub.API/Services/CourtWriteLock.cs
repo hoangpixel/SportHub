@@ -6,12 +6,15 @@ namespace SportHub.API.Services;
 
 public static class CourtWriteLock
 {
-    public static async Task<IDbContextTransaction?> BeginAsync(AppDbContext context, int courtId)
+    public static async Task<IDbContextTransaction?> BeginAsync(AppDbContext context, int courtId, int? personalUserId = null)
     {
         if (!context.Database.IsRelational()) return null;
-        var transaction = await context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+        var transaction = await context.Database.BeginTransactionAsync(personalUserId.HasValue
+            ? System.Data.IsolationLevel.ReadCommitted : System.Data.IsolationLevel.Serializable);
         try
         {
+            if (personalUserId.HasValue)
+                await context.Users.FromSqlInterpolated($"SELECT * FROM Users WHERE Id = {personalUserId.Value} FOR UPDATE").AsNoTracking().ToListAsync();
             await context.Courts.FromSqlInterpolated($"SELECT * FROM courts WHERE id = {courtId} FOR UPDATE").AsNoTracking().ToListAsync();
             return transaction;
         }
