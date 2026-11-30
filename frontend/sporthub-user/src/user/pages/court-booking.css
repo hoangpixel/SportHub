@@ -45,6 +45,10 @@
   background: var(--cell-free-hover);
 }
 
+.court-booking-page .booking-timeline-cell[data-peak='true'][data-state='available']:not(:disabled) {
+  background: var(--schedule-peak-bg);
+}
+
 .court-booking-page .booking-timeline-cell[data-state='selected'] {
   background: #059669;
   color: #fff;

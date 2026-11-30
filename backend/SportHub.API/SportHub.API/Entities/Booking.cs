@@ -14,6 +14,8 @@ namespace SportHub.API.Entities
 
         public string? BookingCode { get; set; }
         public string? Note { get; set; }
+        [System.ComponentModel.DataAnnotations.MaxLength(20)]
+        public string? ContactPhone { get; set; }
         public int? VoucherId { get; set; }
         public Voucher? Voucher { get; set; }
         public string? VoucherCode { get; set; }

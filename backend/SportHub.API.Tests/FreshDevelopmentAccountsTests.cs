@@ -123,14 +123,12 @@ public sealed class FreshDevelopmentAccountsTests
     [Fact]
     public void FreshnessRequiresEveryBusinessTableIncludingSupplementalTablesToBeEmpty()
     {
-        var tables = Tables(); Assert.Equal(51, tables.Length);
+        var tables = Tables(); Assert.Equal(58, tables.Length);
         Assert.DoesNotContain(tables, string.IsNullOrWhiteSpace);
         var counts = tables.Except(["Roles", "Permissions", "RolePermissions", "__EFMigrationsHistory"], StringComparer.OrdinalIgnoreCase)
             .ToDictionary(t => t, _ => 0L, StringComparer.OrdinalIgnoreCase);
         FreshDevelopmentAccountsInitializer.RequireFresh(tables, counts);
-        foreach (var table in new[] { "Users", "UserProfiles", "UserRoles", "Sports", "UserSportRanks", "RankSeasons", "Teams", "tournaments", "matches", "booking_match_occupancy", "Bookings", "Payments", "PayOSWebhookEvents", "BookingRefunds", "Conversations",
-            "UserAuthProviders", "PasswordResetChallenges", "PasswordResetRateBuckets",
-            "SupportContactGrants", "SupportConversationEvents", "SupportNotificationOutbox", "SupportNotificationDeliveries" })
+        foreach (var table in counts.Keys.ToArray())
         {
             counts[table] = 1;
             Assert.Throws<InvalidOperationException>(() => FreshDevelopmentAccountsInitializer.RequireFresh(tables, counts));
@@ -138,6 +136,38 @@ public sealed class FreshDevelopmentAccountsTests
         }
         counts.Remove("Users");
         Assert.Throws<InvalidOperationException>(() => FreshDevelopmentAccountsInitializer.RequireFresh(tables, counts));
+    }
+
+    [Fact]
+    public void OwnerContractTablesExactlyMatchTheActualMigrationAndMustAllBePresent()
+    {
+        var created = new SportHub.API.Migrations.AddOwnerContracts().UpOperations
+            .OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>()
+            .SelectMany(o => System.Text.RegularExpressions.Regex.Matches(o.Sql, @"(?i)\bCREATE\s+TABLE\s+([A-Za-z0-9_]+)")
+                .Cast<System.Text.RegularExpressions.Match>().Select(m => m.Groups[1].Value))
+            .Order(StringComparer.Ordinal).ToArray();
+        Assert.Equal(new[] { "owner_platform_contracts", "owner_staff_contracts", "platform_invoices",
+            "platform_payments", "platform_plans", "staff_payroll_periods", "staff_salary_payments" }, created);
+        var tables = Tables();
+        foreach (var table in created)
+        {
+            Assert.Single(tables, name => string.Equals(name, table, StringComparison.Ordinal));
+            var actual = tables.Where(name => name != table).Select(name => (name, "BASE TABLE", "InnoDB"));
+            Assert.Throws<InvalidOperationException>(() => FreshDevelopmentAccountsInitializer.RequireSchema(tables, actual));
+        }
+        FreshDevelopmentAccountsInitializer.RequireSchema(tables, tables.Select(name => (name, "BASE TABLE", "InnoDB")));
+    }
+
+    [Theory]
+    [InlineData("platform_plans")][InlineData("owner_platform_contracts")][InlineData("platform_invoices")]
+    [InlineData("platform_payments")][InlineData("owner_staff_contracts")][InlineData("staff_payroll_periods")]
+    [InlineData("staff_salary_payments")]
+    public void OwnerContractTablesDoNotBypassEngineOrTableTypeGuards(string table)
+    {
+        var tables = Tables();
+        foreach (var invalid in new[] { (Kind: "VIEW", Engine: ""), (Kind: "BASE TABLE", Engine: "MyISAM") })
+            Assert.Throws<InvalidOperationException>(() => FreshDevelopmentAccountsInitializer.RequireSchema(tables,
+                tables.Select(name => name == table ? (name, invalid.Kind, invalid.Engine) : (name, "BASE TABLE", "InnoDB"))));
     }
 
     [Fact]

@@ -1,5 +1,11 @@
 import axiosClient from '@/config/axiosClient';
 
+export const getLatestPublicReviews = async (take = 3) => {
+  const { data } = await axiosClient.get('/reviews/public', { params: { take } });
+  if (!Array.isArray(data)) throw new Error('Dữ liệu đánh giá không hợp lệ.');
+  return data.slice(0, Math.min(take, 10));
+};
+
 export const getCourtReviews = (courtId, skip = 0, take = 10) => axiosClient.get('/courts/' + courtId + '/reviews', { params: { skip, take } }).then(response => response.data);
 export const getManagedReviews = (skip = 0, take = 20, { venueId, courtId, rating } = {}) => axiosClient.get('/admin/reviews', {
   params: { skip, take, ...(venueId != null ? { venueId } : {}), ...(courtId != null ? { courtId } : {}), ...(rating != null ? { rating } : {}) },

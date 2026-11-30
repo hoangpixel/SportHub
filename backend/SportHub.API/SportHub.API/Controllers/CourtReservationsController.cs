@@ -46,7 +46,7 @@ public class CourtReservationsController(AppDbContext context, CourtUsageReader 
             return exception.StatusCode switch
             {
                 400 => BadRequest(new { message = exception.Message }),
-                409 => Conflict(new { message = exception.Message, currentTotal = exception.CurrentTotal }),
+                409 => Conflict(new { message = exception.Message, currentTotal = exception.CurrentTotal, pendingBookingId = exception.PendingBookingId }),
                 _ => StatusCode(exception.StatusCode, new { message = exception.Message })
             };
         }

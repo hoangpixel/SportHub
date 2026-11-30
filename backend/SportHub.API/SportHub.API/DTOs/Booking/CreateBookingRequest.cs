@@ -7,6 +7,8 @@ namespace SportHub.API.DTOs.Booking
         public decimal? ExpectedTotal { get; set; }
         public string? Note { get; set; }
         public string? VoucherCode { get; set; }
+        [System.ComponentModel.DataAnnotations.MaxLength(20)]
+        public string? Phone { get; set; }
 
         public DateTime Date { get; set; }
 

@@ -35,7 +35,7 @@ public sealed class RecurringBookingReadinessMySqlTests
         await using var context = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseMySQL(connection).Options);
         await context.Database.MigrateAsync();
         await PermissionSeeder.SeedAsync(context, await RoleSeeder.SeedAsync(context));
-        var customer = new User { Username = "weekly_customer", Email = "weekly_customer@example.test" };
+        var customer = new User { Username = "weekly_customer", Email = "weekly_customer@example.test", Profile = new() { Phone = "0901234567" } };
         var owner = new User { Username = "weekly_owner", Email = "weekly_owner@example.test" };
         var hasher = new PasswordHasher<User>();
         foreach (var user in new[] { customer, owner }) user.PasswordHash = hasher.HashPassword(user, "Weekly_Test_2026!");

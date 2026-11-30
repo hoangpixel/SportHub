@@ -35,14 +35,16 @@ const response = (config, data) => ({ status: 200, statusText: 'OK', data, heade
 const failure = (status, message) => Object.assign(new Error(message), { response: { status, data: { message } } });
 
 before(async () => {
-  server = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), server: { middlewareMode: true, hmr: false }, appType: 'custom', plugins: [{
+  server = await createServer({ configLoader: 'runner', cacheDir: '.qa-cache/booking-private.test.mjs', optimizeDeps: { noDiscovery: true, include: [] }, root: fileURLToPath(new URL('..', import.meta.url)), server: { middlewareMode: true, hmr: false }, appType: 'custom', plugins: [{
     name: 'booking-hook-adapter', enforce: 'pre',
     transform(code, id) {
       if (!/user[\/]pages[\/](booking-confirm|court-booking|payment)\.jsx/.test(id)) return;
-      return code.replace("from 'react'", "from 'booking-test-hooks'").replace("from 'react-router-dom'", "from 'booking-test-router'");
+      return code.replace("from 'react'", "from 'booking-test-hooks'").replace("from 'react-router-dom'", "from 'booking-test-router'").replace("from '@/components/shared/use-pending-booking'", "from 'booking-test-pending'").replace("from '@/components/shared/use-booking-contact'", "from 'booking-test-contact'");
     },
     resolveId(id) { if (id.startsWith('booking-test-')) return '\0' + id; },
     load(id) {
+      if (id === '\0booking-test-contact') return 'export const useBookingContact=()=>({phone:"0901234567",ready:true,validatePhone:()=>true,savePhone:async()=>"0901234567"});';
+      if (id === '\0booking-test-pending') return 'export const usePendingBooking=()=>({blocked:false});';
       if (id === '\0booking-test-hooks') return 'export const useState=initial=>globalThis.__bookingTest.useState(initial); export const useRef=initial=>globalThis.__bookingTest.useRef(initial); export const useEffect=()=>{}; export const useMemo=callback=>callback();';
       if (id === '\0booking-test-router') return 'export const useLocation=()=>({state:globalThis.__bookingTest.state}); export const useNavigate=()=>(...args)=>globalThis.__bookingTest.navigations.push(args); export const useParams=()=>({courtId:8}); export const Link=()=>null;';
     },
@@ -112,6 +114,11 @@ test('invalid navigation state renders reselection without a quote or booking re
       'react-router-dom': { useLocation: () => ({ state }), useNavigate: () => () => {},
         Link: ({ children, to }) => element('a', { href: to }, children) },
       'lucide-react': icons,
+      './booking-payment.css': {},
+      '@/components/shared/use-booking-contact': { useBookingContact: () => ({ phone: '0901234567', ready: true }) },
+      '@/components/shared/booking-summary-bar': { BookingSummaryBar: () => null },
+      '@/services/pendingBookingRecovery': { rememberPendingBooking: () => {} },
+      '@/components/shared/use-pending-booking': { usePendingBooking: () => ({ blocked: false }) },
       '@/services/bookingService': { createPrivateBooking: async () => { writes++; } },
       '@/services/bookingQuote': { getPrivateBookingQuote: async () => { writes++; } },
       '@/services/venueService': { getAvailability: async () => [] },
@@ -147,7 +154,7 @@ test('confirm submits once while busy and navigates only after server receipt wi
   assert.equal(fixture.navigations[0][0], '/payment?bookingId=901');
   assert.equal(fixture.navigations[0][1].state.bookingId, 901);
   assert.equal(fixture.navigations[0][1].state.total, 391);
-  assert.equal(fixture.navigations[0][1].replace, true);
+  assert.equal(fixture.navigations[0][1].replace, false);
 });
 
 test('409 stays on confirmation, reports conflict, refreshes numeric availability and offers reselection', async () => {

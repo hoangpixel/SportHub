@@ -18,7 +18,10 @@ public static class FreshDevelopmentAccountsInitializer
     public const string OptIn = "DemoAccounts:AutoSeedOnFreshDatabase";
     private static readonly string[] CatalogTables = ["Roles", "Permissions", "RolePermissions", "__EFMigrationsHistory"];
     private static readonly string[] SupplementalTables = ["tournaments", "tournament_rounds", "tournament_teams",
-        "tournament_team_members", "matches", "match_participants", "tournament_roster_nominations", "vouchers", "bookings", "booking_details", "booking_match_occupancy"];
+        "tournament_team_members", "matches", "match_participants", "tournament_roster_nominations", "vouchers", "bookings", "booking_details", "booking_match_occupancy",
+        // AddOwnerContracts owns these raw-SQL tables; they are absent from the EF entity model.
+        "platform_plans", "owner_platform_contracts", "platform_invoices", "platform_payments",
+        "owner_staff_contracts", "staff_payroll_periods", "staff_salary_payments"];
     private static readonly string[] WriteTables = ["Users", "UserProfiles", "UserRoles", "Roles", "Permissions", "RolePermissions"];
 
     public sealed record Target(string Database, uint Port, string Username,

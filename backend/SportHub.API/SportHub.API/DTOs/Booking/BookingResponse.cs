@@ -12,6 +12,7 @@ namespace SportHub.API.DTOs.Booking
         public string Status { get; set; } = string.Empty;
 
         public string? VoucherCode { get; set; }
+        public string? ContactPhone { get; set; }
         public DateTime? HoldExpiresAtUtc { get; set; }
         public int PriceRevision { get; set; }
 

@@ -1,4 +1,4 @@
-﻿import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import {
   Search,
@@ -30,6 +30,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { sports, tournaments } from '@/services/mock-data';
 import { apiError, getVenues, getDefaultVenueImage, getVenueActiveFacilityNames } from '@/services/venueService';
 import { cn } from '@/services/utils';
+import { venueReferencePrices } from '@/services/venue-reference-price.mjs';
+import { getLatestPublicReviews } from '@/services/reviewService';
 import AddressFilters from '@/components/shared/AddressFilters';
 import {
   ScrollReveal,
@@ -39,6 +41,7 @@ import {
   ScrollToTopButton
 } from '@/components/shared/ScrollReveal';
 import { OpenPlayMarquee } from '../components/OpenPlayMarquee';
+import { ReviewMarquee } from '../components/ReviewMarquee';
 import { VenueAreaMap } from '../components/venue-area-map';
 
 const heroBanners = [
@@ -71,6 +74,14 @@ export default function UserHomePage() {
   const [realVenues, setRealVenues] = useState([]);
   const [venueLoading, setVenueLoading] = useState(true);
   const [venueError, setVenueError] = useState('');
+  const [reviewState, setReviewState] = useState({ status: 'loading', items: [] });
+
+  useEffect(() => {
+    let active = true;
+    getLatestPublicReviews(10).then(items => { if (active) setReviewState({ status: 'success', items }); })
+      .catch(() => { if (active) setReviewState({ status: 'error', items: [] }); });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -86,8 +97,8 @@ export default function UserHomePage() {
             image: v.imageUrl || v.image || getDefaultVenueImage(),
             address: [v.address, v.ward, v.district, v.city].filter(Boolean).join(', ') || 'Chưa cập nhật địa chỉ',
             facilityList: getVenueActiveFacilityNames(v.id, v.description),
-            rating: null,
-            reviewCount: 0,
+            rating: v.averageRating,
+            reviewCount: v.publicReviewCount || 0,
           }))
         );
       })
@@ -271,6 +282,13 @@ export default function UserHomePage() {
         'Đá bóng khuya sau giờ làm ở công ty rất tiện. Quét mã VietQR chuyển khoản là xong, chủ sân tự nhận thông báo trên máy tính quầy lễ tân không cần đối soát phức tạp.',
     },
   ];
+
+  const displayedReviews = reviewState.status !== 'success' ? [] : reviewState.items.length
+    ? reviewState.items.map(review => ({ id: review.id, name: review.author || 'Người chơi SportHub',
+      avatar: review.avatarUrl || '/placeholder-user.jpg', rating: review.rating,
+      content: review.comment?.trim() || 'Người chơi chưa để lại nhận xét.',
+      role: [review.courtName, review.venueName].filter(Boolean).join(' · ') }))
+    : userTestimonials.map(review => ({ ...review, illustrative: true }));
 
   // Các câu hỏi người chơi thực tế quan tâm
   const faqs = [
@@ -522,13 +540,13 @@ export default function UserHomePage() {
       {/* 4. KÈO ĐẤU OPEN PLAY ĐANG CẦN NGƯỜI (Cộng đồng thật, sôi động) */}
       <OpenPlayMarquee />
 
-      {/* 5. CỤM SÂN ĐƯỢC ĐẶT NHIỀU NHẤT (Featured Venues with Staggered Entrance) */}
-      <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+      {/* Featured venues follow the catalogue order, not a booking-count ranking. */}
+      <section id="featured-venues" className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <ScrollReveal animation="fade-up" duration={650}>
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
             <div>
               <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
-                Cụm sân được đặt nhiều nhất
+                Cụm sân nổi bật
               </h2>
               <p className="text-xs sm:text-sm text-muted-foreground mt-1">
                 Mặt sân đạt chuẩn, đèn chiếu sáng tốt và tiện nghi đầy đủ được cộng đồng đánh giá cao
@@ -543,7 +561,7 @@ export default function UserHomePage() {
           </div>
         </ScrollReveal>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-x-6">
           {venueLoading && <p role="status">Đang tải cơ sở...</p>}
           {venueError && <p role="alert">{venueError}</p>}
           {!venueLoading && !venueError && featuredVenues.length === 0 && <p>Chưa có cơ sở.</p>}
@@ -553,13 +571,18 @@ export default function UserHomePage() {
               animation="fade-up-lg"
               delay={idx * 140}
               duration={700}
+              className="grid row-span-3 grid-rows-subgrid min-w-0 mb-6"
             >
-              <Card className="group overflow-hidden rounded-2xl border-border bg-card shadow-xs hover:border-foreground/30 hover:shadow-md transition-all duration-300 h-full flex flex-col justify-between hover:-translate-y-1">
-                <div>
+              <Card className="group overflow-hidden rounded-2xl border-border bg-card shadow-xs hover:border-foreground/30 hover:shadow-md transition-all duration-300 grid row-span-3 grid-rows-subgrid gap-0 py-0 min-w-0 hover:-translate-y-1">
+                <div className="min-w-0">
                   <Link to={'/venues/' + venue.id} className="relative block aspect-[16/10] overflow-hidden bg-muted">
                     <img
                       src={venue.image}
                       alt={venue.name}
+                      onError={event => {
+                        const fallback = new URL(getDefaultVenueImage(), window.location.origin).href;
+                        if (event.currentTarget.src !== fallback) event.currentTarget.src = fallback;
+                      }}
                       className="size-full object-cover transition-transform duration-500 group-hover:scale-108"
                     />
                     <div className="absolute top-3 left-3 bg-black/70 backdrop-blur-md rounded-full px-2.5 py-0.5 text-[10px] font-bold text-white border border-white/20">
@@ -567,7 +590,7 @@ export default function UserHomePage() {
                     </div>
                     <div className="absolute top-3 right-3 bg-black/70 backdrop-blur-md rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white flex items-center gap-1 border border-white/20">
                       <Star className="size-3 fill-warning text-warning-text" />
-                      <span>Chưa có đánh giá</span>
+                      <span>{venue.reviewCount > 0 && Number.isFinite(venue.rating) ? `${venue.rating.toLocaleString('vi-VN')} (${venue.reviewCount})` : 'Chưa có đánh giá'}</span>
                     </div>
                   </Link>
 
@@ -601,18 +624,18 @@ export default function UserHomePage() {
                 </div>
 
                 <div className="p-5 pt-0">
-                  <div className="flex items-center justify-between pt-3 border-t border-border text-xs">
-                    <div>
-                      <span className="text-muted-foreground text-[10px] uppercase font-semibold">Giá chỉ từ</span>
-                      <p className="text-foreground font-mono font-black text-base">Xem bảng giá theo khung giờ</p>
-                    </div>
-                    <Link
-                      to={'/venues/' + venue.id}
-                      className="inline-flex items-center justify-center h-9 px-4 rounded-full font-bold bg-foreground hover:bg-foreground/90 text-background text-xs transition-all whitespace-nowrap shadow-xs cursor-pointer hover:scale-105 active:scale-95"
-                    >
-                      Xem lịch trống
-                    </Link>
+                  <div className="min-w-0 pt-3 border-t border-border text-xs">
+                    <span className="text-muted-foreground text-[10px] uppercase font-semibold">Giá tham khảo</span>
+                    {venueReferencePrices(venue.priceRanges).map(price => <p key={price} className="text-foreground font-semibold text-sm leading-6 break-words">{price}</p>)}
                   </div>
+                </div>
+                <div className="px-5 pb-5">
+                  <Link
+                    to={'/venues/' + venue.id}
+                    className="inline-flex w-full items-center justify-center h-10 px-3 rounded-full font-bold bg-foreground hover:bg-foreground/90 text-background text-xs transition-all whitespace-nowrap shadow-xs cursor-pointer"
+                  >
+                    Xem lịch trống
+                  </Link>
                 </div>
               </Card>
             </ScrollReveal>
@@ -843,28 +866,30 @@ export default function UserHomePage() {
       </section>
 
       {/* 10. ĐÁNH GIÁ TỪ NGƯỜI CHƠI THẬT (Testimonials with Staggered Fade Up) */}
-      <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+      <section id="community-reviews" className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <ScrollReveal animation="fade-up" duration={600}>
           <div className="max-w-2xl mb-8">
             <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
               Chia sẻ từ người chơi thể thao
             </h2>
             <p className="text-xs sm:text-sm text-muted-foreground mt-1">
-              Hàng nghìn hội viên đặt sân và ghép kèo mỗi tuần trên toàn hệ thống
+              Những chia sẻ gần đây từ người chơi đã sử dụng sân.
             </p>
           </div>
         </ScrollReveal>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {userTestimonials.map((review, idx) => (
-            <ScrollReveal
-              key={review.name}
-              animation="fade-up"
-              delay={idx * 130}
-              duration={600}
+        {reviewState.status === 'loading' && <p role="status">Đang tải đánh giá…</p>}
+        {reviewState.status === 'error' && <p role="alert">Chưa tải được đánh giá. Vui lòng thử lại sau.</p>}
+        <ScrollReveal animation="fade-up" duration={600}>
+        <ReviewMarquee>
+          {displayedReviews.map(review => (
+            <div
+              key={review.id || review.name}
+              className="w-[calc(100vw-72px)] sm:w-[380px] lg:w-[390px] shrink-0"
             >
               <Card className="rounded-2xl border-border bg-card p-6 shadow-xs hover:border-foreground/30 hover:shadow-sm transition-all h-full flex flex-col justify-between hover:-translate-y-1">
                 <div className="space-y-3">
+                  {review.illustrative && <span className="text-[11px] font-semibold text-muted-foreground">Đánh giá minh họa</span>}
                   <div className="flex items-center gap-1 text-warning-text">
                     {[...Array(review.rating)].map((_, i) => (
                       <Star key={i} className="size-4 fill-warning text-warning-text" />
@@ -879,6 +904,7 @@ export default function UserHomePage() {
                   <img
                     src={review.avatar}
                     alt={review.name}
+                    onError={event => { event.currentTarget.onerror = null; event.currentTarget.src = '/placeholder-user.jpg'; }}
                     className="size-10 rounded-full object-cover border border-border"
                   />
                   <div className="text-xs">
@@ -887,9 +913,10 @@ export default function UserHomePage() {
                   </div>
                 </div>
               </Card>
-            </ScrollReveal>
+            </div>
           ))}
-        </div>
+        </ReviewMarquee>
+        </ScrollReveal>
       </section>
 
       {/* 11. CÂU HỎI THƯỜNG GẶP (FAQ with Typewriter Text for each question) */}

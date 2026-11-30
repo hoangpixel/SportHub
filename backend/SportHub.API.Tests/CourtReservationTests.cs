@@ -23,7 +23,7 @@ public sealed class CourtReservationTests : IDisposable
     public CourtReservationTests()
     {
         context = new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
-        context.Users.Add(new User { Id = 1, Username = "customer" });
+        context.Users.Add(new User { Id = 1, Username = "customer", Profile = new() { Phone = "0901234567" } });
         context.Venues.Add(new Venue { Id = 1, OwnerId = 2, Name = "Venue", Address = "A" });
         context.Courts.Add(new Court { Id = 1, VenueId = 1, SportId = 1, Name = "Court" });
         context.TimeSlots.Add(new TimeSlot { Id = 1, StartTime = TimeSpan.FromHours(8), EndTime = TimeSpan.FromHours(9) });
@@ -159,11 +159,11 @@ public sealed class CourtReservationTests : IDisposable
         public IReadOnlyList<CourtBaseSlotDto>? SavedSlots { get; private set; }
         public int Inserts { get; private set; }
         public override Task<ExistingCourtBooking?> FindAsync(string code) => Task.FromResult(existing);
-        public override Task<CourtBookingReceipt> CreateAsync(int userId, int courtId, DateTime date, string code, string? note, IReadOnlyList<CourtBaseSlotDto> slots, BookingQuote? quote = null)
+        public override Task<CourtBookingReceipt> CreateAsync(int userId, int courtId, DateTime date, string code, string? note, IReadOnlyList<CourtBaseSlotDto> slots, BookingQuote? quote = null, string? contactPhone = null)
         {
             Inserts++;
             SavedSlots = slots;
-            var receipt = new CourtBookingReceipt(1, code, "PENDING", slots.Sum(slot => slot.Price));
+            var receipt = new CourtBookingReceipt(1, code, "PENDING", slots.Sum(slot => slot.Price)) { ContactPhone = contactPhone };
             existing = new(receipt, userId, date, note, slots.Select(slot => slot.TimeSlotId).ToList(), courtId) { RequestVoucherCode = quote?.VoucherCode, RequestTotalAmount = receipt.TotalAmount };
             return Task.FromResult(receipt);
         }

@@ -37,6 +37,7 @@ public class VenuesController(AppDbContext context, CourtUsageReader usage) : Co
         if (!string.IsNullOrWhiteSpace(keyword)) query = query.Where(venue => venue.Name.Contains(keyword) || venue.Address.Contains(keyword));
         var result = await query.OrderBy(venue => venue.Name).Select(Summary).ToListAsync();
         await PopulatePublicReviewStatsAsync(result);
+        await VenueReferencePricing.PopulateAsync(context, result, CourtUsageReader.LocalNow.Date);
         return Ok(result);
     }
 
@@ -47,6 +48,7 @@ public class VenuesController(AppDbContext context, CourtUsageReader usage) : Co
         var venue = await context.Venues.Where(venue => venue.Id == id && venue.Status == "ACTIVE").Select(Summary).FirstOrDefaultAsync();
         if (venue == null) return NotFound();
         await PopulatePublicReviewStatsAsync([venue]);
+        await VenueReferencePricing.PopulateAsync(context, [venue], CourtUsageReader.LocalNow.Date);
         return Ok(venue);
     }
 

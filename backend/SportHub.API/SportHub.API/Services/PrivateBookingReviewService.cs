@@ -21,6 +21,7 @@ public sealed record PrivateBookingHistory(int Id, string? BookingCode, string S
     public bool CanCancel { get; init; }
     public int PriceRevision { get; init; }
     public string? CancellationReason { get; init; }
+    public string? ContactPhone { get; init; }
 }
 
 public sealed class PrivateBookingReviewService(AppDbContext context, BookingLifecycleService lifecycle, PendingBookingPolicy? pendingPolicy = null)
@@ -134,7 +135,7 @@ public sealed class PrivateBookingReviewService(AppDbContext context, BookingLif
             booking.Review == null ? null : Receipt(booking.Review, state.Slots.FirstOrDefault()?.CourtName, booking.BookingCode))
         { HoldExpiresAtUtc = booking.HoldExpiresAtUtc.HasValue ? DateTime.SpecifyKind(booking.HoldExpiresAtUtc.Value, DateTimeKind.Utc) : null,
           ServerNowUtc = policy.UtcNow, CanCancel = booking.Status == BookingStatus.Pending && !success && !policy.IsExpired(booking),
-          PriceRevision = booking.PriceRevision, CancellationReason = booking.CancellationReason };
+          PriceRevision = booking.PriceRevision, CancellationReason = booking.CancellationReason, ContactPhone = booking.ContactPhone };
     }
 
     private static PrivateReviewReceipt Receipt(Review review, string? courtName, string? bookingCode) =>

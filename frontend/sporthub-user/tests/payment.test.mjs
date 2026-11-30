@@ -24,7 +24,7 @@ async function loaded() { render(); await tick(); return render(); }
 const response = (config, data) => ({ status: 200, statusText: 'OK', data, headers: {}, config });
 
 before(async () => {
-  server = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), server: { middlewareMode: true, hmr: false }, appType: 'custom', plugins: [{
+  server = await createServer({ configLoader: 'runner', cacheDir: '.qa-cache/payment.test.mjs', optimizeDeps: { noDiscovery: true, include: [] }, root: fileURLToPath(new URL('..', import.meta.url)), server: { middlewareMode: true, hmr: false }, appType: 'custom', plugins: [{
     name: 'payment-hooks', enforce: 'pre',
     transform(code, id) {
       if (!/user[\/]pages[\/]payment\.jsx/.test(id)) return;
@@ -57,7 +57,7 @@ beforeEach(() => {
     const previous = fixture.effects[index];
     if (JSON.stringify(deps) !== JSON.stringify(previous?.deps)) { previous?.cleanup?.(); fixture.effects[index] = { deps, cleanup: callback() }; }
   };
-  fixture.details = { canCancel: true, slots: [{ detailId: 1, courtName: "Sân demo", venueName: "Cơ sở demo", date: "2026-11-29", startTime: "18:00:00", endTime: "19:30:00" }] };
+  fixture.details = { canCancel: true, slots: [{ detailId: 1, courtId: 2, courtName: "Sân demo", venueName: "Cơ sở demo", date: "2026-11-29", startTime: "18:00:00", endTime: "19:30:00" }] };
   globalThis.__paymentTest = fixture;
   globalThis.localStorage = { getItem: () => null };
   const storage = new Map(); globalThis.sessionStorage = { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) };
@@ -125,28 +125,27 @@ test('payment service rejects malformed server totals', async () => {
   await assert.rejects(service.loadBookingPayment(901), /hop le/);
 });
 
+test('public review callers keep the default of three and homepage can request ten', async () => {
+  const reviews = await server.ssrLoadModule('/src/services/reviewService.js');
+  client.defaults.adapter = async config => { fixture.calls.push(config); return response(config, Array.from({ length: 12 }, (_, id) => ({ id }))); };
+  assert.equal((await reviews.getLatestPublicReviews()).length, 3);
+  assert.equal(fixture.calls.at(-1).params.take, 3);
+  assert.equal((await reviews.getLatestPublicReviews(10)).length, 10);
+  assert.equal(fixture.calls.at(-1).params.take, 10);
+});
 
 
-test('voucher removal is quoted then explicitly confirmed with server revision and total', async () => {
-  await loaded();
-  const input = nodes(render(), node => node.props?.['aria-label'] === 'Voucher của đơn chờ')[0];
-  input.props.onChange({ target: { value: '' } });
-  const quote = { bookingId: 901, priceRevision: 4, subtotal: 390000, discount: 0, totalAmount: 390000, voucherCode: null };
-  client.defaults.adapter = async config => {
-    fixture.calls.push(config);
-    return response(config, config.url.endsWith('/quote') ? quote : { ...snapshot, ...quote });
-  };
-  await button(render(), 'Kiểm tra mã').props.onClick();
-  assert.equal(fixture.calls.filter(call => call.method === 'put').length, 0);
-  assert.ok(text(render()).includes('390.000đ'));
-  await button(render(), 'Áp dụng mã').props.onClick();
-  const update = fixture.calls.find(call => call.method === 'put');
-  assert.deepEqual(JSON.parse(update.data), { voucherCode: null, priceRevision: 4, expectedTotal: 390000 });
-  assert.ok(text(render()).includes('Đã cập nhật tổng tiền từ server'));
-  await button(render(), 'Tạo lần thanh toán mô phỏng').props.onClick();
-  const start = fixture.calls.find(call => call.url.endsWith('/attempts'));
-  assert.equal(JSON.parse(start.data).priceRevision, 4);
-  assert.equal(JSON.parse(start.data).expectedTotal, 390000);
+
+test('payment displays server voucher snapshot and never exposes voucher editing', async () => {
+  let tree = await loaded();
+  assert.ok(text(tree).includes('Voucher đã áp dụngPAY20'));
+  assert.equal(button(tree, 'Kiểm tra mã'), undefined);
+  assert.equal(nodes(tree, node => node.type === 'input').length, 0);
+  fixture.effects.forEach(effect => effect?.cleanup?.()); fixture.effects = [];
+  client.defaults.adapter = async config => response(config, { ...snapshot, voucherCode: null, discount: 0, totalAmount: 390000 });
+  tree = await loaded();
+  assert.ok(text(tree).includes('Voucher đã áp dụngKhông áp dụng'));
+  assert.ok(text(tree).includes('390.000đ'));
 });
 
 test('cancel posts once and reloads authoritative expired/cancelled state', async () => {
@@ -321,7 +320,7 @@ test('backend cancellation eligibility is required even for a pending booking', 
   fixture.details.canCancel = false;
   const tree = await loaded();
   assert.equal(button(tree, 'Hủy đơn đặt sân'), undefined);
-  assert.ok(button(tree, 'Kiểm tra mã'));
+  assert.equal(button(tree, 'Kiểm tra mã'), undefined);
 });
 
 test('cancellation failure keeps the confirmation open and does not claim cancellation', async () => {
@@ -338,7 +337,7 @@ test('cancellation failure keeps the confirmation open and does not claim cancel
   assert.equal(nodes(tree, n => n.props?.open === true).length, 1);
 });
 
-test('demo QR omits transfer amounts while normal payments retain their amount', async () => {
+test('QR displays transfer amount from API for both demo and normal payments', async () => {
   const { PayOSCheckout } = await server.ssrLoadModule('/src/components/shared/payos-checkout.jsx');
   const { createElement } = await import('react');
   const { renderToStaticMarkup } = await import('react-dom/server');
@@ -347,6 +346,6 @@ test('demo QR omits transfer amounts while normal payments retain their amount',
   const demo = renderQR(true);
   assert.ok(demo.includes('Quét mã để thanh toán'));
   assert.ok(demo.includes('Kiểm tra số tiền trong ứng dụng trước khi xác nhận'));
-  assert.ok(!demo.includes('2.000đ')); assert.ok(!demo.includes('Số tiền chuyển khoản thử'));
+  assert.ok(demo.includes('2.000đ')); assert.ok(!demo.includes('Số tiền chuyển khoản thử'));
   assert.ok(renderQR(false).includes('2.000đ'));
 });
