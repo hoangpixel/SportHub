@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using MySql.Data.MySqlClient;
 using SportHub.API.Data;
 using SportHub.API.DTOs;
 using SportHub.API.Entities;
@@ -189,6 +190,41 @@ public class VenuesController(AppDbContext context, CourtUsageReader usage) : Co
         venue.Status = isActive ? "ACTIVE" : "INACTIVE"; venue.UpdatedAt = DateTime.UtcNow;
         await context.SaveChangesAsync();
         if (transaction != null) await transaction.CommitAsync();
+        return NoContent();
+    }
+
+    [Authorize(Policy = Permissions.UpdateOwnVenue)]
+    [RequireOwnerEntitlement]
+    [HttpDelete("/api/owner/venues/{id:int}")]
+    public async Task<IActionResult> DeleteVenue(int id)
+    {
+        await using var transaction = context.Database.IsRelational()
+            ? await context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable) : null;
+        var venue = await context.Venues.Include(item => item.Courts)
+            .SingleOrDefaultAsync(item => item.Id == id);
+        if (venue is null) return NotFound();
+        if (!VenueAccess.CanManage(User, venue.OwnerId)) return Forbid();
+
+        foreach (var court in venue.Courts)
+        {
+            var history = await usage.HasCourtHistoryAsync(court.Id);
+            if (history is null) return StatusCode(503, new { message = CourtUsageReader.UnavailableMessage });
+            if (history.Value)
+                return Conflict(new { message = "Cơ sở có sân đã phát sinh dữ liệu đặt sân, thi đấu hoặc sử dụng nên không thể xóa." });
+        }
+
+        var assignments = await context.VenueStaffAssignments.Where(item => item.VenueId == id).ToListAsync();
+        context.VenueStaffAssignments.RemoveRange(assignments);
+        context.Venues.Remove(venue);
+        try
+        {
+            await context.SaveChangesAsync();
+            if (transaction is not null) await transaction.CommitAsync();
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is MySqlException { Number: 1451 })
+        {
+            return Conflict(new { message = "Cơ sở còn dữ liệu liên quan nên không thể xóa." });
+        }
         return NoContent();
     }
 
