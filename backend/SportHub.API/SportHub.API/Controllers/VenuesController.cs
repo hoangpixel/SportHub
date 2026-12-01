@@ -36,7 +36,7 @@ public class VenuesController(AppDbContext context, CourtUsageReader usage) : Co
         if (!string.IsNullOrWhiteSpace(ward)) query = query.Where(venue => venue.Ward == ward);
         if (!string.IsNullOrWhiteSpace(keyword)) query = query.Where(venue => venue.Name.Contains(keyword) || venue.Address.Contains(keyword));
         var result = await query.OrderBy(venue => venue.Name).Select(Summary).ToListAsync();
-        await PopulatePublicReviewStatsAsync(result);
+        await PopulatePublicReviewStatsAsync(context, result);
         await VenueReferencePricing.PopulateAsync(context, result, CourtUsageReader.LocalNow.Date);
         return Ok(result);
     }
@@ -47,12 +47,12 @@ public class VenuesController(AppDbContext context, CourtUsageReader usage) : Co
     {
         var venue = await context.Venues.Where(venue => venue.Id == id && venue.Status == "ACTIVE").Select(Summary).FirstOrDefaultAsync();
         if (venue == null) return NotFound();
-        await PopulatePublicReviewStatsAsync([venue]);
+        await PopulatePublicReviewStatsAsync(context, [venue]);
         await VenueReferencePricing.PopulateAsync(context, [venue], CourtUsageReader.LocalNow.Date);
         return Ok(venue);
     }
 
-    private async Task PopulatePublicReviewStatsAsync(IReadOnlyList<VenueDto> venues)
+    internal static async Task PopulatePublicReviewStatsAsync(AppDbContext context, IReadOnlyList<VenueDto> venues)
     {
         if (venues.Count == 0) return;
         var ids = venues.Select(venue => venue.Id).ToList();
@@ -88,7 +88,7 @@ public class VenuesController(AppDbContext context, CourtUsageReader usage) : Co
             query = query.Where(venue => venue.Owner!.Username.Contains(ownerSearch)
                 || venue.Owner.Profile != null && venue.Owner.Profile.FullName != null && venue.Owner.Profile.FullName.Contains(ownerSearch));
         var result = await query.OrderByDescending(venue => venue.Id).Select(Summary).ToListAsync();
-        await PopulatePublicReviewStatsAsync(result);
+        await PopulatePublicReviewStatsAsync(context, result);
         var ownerIds = result.Select(venue => venue.OwnerId).Distinct().ToList();
         var owners = await context.Users.Where(user => ownerIds.Contains(user.Id))
             .Select(user => new { user.Id, user.Username, Name = user.Profile == null ? null : user.Profile.FullName }).ToDictionaryAsync(user => user.Id);
@@ -99,6 +99,30 @@ public class VenuesController(AppDbContext context, CourtUsageReader usage) : Co
                 venue.OwnerName = owner.Name;
             }
         return Ok(result);
+    }
+
+    [Authorize(Policy = Permissions.ViewVenues)]
+    [HttpGet("/api/management/venues/{id:int}/reviews")]
+    public async Task<IActionResult> GetManagedVenueReviews(int id, int skip = 0, int take = 10)
+    {
+        try { VoucherAdminService.ValidatePage(skip, take); }
+        catch (BookingRequestException error) { return StatusCode(error.StatusCode, new { message = error.Message }); }
+
+        if (!VenueAccess.UserId(User).HasValue) return Forbid();
+        if (!await VenueAccess.OperationalVenues(context, User).AnyAsync(venue => venue.Id == id))
+            return NotFound();
+
+        var query = from review in context.Reviews.AsNoTracking()
+                    join court in context.Courts on review.CourtId equals court.Id
+                    where court.VenueId == id && !review.IsHidden
+                    orderby review.CreatedAt descending, review.Id descending
+                    select new
+                    {
+                        review.Id, review.Rating, review.Comment, CourtName = court.Name,
+                        CreatedAt = DateTime.SpecifyKind(review.CreatedAt, DateTimeKind.Utc),
+                        Author = review.User.Profile != null ? review.User.Profile.FullName ?? "Khách hàng" : "Khách hàng"
+                    };
+        return Ok(await query.Skip(skip).Take(take).ToListAsync());
     }
 
     [Authorize(Policy = Permissions.CreateVenue)]

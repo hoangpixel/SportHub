@@ -7,6 +7,8 @@ export const getLatestPublicReviews = async (take = 3) => {
 };
 
 export const getCourtReviews = (courtId, skip = 0, take = 10) => axiosClient.get('/courts/' + courtId + '/reviews', { params: { skip, take } }).then(response => response.data);
+export const getManagedVenueReviews = (venueId, skip, take, signal) =>
+  axiosClient.get(`/management/venues/${venueId}/reviews`, { params: { skip, take }, signal }).then(response => response.data);
 export const getManagedReviews = (skip = 0, take = 20, { venueId, courtId, rating } = {}) => axiosClient.get('/admin/reviews', {
   params: { skip, take, ...(venueId != null ? { venueId } : {}), ...(courtId != null ? { courtId } : {}), ...(rating != null ? { rating } : {}) },
 }).then(response => response.data);
