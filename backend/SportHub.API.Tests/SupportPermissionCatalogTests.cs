@@ -29,7 +29,7 @@ public sealed class SupportPermissionCatalogTests
         Assert.DoesNotContain(Permissions.ManageGeneralSupport, DefaultRolePermissions.Matrix[role]);
     }
     [Fact]
-    public void OriginalPermissionCodesAndAllRoleDefaultsAreByteForByteEquivalentAsSets()
+    public void OriginalPermissionCodesAndRoleDefaultsMatchBaselinePlusExplicitGrants()
     {
         // Baseline fingerprints from approved commit 8e602a2; no Git/process/config reads in tests.
         var oldCodes = Permissions.All.Except(new[] { Permissions.ViewGeneralSupport, Permissions.ManageGeneralSupport, Permissions.DeleteTournaments }).Order(StringComparer.Ordinal).ToArray();
@@ -37,8 +37,18 @@ public sealed class SupportPermissionCatalogTests
         Assert.Equal("E35345170D73140FA4DC39E6E843AA21BAFB582582624D5F760B5B08E762D52B", Hash(string.Join('\n', oldCodes)));
         // Pin the original defaults while separately requiring develop's explicit ADMIN=All policy.
         Assert.Equal(Permissions.All.Order(), DefaultRolePermissions.Matrix["ADMIN"].Order());
+        Assert.Contains(Permissions.ManageTournaments, DefaultRolePermissions.Matrix["OWNER"]);
         var additions = new[] { Permissions.ViewGeneralSupport, Permissions.ManageGeneralSupport, Permissions.DeleteTournaments, Permissions.ManageRankSeasons, Permissions.FinalizeRankSeasons };
-        var defaults = DefaultRolePermissions.Matrix.Select(kv => kv.Key + ":" + string.Join(',', (kv.Key == "ADMIN" ? kv.Value.Except(additions) : kv.Value).Order(StringComparer.Ordinal))).Order(StringComparer.Ordinal);
+        var defaults = DefaultRolePermissions.Matrix.Select(kv =>
+        {
+            var baseline = kv.Key switch
+            {
+                "ADMIN" => kv.Value.Except(additions),
+                "OWNER" => kv.Value.Where(permission => permission != Permissions.ManageTournaments),
+                _ => kv.Value
+            };
+            return kv.Key + ":" + string.Join(',', baseline.Order(StringComparer.Ordinal));
+        }).Order(StringComparer.Ordinal);
         Assert.Equal("A57AED3298B6C934EB379245E907E0134DA1ECA3E511F5911667566111CAAA53", Hash(string.Join('\n', defaults)));
         Assert.Equal(Permissions.All.Length, Permissions.All.Distinct(StringComparer.Ordinal).Count());
     }

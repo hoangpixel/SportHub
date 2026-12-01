@@ -12,7 +12,7 @@ public static class DefaultRolePermissions
             Permissions.RegisterTournament,Permissions.ViewMatches,Permissions.CreateReview,Permissions.ViewSupport],
         ["OWNER"]=[Permissions.ViewSports,Permissions.ViewVenues,Permissions.ViewCourts,Permissions.CreateBooking,
             Permissions.ViewOwnBookings,Permissions.ViewTeams,Permissions.CreateTeam,Permissions.ViewTournaments,
-            Permissions.RegisterTournament,Permissions.ViewMatches,Permissions.CreateReview,Permissions.ViewSupport,
+            Permissions.RegisterTournament,Permissions.ManageTournaments,Permissions.ViewMatches,Permissions.CreateReview,Permissions.ViewSupport,
             Permissions.ViewOwnerDashboard,Permissions.CreateVenue,Permissions.UpdateOwnVenue,Permissions.ManageOwnCourts,
             Permissions.OperateCourts,Permissions.ViewOwnerBookings],
         ["STAFF"]=[Permissions.OperateCourts,Permissions.ViewUsers,Permissions.ViewSports,Permissions.ViewVenues,
