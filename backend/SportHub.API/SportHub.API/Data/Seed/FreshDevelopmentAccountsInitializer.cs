@@ -9,10 +9,14 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using MySql.Data.MySqlClient;
 using SportHub.API.Entities;
+using SportHub.API.DTOs.Sport;
+using SportHub.API.Enums;
+using SportHub.API.Repositories;
+using SportHub.API.Services;
 
 namespace SportHub.API.Data.Seed;
 
-// Separate admission/journal from both legacy commands. No migration or business-data seed.
+// Separate admission/journal from both legacy commands. Fresh Development demo inventory only; no migrations.
 public static class FreshDevelopmentAccountsInitializer
 {
     public const string OptIn = "DemoAccounts:AutoSeedOnFreshDatabase";
@@ -22,7 +26,62 @@ public static class FreshDevelopmentAccountsInitializer
         // AddOwnerContracts owns these raw-SQL tables; they are absent from the EF entity model.
         "platform_plans", "owner_platform_contracts", "platform_invoices", "platform_payments",
         "owner_staff_contracts", "staff_payroll_periods", "staff_salary_payments"];
-    private static readonly string[] WriteTables = ["Users", "UserProfiles", "UserRoles", "Roles", "Permissions", "RolePermissions"];
+    private static readonly string[] WriteTables = ["Users", "UserProfiles", "UserRoles", "Roles", "Permissions", "RolePermissions", "Sports", "UserSportRanks"];
+    public static IReadOnlyList<string> DefaultSports { get; } = Array.AsReadOnly(new[]
+        { "Football", "Basketball", "Volleyball", "Badminton", "Tennis", "Pickleball" });
+
+    public static void RequireTriggers(IEnumerable<string> triggerTables)
+    {
+        var tables = triggerTables.ToArray();
+        if (tables.Any(table => WriteTables.Contains(table, StringComparer.OrdinalIgnoreCase)))
+            throw new InvalidOperationException("Unreviewed triggers on bootstrap write tables.");
+        if (tables.Length != 23)
+            throw new InvalidOperationException("Trigger metadata visibility/inventory not proven; DBA review required.");
+    }
+
+    // Caller owns freshness admission, durable intent and the single bootstrap transaction.
+    internal static async Task InitializeSportsAndRanksAsync(AppDbContext db, FreshAccountsJournal journal, CancellationToken token)
+    {
+        if (journal.State != "IN_PROGRESS" || journal.InventoryVersion != 1 || journal.Accounts.Count != 23
+            || journal.Sports.Count != 0 || journal.Ranks.Count != 0
+            || (db.Database.IsRelational() && db.Database.CurrentTransaction is null)
+            || await db.Sports.AnyAsync(token) || await db.UserSportRanks.AnyAsync(token)
+            || await db.RankSeasons.AnyAsync(token) || await db.UserSeasonEnrollments.AnyAsync(token))
+            throw new InvalidOperationException("Fresh demo sport/rank inventory requires an empty, season-free target and its bootstrap transaction.");
+
+        await RankInitializationService.AcquireEligibilityBarrierAsync(db, token);
+        // Batch ranks once below through the existing service, rather than implicitly once per Sport.
+        var sports = new SportService(new SportRepository(db, initializeRanks: false));
+        foreach (var name in DefaultSports)
+        {
+            token.ThrowIfCancellationRequested();
+            var sport = await sports.CreateAsync(new CreateSportRequest { Name = name });
+            journal.Sports.Add(new(sport.Id, sport.Name));
+        }
+        var userIds = journal.Accounts.Select(a => a.Id).ToArray();
+        var sportIds = journal.Sports.Select(s => s.Id).ToArray();
+        var result = await new RankInitializationService(db, TimeProvider.System).InitializeLockedAsync(userIds, sportIds, token);
+        var ranks = await db.UserSportRanks.AsNoTracking().ToListAsync(token);
+        if (result.Created != 126 || result.AlreadyPresent != 0 || result.DeferredSportIds.Length != 0
+            || ranks.Count != 126 || ranks.Any(r => r.RatingPoints != 0 || r.RankTier != RankTier.IRON
+                || r.RankedMatches != 0 || r.Wins != 0 || r.Losses != 0 || r.Draws != 0)
+            || await db.UserSeasonEnrollments.AnyAsync(token))
+            throw new InvalidOperationException("Incomplete fresh demo sport/rank population.");
+        journal.Ranks.AddRange(ranks.Select(r => new DemoRankIdentity(r.Id, r.UserId, r.SportId)));
+        journal.ValidateInventory();
+    }
+
+    public static void VerifyCompletedInventory(FreshAccountsJournal prior,
+        IEnumerable<DemoSportIdentity> sports, IEnumerable<DemoRankIdentity> ranks)
+    {
+        prior.ValidateInventory();
+        if (prior.InventoryVersion == 0) return; // Historical accounts-only COMPLETE is never upgraded or reseeded.
+        var savedSports = sports.ToHashSet();
+        var savedRanks = ranks.ToHashSet();
+        if (prior.Sports.Any(s => !savedSports.Contains(s)) || prior.Ranks.Any(r => !savedRanks.Contains(r)))
+            throw new InvalidOperationException("Completed sport/rank identity drift; do not recreate or repair.");
+        // Ratings/counters may evolve through gameplay. They must never be reset on restart.
+    }
 
     public sealed record Target(string Database, uint Port, string Username,
         [property: System.Text.Json.Serialization.JsonIgnore] string Connection)
@@ -198,6 +257,16 @@ public static class FreshDevelopmentAccountsInitializer
                 var ids = prior.Accounts.Select(a => a.Id).ToArray();
                 var saved = await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).Select(u => new { u.Id, u.Username }).ToListAsync(token);
                 VerifyCompleted(prior, database, target.Port, principal, serverUuid, saved.Select(u => (u.Id, u.Username)));
+                if (prior.InventoryVersion == 1)
+                {
+                    var sportIds = prior.Sports.Select(s => s.Id).ToArray();
+                    var rankIds = prior.Ranks.Select(r => r.Id).ToArray();
+                    var savedSports = await db.Sports.AsNoTracking().Where(s => sportIds.Contains(s.Id))
+                        .Select(s => new DemoSportIdentity(s.Id, s.Name)).ToListAsync(token);
+                    var savedRanks = await db.UserSportRanks.AsNoTracking().Where(r => rankIds.Contains(r.Id))
+                        .Select(r => new DemoRankIdentity(r.Id, r.UserId, r.SportId)).ToListAsync(token);
+                    VerifyCompletedInventory(prior, savedSports, savedRanks);
+                }
                 // No builder, catalog repair, role/password/profile writes, or journal rewrite on COMPLETE.
                 await tx.CommitAsync(token);
                 return;
@@ -223,15 +292,11 @@ public static class FreshDevelopmentAccountsInitializer
             // SHOW/metadata visibility is mandatory: missing TRIGGER privilege is fail-closed.
             await using (var triggers = Command("SELECT EVENT_OBJECT_TABLE FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE()"))
             {
-                var seen = 0;
+                var triggerTables = new List<string>();
                 await using var reader = await triggers.ExecuteReaderAsync(token);
                 while (await reader.ReadAsync(token))
-                {
-                    seen++;
-                    if (WriteTables.Contains(reader.GetString(0), StringComparer.OrdinalIgnoreCase))
-                        throw new InvalidOperationException("Unreviewed triggers on bootstrap write tables.");
-                }
-                if (seen != 23) throw new InvalidOperationException("Trigger metadata visibility/inventory not proven; DBA review required.");
+                    triggerTables.Add(reader.GetString(0));
+                RequireTriggers(triggerTables);
             }
             stage = "VERIFY_EMPTY_BUSINESS_TABLES";
             var counts = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
@@ -244,7 +309,8 @@ public static class FreshDevelopmentAccountsInitializer
             }
             RequireFresh(expected, counts);
             stage = "PERSIST_DURABLE_INTENT";
-            journal = new FreshAccountsJournal { FilePath = path, Database = database, Port = target.Port, Principal = principal, ServerUuid = serverUuid };
+            journal = new FreshAccountsJournal { FilePath = path, Database = database, Port = target.Port,
+                Principal = principal, ServerUuid = serverUuid, InventoryVersion = 1 };
             journal.Save(); // durable IN_PROGRESS before the first INSERT, including catalog writes
             stage = "SEED_CATALOG";
             var newRoles = await RoleSeeder.SeedAsync(db);
@@ -267,8 +333,10 @@ public static class FreshDevelopmentAccountsInitializer
             await db.SaveChangesAsync(token);
             foreach (var user in created)
                 journal.Accounts.Add(new(user.Username, user.Id, true, user.Profile!.Id, user.UserRoles.Single().Id, user.UserRoles.Single().RoleId));
+            stage = "CREATE_SPORTS_AND_RANKS";
+            await InitializeSportsAndRanksAsync(db, journal, token);
             stage = "PERSIST_EXACT_IDS";
-            journal.Save(); // exact account/profile/link IDs durable before COMMIT
+            journal.Save(); // exact account/profile/link/Sport/Rank IDs durable before COMMIT
             stage = "COMMIT";
             await tx.CommitAsync(token);
             stage = "PERSIST_COMPLETE";
@@ -301,10 +369,15 @@ public sealed class FreshAccountsJournal
     public string State { get; set; } = "IN_PROGRESS";
     public string? FailedAt { get; set; }
     public List<DemoAccountIdentity> Accounts { get; set; } = [];
+    // Missing on historical accounts-only journals. COMPLETE version 0 remains read-only.
+    public int InventoryVersion { get; set; }
+    public List<DemoSportIdentity> Sports { get; set; } = [];
+    public List<DemoRankIdentity> Ranks { get; set; } = [];
     [System.Text.Json.Serialization.JsonIgnore] public string FilePath { get; set; } = "";
 
     public void ValidateComplete(string database, uint port)
     {
+        ValidateInventory();
         if (Format != FormatId || Database != database || Port != port || State != "COMPLETE"
             || FailedAt is not null
             || Port is < 1 or > 65535
@@ -314,6 +387,22 @@ public sealed class FreshAccountsJournal
             || !Accounts.Select(a => a.Username).Order().SequenceEqual(DevelopmentSeeder.AllAccounts.Select(a => a.Username).Order())
             || Accounts.Any(a => !a.Created || a.Id <= 0 || a.ProfileId is null or <= 0 || a.UserRoleId is null or <= 0 || a.RoleId is null or <= 0))
             throw new InvalidOperationException("Invalid/incomplete fresh-accounts journal; owner reconciliation required.");
+    }
+
+    public void ValidateInventory()
+    {
+        if (InventoryVersion == 0 && Sports.Count == 0 && Ranks.Count == 0) return;
+        var eligibleIds = Accounts.Where(a => DevelopmentSeeder.AllAccounts
+            .Any(def => def.Username == a.Username && def.Role is "USER" or "OWNER"))
+            .Select(a => a.Id).ToHashSet();
+        if (InventoryVersion != 1 || eligibleIds.Count != 21 || Sports.Count != 6
+            || Sports.Any(s => s.Id <= 0) || Sports.Select(s => s.Id).Distinct().Count() != 6
+            || !Sports.Select(s => s.Name).Order().SequenceEqual(FreshDevelopmentAccountsInitializer.DefaultSports.Order())
+            || Ranks.Count != 126 || Ranks.Any(r => r.Id <= 0 || !eligibleIds.Contains(r.UserId)
+                || !Sports.Any(s => s.Id == r.SportId))
+            || Ranks.Select(r => r.Id).Distinct().Count() != 126
+            || Ranks.Select(r => (r.UserId, r.SportId)).Distinct().Count() != 126)
+            throw new InvalidOperationException("Invalid/incomplete fresh demo sport/rank journal; owner reconciliation required.");
     }
 
     public static FreshAccountsJournal? Load(string path, string database, uint port)
@@ -338,3 +427,6 @@ public sealed class FreshAccountsJournal
         File.Move(pending, FilePath, true);
     }
 }
+
+public sealed record DemoSportIdentity(int Id, string Name);
+public sealed record DemoRankIdentity(int Id, int UserId, int SportId);

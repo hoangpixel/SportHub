@@ -1,10 +1,14 @@
 using System.Text.Json;
+using System.Reflection;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using SportHub.API.Data;
 using SportHub.API.Data.Seed;
+using SportHub.API.Entities;
+using SportHub.API.Enums;
 using Xunit;
 
 namespace SportHub.API.Tests;
@@ -289,6 +293,164 @@ public sealed class FreshDevelopmentAccountsTests
             foreach (var name in new[] { "authority.lock", "registry.json", "registry.json.pending" }) File.Delete(Path.Combine(directory, name));
             Directory.Delete(directory);
         }
+    }
+
+    // Exercise the same creation core as startup, using EF InMemory only. Native MySQL
+    // transaction/locking and process-crash recovery remain runtime acceptance concerns.
+    private static Task CreateSportsAndRanks(AppDbContext db, FreshAccountsJournal journal, CancellationToken token = default) =>
+        (Task)typeof(FreshDevelopmentAccountsInitializer).GetMethod("InitializeSportsAndRanksAsync", BindingFlags.NonPublic | BindingFlags.Static)!
+            .Invoke(null, [db, journal, token])!;
+
+    private static async Task<(AppDbContext Db, FreshAccountsJournal Journal)> FreshPopulation()
+    {
+        var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var roles = new[] { "USER", "ADMIN", "OWNER", "STAFF" }.Select(name => new Role { Name = name }).ToArray();
+        db.Roles.AddRange(roles);
+        await db.SaveChangesAsync();
+        var users = DevelopmentSeeder.BuildMissingDemoAccounts([], roles.ToDictionary(r => r.Name, r => r.Id),
+            _ => Password, new PasswordHasher<User>(), DateTime.UtcNow);
+        db.Users.AddRange(users);
+        await db.SaveChangesAsync();
+        var journal = Complete(); journal.State = "IN_PROGRESS"; journal.InventoryVersion = 1;
+        journal.Accounts = users.Select(u => new DemoAccountIdentity(u.Username, u.Id, true,
+            u.Profile!.Id, u.UserRoles.Single().Id, u.UserRoles.Single().RoleId)).ToList();
+        return (db, journal);
+    }
+
+    [Fact]
+    public async Task FreshBootstrapUsesOfficialSportDefaultsAndSharedRanksForExactPopulation()
+    {
+        var (db, journal) = await FreshPopulation(); await using var owned = db;
+        await CreateSportsAndRanks(db, journal);
+        Assert.Equal(23, await db.Users.CountAsync());
+        Assert.Equal(23, await db.UserProfiles.CountAsync());
+        Assert.Equal(23, await db.UserRoles.CountAsync());
+        var sports = await db.Sports.OrderBy(s => s.Id).ToArrayAsync();
+        Assert.Equal(new[] { "Football", "Basketball", "Volleyball", "Badminton", "Tennis", "Pickleball" }, sports.Select(s => s.Name));
+        Assert.All(sports, s => { Assert.Equal("ACTIVE", s.Status); Assert.Equal(60, s.DefaultMatchDurationMinutes); });
+        var ranks = await db.UserSportRanks.ToArrayAsync();
+        Assert.Equal(126, ranks.Length);
+        Assert.Equal(126, ranks.Select(r => (r.UserId, r.SportId)).Distinct().Count());
+        Assert.All(ranks, r => {
+            Assert.Equal(0, r.RatingPoints); Assert.Equal(RankTier.IRON, r.RankTier);
+            Assert.Equal((0, 0, 0, 0), (r.RankedMatches, r.Wins, r.Losses, r.Draws));
+        });
+        var users = await db.Users.Include(u => u.UserRoles).ThenInclude(r => r.Role).ToArrayAsync();
+        foreach (var user in users)
+        {
+            var role = user.UserRoles.Single().Role.Name;
+            Assert.Equal(role is "USER" or "OWNER" ? 6 : 0, ranks.Count(r => r.UserId == user.Id));
+            Assert.Equal(PasswordVerificationResult.Success, new PasswordHasher<User>().VerifyHashedPassword(user, user.PasswordHash!, Password));
+        }
+        Assert.Empty(await db.RankSeasons.ToArrayAsync()); Assert.Empty(await db.UserSeasonEnrollments.ToArrayAsync());
+        Assert.Empty(await db.Teams.ToArrayAsync());
+        journal.State = "COMPLETE"; journal.ValidateComplete(journal.Database, journal.Port);
+    }
+
+    [Fact]
+    public async Task CompleteSportRankVerificationIsReadOnlyAndNeverResetsGameplayOrJournal()
+    {
+        var (db, journal) = await FreshPopulation(); await using var owned = db;
+        await CreateSportsAndRanks(db, journal); journal.State = "COMPLETE";
+        var rank = await db.UserSportRanks.FirstAsync();
+        rank.RatingPoints = -17; rank.RankTier = RankTier.IRON; rank.RankedMatches = 1; rank.Losses = 1;
+        rank.UpdatedAt = DateTime.UtcNow.AddMinutes(1); await db.SaveChangesAsync(); db.ChangeTracker.Clear();
+        var beforeRanks = JsonSerializer.Serialize(await db.UserSportRanks.AsNoTracking().OrderBy(r => r.Id).ToArrayAsync());
+        var beforeJournal = JsonSerializer.Serialize(journal);
+        for (var restart = 0; restart < 2; restart++)
+        {
+            var users = await db.Users.AsNoTracking().Select(u => new { u.Id, u.Username }).ToArrayAsync();
+            FreshDevelopmentAccountsInitializer.VerifyCompleted(journal, journal.Database, journal.Port,
+                journal.Principal, journal.ServerUuid, users.Select(u => (u.Id, u.Username)));
+            var sports = await db.Sports.AsNoTracking().Select(s => new DemoSportIdentity(s.Id, s.Name)).ToArrayAsync();
+            var ranks = await db.UserSportRanks.AsNoTracking().Select(r => new DemoRankIdentity(r.Id, r.UserId, r.SportId)).ToArrayAsync();
+            FreshDevelopmentAccountsInitializer.VerifyCompletedInventory(journal, sports, ranks);
+        }
+        Assert.False(db.ChangeTracker.HasChanges());
+        Assert.Equal(beforeJournal, JsonSerializer.Serialize(journal));
+        Assert.Equal(beforeRanks, JsonSerializer.Serialize(await db.UserSportRanks.AsNoTracking().OrderBy(r => r.Id).ToArrayAsync()));
+        Assert.Equal(6, await db.Sports.CountAsync()); Assert.Equal(126, await db.UserSportRanks.CountAsync());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => CreateSportsAndRanks(db, journal));
+    }
+
+    [Fact]
+    public async Task ExtendedJournalRejectsMissingDuplicateOrReassignedSportsAndRanks()
+    {
+        var (db, journal) = await FreshPopulation(); await using var owned = db;
+        await CreateSportsAndRanks(db, journal); journal.State = "COMPLETE";
+        foreach (var tamper in new Action<FreshAccountsJournal>[] {
+            j => j.InventoryVersion = 0, j => j.InventoryVersion = 99,
+            j => j.Sports.RemoveAt(0), j => j.Sports[0] = j.Sports[1],
+            j => j.Sports[0] = j.Sports[0] with { Name = "Unreviewed sport" },
+            j => j.Ranks.RemoveAt(0), j => j.Ranks[0] = j.Ranks[1],
+            j => j.Ranks[0] = j.Ranks[0] with { Id = 0 },
+            j => j.Ranks[0] = j.Ranks[0] with { SportId = 9999 },
+            j => j.Ranks[0] = j.Ranks[0] with { UserId = j.Accounts.Single(a => a.Username == "admin01").Id }
+        }) {
+            var copy = JsonSerializer.Deserialize<FreshAccountsJournal>(JsonSerializer.Serialize(journal))!;
+            tamper(copy); Assert.Throws<InvalidOperationException>(() => copy.ValidateComplete(copy.Database, copy.Port));
+        }
+        Assert.Throws<InvalidOperationException>(() => FreshDevelopmentAccountsInitializer.VerifyCompletedInventory(journal, journal.Sports.Skip(1), journal.Ranks));
+        Assert.Throws<InvalidOperationException>(() => FreshDevelopmentAccountsInitializer.VerifyCompletedInventory(journal, journal.Sports, journal.Ranks.Skip(1)));
+        var changed = journal.Ranks.Select((r, i) => i == 0 ? r with { UserId = 9999 } : r);
+        Assert.Throws<InvalidOperationException>(() => FreshDevelopmentAccountsInitializer.VerifyCompletedInventory(journal, journal.Sports, changed));
+        var legacy = Complete(); var before = JsonSerializer.Serialize(legacy);
+        FreshDevelopmentAccountsInitializer.VerifyCompletedInventory(legacy, [], []);
+        Assert.Equal(before, JsonSerializer.Serialize(legacy));
+    }
+
+    [Fact]
+    public async Task ExtendedInventoryRoundTripsExactIdsAndUnknownJournalCannotAuthorizeReplay()
+    {
+        var (db, journal) = await FreshPopulation(); await using var owned = db;
+        await CreateSportsAndRanks(db, journal);
+        var directory = Path.Combine(Path.GetTempPath(), "sporthub-synthetic-inventory-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory); journal.FilePath = Path.Combine(directory, "registry.json");
+        try
+        {
+            journal.Save(); // Durable intent with exact IDs still does not authorize a restart.
+            Assert.Throws<InvalidOperationException>(() => FreshAccountsJournal.Load(journal.FilePath, journal.Database, journal.Port));
+            journal.State = "UNKNOWN_REQUIRES_OWNER_RECONCILIATION"; journal.FailedAt = "COMMIT"; journal.Save();
+            Assert.Throws<InvalidOperationException>(() => FreshAccountsJournal.Load(journal.FilePath, journal.Database, journal.Port));
+            // Separate simulated successful outcome, never automatic recovery of UNKNOWN.
+            journal.FilePath = Path.Combine(directory, "successful-registry.json");
+            journal.State = "COMPLETE"; journal.FailedAt = null; journal.Save();
+            var loaded = FreshAccountsJournal.Load(journal.FilePath, journal.Database, journal.Port)!;
+            Assert.Equal(journal.Accounts, loaded.Accounts);
+            Assert.Equal(journal.Sports, loaded.Sports); Assert.Equal(journal.Ranks, loaded.Ranks);
+            FreshDevelopmentAccountsInitializer.VerifyCompletedInventory(loaded, journal.Sports, journal.Ranks);
+        }
+        finally
+        {
+            File.Delete(Path.Combine(directory, "registry.json"));
+            File.Delete(Path.Combine(directory, "successful-registry.json"));
+            Directory.Delete(directory);
+        }
+    }
+
+    [Theory]
+    [InlineData("SPORTS")][InlineData("usersportranks")][InlineData("Users")]
+    public void TriggerGuardCoversEveryNewWriteTableWithoutRelaxingInventory(string table)
+    {
+        var safe = Enumerable.Repeat("matches", 23).ToArray();
+        FreshDevelopmentAccountsInitializer.RequireTriggers(safe);
+        Assert.Throws<InvalidOperationException>(() => FreshDevelopmentAccountsInitializer.RequireTriggers(safe.Skip(1)));
+        safe[0] = table;
+        Assert.Throws<InvalidOperationException>(() => FreshDevelopmentAccountsInitializer.RequireTriggers(safe));
+    }
+
+    [Theory]
+    [InlineData("sport")][InlineData("season")][InlineData("cancel")]
+    public async Task CreationRefusesUnexpectedStateOrCancellationWithoutCreatingRanks(string reason)
+    {
+        var (db, journal) = await FreshPopulation(); await using var owned = db;
+        if (reason == "sport") db.Sports.Add(new Sport { Name = "Existing" });
+        if (reason == "season") db.RankSeasons.Add(new RankSeason(999, 1, "Existing", DateTime.UtcNow, DateTime.UtcNow.AddDays(1), DateTime.UtcNow));
+        await db.SaveChangesAsync();
+        var token = reason == "cancel" ? new CancellationToken(true) : default;
+        await Assert.ThrowsAnyAsync<Exception>(() => CreateSportsAndRanks(db, journal, token));
+        Assert.Empty(await db.UserSportRanks.ToArrayAsync()); Assert.Empty(journal.Ranks); Assert.Empty(journal.Sports);
+        Assert.Equal("IN_PROGRESS", journal.State); // Never a false COMPLETE after a failed creation.
     }
 
     private sealed class Env(string name) : IHostEnvironment
