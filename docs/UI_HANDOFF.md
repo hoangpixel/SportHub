@@ -1,6 +1,39 @@
 # SportHub .NET → J2EE UI handoff
 
-Reviewed 2026-12-02 on `feat/j2ee-ui-parity`. The UI handoff describes presentation changes; the final checkpoint also reviews the existing Rank initialization changes. The owner has approved this checkpoint's scoped commit/push. No database, migration, runtime restart or J2EE action was performed during this checkpoint.
+Reviewed 2026-12-02 on `feat/j2ee-ui-parity`. The original UI checkpoint describes presentation and shared Rank initialization changes. Its verification did not run migrations or restart the runtime. The separately approved fresh-database Seeder checkpoint below adds backend-only initialization and records its subsequent isolated runtime acceptance. Neither checkpoint edits J2EE.
+
+## Fresh Development Seeder checkpoint — 2026-12-02
+
+Implementation: `backend/SportHub.API/SportHub.API/Data/Seed/FreshDevelopmentAccountsInitializer.cs`; focused tests: `backend/SportHub.API.Tests/FreshDevelopmentAccountsTests.cs`. This is a .NET Development bootstrap feature, not UI logic to copy into J2EE.
+
+Implementation/test commit: `14111ff86383e68be5491eb9d5fa1a3bb30352a4` — `feat(seed): initialize demo sports and player ranks on fresh development database`.
+
+- Retains the existing Development-only opt-in, exact migration/table inventory, trigger visibility, fresh-business-table checks, named lock, single Serializable transaction and journal authority. The trigger write-table guard now also covers Sports and UserSportRanks.
+- Creates Football, Basketball, Volleyball, Badminton, Tennis and Pickleball through SportService validation and CreateSportRequest defaults: ACTIVE, default match duration 60 minutes. No migration changes or direct SQL Rank inserts.
+- Uses the existing RankInitializationService once for the new population. Twenty USER accounts and one OWNER receive six ranks each (126 total); pure ADMIN/STAFF receive none. Initial RatingPoints is 0, RankTier IRON and match/win/loss/draw counters are 0. No Season, Enrollment, Team or Tournament is created.
+- New journals retain the existing format with an explicit `InventoryVersion=1` extension, storing exact Sport and Rank identities alongside account/profile/role-link IDs before database commit. COMPLETE restart verifies saved identities without creating missing rows, changing ratings/counters/timestamps or rewriting the journal.
+- Existing accounts-only COMPLETE journals (`InventoryVersion=0` or absent) are **not automatically upgraded, reseeded or repaired**. This feature does not catch up an existing database. Pending, IN_PROGRESS or UNKNOWN outcomes still require owner reconciliation; never delete a journal or retry to force completion.
+
+Private local configuration (values are not committed): Development environment, `DemoAccounts__AutoSeedOnFreshDatabase=true`, a configured `DemoAccounts__SharedPassword` and `ConnectionStrings__DefaultConnection` for the explicitly chosen new local database. Existing password behavior is unchanged; no default password is added. The initializer never applies migrations. Apply the reviewed migration chain separately before startup, without enabling another seed workflow or Season automation. Keep local `.env`, credentials, bootstrap journals and runtime logs out of Git.
+
+Verification evidence, not rerun for the commit/push task:
+
+| Gate | Result |
+| --- | --- |
+| Focused FreshDevelopmentAccounts + RankInitialization tests | 83 PASS / 0 FAIL / 0 SKIP; isolated InMemory/recording evidence, not native MySQL acceptance |
+| Backend Release build / diff check | PASS |
+| Live target, independently checked for EF design-time and runtime | 127.0.0.1:3306/sporthub_seed_test, MySQL 8.0.46, expected server UUID matched |
+| Pre-migration state | No tables/views, triggers, routines or events; no bootstrap journal |
+| Migration readback | Exact 41/41 compiled IDs through AddBookingContactPhone; 58 expected tables; business rows empty before bootstrap |
+| Automatic seed SQL readback | 23 accounts, 23 profiles, 23 role assignments; USER 20 / ADMIN 1 / OWNER 1 / STAFF 1 |
+| Sports / ranks | Six ACTIVE Sports, 21 ranks per Sport; USER 120 / OWNER 6 / ADMIN 0 / STAFF 0; no duplicate pairs |
+| Initial ratings / other inventory | All 126 Elo 0, IRON, counters 0; Season/Enrollment/Team/Tournament all 0 |
+| Startup / journal | Swagger HTTP 200 at localhost:5170; journal COMPLETE |
+| Same-binary restart | Inventory unchanged; all Rank fields including CreatedAt/UpdatedAt and the journal hash unchanged |
+
+The rank fingerprint including timestamps was `0A68B725D1AF55C2689017B15F2F94AAD98990B1C08E4D5BD9069C55EB3D2FE8` before and after restart. The journal SHA-256 remained `A6A7C4CCED6A3EF642B9FF983F7AA7D1012D115C798F9D995578B37AD8A33821`. Local-only evidence is under `%TEMP%/SportHub-Fresh-Seed-Runtime-387e42064ef8415f8e9f68b804d3eb08/`: `runtime-acceptance.json`, SQL readbacks, process identities and artifact hashes. These artifacts are not committed.
+
+SupportNotifications and SupportEmail were disabled **only through the acceptance process environment**; no default configuration or Support delivery policy was changed. No SMTP test was performed. The initial EF invocation failed during Debug build because the old backend locked its apphost; no migration SQL ran then. After stopping the verified old N3 process and reconfirming the target remained empty, all migrations completed. A TEMP-only readback comparison was corrected to compare parsed JSON array values instead of formatting; the accepted Seeder source was unchanged throughout runtime acceptance. Native crash/uncertain-commit fault injection was not performed; fail-closed journal recovery remains mandatory.
 
 ## Final checkpoint status (commit/push gate)
 
