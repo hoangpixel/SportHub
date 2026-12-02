@@ -69,6 +69,7 @@ beforeEach(()=>{
     else if(config.url==='/teams/17')data=fixture.team;
     else if(config.url.includes('invitations') && config.method==='get')data={items:fixture.invites,totalItems:fixture.invites.length,totalPages:1};
     else if(config.url==='/teams/my')data={items:[fixture.team],totalItems:1,totalPages:1};
+    else if(config.url==='/teams' && config.method==='get')data={items:[fixture.team],totalItems:1,totalPages:1};
     else if(config.url==='/teams' && config.method==='post')data={...fixture.team,id:42};
     return {status:200,statusText:'OK',data,headers:{},config};
   };
@@ -105,17 +106,26 @@ test('navigation closes stale membership confirmation without calling the API',a
 });
 test('my invitations show pending badge, accept action and refresh callback',async()=>{
   let changed=0;const props={revision:0,onChanged:()=>changed++};const tree=await mount(Invitations,props);
-  assert.ok(text(tree).includes('Bạn được mời tham gia đội Saigon Smash — Cầu lông.'));
+  assert.ok(text(tree).includes('Đội Saigon Smash · Cầu lông'));
   assert.equal(nodes(tree,n=>n.props?.['aria-label']==='Số lời mời đang chờ')[0].props.children,1);
-  button(tree,'Chấp nhận').props.onClick();await tick();assert.ok(fixture.calls.some(c=>c.url==='/team-invitations/8/accept'));assert.equal(changed,1);assert.deepEqual(fixture.events,['team-invitations-changed']);
+  button(tree,'Chấp nhận').props.onClick();assert.ok(!fixture.calls.some(c=>c.method==='post'));
+  button(render(Invitations,props),'Xác nhận').props.onClick();await tick();assert.ok(fixture.calls.some(c=>c.url==='/team-invitations/8/accept'));assert.equal(changed,1);assert.deepEqual(fixture.events,['team-invitations-changed']);
 });
 test('decline and owner cancel use their own invitation endpoints',async()=>{
-  let tree=await mount(Invitations,{onChanged:()=>{}});button(tree,'Từ chối').props.onClick();await tick();assert.ok(fixture.calls.some(c=>c.url==='/team-invitations/8/decline'));
-  tree=render(Invitations,{teamId:17,onChanged:()=>{}});button(tree,'Hủy lời mời').props.onClick();await tick();assert.ok(fixture.calls.some(c=>c.url==='/team-invitations/8' && c.method==='delete'));
+  let tree=await mount(Invitations,{onChanged:()=>{}});button(tree,'Từ chối').props.onClick();button(render(Invitations,{onChanged:()=>{}}),'Xác nhận').props.onClick();await tick();assert.ok(fixture.calls.some(c=>c.url==='/team-invitations/8/decline'));
+  tree=render(Invitations,{teamId:17,onChanged:()=>{}});button(tree,'Hủy lời mời').props.onClick();button(render(Invitations,{teamId:17,onChanged:()=>{}}),'Xác nhận').props.onClick();await tick();assert.ok(fixture.calls.some(c=>c.url==='/team-invitations/8' && c.method==='delete'));
 });
 test('inactive/revoked invitation disables acceptance and still allows decline',async()=>{
   fixture.invites[0].canAccept=false;const tree=await mount(Invitations,{onChanged:()=>{}});
   assert.equal(button(tree,'Chấp nhận').props.disabled,true);assert.equal(button(tree,'Từ chối').props.disabled,false);
+});
+test('pending invitations use recipient identity in a full-width row without a team logo',async()=>{
+  fixture.invites[0]={...fixture.invites[0],inviteeName:'Người nhận tên rất dài',logoDisplayUrl:'https://example.test/team-logo.png'};
+  const tree=await mount(Invitations,{teamId:17,onChanged(){}});
+  const recipient=nodes(tree,n=>n.type?.name==='UserAvatar')[0];assert.equal(recipient.props.name,'Người nhận tên rất dài');assert.equal(recipient.props.src,undefined);
+  const privateName=nodes(tree,n=>n.type?.name==='PrivateTextPreview')[0];assert.equal(privateName.props.value,'Người nhận tên rất dài');
+  const item=nodes(tree,n=>n.type==='li')[0];assert.ok(item.props.className.includes('sm:grid-cols-[auto_minmax(0,1fr)_auto]'));
+  assert.equal(nodes(tree,n=>n.type?.name==='TeamLogo').length,0);assert.ok(button(tree,'Hủy lời mời'));assert.equal(fixture.calls.filter(c=>c.method!=='get').length,0);
 });
 test('logo picker previews current image and accepts only bounded image files',()=>{
   let chosen=null;let tree=render(Picker,{currentUrl:'https://image.test/current.png',file:null,onChange:f=>chosen=f});
@@ -145,4 +155,34 @@ test('logo failure preserves created team and never repeats create request',asyn
 test('failed team creation never attempts logo upload',async()=>{
   client.defaults.adapter=async config=>{fixture.calls.push(config);throw Object.assign(new Error('validation'),{response:{status:400}});};
   await assert.rejects(actions.saveTeamWithLogo({data:{name:''},file:new File(['x'],'logo.png')}));assert.equal(fixture.calls.length,1);
+});
+
+test('invitation confirmation can be cancelled without a membership write',async()=>{
+  const props={onChanged:()=>{}};let tree=await mount(Invitations,props);
+  button(tree,'Chấp nhận').props.onClick();tree=render(Invitations,props);button(tree,'Hủy').props.onClick();
+  assert.equal(button(render(Invitations,props),'Xác nhận').props.disabled,true);
+  assert.equal(fixture.calls.filter(c=>c.method!=='get').length,0);
+});
+
+test('role tabs filter only the current .NET page without changing server pagination',async()=>{
+  fixture.search='';let tree=await mount(Workspace);
+  const tabs=nodes(tree,n=>n.props?.value==='all'&&typeof n.props?.onValueChange==='function')[0];
+  assert.ok(text(tree).includes('Saigon Smash'));tabs.props.onValueChange('joined');tree=render(Workspace);
+  assert.ok(!text(tree).includes('Saigon Smash'));assert.ok(text(tree).includes('Vai trò được lọc trên trang đang xem'));
+  assert.ok(fixture.calls.some(c=>c.url==='/teams/my'&&c.params.page===1));
+  assert.equal(fixture.calls.filter(c=>c.method!=='get').length,0);
+});
+
+test('admin detail still obeys server canManage and cannot impersonate the owner',async()=>{
+  fixture.team={...fixture.team,canManage:false,currentUserRole:null};const tree=await mount(Workspace,{admin:true});
+  for(const label of ['Gửi lời mời','Vô hiệu hóa đội','Loại thành viên','Chỉnh sửa / Thay logo'])assert.ok(!button(tree,label));
+  assert.equal(fixture.calls.filter(c=>c.method!=='get').length,0);
+});
+
+test('owner invitation modal preserves email DTO and never directly activates membership',async()=>{
+  let tree=await mount(Workspace);button(tree,'Gửi lời mời').props.onClick();tree=render(Workspace);
+  nodes(tree,n=>n.props?.id==='invite-email')[0].props.onChange({target:{value:'member@example.test'}});tree=render(Workspace);
+  await nodes(tree,n=>n.type==='form' && nodes(n,x=>x.props?.id==='invite-email').length>0)[0].props.onSubmit({preventDefault(){}});await tick();
+  const writes=fixture.calls.filter(c=>c.method!=='get');assert.equal(writes.length,1);assert.equal(writes[0].url,'/teams/17/invitations');
+  assert.deepEqual(JSON.parse(writes[0].data),{email:'member@example.test'});
 });

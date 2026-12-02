@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { seasonLabels, seasonError, dataLabels } from '@/services/season-contract';
 import { EloValue } from './rank-tier';
 import { RankBadge } from './rank-emblem';
+import PlayerPreview from './player-preview';
 export { rankTierLabel } from '@/services/rank-appearance';
 
 export function useSeasonRead(read, dependencies = []) {
@@ -36,10 +37,14 @@ export function SeasonPager({ total, page, size, onPage, disabled = false, label
     <span aria-live="polite">Trang {page} / {pages} · {total} {noun}</span><div className="flex gap-2"><Button variant="outline" className="aria-disabled:opacity-50" focusableWhenDisabled={disabled} disabled={disabled || page <= 1} onClick={() => onPage(page-1)}><ChevronLeft size={15} aria-hidden="true"/>Trước</Button><Button variant="outline" className="aria-disabled:opacity-50" focusableWhenDisabled={disabled} disabled={disabled || page >= pages} onClick={() => onPage(page+1)}>Sau<ChevronRight size={15} aria-hidden="true"/></Button></div>
   </nav>;
 }
-export function Standings({ items = [], historical = false }) {
-  return <><p className="text-xs text-muted-foreground sm:hidden">Cuộn ngang để xem đủ thống kê.</p><div tabIndex={0} role="region" aria-label="Bảng xếp hạng, có thể cuộn ngang" className="overflow-x-auto rounded-lg focus-visible:outline-2 focus-visible:outline-ring"><table className="w-full text-sm text-left"><caption className="sr-only">Bảng xếp hạng theo mùa</caption>
-    <thead><tr className="border-b text-muted-foreground">{['Hạng','Người chơi',historical ? 'Elo cuối mùa' : 'Elo','Bậc','Trận','Thắng','Thua','Hòa'].map(t => <th key={t} scope="col" className="p-3 whitespace-nowrap">{t}</th>)}</tr></thead>
-    <tbody>{items.map(r => <tr key={r.userId} className="border-b hover:bg-muted/40 transition-colors duration-200 motion-reduce:transition-none"><td className="p-3 font-bold tabular-nums">#{r.position}</td><td className="p-3 whitespace-nowrap">{r.playerName || `Người chơi #${r.userId}`}</td><td className="p-3"><EloValue value={r.ratingPoints} tier={r.rankTier}/></td><td className="p-3 whitespace-nowrap"><RankBadge tier={r.rankTier} size="sm"/></td><td className="p-3 tabular-nums">{r.rankedMatches}</td><td className="p-3 tabular-nums">{r.wins}</td><td className="p-3 tabular-nums">{r.losses}</td><td className="p-3 tabular-nums">{r.draws}</td></tr>)}</tbody>
+export function Standings({ items = [], historical = false, currentUserId }) {
+  return <><p className="text-xs text-muted-foreground sm:hidden">Cuộn ngang để xem đủ thống kê.</p><div tabIndex={0} role="region" aria-label="Bảng xếp hạng, có thể cuộn ngang" className="overflow-x-auto rounded-xl border bg-card shadow-sm focus-visible:outline-2 focus-visible:outline-ring"><table className="w-full min-w-[950px] table-fixed text-center text-sm [&_th]:text-center [&_td]:align-middle"><caption className="sr-only">Bảng xếp hạng theo mùa</caption>
+    <colgroup>{['6%','30%','13%','19%','8%','8%','8%','8%'].map((width,i)=><col key={i} style={{width}}/>)}</colgroup>
+    <thead><tr className="border-b bg-muted/30 text-muted-foreground">{['Hạng','Người chơi',historical ? 'Elo cuối mùa' : 'Elo','Bậc','Trận','Thắng','Thua','Hòa'].map(t => <th key={t} scope="col" className="p-3 whitespace-nowrap">{t}</th>)}</tr></thead>
+    <tbody>{items.map(r => {
+      const current = currentUserId != null && String(r.userId) === String(currentUserId);
+      return <tr key={r.userId} aria-current={current ? 'true' : undefined} className={`border-b hover:bg-muted/40 transition-colors duration-200 motion-reduce:transition-none ${current ? 'bg-primary/5' : ''}`}><td className="p-3 font-bold tabular-nums">#{r.position}</td><td className="min-w-0 p-3"><PlayerPreview player={{fullName:r.playerName || `Người chơi #${r.userId}`,avatarUrl:r.avatarUrl}} current={current}/></td><td className="p-3"><EloValue value={r.ratingPoints} tier={r.rankTier}/></td><td className="p-3"><RankBadge tier={r.rankTier} size="sm"/></td><td className="p-3 tabular-nums">{r.rankedMatches}</td><td className="p-3 tabular-nums">{r.wins}</td><td className="p-3 tabular-nums">{r.losses}</td><td className="p-3 tabular-nums">{r.draws}</td></tr>;
+    })}</tbody>
   </table></div></>;
 }
 export function SeasonSummary({ season }) {

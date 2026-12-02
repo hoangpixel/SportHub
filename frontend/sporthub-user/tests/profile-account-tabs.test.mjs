@@ -59,7 +59,7 @@ test('ranked match summary remains snapshot-based and separate from per-match ev
 test('sport/season selection uses shared comboboxes and keeps loading free from stale achievements',()=>{
   for(const mode of ['seasons','matches']){
     const html=render(ui.SportAccountHistory,{sportId:1,sports:[{id:1,name:'Football'},{id:2,name:'Tennis'}],mode,onSportChange(){}});
-    assert.equal((html.match(/role="combobox"/g)||[]).length,2);
+    assert.equal((html.match(/role="combobox"/g)||[]).length,mode==='matches'?3:2);
     assert.ok(html.includes('Đang tải'));assert.ok(!html.includes('>47</span>'));
   }
 });

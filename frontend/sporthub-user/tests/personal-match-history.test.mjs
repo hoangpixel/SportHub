@@ -21,16 +21,38 @@ test('personal match API is GET only, forwards exact bounded filters without use
 });
 test('match table displays historical scores and Elo receipts, not season totals',()=>{
   const html=render({items:[row]});
-  for(const term of ['Trận #4','Đội đôi A','Đội đôi B','2 – 0','+16','>31</td>','>47</p>','Thắng'])assert.ok(html.includes(term),term);
+  for(const term of ['Trận #4','Đội đôi A','Đội đôi B','2 – 0','+16','Elo trước: </span>31','Elo sau: </span>47','Thắng'])assert.ok(html.includes(term),term);
+  assert.equal((html.match(/scope="col"/g)||[]).length,6);assert.ok(html.includes('Biến động Elo'));assert.ok(html.includes('>Rank</th>'));assert.ok(html.includes('account-history-table'));assert.ok(!html.includes('min-w-[900px]'));assert.ok(!html.includes('overflow-x-auto'));
   assert.ok(!html.includes('href='));assert.ok(!html.includes('>23</p>'));
 });
 test('missing rating evidence suppresses supplied numbers and tier rather than inventing a delta',()=>{
   const html=render({items:[{...row,ratingEvidence:'NOT_VERIFIED'}]});
-  assert.ok(html.includes('Chưa xác minh Elo'));assert.ok(!html.includes('+16'));assert.ok(!html.includes('>47</p>'));assert.ok(!html.includes('>31</td>'));
+  assert.ok(html.includes('Chưa xác minh Elo'));assert.ok(!html.includes('+16'));assert.ok(!html.includes('Elo sau: </span>47'));assert.ok(!html.includes('Elo trước: </span>31'));assert.ok(!html.includes('<img'));
 });
 test('draw remains a draw even when tie-break winner advances; negative and zero delta stay exact',()=>{
   const html=render({items:[{...row,result:'DRAW',wonTieBreak:true,eloDelta:-2,eloAfter:29}, {...row,matchId:5,result:'LOSS',eloDelta:0}]});
-  for(const term of ['Hòa','Thắng tie-break · Elo tính hòa','>-2</td>','>0</td>','Thua'])assert.ok(html.includes(term),term);
+  for(const term of ['Hòa','Thắng tie-break · Elo tính hòa','Thay đổi Elo: </span>-2','Thay đổi Elo: </span>0','Thua'])assert.ok(html.includes(term),term);
+});
+test('negative historical Elo stays signed in both layouts and deltas use their own receipt',()=>{
+  const win=render({items:[{...row,eloBefore:-17,eloDelta:18,eloAfter:1}]});
+  for(const term of ['Elo trước: </span>-17','Elo sau: </span>1','+18','text-primary'])assert.ok(win.includes(term),term);
+  const loss=render({items:[{...row,result:'LOSS',eloBefore:0,eloDelta:-17,eloAfter:-17}]});
+  for(const term of ['Elo trước: </span>0','Elo sau: </span>-17','Thay đổi Elo: </span>-17','text-destructive'])assert.ok(loss.includes(term),term);
+  assert.equal((win.match(/Elo trước: <\/span>-17/g)||[]).length,2,'desktop and mobile preserve the same receipt');
+});
+test('desktop Rank is a separate sixth cell with one historical emblem and no inferred tier',()=>{
+  const {JSDOM}=require('jsdom');
+  const document=new JSDOM(render({items:[{...row,tierAfter:'SILVER'}]})).window.document;
+  const cells=document.querySelector('table tbody tr').cells;assert.equal(cells.length,6);
+  assert.ok(cells[4].textContent.includes('31'));assert.ok(cells[4].textContent.includes('47'));assert.ok(cells[4].textContent.includes('+16'));assert.equal(cells[4].querySelectorAll('img').length,0);
+  assert.equal(cells[5].querySelectorAll('img').length,1);assert.ok(cells[5].textContent.includes('Bạc'));assert.ok(!cells[5].textContent.includes('Sắt'));
+  const absent=new JSDOM(render({items:[{...row,tierAfter:'SILVER',ratingEvidence:'NOT_VERIFIED'}]})).window.document.querySelector('table tbody tr').cells[5];
+  assert.equal(absent.querySelectorAll('img').length,0);assert.ok(absent.textContent.includes('Chưa xác minh Elo'));
+});
+test('long team and tournament labels retain the full text in focusable shared previews',()=>{
+  const name='Tên đội rất dài '.repeat(12),tournament='Tên giải dài '.repeat(12);
+  const html=render({items:[{...row,ownTeamName:name,tournamentName:tournament}]});
+  assert.ok(html.includes(`aria-label="Đội của bạn: ${name}"`));assert.ok(html.includes(`aria-label="Vòng / giải đấu: ${row.roundName} · ${tournament}"`));assert.ok(html.includes('truncate'));
 });
 test('empty history and initial loading are distinct accessible states',()=>{
   assert.ok(render({items:[]}).includes('Không có trận đã hoàn tất phù hợp'));
