@@ -53,6 +53,31 @@ public sealed class GoogleAuthenticationTests : IDisposable
     private AuthService PasswordAuth() => new(users, roles, hasher, jwt);
     private GoogleLoginRequest Login() => new() { IdToken = "synthetic-fixture-not-google-token" };
     private GoogleLinkRequest Link(string password = Password) => new() { IdToken = "synthetic-fixture-not-google-token", CurrentPassword = password };
+    [Fact]
+    public async Task FirstGoogleLoginInitializesRanksAndRepeatPreservesExistingRating()
+    {
+        db.Sports.Add(new Sport{Name="Football",Status="ACTIVE"});await db.SaveChangesAsync();db.ChangeTracker.Clear();
+        var first=await Google().LoginAsync(Login());
+        var rank=await db.UserSportRanks.SingleAsync();Assert.Equal(first.UserId,rank.UserId);Assert.Equal(0,rank.RatingPoints);Assert.Equal(RankTier.IRON,rank.RankTier);
+        rank.RatingPoints=350;rank.RankTier=RankTier.GOLD;rank.RankedMatches=3;rank.Wins=2;rank.Losses=1;await db.SaveChangesAsync();db.ChangeTracker.Clear();
+        var repeated=await Google().LoginAsync(Login());Assert.Equal(first.UserId,repeated.UserId);
+        var retained=await db.UserSportRanks.SingleAsync();Assert.Equal((350,3,2,1),(retained.RatingPoints,retained.RankedMatches,retained.Wins,retained.Losses));
+    }
+    [Fact]
+    public async Task GoogleLinkAndExistingIdentityLoginDoNotSilentlyCatchUpRanks()
+    {
+        var user=await Existing();db.Sports.Add(new Sport{Name="Tennis",Status="ACTIVE"});await db.SaveChangesAsync();db.ChangeTracker.Clear();
+        await Google().LinkAsync(user.Id,Link());await Google().LoginAsync(Login());
+        Assert.Empty(await db.UserSportRanks.ToArrayAsync());Assert.Empty(await db.UserSeasonEnrollments.ToArrayAsync());
+    }
+    [Fact]
+    public async Task NewGoogleAccountSucceedsWhileUpcomingSeasonDefersRank()
+    {
+        var sport=new Sport{Name="Football",Status="ACTIVE"};db.Sports.Add(sport);await db.SaveChangesAsync();
+        var now=DateTime.UtcNow;db.RankSeasons.Add(new RankSeason(sport.Id,1,"Upcoming",now.AddDays(1),now.AddDays(2),now));await db.SaveChangesAsync();db.ChangeTracker.Clear();
+        var response=await Google().LoginAsync(Login());Assert.True(response.UserId>0);
+        Assert.Single(await db.UserAuthProviders.ToArrayAsync());Assert.Empty(await db.UserSportRanks.ToArrayAsync());
+    }
     private async Task<User> Existing(string email = "legacy@example.invalid", UserStatus status = UserStatus.Active, bool password = true)
     {
         var user = new User { Username = "legacy" + Guid.NewGuid().ToString("N"), Email = email, Status = status,

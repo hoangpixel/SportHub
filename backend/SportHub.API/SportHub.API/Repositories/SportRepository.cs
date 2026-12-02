@@ -9,10 +9,12 @@ namespace SportHub.API.Repositories
     public class SportRepository : ISportRepository
     {
         private readonly AppDbContext _context;
+        private readonly bool _initializeRanks;
 
-        public SportRepository(AppDbContext context)
+        public SportRepository(AppDbContext context, bool initializeRanks = true)
         {
             _context = context;
+            _initializeRanks = initializeRanks;
         }
 
         // Lấy toàn bộ danh sách môn thể thao
@@ -98,7 +100,10 @@ namespace SportHub.API.Repositories
         // Lưu thay đổi xuống database
         public async Task SaveChangesAsync()
         {
-            await DatabaseErrors.SaveAsync(_context);
+            var changed = _context.ChangeTracker.Entries<Sport>().Where(e => e.State == EntityState.Added
+                || (e.State == EntityState.Modified && e.Property(s => s.Status).IsModified)).Select(e => e.Entity).ToArray();
+            if (!_initializeRanks || changed.Length == 0) await DatabaseErrors.SaveAsync(_context);
+            else await new Services.RankInitializationService(_context, TimeProvider.System).PersistSportsAsync(changed);
         }
     }
 }

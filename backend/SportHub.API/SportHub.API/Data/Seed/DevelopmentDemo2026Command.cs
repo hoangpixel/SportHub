@@ -122,7 +122,8 @@ public static class DevelopmentDemo2026Command
                         Step = "CREATE_FOOTBALL", Season = RankSeasonsDemo2026Seeder.Plan(TimeProvider.System,
                             configuration.GetValue<int?>("DemoSeed2026:SeasonDurationMinutes") ?? 120) };
                     journal.Save();
-                    var createdSport = await new SportService(new SportRepository(context)).CreateAsync(new()
+                    // This guarded legacy workflow journals its exact ranks separately below.
+                    var createdSport = await new SportService(new SportRepository(context, initializeRanks: false)).CreateAsync(new()
                         { Name = "Football", Status = "ACTIVE", DefaultMatchDurationMinutes = 90 });
                     sport = createdSport.Id; context.ChangeTracker.Clear();
                     journal.SportId = sport; journal.Records.Add(new("Sports", sport, true)); journal.Save();

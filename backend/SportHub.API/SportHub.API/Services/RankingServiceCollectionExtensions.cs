@@ -20,6 +20,7 @@ public static class RankingServiceCollectionExtensions
         services.AddScoped<Repositories.MatchIntegrationRepository>();
         services.AddScoped<RankedMatchService>();
         services.AddScoped<SeasonEnrollmentService>();
+        services.AddScoped<RankInitializationService>();
         services.AddScoped<RankSeasonVoidService>();
         services.AddScoped<SeasonRankingReader>();
         services.AddScoped<Repositories.IPersonalMatchHistoryRepository, Repositories.PersonalMatchHistoryRepository>();

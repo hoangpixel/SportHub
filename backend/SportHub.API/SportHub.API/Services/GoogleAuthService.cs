@@ -40,6 +40,7 @@ public sealed class GoogleAuthService(AppDbContext db, IGoogleTokenVerifier veri
                         "Email đã có tài khoản SportHub. Hãy đăng nhập tài khoản hiện có rồi liên kết Google trong hồ sơ.");
                 var role = await roles.GetByNameAsync("USER") ?? throw new GoogleAuthException(503,
                     "GOOGLE_AUTH_UNAVAILABLE", "Chưa thể tạo tài khoản Google. Vui lòng liên hệ quản trị viên.");
+                await RankInitializationService.AcquireEligibilityBarrierAsync(db, token);
                 var now = DateTime.UtcNow;
                 user = new User
                 {
@@ -51,6 +52,7 @@ public sealed class GoogleAuthService(AppDbContext db, IGoogleTokenVerifier veri
                 user.AuthProviders.Add(new UserAuthProvider { User = user, ProviderSubject = identity.Subject, CreatedAt = now });
                 await users.AddAsync(user);
                 await db.SaveChangesAsync(token); // One graph/transaction: user + profile + USER + identity.
+                await new RankInitializationService(db, TimeProvider.System).InitializeLockedAsync([user.Id], null, token);
             }
             RequireActive(user);
             return jwt.CreateLoginResponse(user);
