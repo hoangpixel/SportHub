@@ -6,6 +6,13 @@ namespace SportHub.API.Services;
 
 public static class CourtWriteLock
 {
+    internal static async Task LockVenueCourtsAsync(AppDbContext context, int venueId)
+    {
+        if (context.Database.IsRelational())
+            await context.Courts.FromSqlInterpolated($"SELECT * FROM courts WHERE venue_id = {venueId} ORDER BY id FOR UPDATE")
+                .AsNoTracking().ToListAsync();
+    }
+
     public static async Task<IDbContextTransaction?> BeginAsync(AppDbContext context, int courtId, int? personalUserId = null)
     {
         if (!context.Database.IsRelational()) return null;

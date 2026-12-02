@@ -108,6 +108,7 @@ function ConfigurationForm({ courtId, data: [savedSchedule, savedPrices, initial
   };
 
   const [schedule, setSchedule] = useState(() => normalizeSchedule(savedSchedule));
+  const [hasSavedSchedule, setHasSavedSchedule] = useState(() => savedSchedule.length > 0);
   const [prices, setPrices] = useState(() => normalizePrices(savedPrices));
 
   const [saving, setSaving] = useState(false);
@@ -119,7 +120,9 @@ function ConfigurationForm({ courtId, data: [savedSchedule, savedPrices, initial
   const refreshAfterSave = async (kind, successMessage) => {
     try {
       if (kind === 'schedule') {
-        setSchedule(normalizeSchedule(await getCourtSchedule(courtId)));
+        const rows = await getCourtSchedule(courtId);
+        setSchedule(normalizeSchedule(rows));
+        setHasSavedSchedule(rows.length > 0);
       } else {
         const [freshPrices, freshSlots] = await Promise.all([getCourtPrices(courtId), getActiveManagedTimeSlots()]);
         setPrices(normalizePrices(freshPrices));
@@ -313,6 +316,9 @@ function ConfigurationForm({ courtId, data: [savedSchedule, savedPrices, initial
           effectiveTo: row.effectiveTo || null,
           isActive: row.isActive
         })));
+      } else if (kind === 'initialize-schedule') {
+        await setCourtSchedule(courtId, [], { initializeFromVenue: true });
+        setHasSavedSchedule(true);
       } else {
         await setCourtSchedule(courtId, schedule.map(row => ({
           dayOfWeek: row.dayOfWeek,
@@ -321,7 +327,7 @@ function ConfigurationForm({ courtId, data: [savedSchedule, savedPrices, initial
           isClosed: row.isClosed
         })));
       }
-      await refreshAfterSave(kind, kind === 'prices'
+      await refreshAfterSave(kind === 'prices' ? 'prices' : 'schedule', kind === 'prices'
         ? 'Đã lưu bảng giá thành công'
         : 'Đã lưu lịch hoạt động thành công');
     } catch (failure) {
@@ -354,6 +360,16 @@ function ConfigurationForm({ courtId, data: [savedSchedule, savedPrices, initial
           </CardDescription>
         </CardHeader>
         <CardContent>
+          {!hasSavedSchedule && (
+            <div className="mb-4 space-y-2">
+              <p className="text-xs text-muted-foreground">
+                Sân chưa có dòng lịch đã lưu. Chỉ khởi tạo nếu sân chưa từng được cấu hình và bạn muốn mở cả 7 ngày theo giờ cơ sở.
+              </p>
+              <Button type="button" variant="outline" size="sm" disabled={isBusy} onClick={event => save(event, 'initialize-schedule')}>
+                Khởi tạo 7 ngày theo giờ cơ sở
+              </Button>
+            </div>
+          )}
           <form onSubmit={event => save(event, 'schedule')} className="space-y-4">
             <fieldset disabled={isBusy} className="space-y-4">
               <div className="overflow-x-auto rounded-xl border border-border">

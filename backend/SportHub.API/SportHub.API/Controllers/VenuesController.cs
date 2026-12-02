@@ -174,6 +174,7 @@ public class VenuesController(AppDbContext context, CourtUsageReader usage) : Co
     {
         await using var transaction = context.Database.IsRelational()
             ? await context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable) : null;
+        await CourtWriteLock.LockVenueCourtsAsync(context, id);
         var venue = await context.Venues.FindAsync(id);
         if (venue == null) return NotFound();
         if (!VenueAccess.CanManage(User, venue.OwnerId)) return Forbid();
@@ -182,6 +183,32 @@ public class VenuesController(AppDbContext context, CourtUsageReader usage) : Co
         {
             var error = await CheckUnused(id);
             if (error != null) return error;
+        }
+        if (venue.OpenTime != dto.OpenTime || venue.CloseTime != dto.CloseTime)
+        {
+            var inherited = await context.CourtSchedules.Where(schedule => schedule.Court!.VenueId == id
+                && schedule.IsActive && schedule.UpdatedAt == null
+                && schedule.OpenTime == venue.OpenTime && schedule.CloseTime == venue.CloseTime).ToListAsync();
+            if (inherited.Count > 0 && !CourtScheduleDefaults.ValidHours(dto.OpenTime, dto.CloseTime))
+                return BadRequest(new { message = CourtScheduleDefaults.MissingVenueHours });
+            if (dto.OpenTime > venue.OpenTime || dto.CloseTime < venue.CloseTime)
+            {
+                foreach (var court in inherited.GroupBy(schedule => schedule.CourtId))
+                {
+                    var reservations = await usage.ReadAsync(court.Key, CourtUsageReader.LocalNow);
+                    if (!reservations.IsKnown) return StatusCode(503, new { message = CourtUsageReader.UnavailableMessage });
+                    if (reservations.Reservations.Any(reservation => court.Any(schedule =>
+                        schedule.DayOfWeek == (reservation.Start.DayOfWeek == DayOfWeek.Sunday ? 7 : (int)reservation.Start.DayOfWeek)
+                        && CourtScheduleDefaults.Covers(reservation, schedule.OpenTime, schedule.CloseTime)
+                        && !CourtScheduleDefaults.Covers(reservation, dto.OpenTime!.Value, dto.CloseTime!.Value))))
+                        return Conflict(new { message = $"Giờ mới của cơ sở ảnh hưởng lượt đặt sân hoặc trận đấu đã được ghi nhận tại sân #{court.Key}." });
+                }
+            }
+            foreach (var schedule in inherited)
+            {
+                schedule.OpenTime = dto.OpenTime!.Value;
+                schedule.CloseTime = dto.CloseTime!.Value;
+            }
         }
         venue.Name = dto.Name.Trim(); venue.Address = dto.Address.Trim(); venue.City = dto.City;
         venue.District = dto.District; venue.Ward = dto.Ward; venue.Description = dto.Description;
@@ -205,6 +232,7 @@ public class VenuesController(AppDbContext context, CourtUsageReader usage) : Co
     {
         await using var transaction = context.Database.IsRelational()
             ? await context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable) : null;
+        await CourtWriteLock.LockVenueCourtsAsync(context, id);
         var venue = await context.Venues.FindAsync(id);
         if (venue == null) return NotFound();
         if (!VenueAccess.CanManage(User, venue.OwnerId)) return Forbid();
@@ -267,5 +295,5 @@ public class VenuesController(AppDbContext context, CourtUsageReader usage) : Co
     }
 
     private static bool ValidHours(TimeSpan? open, TimeSpan? close) =>
-        !open.HasValue && !close.HasValue || open.HasValue && close.HasValue && open >= TimeSpan.Zero && open < close && close <= TimeSpan.FromDays(1);
+        !open.HasValue && !close.HasValue || CourtScheduleDefaults.ValidHours(open, close);
 }

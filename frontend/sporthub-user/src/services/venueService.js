@@ -99,7 +99,10 @@ export const updateVenue = (id, data) => axiosClient.put(`/owner/venues/${id}`, 
 export const createCourt = async (data) => (await axiosClient.post('/owner/courts', data)).data;
 export const updateCourt = (id, data) => axiosClient.put(`/owner/courts/${id}`, data);
 export const getCourtSchedule = async (id) => (await axiosClient.get(`/owner/courts/${id}/schedule`)).data;
-export const setCourtSchedule = (id, data) => axiosClient.put(`/owner/courts/${id}/schedule`, data);
+export const setCourtSchedule = (id, data, { initializeFromVenue = false } = {}) =>
+  initializeFromVenue
+    ? axiosClient.put(`/owner/courts/${id}/schedule`, data, { params: { initializeFromVenue: true } })
+    : axiosClient.put(`/owner/courts/${id}/schedule`, data);
 export const getCourtPrices = async (id) => (await axiosClient.get(`/owner/courts/${id}/prices`)).data;
 export const setCourtPrices = (id, data) => axiosClient.put(`/owner/courts/${id}/prices`, data);
 export const autoGenerateCourtPrices = async (id, data) => (await axiosClient.post(`/owner/courts/${id}/auto-generate-prices`, data)).data;

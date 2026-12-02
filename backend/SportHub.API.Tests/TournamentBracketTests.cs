@@ -153,6 +153,44 @@ public sealed class TournamentBracketTests
     }
 
     [MySqlVerificationFact]
+    public async Task MatchCanBeScheduledOnNewCourtWithoutPrices()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var venue = (await fixture.Context.Venues.FindAsync(fixture.Court.VenueId))!;
+        venue.OpenTime = TimeSpan.FromHours(8);
+        venue.CloseTime = TimeSpan.FromHours(20);
+        await fixture.Context.SaveChangesAsync();
+        var usage = new CourtUsageReader(fixture.Context, Microsoft.Extensions.Logging.Abstractions.NullLogger<CourtUsageReader>.Instance);
+        var controller = new CourtsController(fixture.Context, usage)
+        {
+            ControllerContext = new()
+            {
+                HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity(
+                    [new Claim(ClaimTypes.NameIdentifier, fixture.OwnerId.ToString()), new Claim(ClaimTypes.Role, "OWNER")], "test")) }
+            }
+        };
+        var created = Assert.IsType<CreatedAtActionResult>(await controller.CreateCourt(new()
+        {
+            VenueId = venue.Id, SportId = fixture.Court.SportId, Name = "New tournament court"
+        }));
+        var court = Assert.IsType<SportHub.API.DTOs.CourtSummaryDto>(created.Value);
+        Assert.Equal(7, await fixture.Context.CourtSchedules.CountAsync(row => row.CourtId == court.Id && row.IsActive));
+        Assert.False(await fixture.Context.CourtPrices.AnyAsync(row => row.CourtId == court.Id));
+
+        var tournament = await fixture.CreateTournamentAsync();
+        var match = await fixture.AddMatchAsync(tournament, 1);
+        Assert.IsType<OkObjectResult>(await fixture.ScheduleAsync(match, Fixture.Day.AddHours(9), Fixture.Day.AddHours(10), court.Id));
+        Assert.Equal(court.Id, (await fixture.ReadMatchAsync(tournament, match)).CourtId);
+        var venues = new VenuesController(fixture.Context, usage) { ControllerContext = controller.ControllerContext };
+        Assert.IsType<ConflictObjectResult>(await venues.UpdateVenue(venue.Id, new()
+        {
+            Name = venue.Name, Address = venue.Address, IsActive = true,
+            OpenTime = TimeSpan.FromHours(10), CloseTime = venue.CloseTime
+        }));
+        Assert.Equal(TimeSpan.FromHours(8), venue.OpenTime);
+    }
+
+    [MySqlVerificationFact]
     public async Task RejectsBookingAndMatchOverlapsButAllowsAdjacentIntervals()
     {
         await using var fixture = await Fixture.CreateAsync();
