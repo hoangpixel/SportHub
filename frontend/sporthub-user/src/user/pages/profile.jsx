@@ -1,89 +1,19 @@
-import UserAvatar from '@/components/ui/user-avatar';
+import AccountLayout from '@/user/components/account-layout';
+import AvatarPreview from '@/components/shared/avatar-preview';
+import PrivateTextPreview from '@/components/shared/private-text-preview';
 import { useState, useEffect, useRef } from 'react';
-import { Link } from 'react-router-dom';
-import { User, KeyRound, CalendarDays, Users, LogOut, Camera, Loader2, Swords, Trophy } from 'lucide-react';
+import { Camera, Loader2 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { userService } from '@/services/userService';
-import { authService } from '@/services/authService';
 import { showToast, showErrorAlert } from '@/services/toast';
 import { cn } from '@/services/utils';
 import ProfileRankSummary from '@/user/components/profile-rank-summary';
-import GoogleAccountLink from '@/components/auth/GoogleAccountLink';
 
-export function ProfileSidebar({ activeTab }) {
-  const handleLogout = () => {
-    authService.logout();
-  };
-
-  return (
-    <nav aria-label="Quản lý tài khoản" className="grid grid-cols-2 gap-1 w-full md:flex md:flex-col md:w-64 shrink-0">
-      <Link
-        to="/profile"
-        aria-current={activeTab === 'profile' ? 'page' : undefined}
-        className={cn(
-          'flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors',
-          activeTab === 'profile'
-            ? 'bg-primary/10 text-primary'
-            : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-        )}
-      >
-        <User className="size-4" />
-        Hồ sơ cá nhân
-      </Link>
-      {[['matches','/profile/matches','Lịch sử thi đấu',Swords],['seasons','/profile/seasons','Lịch sử mùa giải',Trophy]].map(([key,to,label,Icon])=><Link key={key} to={to} aria-current={activeTab===key?'page':undefined} className={cn('flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-ring',activeTab===key?'bg-primary/10 text-primary':'text-muted-foreground hover:bg-muted hover:text-foreground')}><Icon className="size-4" aria-hidden="true"/>{label}</Link>)}
-      <Link
-        to="/change-password"
-        aria-current={activeTab === 'password' ? 'page' : undefined}
-        className={cn(
-          'flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors',
-          activeTab === 'password'
-            ? 'bg-primary/10 text-primary'
-            : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-        )}
-      >
-        <KeyRound className="size-4" />
-        Đổi mật khẩu
-      </Link>
-      <Link
-        to="/my-bookings"
-        aria-current={activeTab === 'bookings' ? 'page' : undefined}
-        className={cn(
-          'flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors',
-          activeTab === 'bookings'
-            ? 'bg-primary/10 text-primary'
-            : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-        )}
-      >
-        <CalendarDays className="size-4" />
-        Lịch đặt của tôi
-      </Link>
-      <Link
-        to="/my-teams"
-        aria-current={activeTab === 'teams' ? 'page' : undefined}
-        className={cn(
-          'flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors',
-          activeTab === 'teams'
-            ? 'bg-primary/10 text-primary'
-            : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-        )}
-      >
-        <Users className="size-4" />
-        Đội của tôi
-      </Link>
-      <button
-        onClick={handleLogout}
-        className="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-destructive hover:bg-destructive/10 transition-colors mt-4 text-left cursor-pointer w-full"
-      >
-        <LogOut className="size-4" />
-        Đăng xuất
-      </button>
-    </nav>
-  );
-}
+export { default as ProfileSidebar } from '@/user/components/account-sidebar';
 
 export default function UserProfilePage() {
   const fileInputRef = useRef(null);
@@ -249,21 +179,16 @@ export default function UserProfilePage() {
   const roleDisplay = profile.roles?.length ? profile.roles.join(', ') : 'USER';
 
   return (
-    <div className="py-8">
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-        <div className="flex flex-col md:flex-row gap-8">
-          <ProfileSidebar activeTab="profile" />
-
-          <div className="flex-1 min-w-0 space-y-6">
-            <div className="mb-6">
+    <AccountLayout>
+            <header>
               <h1 className="text-2xl font-bold tracking-tight text-foreground">Tài khoản của tôi</h1>
-              <p className="text-xs text-muted-foreground mt-1">
+              <p className="mt-2 text-sm text-muted-foreground">
                 Cập nhật thông tin cá nhân để hoàn thiện trải nghiệm SportHub.
               </p>
-            </div>
+            </header>
 
             <Card className="rounded-2xl border-border shadow-sm">
-              <CardContent className="p-6 sm:p-8">
+              <CardContent className="min-w-0 space-y-5 p-5 sm:p-6">
                 <h2 className="mb-5 text-xl font-bold">Hồ sơ cá nhân</h2>
                 {isLoading ? (
                   <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-3">
@@ -273,10 +198,10 @@ export default function UserProfilePage() {
                 ) : (
                   <>
                     {/* User Avatar Header */}
-                    <div className="mb-8 grid min-w-0 items-center gap-6 border-b border-border pb-6 xl:grid-cols-[minmax(0,1fr)_auto]">
+                    <div data-profile-overview className="mb-6 grid min-w-0 items-center gap-6 border-b border-border pb-6 xl:grid-cols-[minmax(0,1fr)_auto] xl:px-12">
                     <div className="flex min-w-0 items-center gap-4">
-                      <div className="relative">
-                        <UserAvatar src={displayAvatar} name={displayName}
+                      <div className="relative shrink-0">
+                        <AvatarPreview src={displayAvatar} name={displayName}
                           className={cn("size-20 rounded-full object-cover border-2 text-2xl",
                             selectedAvatarFile ? "border-warning/30 ring-2 ring-warning/20" : "border-primary/30")} />
                         <input
@@ -297,16 +222,16 @@ export default function UserProfilePage() {
                           <Camera className="size-3.5" />
                         </button>
                       </div>
-                      <div className="min-w-0 break-words [overflow-wrap:anywhere]">
-                        <h3 className="text-lg font-bold flex items-center gap-2">
-                          {displayName}
+                      <div className="min-w-0 flex-1">
+                        <h3 className="min-w-0 [&_button]:text-lg [&_button]:font-bold [&_button]:text-foreground">
+                          <PrivateTextPreview value={displayName} label="Họ tên"/>
+                        </h3>
                           {selectedAvatarFile && (
                             <span className="text-[10px] font-normal px-2 py-0.5 rounded-full bg-warning/10 text-warning-text border border-warning/20">
                               Ảnh mới chờ lưu
                             </span>
                           )}
-                        </h3>
-                        <p className="text-xs text-muted-foreground mb-1">@{profile.username} • {profile.email}</p>
+                        <div className="my-1 min-w-0 space-y-1"><PrivateTextPreview value={`@${profile.username}`} label="Tên đăng nhập"/><PrivateTextPreview value={profile.email} label="Email"/></div>
                         <span className="inline-block rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-bold text-primary">
                           {roleDisplay}
                         </span>
@@ -315,7 +240,7 @@ export default function UserProfilePage() {
                     <ProfileRankSummary/>
                     </div>
 
-                    <form onSubmit={handleSave} className="space-y-4">
+                    <form onSubmit={handleSave} className="space-y-4 [&_[data-slot=input]]:h-11 [&_[data-slot=select-trigger][data-size]]:h-11">
                       <div className="grid gap-4 sm:grid-cols-2">
                         <div className="space-y-1.5">
                           <Label htmlFor="profile-username" className="text-xs font-semibold">Tên đăng nhập</Label>
@@ -455,10 +380,6 @@ export default function UserProfilePage() {
                 )}
               </CardContent>
             </Card>
-            {!isLoading && profile.id && <GoogleAccountLink hasPassword={profile.hasPassword} googleLinked={profile.googleLinked}/>}
-          </div>
-        </div>
-      </div>
-    </div>
+    </AccountLayout>
   );
 }

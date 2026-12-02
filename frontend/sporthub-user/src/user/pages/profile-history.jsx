@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { ProfileSidebar } from './profile';
+import AccountLayout from '@/user/components/account-layout';
 import { ProfileSeasonEntry } from '@/user/components/profile-season-history';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { SportPicker } from '@/components/shared/sport-picker';
 import { SeasonPicker } from '@/components/shared/season-picker';
 import { ReadState, SeasonPager, SeasonStatus, useSeasonRead } from '@/components/shared/season-ui';
@@ -11,7 +12,7 @@ import { RankBadge } from '@/components/shared/rank-emblem';
 import { getPublicSports } from '@/services/sportService';
 import { seasonService } from '@/services/seasonService';
 import { defaultProfileSeason, ownSelectedSeason, participatingSeasons, personalStanding, seasonWinRate, personalSeasonOptions } from '@/services/profile-season';
-import PersonalMatchHistory from '@/user/components/personal-match-history';
+import PersonalMatchHistory, { HistoryText, MatchResultFilter } from '@/user/components/personal-match-history';
 import { Swords, Trophy, CircleX, Minus, Activity, Eye } from 'lucide-react';
 const loadPersonalSeasons=params=>personalSeasonOptions(seasonService,params);
 
@@ -21,7 +22,7 @@ export function SeasonHistoryTable({entries, page, onPage, onDetail}) {
   const position=s=>Number.isSafeInteger(s?.position)&&s.position>0?`#${s.position}`:'Chưa xếp hạng';
   const elo=s=>s?<EloValue value={s.ratingPoints} tier={s.rankTier}/>:'—';
   const tier=s=>s?<RankBadge tier={s.rankTier} size="md"/>:'—';
-  const action=entry=><Button variant="outline" aria-label={`Xem chi tiết ${entry.season.name}`} onClick={()=>onDetail(entry)}><Eye className="size-4" aria-hidden="true"/>Xem chi tiết</Button>;
+  const action=entry=><Button variant="outline" className="h-auto min-h-9 max-w-full whitespace-normal" aria-label={`Xem chi tiết ${entry.season.name}`} onClick={()=>onDetail(entry)}><Eye className="size-4" aria-hidden="true"/>Chi tiết</Button>;
   return <>
     {!entries.length?<p role="status" className="rounded-xl border p-5 text-muted-foreground">Chưa có thành tích mùa giải phù hợp. Bạn vẫn có thể chọn mùa để kiểm tra chi tiết.</p>:<>
       <div className="grid gap-4 sm:grid-cols-2 xl:hidden">{visible.map(entry=>{
@@ -33,11 +34,11 @@ export function SeasonHistoryTable({entries, page, onPage, onDetail}) {
         </article>;
       })}</div>
       <div className="hidden rounded-xl border xl:block">
-      <table className="w-full table-fixed text-left text-sm"><caption className="sr-only">Thành tích cá nhân theo mùa</caption>
-        <thead className="bg-muted/40"><tr>{['Mùa / Môn thể thao','Xếp hạng','Elo / Tier','Trận / Thành tích','Thao tác'].map((label,i)=><th scope="col" key={label} className={`p-3 font-semibold ${i===0?'w-[28%]':''}`}>{label}</th>)}</tr></thead>
+      <table className="account-history-table w-full table-fixed text-center text-sm"><caption className="sr-only">Thành tích cá nhân theo mùa</caption><colgroup>{[28,13,20,23,16].map((width,i)=><col key={i} style={{width:`${width}%`}}/>)}</colgroup>
+        <thead className="bg-muted/40"><tr>{['Mùa / Môn thể thao','Xếp hạng','Elo / Tier','Trận / Thành tích','Thao tác'].map(label=><th scope="col" key={label} className="p-3 font-semibold">{label}</th>)}</tr></thead>
         <tbody>{visible.map(entry=>{
           const s=personalStanding(entry),season=entry.season;
-          return <tr key={season.id} className="border-t align-middle hover:bg-muted/30"><td className="space-y-2 break-words p-4 [overflow-wrap:anywhere]"><p className="text-xs font-medium text-muted-foreground">{season.sportName||`Môn #${season.sportId}`} · Mùa {season.seasonNumber??'—'}</p><p className="text-base font-semibold">{season.name}</p><SeasonStatus status={season.status}/><p className="text-xs text-muted-foreground">{season.status==='CLOSED'?'Thành tích cuối mùa':'Tạm thời trong mùa'}</p></td><td className="p-4 text-2xl font-bold tracking-tight tabular-nums">{position(s)}</td><td className="space-y-2 p-4"><p className="text-2xl font-bold tracking-tight tabular-nums">{elo(s)}</p>{tier(s)}</td><td className="space-y-2 p-4 tabular-nums"><p className="text-base font-semibold">{s?.rankedMatches??'—'} trận</p><p className="text-xs leading-relaxed">{s?.wins??'—'} thắng · {s?.losses??'—'} thua · {s?.draws??'—'} hòa</p><p className="text-xs text-muted-foreground">Thắng {seasonWinRate(s)}</p></td><td className="p-3">{action(entry)}</td></tr>;
+          return <tr key={season.id} className="border-t hover:bg-muted/30"><td className="space-y-2 p-3"><HistoryText value={`${season.sportName||`Môn #${season.sportId}`} · Mùa ${season.seasonNumber??'—'}`} label="Môn thể thao" centered/><HistoryText value={season.name} label="Tên mùa giải" centered emphasis/><SeasonStatus status={season.status}/><p className="text-xs text-muted-foreground">{season.status==='CLOSED'?'Thành tích cuối mùa':'Tạm thời trong mùa'}</p></td><td className="p-3 text-2xl font-bold tracking-tight tabular-nums">{position(s)}</td><td className="space-y-2 p-3"><p className="text-2xl font-bold tracking-tight tabular-nums">{elo(s)}</p>{tier(s)}</td><td className="space-y-2 p-3 tabular-nums"><p className="text-base font-semibold">{s?.rankedMatches??'—'} trận</p><p className="text-xs leading-relaxed">{s?.wins??'—'} thắng · {s?.losses??'—'} thua · {s?.draws??'—'} hòa</p><p className="text-xs text-muted-foreground">Thắng {seasonWinRate(s)}</p></td><td className="p-3">{action(entry)}</td></tr>;
         })}</tbody>
       </table>
     </div></>}
@@ -54,14 +55,15 @@ export function MatchHistorySummary({entry}) {
 
 export function SportAccountHistory({sportId,sports,onSportChange,mode}) {
   const [chosen,setChosen]=useState(null),[page,setPage]=useState(1),[detail,setDetail]=useState(null);
+  const [result,setResult]=useState('');
   const seasonsMode=mode==='seasons';
   const initial=useSeasonRead(()=>seasonsMode||!sportId?null:defaultProfileSeason(seasonService,sportId),[sportId,mode]);
   const selected=chosen??(seasonsMode?null:initial.data);
   const own=useSeasonRead(()=>selected?ownSelectedSeason(seasonService,sportId,selected.id):null,[sportId,selected?.id]);
   const history=useSeasonRead(()=>seasonsMode&&!selected?participatingSeasons(seasonService,sportId):null,[sportId,selected?.id,mode]);
-  const changeSeason=season=>{setChosen(season);setPage(1);setDetail(null);};
+  const changeSeason=season=>{setChosen(season);setPage(1);setDetail(null);setResult('');};
   return <div className="space-y-5">
-    <div className="grid items-start gap-5 lg:grid-cols-2"><SportPicker sports={sports} showHint={false} includeAll label="Chọn môn thể thao" value={sports.find(s=>String(s.id)===String(sportId))} onChange={s=>onSportChange(s?String(s.id):'')}/><SeasonPicker sportId={sportId} value={selected??null} onChange={changeSeason} loadSeasons={!sportId?loadPersonalSeasons:undefined} includeSportName={!sportId} placeholder={!sportId||seasonsMode?'Tất cả mùa có thành tích':'Chọn mùa giải'} resetLabel={!sportId||seasonsMode?'Tất cả mùa có thành tích':'Chọn mùa mặc định'} hint={!sportId?false:'Chọn mùa hiện tại hoặc mùa đã kết thúc để xem dữ liệu cá nhân.'}/></div>
+    <div className={`grid min-w-0 items-start gap-5 ${seasonsMode?'lg:grid-cols-2':'xl:grid-cols-3'}`}><SportPicker sports={sports} showHint={false} includeAll label="Chọn môn thể thao" value={sports.find(s=>String(s.id)===String(sportId))} onChange={s=>onSportChange(s?String(s.id):'')}/><SeasonPicker sportId={sportId} value={selected??null} onChange={changeSeason} loadSeasons={!sportId?loadPersonalSeasons:undefined} includeSportName={!sportId} placeholder={!sportId||seasonsMode?'Tất cả mùa có thành tích':'Chọn mùa giải'} resetLabel={!sportId||seasonsMode?'Tất cả mùa có thành tích':'Chọn mùa mặc định'} hint={!sportId?false:'Chọn mùa hiện tại hoặc mùa đã kết thúc để xem dữ liệu cá nhân.'}/>{!seasonsMode&&<MatchResultFilter value={result} onChange={setResult}/>}</div>
     {!seasonsMode&&!chosen&&<ReadState loading={initial.loading} error={initial.error} retry={initial.retry}/>}
     {selected ? <>
       <ReadState loading={own.loading} error={own.error} retry={own.retry}/>
@@ -70,13 +72,13 @@ export function SportAccountHistory({sportId,sports,onSportChange,mode}) {
         {!personalStanding(own.data)&&<ProfileSeasonEntry entry={own.data} season={selected}/>}
       </> : <>
         {!own.loading&&!own.error&&<MatchHistorySummary entry={own.data}/>}
-        <PersonalMatchHistory key={`${sportId}:${selected.id}`} sportId={sportId} seasonId={selected.id} sports={sports}/>
+        <PersonalMatchHistory key={`${sportId}:${selected.id}:${result}`} sportId={sportId} seasonId={selected.id} sports={sports} result={result}/>
       </>}
     </> : seasonsMode ? <>
       <ReadState loading={history.loading} error={history.error} retry={history.retry}/>
       {!history.loading&&!history.error&&<SeasonHistoryTable entries={history.data??[]} page={page} onPage={n=>{setPage(n);setDetail(null);}} onDetail={setDetail}/>}
-    </> : !sportId ? <PersonalMatchHistory key="all" sports={sports}/> : !initial.loading&&!initial.error&&<p role="status">Môn này chưa có mùa giải.</p>}
-    {seasonsMode&&detail&&<section aria-label="Chi tiết mùa đã chọn" className="space-y-3"><Button variant="outline" onClick={()=>setDetail(null)}>Đóng chi tiết</Button><ProfileSeasonEntry entry={detail} season={detail.season}/></section>}
+    </> : !sportId ? <PersonalMatchHistory key={`all:${result}`} sports={sports} result={result}/> : !initial.loading&&!initial.error&&<p role="status">Môn này chưa có mùa giải.</p>}
+    {seasonsMode&&<Dialog open={Boolean(detail)} onOpenChange={open=>{if(!open)setDetail(null);}}><DialogContent data-season-detail initialFocus={()=>document.querySelector('[data-season-detail] [data-slot="dialog-close"]')} className="sm:max-w-[720px]"><DialogHeader className="pr-8"><DialogTitle>Chi tiết mùa giải</DialogTitle><DialogDescription>Thành tích và bằng chứng của mùa đã chọn.</DialogDescription></DialogHeader>{detail&&<><ProfileSeasonEntry entry={detail} season={detail.season}/><p className="text-sm text-muted-foreground">Tỷ lệ thắng: {seasonWinRate(personalStanding(detail))}</p></>}</DialogContent></Dialog>}
   </div>;
 }
 
@@ -85,5 +87,5 @@ export default function ProfileHistoryPage({mode='seasons'}) {
   const [chosen,setChosen]=useState('');
   const sportId=chosen;
   const title=mode==='matches'?'Lịch sử thi đấu':'Lịch sử mùa giải';
-  return <div className="py-8"><div className="mx-auto max-w-[1600px] px-4 sm:px-6 lg:px-8"><div className="flex flex-col gap-8 md:flex-row"><ProfileSidebar activeTab={mode}/><div className="min-w-0 flex-1 space-y-6"><header><h1 className="text-2xl font-bold tracking-tight">{title}</h1><p className="mt-2 text-sm text-muted-foreground">{mode==='matches'?'Theo dõi kết quả thi đấu và thành tích theo mùa.':'Xem thành tích cá nhân và dữ liệu cuối mùa đã lưu.'}</p></header><Card><CardContent className="min-w-0 space-y-5 p-5 sm:p-6"><ReadState loading={sports.loading} error={sports.error} retry={sports.retry}/>{sports.data?.length>0?<SportAccountHistory key={`${mode}:${sportId}`} mode={mode} sportId={sportId} sports={sports.data} onSportChange={setChosen}/>:!sports.loading&&!sports.error&&<p role="status">Chưa có môn thể thao để xem lịch sử.</p>}</CardContent></Card></div></div></div></div>;
+  return <AccountLayout><header><h1 className="text-2xl font-bold tracking-tight">{title}</h1><p className="mt-2 text-sm text-muted-foreground">{mode==='matches'?'Theo dõi kết quả thi đấu và thành tích theo mùa.':'Xem thành tích cá nhân và dữ liệu cuối mùa đã lưu.'}</p></header><Card><CardContent className="min-w-0 space-y-5 p-5 sm:p-6"><ReadState loading={sports.loading} error={sports.error} retry={sports.retry}/>{sports.data?.length>0?<SportAccountHistory key={`${mode}:${sportId}`} mode={mode} sportId={sportId} sports={sports.data} onSportChange={setChosen}/>:!sports.loading&&!sports.error&&<p role="status">Chưa có môn thể thao để xem lịch sử.</p>}</CardContent></Card></AccountLayout>;
 }

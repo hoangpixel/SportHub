@@ -4,7 +4,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { ProfileSidebar } from './profile';
+import AccountLayout from '@/user/components/account-layout';
 import { userService } from '@/services/userService';
 import { authService } from '@/services/authService';
 import { showToast, showSuccessAlert, showErrorAlert } from '@/services/toast';
@@ -93,22 +93,17 @@ export default function UserChangePasswordPage() {
   };
 
   return (
-    <div className="py-8">
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-        <div className="flex flex-col md:flex-row gap-8">
-          <ProfileSidebar activeTab="password" />
-
-          <div className="flex-1">
-            <div className="mb-6">
+    <AccountLayout>
+            <header>
               <h1 className="text-2xl font-bold tracking-tight text-foreground">{hasPassword === false ? 'Đặt mật khẩu' : 'Đổi mật khẩu'}</h1>
-              <p className="text-xs text-muted-foreground mt-1">
+              <p className="mt-2 text-sm text-muted-foreground">
                 Đặt mật khẩu mới để bảo vệ tài khoản và thông tin của bạn.
               </p>
-            </div>
+            </header>
 
             <div className="grid gap-6 lg:grid-cols-3">
               <Card className="lg:col-span-2 rounded-2xl border-border shadow-sm">
-                <CardContent className="p-6 sm:p-8">
+                <CardContent className="min-w-0 p-5 sm:p-6">
                   {errorMessage && (
                     <div className="mb-4 p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-xs font-medium">
                       {errorMessage}
@@ -216,7 +211,7 @@ export default function UserChangePasswordPage() {
               {/* Account Security Tips Box */}
               <div className="lg:col-span-1">
                 <Card className="rounded-2xl border-border bg-card shadow-sm">
-                  <CardContent className="p-6">
+                  <CardContent className="p-5 sm:p-6">
                     <div className="flex size-12 items-center justify-center rounded-2xl bg-primary/10 text-primary mb-4">
                       <ShieldCheck className="size-6" />
                     </div>
@@ -242,9 +237,6 @@ export default function UserChangePasswordPage() {
                 </Card>
               </div>
             </div>
-          </div>
-        </div>
-      </div>
-    </div>
+    </AccountLayout>
   );
 }
