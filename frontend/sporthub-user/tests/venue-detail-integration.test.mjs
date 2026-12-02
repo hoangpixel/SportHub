@@ -31,6 +31,8 @@ async function page(allowed, update) {
     '@/components/ui/avatar':blocks('Avatar AvatarFallback'),
     '@/components/ui/switch':{Switch:()=>null},
     '@/components/shared':{StatusBadge:wrapper,Stars:()=>null,courtStatusMeta:{},venueStatusMeta:{},FormModal:()=>null},
+    '@/components/shared/venue-rating':{VenueRating:()=>null},
+    '@/services/reviewService':{getManagedVenueReviews:()=>{throw new Error('Unexpected review fetch in facility-only fixture');}},
     '@/components/ui/dialog':blocks('Dialog DialogContent DialogDescription DialogHeader DialogTitle'),
     '@/admin/components/schedule/court-configuration':{CourtConfiguration:()=>null},
     '@/admin/components/venue-operations':{VenueStaffManager:()=>null,CourtOperations:()=>null},
