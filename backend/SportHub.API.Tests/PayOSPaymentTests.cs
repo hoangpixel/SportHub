@@ -42,13 +42,22 @@ public sealed class PayOSPaymentTests
         public readonly Clock Clock = new();
         public readonly Gateway Gateway = new();
         public AppDbContext Db() => new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(name).Options);
-        public PayOSPaymentOptions Options(bool demo = false) => new() { Enabled = true, DemoEnabled = demo };
+        public PayOSPaymentOptions Options(bool demo = false) => PayOSPaymentOptions.Load(
+            new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> {
+                ["Payment:PayOS:Enabled"] = "true", ["Payment:PayOS:DemoEnabled"] = demo.ToString(),
+                ["Payment:PayOS:ClientId"] = "fixture-client", ["Payment:PayOS:ApiKey"] = "fixture-api",
+                ["Payment:PayOS:ChecksumKey"] = "fixture-checksum",
+                ["ConnectionStrings:DefaultConnection"] = "Server=127.0.0.1;Database=sporthub_dotnet"
+            }).Build(), new EnvironmentStub("Development"));
         public PayOSPaymentService Service(AppDbContext db, bool demo = false) => new(db, Options(demo), Gateway,
-            new(Clock, new()), new(db, new(true), new(Clock, new()), Options(demo)), NullLogger<PayOSPaymentService>.Instance);
+            new(Clock, new()), new(db, new(Clock, new()), Options(demo)), NullLogger<PayOSPaymentService>.Instance);
         public async Task Seed(bool voucher = false, int quota = 10)
         {
             await using var db = Db();
             db.Users.Add(new User { Id = 1, Username = "payos-test" });
+            db.Users.Add(new User {Id=10,Username="owner"});
+            db.Venues.Add(new Venue {Id=1,OwnerId=10});
+            db.Courts.Add(new Court {Id=1,VenueId=1});
             db.TimeSlots.Add(new TimeSlot { Id = 1, StartTime = TimeSpan.FromHours(8), EndTime = TimeSpan.FromHours(9) });
             if (voucher) db.Vouchers.Add(new Voucher { Id = 1, Code = "PAY", UsageLimit = quota });
             db.Bookings.Add(new Booking { Id = 1, UserId = 1, BookingCode = "SH-PAYOS", Status = BookingStatus.Pending,
@@ -74,7 +83,7 @@ public sealed class PayOSPaymentTests
 
     [Theory]
     [InlineData(false, 195000)]
-    [InlineData(true, 2000)]
+    [InlineData(true, 195000)]
     public async Task SuccessKeepsBookingPriceAndConsumesVoucherOnce(bool demo, int amount)
     {
         await using var f = new Fixture(); await f.Seed(true);
@@ -82,20 +91,20 @@ public sealed class PayOSPaymentTests
         Assert.Equal((long)amount, f.Gateway.LastAmount);
         await f.Send(Fixture.Event(r.Payment));
         await using var db = f.Db(); var p = await db.Payments.SingleAsync();
-        Assert.Equal(PaymentStatus.Success, p.Status); Assert.Equal(amount, p.ReceivedAmount); Assert.Equal(demo, p.IsDemo);
+        Assert.Equal(PaymentStatus.Success, p.Status); Assert.Equal(amount, p.ReceivedAmount); Assert.False(p.IsDemo);
         Assert.Equal(BookingStatus.Confirmed, (await db.Bookings.SingleAsync()).Status);
         Assert.Single(await db.VoucherUsages.ToListAsync());
-        Assert.Equal(demo ? 0 : amount, await db.Payments.RealRevenueAmountAsync());
+        Assert.Equal(amount, await db.Payments.RealRevenueAmountAsync());
     }
 
     [Theory]
-    [InlineData(true, 1, 2000)]
-    [InlineData(true, 199999, 2000)]
-    [InlineData(true, 200000, 2000)]
-    [InlineData(true, 200100, 2001)]
-    [InlineData(true, 300099, 3000)]
+    [InlineData(true, 1000, 1000)]
+    [InlineData(true, 199999, 199999)]
+    [InlineData(true, 200000, 200000)]
+    [InlineData(true, 200100, 200100)]
+    [InlineData(true, 300099, 300099)]
     [InlineData(false, 1500, 1500)]
-    public async Task MinimumAppliesOnlyToPositiveDemoTotals(bool demo, int total, int expected)
+    public async Task NewLinksUseFullTotalEvenWithLegacyDemoFlag(bool demo, int total, int expected)
     {
         await using var f = new Fixture(); await f.Seed();
         await using var db = f.Db();
@@ -107,12 +116,13 @@ public sealed class PayOSPaymentTests
         Assert.Equal(expected, receipt.Payment!.Amount);
         Assert.Equal((long)expected, f.Gateway.LastAmount);
         Assert.Equal(expected, (await db.Payments.SingleAsync()).Amount);
+        Assert.False(receipt.Payment.IsDemo);
     }
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task FreeBookingsDoNotBecomePaidBecauseOfDemoMinimum(bool demo)
+    public async Task FreeBookingsAreNotRaisedToDemoMinimum(bool demo)
     {
         await using var f = new Fixture(); await f.Seed();
         await using var db = f.Db(); var booking = await db.Bookings.SingleAsync();
@@ -128,7 +138,7 @@ public sealed class PayOSPaymentTests
         await using var f = new Fixture(); await f.Seed();
         var results = await Task.WhenAll(f.Start(), f.Start());
         Assert.Equal(results[0].Payment!.OrderCode, results[1].Payment!.OrderCode); Assert.Equal(1, f.Gateway.Calls);
-        await using var db = f.Db(); var loaded = await new MockPaymentService(db, new(true), new(f.Clock, new()), f.Options()).GetAsync(1, 1);
+        await using var db = f.Db(); var loaded = await new BookingPaymentReader(db, new(f.Clock, new()), f.Options()).GetAsync(1, 1);
         Assert.Equal(results[0].Payment!.QrCode, loaded.Payment!.QrCode);
         Assert.True(loaded.Payment.ExpiresAtUtc <= loaded.HoldExpiresAtUtc);
     }
@@ -233,17 +243,51 @@ public sealed class PayOSPaymentTests
         await Assert.ThrowsAnyAsync<Exception>(() => gateway.VerifyAsync(webhook));
     }
 
-    [Fact]
-    public async Task DemoMatchesRequestedAmountRatherThanBookingPrice()
+    [Theory]
+    [InlineData(2000, true)]
+    [InlineData(195000, false)]
+    public async Task LegacyLinksStillMatchPersistedAmountRatherThanCurrentBookingTotal(int received, bool success)
     {
         await using var f = new Fixture(); await f.Seed(); var p = (await f.Start(true)).Payment!;
-        await f.Send(Fixture.Event(p, 195000));
+        // A historical discounted link; never recalculate its amount when the new code handles a webhook.
+        await using (var historical = f.Db())
+        {
+            var old = await historical.Payments.SingleAsync(); old.Amount = 2000; old.IsDemo = true;
+            await historical.SaveChangesAsync();
+        }
+        var reused = await f.Start();
+        Assert.Equal(p.OrderCode, reused.Payment!.OrderCode); Assert.Equal(2000, reused.Payment.Amount);
+        Assert.True(reused.Payment.IsDemo); Assert.Equal(1, f.Gateway.Calls);
+        await f.Send(Fixture.Event(p, received));
         await using var db = f.Db(); var payment = await db.Payments.SingleAsync();
-        Assert.True(payment.IsDemo); Assert.Equal(2000, payment.Amount); Assert.Equal(195000, payment.ReceivedAmount);
-        Assert.Equal("AMOUNT_MISMATCH", payment.ReconciliationReason); Assert.Equal(PaymentStatus.Pending, payment.Status);
+        Assert.True(payment.IsDemo); Assert.Equal(2000, payment.Amount); Assert.Equal(received, payment.ReceivedAmount);
+        Assert.Equal(success ? null : "AMOUNT_MISMATCH", payment.ReconciliationReason);
+        Assert.Equal(success ? PaymentStatus.Success : PaymentStatus.Pending, payment.Status);
+        Assert.Equal(success ? BookingStatus.Confirmed : BookingStatus.Pending, (await db.Bookings.SingleAsync()).Status);
         Assert.Equal(0, await db.Payments.RealRevenueAmountAsync());
-        Assert.Equal(409, (await Assert.ThrowsAsync<BookingRequestException>(() => f.Start(true))).StatusCode);
+        Assert.Equal(409, (await Assert.ThrowsAsync<BookingRequestException>(() => f.Start())).StatusCode);
         Assert.Equal(1, f.Gateway.Calls);
+    }
+
+    [Theory]
+    [InlineData(false, 0, 200000)]
+    [InlineData(true, 0, 200000)]
+    [InlineData(false, 20000, 180000)]
+    [InlineData(true, 20000, 180000)]
+    public async Task GatewayAndReceiptUseBookingSnapshotAfterVoucher(bool oldDemoFlag, int discount, int expected)
+    {
+        await using var f = new Fixture(); await f.Seed(discount > 0);
+        await using var db = f.Db(); var booking = await db.Bookings.SingleAsync();
+        booking.Subtotal = 200000; booking.Discount = discount; booking.TotalAmount = expected;
+        await db.SaveChangesAsync();
+        var receipt = await f.Service(db, oldDemoFlag).StartAsync(1, 1, 0, expected);
+        Assert.Equal(expected, f.Gateway.LastAmount);
+        Assert.Equal(receipt.TotalAmount, receipt.Payment!.Amount);
+        Assert.Equal(expected, receipt.Payment.Amount); Assert.False(receipt.Payment.IsDemo);
+        await f.Send(Fixture.Event(receipt.Payment));
+        await using var check = f.Db();
+        Assert.Equal(PaymentStatus.Success, (await check.Payments.SingleAsync()).Status);
+        Assert.Equal(discount > 0 ? 1 : 0, await check.VoucherUsages.CountAsync());
     }
 
     [Fact]
@@ -283,16 +327,29 @@ public sealed class PayOSPaymentTests
     }
 
     [Theory]
-    [InlineData("Development", "sporthub_development", true)]
-    [InlineData("Development", "sporthub_manual_test", true)]
-    [InlineData("Production", "sporthub_development", false)]
-    [InlineData("Development", "sporthub_production", false)]
-    public void DemoFailsClosedOutsideDevelopmentDemoDatabase(string environment, string database, bool allowed)
+    [InlineData("ClientId")]
+    [InlineData("ApiKey")]
+    [InlineData("ChecksumKey")]
+    public void MissingCredentialsDisableOnlyOnlinePayment(string missing)
+    {
+        var values = new Dictionary<string,string?> {
+            ["Payment:PayOS:Enabled"]="true", ["Payment:PayOS:ClientId"]="fixture-client",
+            ["Payment:PayOS:ApiKey"]="fixture-api", ["Payment:PayOS:ChecksumKey"]="fixture-checksum" };
+        values["Payment:PayOS:"+missing]="";
+        var config=new ConfigurationBuilder().AddInMemoryCollection(values).Build();
+        Assert.False(PayOSPaymentOptions.Load(config,new EnvironmentStub("Development")).Enabled);
+    }
+
+    [Theory]
+    [InlineData("Development", "sporthub_dotnet")]
+    [InlineData("Development", "sporthub_development")]
+    [InlineData("Production", "sporthub_production")]
+    public void LegacyDemoSettingIsIgnoredWithoutChangingDatabase(string environment, string database)
     {
         var c = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> {
             ["Payment:PayOS:DemoEnabled"] = "true", ["ConnectionStrings:DefaultConnection"] = "Server=localhost;Database=" + database }).Build();
-        if (allowed) Assert.True(PayOSPaymentOptions.Load(c, new EnvironmentStub(environment)).DemoEnabled);
-        else Assert.Throws<InvalidOperationException>(() => PayOSPaymentOptions.Load(c, new EnvironmentStub(environment)));
-        Assert.False(PayOSPaymentOptions.Load(new ConfigurationBuilder().Build(), new EnvironmentStub("Production")).DemoEnabled);
+        var options = PayOSPaymentOptions.Load(c, new EnvironmentStub(environment));
+        Assert.False(options.Enabled);
+        Assert.Equal("Server=localhost;Database=" + database, c.GetConnectionString("DefaultConnection"));
     }
 }

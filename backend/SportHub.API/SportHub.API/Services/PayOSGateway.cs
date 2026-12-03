@@ -1,15 +1,12 @@
 using PayOS;
 using PayOS.Models.V2.PaymentRequests;
 using PayOS.Models.Webhooks;
-using SportHub.API.Data.Seed;
-using MySql.Data.MySqlClient;
 
 namespace SportHub.API.Services;
 
 public sealed record PayOSPaymentOptions
 {
     public bool Enabled { get; init; }
-    public bool DemoEnabled { get; init; }
     public string ClientId { get; init; } = "";
     public string ApiKey { get; init; } = "";
     public string ChecksumKey { get; init; } = "";
@@ -18,16 +15,10 @@ public sealed record PayOSPaymentOptions
     public static PayOSPaymentOptions Load(IConfiguration configuration, IHostEnvironment environment)
     {
         var options = configuration.GetSection("Payment:PayOS").Get<PayOSPaymentOptions>() ?? new();
-        if (options.DemoEnabled)
-        {
-            var connection = new MySqlConnectionStringBuilder(configuration.GetConnectionString("DefaultConnection"));
-            if (!environment.IsDevelopment() || connection.Server != "localhost"
-                || connection.Database is not (DevelopmentDemo2026Command.Target or DevelopmentDemo2026Command.DevelopmentTarget))
-                throw new InvalidOperationException("payOS demo requires Development and a local SportHub demo database.");
-        }
+        // Legacy DemoEnabled configuration is intentionally ignored. New links always charge the booking total.
         if (options.Enabled && (string.IsNullOrWhiteSpace(options.ClientId) || string.IsNullOrWhiteSpace(options.ApiKey)
             || string.IsNullOrWhiteSpace(options.ChecksumKey)))
-            throw new InvalidOperationException("Configure payOS credentials with user-secrets or environment variables.");
+            return options with { Enabled = false };
         if (options.Enabled && (!Uri.TryCreate(options.FrontendUrl, UriKind.Absolute, out var url)
             || (url.Scheme != "https" && !(environment.IsDevelopment() && url.IsLoopback && url.Scheme == "http"))))
             throw new InvalidOperationException("payOS FrontendUrl requires HTTPS (localhost HTTP allowed in Development).");

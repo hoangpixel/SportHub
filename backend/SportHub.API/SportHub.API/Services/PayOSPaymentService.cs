@@ -10,7 +10,7 @@ using SportHub.API.Enums;
 namespace SportHub.API.Services;
 
 public sealed class PayOSPaymentService(AppDbContext context, PayOSPaymentOptions options, IPayOSGateway gateway,
-    PendingBookingPolicy policy, MockPaymentService receipts, ILogger<PayOSPaymentService> logger)
+    PendingBookingPolicy policy, BookingPaymentReader receipts, ILogger<PayOSPaymentService> logger)
 {
     public async Task<BookingPaymentReceipt> StartAsync(int userId, int bookingId, int? revision, decimal? expectedTotal)
     {
@@ -34,7 +34,7 @@ public sealed class PayOSPaymentService(AppDbContext context, PayOSPaymentOption
             var attempt = await context.Payments.Where(p => p.BookingId == bookingId && p.Status == PaymentStatus.Pending)
                 .OrderByDescending(p => p.Id).FirstOrDefaultAsync();
             if (attempt != null && (attempt.IsMock || !attempt.OrderCode.HasValue))
-                throw new BookingRequestException(409, "Don dang co giao dich mock. Hoan tat mock truoc khi doi phuong thuc.");
+                throw new BookingRequestException(409, "Đơn đang có giao dịch thuộc phương thức lịch sử. Cần đối soát phương thức lịch sử trước khi tạo thanh toán payOS.");
             if (attempt != null && (attempt.PriceRevision != booking.PriceRevision || attempt.InvalidationReason != null
                 || attempt.PaymentExpiresAtUtc <= policy.UtcNow))
             {
@@ -42,21 +42,33 @@ public sealed class PayOSPaymentService(AppDbContext context, PayOSPaymentOption
             }
             if (attempt == null)
             {
-                var amount = options.DemoEnabled && booking.TotalAmount > 0
-                    ? Math.Max(2000m, decimal.Floor(booking.TotalAmount / 100m))
-                    : booking.TotalAmount;
+                var amount = booking.TotalAmount;
                 if (amount < 1000 || amount != decimal.Truncate(amount) || amount > int.MaxValue)
-                    throw new BookingRequestException(409, "So tien payOS phai la so nguyen VND tu 1.000d. Dung mock cho don mien phi.");
+                    throw new BookingRequestException(409, "So tien payOS phai la so nguyen VND tu 1.000d. Đơn miễn phí không hỗ trợ chuyển khoản online.");
                 long orderCode;
                 do { orderCode = RandomNumberGenerator.GetInt32(100000, 1000000) * 1000000000L + RandomNumberGenerator.GetInt32(1000000000); }
                 while (await context.Payments.AnyAsync(p => p.OrderCode == orderCode));
                 var deadline = DateTime.SpecifyKind(booking.HoldExpiresAtUtc!.Value, DateTimeKind.Utc);
                 deadline = DateTimeOffset.FromUnixTimeSeconds(new DateTimeOffset(deadline).ToUnixTimeSeconds()).UtcDateTime;
                 if (deadline <= policy.UtcNow) throw new BookingRequestException(409, "Da het han thanh toan.");
-                attempt = new Payment { BookingId = bookingId, Amount = amount, IsDemo = options.DemoEnabled,
+                attempt = new Payment { BookingId = bookingId, Amount = amount,
                     OrderCode = orderCode, PaymentExpiresAtUtc = deadline, PriceRevision = booking.PriceRevision,
                     PaymentMethod = PaymentMethod.BankTransfer, RequestId = Guid.NewGuid().ToString("D") };
                 context.Payments.Add(attempt);
+                var details = await (from detail in context.BookingDetails join court in context.Courts on detail.CourtId equals court.Id
+                    join venue in context.Venues on court.VenueId equals venue.Id where detail.BookingId == bookingId
+                    orderby detail.Id select new { Detail = detail, venue.OwnerId, VenueId = venue.Id }).ToListAsync();
+                if (details.Count == 0 || details.Select(x => x.OwnerId).Distinct().Count() != 1 || details.Sum(x => x.Detail.Price) <= 0)
+                    throw new BookingRequestException(409, "Không xác định được chủ sân và giá của booking.");
+                decimal allocated = 0;
+                for (var i = 0; i < details.Count; i++)
+                {
+                    var detail = details[i];
+                    var share = i == details.Count - 1 ? amount - allocated : decimal.Floor(amount * detail.Detail.Price / details.Sum(x => x.Detail.Price));
+                    context.PaymentAllocations.Add(new() { Payment = attempt, BookingDetailId = detail.Detail.Id,
+                        OwnerId = detail.OwnerId, VenueId = detail.VenueId, CourtId = detail.Detail.CourtId, Amount = share });
+                    allocated += share;
+                }
             }
             await context.SaveChangesAsync(); paymentId = attempt.Id; await scope.CommitAsync();
         }

@@ -11,15 +11,6 @@ export async function loadBookingPayment(bookingId) {
   return receipt((await axiosClient.get('/bookings/' + bookingId + '/payment')).data);
 }
 
-export async function startMockPayment(bookingId, requestId, priceRevision, expectedTotal) {
-  return receipt((await axiosClient.post('/bookings/' + bookingId + '/payment/attempts', { requestId, priceRevision, expectedTotal })).data);
-}
-
-export async function completeMockPayment(bookingId, paymentId, result) {
-  return receipt((await axiosClient.post('/bookings/' + bookingId + '/payment/attempts/' + paymentId + '/mock-result', { result })).data);
-}
-
-
 export async function startPayOSPayment(bookingId, priceRevision, expectedTotal) {
   return receipt((await axiosClient.post('/bookings/' + bookingId + '/payment/payos', { priceRevision, expectedTotal })).data);
 }

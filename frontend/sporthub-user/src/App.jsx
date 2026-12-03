@@ -90,7 +90,7 @@ export default function App() {
       <Route path="/admin/bookings" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['MANAGE_BOOKINGS', 'VIEW_OWNER_BOOKINGS']}><AdminShell><BookingsPage /></AdminShell></AccessRoute>} />
       <Route path="/admin/messages" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']}><AdminShell><MessagesPage /></AdminShell></AccessRoute>} />
       <Route path="/admin/permissions" element={<AccessRoute allowedPermissions={['VIEW_ROLES', 'VIEW_PERMISSIONS']} requireAllPermissions><AdminShell><PermissionsPage /></AdminShell></AccessRoute>} />
-      <Route path="/admin/payments" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['VIEW_PAYMENTS']}><AdminShell><PaymentsPage /></AdminShell></AccessRoute>} />
+      <Route path="/admin/payments" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['VIEW_PAYMENTS', 'VIEW_OWNER_BOOKINGS']}><AdminShell><PaymentsPage /></AdminShell></AccessRoute>} />
       <Route path="/admin/reviews" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['MODERATE_REVIEWS']}><AdminShell><ReviewsPage /></AdminShell></AccessRoute>} />
       <Route path="/admin/schedule" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['VIEW_COURTS']}><AdminShell><SchedulePage /></AdminShell></AccessRoute>} />
       <Route path="/admin/teams" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['VIEW_TEAMS']}><AdminShell><TeamsPage /></AdminShell></AccessRoute>} />

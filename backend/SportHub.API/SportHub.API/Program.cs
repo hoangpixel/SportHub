@@ -37,7 +37,7 @@ if (explicitDemoCommand || approvedAutoDemo)
 builder.Services.AddScoped<SportHub.API.Services.CourtUsageReader>();
 builder.Services.AddScoped<CourtBookingStore>();
 builder.Services.AddScoped<PrivateBookingWriter>();
-builder.Services.AddScoped<MockPaymentService>();
+builder.Services.AddScoped<BookingPaymentReader>();
 builder.Services.AddSingleton(PayOSPaymentOptions.Load(builder.Configuration, builder.Environment));
 builder.Services.AddScoped<IPayOSGateway, PayOSGateway>();
 builder.Services.AddScoped<PayOSPaymentService>();
@@ -52,8 +52,6 @@ builder.Services.AddScoped<PendingBookingService>();
 builder.Services.AddHostedService<PendingBookingWorker>();
 builder.Services.AddScoped<BookingLifecycleService>();
 builder.Services.AddScoped<PrivateBookingReviewService>();
-builder.Services.AddSingleton(new MockPaymentOptions(
-    builder.Configuration.GetValue<bool?>("Payment:MockEnabled") ?? builder.Environment.IsDevelopment()));
 builder.Services.AddScoped<TournamentBracketStore>();
 builder.Services.AddScoped<TournamentRegistrationService>();
 JwtConfiguration.Configure(builder.Configuration, builder.Environment);
@@ -223,6 +221,10 @@ builder.Services
     });
 
 builder.Services.AddPermissionPolicies();
+builder.Services.AddAuthorization(options => options.AddPolicy(
+    SportHub.API.Controllers.PaymentManagementController.AccessPolicy,
+    policy => policy.RequireAuthenticatedUser().RequireAssertion(context =>
+        SportHub.API.Controllers.PaymentManagementController.CanRead(context.User))));
 
 // ==================================================
 // BUILD APP

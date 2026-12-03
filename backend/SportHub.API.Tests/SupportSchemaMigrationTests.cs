@@ -44,7 +44,7 @@ public sealed class SupportSchemaMigrationTests : IDisposable
         var assembly = db.GetService<IMigrationsAssembly>(); var ids = assembly.Migrations.Keys.Order(StringComparer.Ordinal).ToArray();
         var position = Array.IndexOf(ids, Current);
         Assert.True(position > 0); Assert.Equal(Previous, ids[position - 1]);
-        Assert.Equal(new[] { "20261127064707_AddPayOSPayments", "20261127093647_AddReviewEditTimestamp", "20261128023345_AddSupportNotificationOutbox", "20261128030000_AddOwnerContracts" }, ids.Skip(position + 1));
+        Assert.Equal(new[] { "20261127064707_AddPayOSPayments", "20261127093647_AddReviewEditTimestamp", "20261128023345_AddSupportNotificationOutbox", "20261128030000_AddOwnerContracts", "20261130010000_AddBookingContactPhone", "20261201124648_AddBankHubSandbox", "20261202055020_AddSePayWebhooks", "20261202072246_AddSePayOwnerReceivers", "20261202124137_CompleteBankHubOwnerOnboarding", "20261202151304_AddPaymentRevenueAttribution" }, ids.Skip(position + 1));
         Assert.IsType<AddSupportPolicyB>(assembly.CreateMigration(assembly.Migrations[Current], db.Database.ProviderName!));
     }
 
@@ -201,7 +201,7 @@ public sealed class SupportSchemaMigrationTests : IDisposable
                 // This frozen develop Designer predates integration of Booking/PayOS/Review.
                 // Their tables are verified by their own migration/snapshot tests; retain
                 // strict comparison of every support and shared-table operation here.
-                string[] bookingTables = ["Bookings", "BookingDetails", "BookingRefunds", "Payments", "PayOSWebhookEvents", "Reviews", "Vouchers", "VoucherUsages"];
+                string[] bookingTables = ["PaymentAllocations", "PaymentReviewNotes", "SePayReceiverAccounts", "SePayReceiverRoutes", "SePayAttempts", "SePayEvents", "BankHubAttempts", "BankHubConnections", "BankHubEvents", "Bookings", "BookingDetails", "BookingRefunds", "Payments", "PayOSWebhookEvents", "Reviews", "Vouchers", "VoucherUsages"];
                 delta = delta.Where(op => !bookingTables.Contains(op switch {
                     CreateTableOperation t => t.Name, CreateIndexOperation i => i.Table,
                     AddForeignKeyOperation f => f.Table, AddColumnOperation c => c.Table,

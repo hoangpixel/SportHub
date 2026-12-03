@@ -51,7 +51,7 @@ public sealed class VerifiedSupplementalAdoptionTests
             .UseMySQL("Server=offline.invalid;Database=offline;User ID=unused")
             .ReplaceService<IMigrationsAssembly, VerifiedMigrationsAssembly>().Options, proof);
         var assembly = context.GetService<IMigrationsAssembly>();
-        Assert.Equal(40, assembly.Migrations.Count);
+        Assert.Equal(46, assembly.Migrations.Count);
         Assert.Contains("20261128030000_AddOwnerContracts", assembly.Migrations.Keys);
         Assert.Contains("20261122182857_AddBookingCreator", assembly.Migrations.Keys);
         var adoption = assembly.CreateMigration(assembly.Migrations[SchemaProof.MigrationId], context.Database.ProviderName!);

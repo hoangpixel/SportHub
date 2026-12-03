@@ -54,9 +54,14 @@ public sealed class DatabaseMigrationTests
             "20261127064707_AddPayOSPayments",
             "20261127093647_AddReviewEditTimestamp",
             "20261128023345_AddSupportNotificationOutbox",
-            "20261128030000_AddOwnerContracts"
+            "20261128030000_AddOwnerContracts",
+            "20261130010000_AddBookingContactPhone",
+            "20261201124648_AddBankHubSandbox",
+            "20261202055020_AddSePayWebhooks",
+            "20261202072246_AddSePayOwnerReceivers",
+            "20261202124137_CompleteBankHubOwnerOnboarding", "20261202151304_AddPaymentRevenueAttribution"
         }, context.Database.GetMigrations().Where(name => !name.EndsWith("_AddRankSeasonsAndSeasonResults") && !name.EndsWith("_AddSeasonEnrollmentsAndResultSequence") && !name.EndsWith("_AddSeasonEnrollmentActivationProof") && !name.EndsWith("_AddRankSeasonVoidLifecycle") && !name.EndsWith("_AddRankSeasonLifecycleAudits") && !name.EndsWith("_AddRankSeasonFinalizationAudit") && !name.EndsWith("_ManageSupplementalRankedSchema")));
-        Assert.Equal("20261128030000_AddOwnerContracts", context.Database.GetMigrations().Last());
+        Assert.Equal("20261202151304_AddPaymentRevenueAttribution", context.Database.GetMigrations().Last());
     }
 
     [Fact]

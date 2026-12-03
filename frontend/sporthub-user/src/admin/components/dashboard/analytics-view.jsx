@@ -63,6 +63,7 @@ export function AnalyticsView() {
 
     return (
         <div className="flex flex-col gap-6">
+            <p role="status" className="rounded-lg border p-3 text-sm">Các biểu đồ dưới đây dùng dữ liệu minh họa. Xem giao dịch và doanh thu payOS theo quyền sở hữu tại <a className="underline" href="/admin/payments">Thanh toán</a>.</p>
             {/* Thanh điều khiển khoảng thời gian & Header */}
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
