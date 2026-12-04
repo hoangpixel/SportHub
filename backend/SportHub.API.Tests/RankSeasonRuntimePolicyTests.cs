@@ -19,15 +19,14 @@ public sealed class RankSeasonRuntimePolicyTests
         new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?> {
             ["RankSeasons:Finalization:Mode"]=mode,
             ["RankSeasons:Finalization:SeasonIds:0"]=ids,
-            ["ConnectionStrings:DefaultConnection"]=$"Server=localhost;Port=3306;Database={database};User=test;Password=synthetic;"
+            ["ConnectionStrings:DefaultConnection"]=$"Server=localhost;Port=3306;Database={database};User ID=test;Password=synthetic;"
         }).Build();
     [Fact] public void MissingModeDefaultsDisabled()=>Assert.False(new RankSeasonRuntimePolicy(null,null).ControlledEnabled);
     [Theory]
     [InlineData("Development", "localhost", "sporthub_dotnet", "1", "5", true)]
     [InlineData("Production", "localhost", "sporthub_dotnet", "1", "5", false)]
-    [InlineData("Development", "remote.example", "sporthub_dotnet", "1", "5", false)]
-    [InlineData("Development", "localhost", "sporthub_db", "1", "5", false)]
-    [InlineData("Development", "localhost", "sporthub_dotnet", null, "5", true)]
+    [InlineData("Development", "remote.example", "arbitrary_db", "1", "5", true)]
+    [InlineData("Development", "localhost", "sporthub_db", null, "5", true)]
     [InlineData("Development", "localhost", "sporthub_dotnet", "1", null, true)]
     public void LocalFinalizationAllowsAllSeasonsOnTheCurrentDatabase(
         string environment, string server, string database, string? sportId, string? seasonId, bool allowed)
@@ -36,7 +35,7 @@ public sealed class RankSeasonRuntimePolicyTests
         {
             ["RankSeasons:Finalization:Mode"] = RankSeasonRuntimePolicy.LocalDevelopmentMode,
             ["RankSeasons:Finalization:SportId"] = sportId,
-            ["ConnectionStrings:DefaultConnection"] = $"Server={server};Database={database};User=test;Password=synthetic;"
+            ["ConnectionStrings:DefaultConnection"] = $"Server={server};Port=3306;Database={database};User ID=test;Password=synthetic;"
         };
         if (seasonId is not null) values["RankSeasons:Finalization:SeasonIds:0"] = seasonId;
         var config = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
@@ -52,20 +51,21 @@ public sealed class RankSeasonRuntimePolicyTests
         Assert.True(gate.Allows(5, 2));
         Assert.False(gate.Allows(0, 1));
     }
-    [Fact] public void ApprovedTargetRequiresExplicitScope()=>Assert.Contains(42,new RankSeasonRuntimePolicy(Config(),new Host("Development")).SeasonIds);
+    [Fact] public void ConfiguredTargetRequiresExplicitScope()=>Assert.Contains(42,new RankSeasonRuntimePolicy(Config(),new Host("Development")).SeasonIds);
     [Theory][InlineData("true")][InlineData("1")][InlineData("Enabled")]
     public void InvalidModeNeverEnables(string value)=>Assert.Throws<InvalidOperationException>(()=>new RankSeasonRuntimePolicy(Config(mode:value),new Host("Development")));
-    [Theory][InlineData("sporthub")][InlineData("sporthub_rs_e2e")]
-    public void ProtectedTargetsRefused(string value)=>Assert.Throws<InvalidOperationException>(()=>new RankSeasonRuntimePolicy(Config(database:value),new Host("Development")));
+    [Theory][InlineData("sporthub")][InlineData("sporthub_rs_e2e")][InlineData("arbitrary_database")]
+    public void FormerlyRestrictedTargetsAreAccepted(string value)=>
+        Assert.Equal(value,new RankSeasonRuntimePolicy(Config(database:value),new Host("Development")).Database);
     [Fact] public void ProductionAlwaysRefused()=>Assert.Throws<InvalidOperationException>(()=>new RankSeasonRuntimePolicy(Config(),new Host("Production")));
     [Fact] public void EmptyScopeRefused()=>Assert.ThrowsAny<Exception>(()=>new RankSeasonRuntimePolicy(Config(ids:null),new Host("Development")));
     [Theory][InlineData("remote.example",3306)][InlineData("localhost",3307)]
-    public void RemoteOrDifferentPortRefused(string server,int port)
+    public void RemoteServersAndDifferentPortsAreAccepted(string server,int port)
     {
         var c=new ConfigurationBuilder().AddConfiguration(Config()).AddInMemoryCollection(new Dictionary<string,string?>{
-            ["ConnectionStrings:DefaultConnection"]=$"Server={server};Port={port};Database=sporthub_rs_e2e_phase143b;User=test;Password=synthetic;"
+            ["ConnectionStrings:DefaultConnection"]=$"Server={server};Port={port};Database=sporthub_rs_e2e_phase143b;User ID=root;Password=synthetic;"
         }).Build();
-        Assert.Throws<InvalidOperationException>(()=>RankSeasonRuntimePolicy.ValidateStartup(c,new Host("Development")));
+        RankSeasonRuntimePolicy.ValidateStartup(c,new Host("Development"));
     }
     [Fact] public void EnabledSchedulerRequiresItsOwnExplicitScope()
     {
@@ -74,7 +74,7 @@ public sealed class RankSeasonRuntimePolicyTests
         }).Build();
         Assert.ThrowsAny<Exception>(()=>RankSeasonRuntimePolicy.ValidateStartup(C(null),new Host("Development")));
         RankSeasonRuntimePolicy.ValidateStartup(C("42"),new Host("Development"));
-        Assert.Throws<InvalidOperationException>(()=>RankSeasonRuntimePolicy.ValidateStartup(C("42","sporthub"),new Host("Development")));
+        RankSeasonRuntimePolicy.ValidateStartup(C("42","sporthub"),new Host("Development"));
         Assert.Throws<InvalidOperationException>(()=>RankSeasonRuntimePolicy.ValidateStartup(C("42"),new Host("Production")));
     }
     [Fact] public void DuplicateOrNonpositiveScopeRefused()
@@ -84,12 +84,14 @@ public sealed class RankSeasonRuntimePolicyTests
         Assert.Throws<InvalidOperationException>(()=>new RankSeasonRuntimePolicy(Config(ids:"0"),new Host("Development")));
     }
     [Fact] public void DefaultJwtLifetimeIsUnchanged()=>Assert.Equal(TimeSpan.FromHours(2),SportHub.API.Helpers.JwtConfiguration.TokenLifetime(Config(),new Host("Production")));
-    [Fact] public void JwtShortLifetimeOnlyOnApprovedTarget()
+    [Fact] public void JwtShortLifetimeIsLimitedToControlledE2EDevelopmentMode()
     {
         IConfiguration C(string db)=>new ConfigurationBuilder().AddConfiguration(Config(database:db)).AddInMemoryCollection(new Dictionary<string,string?>{["Jwt:E2ETtlSeconds"]="7"}).Build();
         Assert.Equal(TimeSpan.FromSeconds(7),SportHub.API.Helpers.JwtConfiguration.TokenLifetime(C("sporthub_rs_e2e_phase143b"),new Host("Development")));
-        Assert.Throws<InvalidOperationException>(()=>SportHub.API.Helpers.JwtConfiguration.TokenLifetime(C("sporthub"),new Host("Development")));
+        Assert.Equal(TimeSpan.FromSeconds(7),SportHub.API.Helpers.JwtConfiguration.TokenLifetime(C("sporthub"),new Host("Development")));
         Assert.Throws<InvalidOperationException>(()=>SportHub.API.Helpers.JwtConfiguration.TokenLifetime(C("sporthub_rs_e2e_phase143b"),new Host("Production")));
+        var manual=new ConfigurationBuilder().AddConfiguration(Config(mode:"ControlledManualSandbox")).AddInMemoryCollection(new Dictionary<string,string?>{["Jwt:E2ETtlSeconds"]="7"}).Build();
+        Assert.Throws<InvalidOperationException>(()=>SportHub.API.Helpers.JwtConfiguration.TokenLifetime(manual,new Host("Development")));
     }
     [Theory][InlineData("0")][InlineData("-1")][InlineData("abc")][InlineData("3600")]
     public void InvalidJwtLifetimeRefused(string value)

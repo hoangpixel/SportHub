@@ -80,7 +80,8 @@ export const getCourt = async (id) => (await axiosClient.get(`/courts/${id}`)).d
 export const getSports = async () => (await axiosClient.get('/sports')).data;
 export const getTimeSlots = async () => (await axiosClient.get('/timeslots')).data;
 export const getCourtBaseSlots = async (id, date) => validateAvailability((await axiosClient.get(`/courts/${id}/base-slots`, { params: { date } })).data);
-export const getAvailability = async (id, date) => validateAvailability((await axiosClient.get(`/courts/${id}/availability`, { params: { date } })).data);
+export const getAvailability = async (id, date, signal) =>
+  validateAvailability((await axiosClient.get(`/courts/${id}/availability`, { params: { date }, signal })).data);
 export const getOwnerVenues = async (params = {}) => (await axiosClient.get('/owner/venues', { params })).data;
 export const getOwnerCourts = async (venueId) => {
   const res = (await axiosClient.get('/owner/courts', { params: { venueId } })).data;

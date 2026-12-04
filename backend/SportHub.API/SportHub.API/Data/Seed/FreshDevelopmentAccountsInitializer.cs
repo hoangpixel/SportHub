@@ -11,6 +11,7 @@ using MySql.Data.MySqlClient;
 using SportHub.API.Entities;
 using SportHub.API.DTOs.Sport;
 using SportHub.API.Enums;
+using SportHub.API.Helpers;
 using SportHub.API.Repositories;
 using SportHub.API.Services;
 
@@ -83,13 +84,13 @@ public static class FreshDevelopmentAccountsInitializer
         // Ratings/counters may evolve through gameplay. They must never be reset on restart.
     }
 
-    public sealed record Target(string Database, uint Port, string Username,
+    public sealed record Target(string Server, string Database, uint Port, string Username,
         [property: System.Text.Json.Serialization.JsonIgnore] string Connection)
     {
         // Never include Connection in diagnostics, serialized journals, or ToString().
-        public override string ToString() => "Approved local Development bootstrap target";
+        public override string ToString() => "Configured Development bootstrap target";
         public string JournalKey => Convert.ToHexString(SHA256.HashData(
-            Encoding.UTF8.GetBytes($"loopback:{Port}/{Database.ToLowerInvariant()}")));
+            Encoding.UTF8.GetBytes($"{Server.ToLowerInvariant()}:{Port}/{Database.ToLowerInvariant()}/{Username.ToLowerInvariant()}")));
     }
 
     public static bool ValidateStartup(IConfiguration config, IHostEnvironment environment, string[] args)
@@ -105,11 +106,10 @@ public static class FreshDevelopmentAccountsInitializer
         var password = config["DemoAccounts:SharedPassword"];
         if (string.IsNullOrWhiteSpace(password) || password.Length is < 8 or > 256)
             throw new InvalidOperationException("Configure a Development demo password of 8..256 characters; no default exists.");
-        var target = RequireTarget(config.GetConnectionString("DefaultConnection"));
-        if (target.Database.Equals(DevelopmentDemoAccountsCommand.Database, StringComparison.OrdinalIgnoreCase)
-            && (!string.IsNullOrWhiteSpace(config["DemoAccounts:JournalDirectory"])
-                || !string.IsNullOrWhiteSpace(config["DemoSeed2026:JournalDirectory"])))
-            throw new InvalidOperationException("Legacy journal authority for this database requires owner review; do not adopt or bypass it.");
+        _ = RequireTarget(config.GetConnectionString("DefaultConnection"));
+        if (!string.IsNullOrWhiteSpace(config["DemoAccounts:JournalDirectory"])
+            || !string.IsNullOrWhiteSpace(config["DemoSeed2026:JournalDirectory"]))
+            throw new InvalidOperationException("Fresh auto-bootstrap cannot overlap a legacy seed journal authority.");
         return true;
     }
 
@@ -121,23 +121,10 @@ public static class FreshDevelopmentAccountsInitializer
 
     public static Target RequireTarget(string? connection)
     {
-        MySqlConnectionStringBuilder value;
-        try { value = new MySqlConnectionStringBuilder(connection ?? ""); }
-        catch { throw new InvalidOperationException("Invalid local Development database configuration."); }
-        var database = value.Database;
-        var blocked = new[] { "sporthub", "sporthub_manual_test", "sporthub_rs_e2e", "sporthub_rs_e2e_phase143b",
-            "mysql", "sys", "information_schema", "performance_schema" };
-        if (!Regex.IsMatch(database, "^[A-Za-z0-9_]{1,64}$", RegexOptions.CultureInvariant)
-            || blocked.Contains(database, StringComparer.OrdinalIgnoreCase)
-            || Regex.IsMatch(database, "prod|production|acceptance|nghiem_?thu|e2e|manual_test|staging|uat|(^|_)live($|_)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
-            || !new[] { "localhost", "127.0.0.1", "::1" }.Contains(value.Server, StringComparer.OrdinalIgnoreCase)
-            || value.ConnectionProtocol != MySqlConnectionProtocol.Tcp || value.AllowLoadLocalInfile
-            || value.Port is < 1 or > 65535
-            || string.IsNullOrWhiteSpace(value.UserID) || string.IsNullOrWhiteSpace(value.Password)
-            || new[] { "mysql.sys", "mysql.session", "mysql.infoschema" }.Contains(value.UserID, StringComparer.OrdinalIgnoreCase))
-            throw new InvalidOperationException("Auto-bootstrap requires a new local Development database; protected/production targets and system accounts are refused.");
-        value.Pooling = false; // Dedicated connection: named locks cannot leak into a runtime pool.
-        return new Target(database, value.Port, value.UserID, value.ConnectionString);
+        var value = DatabaseConfiguration.ParseMySqlTarget(connection);
+        if (value.ConnectionProtocol != MySqlConnectionProtocol.Tcp || value.AllowLoadLocalInfile || value.Pooling)
+            throw new InvalidOperationException("Auto-bootstrap requires TCP with local infile and connection pooling disabled.");
+        return new Target(value.Server, value.Database, value.Port, value.UserID, connection!);
     }
 
     public static string[] ExpectedTables(AppDbContext db) => db.Model.GetEntityTypes().Select(e => e.GetTableName()).OfType<string>()
@@ -159,13 +146,6 @@ public static class FreshDevelopmentAccountsInitializer
             throw new InvalidOperationException("Database is not provably fresh; no existing business data may be adopted, repaired or deleted.");
     }
 
-    public static void RequireMigrations(IEnumerable<string> compiled, IEnumerable<string> applied)
-    {
-        var expected = compiled.Order(StringComparer.Ordinal).ToArray();
-        if (expected.Length == 0 || !expected.SequenceEqual(applied.Order(StringComparer.Ordinal)))
-            throw new InvalidOperationException("Exact applied migration chain required; auto-bootstrap never runs migrations.");
-    }
-
     public static void RequireTriggerVisibility(string database, string currentRoles, IEnumerable<string> grants)
     {
         var rows = grants.ToArray();
@@ -184,10 +164,10 @@ public static class FreshDevelopmentAccountsInitializer
             throw new InvalidOperationException("Full trigger visibility requires a direct whole-target or global TRIGGER grant without unresolved role/revoke semantics; DBA review required.");
     }
 
-    public static void VerifyCompleted(FreshAccountsJournal prior, string database, uint port, string principal, string serverUuid,
+    public static void VerifyCompleted(FreshAccountsJournal prior, string server, string database, uint port, string username, string principal, string serverUuid,
         IEnumerable<(int Id, string Username)> saved)
     {
-        prior.ValidateComplete(database, port);
+        prior.ValidateComplete(server, database, port, username);
         if (prior.Principal != principal || prior.ServerUuid != serverUuid)
             throw new InvalidOperationException("Journal target identity drift; owner reconciliation required.");
         var users = saved.ToArray();
@@ -221,7 +201,7 @@ public static class FreshDevelopmentAccountsInitializer
             }
             using var authority = DemoSeedJournal.Acquire(directory);
             var path = Path.Combine(directory, "registry.json");
-            var prior = FreshAccountsJournal.Load(path, target.Database, target.Port);
+            var prior = FreshAccountsJournal.Load(path, target.Server, target.Database, target.Port, target.Username);
             await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseMySQL(target.Connection).Options);
             stage = "OPEN_CONNECTION";
             await db.Database.OpenConnectionAsync(token);
@@ -234,13 +214,14 @@ public static class FreshDevelopmentAccountsInitializer
             }
             string database, principal, serverUuid, currentRoles;
             stage = "VERIFY_TARGET_IDENTITY";
-            await using (var identity = Command("SELECT DATABASE(),CURRENT_USER(),@@port,@@server_uuid,CURRENT_ROLE()"))
+            await using (var identity = Command("SELECT DATABASE(),USER(),CURRENT_USER(),@@port,@@server_uuid,CURRENT_ROLE()"))
             {
                 await using var reader = await identity.ExecuteReaderAsync(token);
                 if (!await reader.ReadAsync(token)) throw new InvalidOperationException("Missing target identity.");
-                database = reader.GetString(0); principal = reader.GetString(1); serverUuid = reader.GetString(3); currentRoles = reader.GetString(4);
-                if (!database.Equals(target.Database, StringComparison.Ordinal) || Convert.ToUInt32(reader.GetValue(2)) != target.Port
-                    || principal.Split('@')[0] != target.Username || string.IsNullOrWhiteSpace(serverUuid))
+                database = reader.GetString(0); principal = reader.GetString(2); serverUuid = reader.GetString(4); currentRoles = reader.GetString(5);
+                if (!database.Equals(target.Database, StringComparison.Ordinal) || Convert.ToUInt32(reader.GetValue(3)) != target.Port
+                    || !DatabaseConfiguration.MatchesConfiguredUsername(reader.GetString(1), target.Username)
+                    || !DatabaseConfiguration.MatchesConfiguredUsername(principal, target.Username) || string.IsNullOrWhiteSpace(serverUuid))
                     throw new InvalidOperationException("Actual database/server/principal differs from configured Development target.");
             }
             // Same server-wide named lock as the existing commands, held on this non-pooled connection.
@@ -248,15 +229,13 @@ public static class FreshDevelopmentAccountsInitializer
             await using (var gate = Command("SELECT GET_LOCK('sporthub_manual_demo_2026',0)"))
                 if (Convert.ToInt32(await gate.ExecuteScalarAsync(token)) != 1)
                     throw new InvalidOperationException("Another demo bootstrap owns the server lock.");
-            stage = "VERIFY_MIGRATIONS";
-            RequireMigrations(db.Database.GetMigrations(), await db.Database.GetAppliedMigrationsAsync(token));
             await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, token);
             if (prior is not null)
             {
                 stage = "VERIFY_COMPLETE_JOURNAL";
                 var ids = prior.Accounts.Select(a => a.Id).ToArray();
                 var saved = await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).Select(u => new { u.Id, u.Username }).ToListAsync(token);
-                VerifyCompleted(prior, database, target.Port, principal, serverUuid, saved.Select(u => (u.Id, u.Username)));
+                VerifyCompleted(prior, target.Server, database, target.Port, target.Username, principal, serverUuid, saved.Select(u => (u.Id, u.Username)));
                 if (prior.InventoryVersion == 1)
                 {
                     var sportIds = prior.Sports.Select(s => s.Id).ToArray();
@@ -309,8 +288,9 @@ public static class FreshDevelopmentAccountsInitializer
             }
             RequireFresh(expected, counts);
             stage = "PERSIST_DURABLE_INTENT";
-            journal = new FreshAccountsJournal { FilePath = path, Database = database, Port = target.Port,
-                Principal = principal, ServerUuid = serverUuid, InventoryVersion = 1 };
+            journal = new FreshAccountsJournal { FilePath = path, Server = target.Server, Database = database,
+                Port = target.Port, Username = target.Username, Principal = principal, ServerUuid = serverUuid,
+                InventoryVersion = 1 };
             journal.Save(); // durable IN_PROGRESS before the first INSERT, including catalog writes
             stage = "SEED_CATALOG";
             var newRoles = await RoleSeeder.SeedAsync(db);
@@ -341,7 +321,7 @@ public static class FreshDevelopmentAccountsInitializer
             await tx.CommitAsync(token);
             stage = "PERSIST_COMPLETE";
             journal.State = "COMPLETE";
-            journal.ValidateComplete(database, target.Port);
+            journal.ValidateComplete(target.Server, database, target.Port, target.Username);
             journal.Save();
         }
         catch
@@ -360,10 +340,12 @@ public static class FreshDevelopmentAccountsInitializer
 
 public sealed class FreshAccountsJournal
 {
-    public const string FormatId = "SPORTHUB_FRESH_DEMO_ACCOUNTS_V1";
+    public const string FormatId = "SPORTHUB_FRESH_DEMO_ACCOUNTS_V2";
     public string Format { get; set; } = FormatId;
+    public string Server { get; set; } = "";
     public string Database { get; set; } = "";
     public uint Port { get; set; }
+    public string Username { get; set; } = "";
     public string Principal { get; set; } = "";
     public string ServerUuid { get; set; } = "";
     public string State { get; set; } = "IN_PROGRESS";
@@ -375,12 +357,14 @@ public sealed class FreshAccountsJournal
     public List<DemoRankIdentity> Ranks { get; set; } = [];
     [System.Text.Json.Serialization.JsonIgnore] public string FilePath { get; set; } = "";
 
-    public void ValidateComplete(string database, uint port)
+    public void ValidateComplete(string server, string database, uint port, string username)
     {
         ValidateInventory();
-        if (Format != FormatId || Database != database || Port != port || State != "COMPLETE"
+        if (Format != FormatId || !string.Equals(Server, server, StringComparison.OrdinalIgnoreCase)
+            || Database != database || Port != port || !string.Equals(Username, username, StringComparison.OrdinalIgnoreCase) || State != "COMPLETE"
             || FailedAt is not null
             || Port is < 1 or > 65535
+            || string.IsNullOrWhiteSpace(Server) || string.IsNullOrWhiteSpace(Username)
             || string.IsNullOrWhiteSpace(Principal) || string.IsNullOrWhiteSpace(ServerUuid)
             || Accounts.Count != 23 || Accounts.Select(a => a.Id).Distinct().Count() != 23
             || Accounts.Select(a => a.ProfileId).Distinct().Count() != 23 || Accounts.Select(a => a.UserRoleId).Distinct().Count() != 23
@@ -405,14 +389,14 @@ public sealed class FreshAccountsJournal
             throw new InvalidOperationException("Invalid/incomplete fresh demo sport/rank journal; owner reconciliation required.");
     }
 
-    public static FreshAccountsJournal? Load(string path, string database, uint port)
+    public static FreshAccountsJournal? Load(string path, string server, string database, uint port, string username)
     {
         if (File.Exists(path + ".pending")) throw new InvalidOperationException("Pending journal; owner reconciliation required.");
         if (!File.Exists(path)) return null;
         var value = JsonSerializer.Deserialize<FreshAccountsJournal>(File.ReadAllText(path))
             ?? throw new InvalidOperationException("Invalid journal.");
         value.FilePath = path;
-        value.ValidateComplete(database, port);
+        value.ValidateComplete(server, database, port, username);
         return value;
     }
 

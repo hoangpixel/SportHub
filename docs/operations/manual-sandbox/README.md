@@ -1,21 +1,21 @@
-# Sandbox thực hành — chuẩn bị offline, chờ owner phê duyệt
+# Sandbox thực hành — hướng dẫn lịch sử
 
 **Phân biệt phiên bản:** tài liệu này là legacy manual path **17 EF + external V003–V005**. Fresh Development mới dùng [EF-managed chain 18](../development-database-quickstart.md); không chạy SQL bổ sung riêng lần nữa. Manual database đang UNKNOWN không được auto-seed/migrate 18 hoặc adopt tự động.
 
-Chỉ `localhost:3306/sporthub_manual_test`. **Các lệnh dưới đây CHƯA được chạy.** Không cho phép thực thi vì file hướng dẫn đã tồn tại. Owner phê duyệt riêng sử dụng container rỗng/accounts/schema/grants/bootstrap/seed/startup trước khi thao tác. Không root trong API/EF connection; không clone/đọc/ghi ba protected DB, không legacy E2E runner, không Stage B/finalization/scheduler.
+Các lệnh dưới đây là ví dụ lịch sử cho `localhost:3306/sporthub_manual_test`; application target được lấy trực tiếp từ configuration và không giới hạn host/database/port/username. MySQL credentials và grants vẫn phải hợp lệ. Không chạy các lệnh ghi nếu target có dữ liệu hoặc trạng thái UNKNOWN; schema, migration, freshness, permission và journal guards vẫn áp dụng.
 
 ## 1. DBA xác nhận container rỗng do owner tạo — Workbench, từng block
 
-Owner đã xác nhận ngày 19/11/2026: database này do owner vừa tạo, 0 bảng; hai accounts chưa tồn tại. Đây là provenance attestation của owner, **chưa phải kết quả DB verification của Codex hoặc authorization ghi**. Mở [01-dba-create.sql](01-dba-create.sql), dùng saved DBA connection tự quản trị, TCP localhost:3306. Xác nhận MySQL **8.0.46**, `lower_case_table_names=1`, đúng một schema target và **0 tables/views/triggers/routines/events**. Owner ghi lại thời điểm/approval reference cho việc dùng container rỗng này. Nếu có object/dữ liệu không rõ nguồn gốc, STOP, không tự nhận hoặc cleanup. File không còn CREATE DATABASE; không DROP/recreate. Execute từng block, STOP khi lỗi; CREATE USER không dùng IF NOT EXISTS và account đã tồn tại vẫn BLOCKED.
+Mở [01-dba-create.sql](01-dba-create.sql), dùng DBA connection cho đúng target ví dụ. Xác nhận MySQL version, `lower_case_table_names`, schema identity và inventory hiện tại trước khi provisioning. Nếu có object/dữ liệu không rõ nguồn gốc, STOP, không tự nhận hoặc cleanup. File không còn CREATE DATABASE; không DROP/recreate. Execute từng block, STOP khi lỗi; CREATE USER không dùng IF NOT EXISTS và account đã tồn tại vẫn BLOCKED.
 
 Với `log_bin=1`, `log_bin_trust_function_creators=0`, **không dùng limited deploy account chạy migrations**. Dùng one-time DBA SQL deployment tại bước 3, chỉ sau approval riêng cho DBA identity đã có đủ quyền tạo trigger dưới binary logging. Không cấp global SUPER mới, không SET GLOBAL/SESSION sql_log_bin hoặc đổi trust flag (server còn có protected DBs). Nếu không có existing approved DBA capability thì deployment vẫn BLOCKED.
 
-Expected: database mới rỗng, hai account mới:
+Expected cho ví dụ này: database mới rỗng, hai account mới:
 
 - `sporthub_manual_deploy@localhost`: limited DDL/DML chỉ sandbox, không API, không global/GRANT OPTION. Không đủ cho trigger deployment với policy hiện tại; có thể để account locked nếu không cần sử dụng, do DBA quyết định riêng. Không đưa credential này vào runtime hoặc tự nâng quyền.
 - `sporthub_manual_demo@localhost`: ban đầu USAGE; runtime table grants cấp sau schema.
 
-`IDENTIFIED BY RANDOM PASSWORD` trả generated passwords trong private Workbench result grid. Owner lưu trong password manager; không export/screenshot/log hoặc paste vào terminal command. Khi helper hỏi, nhập **ẩn** đúng password tương ứng. Không dùng root hoặc Stage A credentials trong helper. DBA session có thể có quyền rộng, **không phải runtime quyền**.
+`IDENTIFIED BY RANDOM PASSWORD` trả generated passwords trong private Workbench result grid. Store credentials securely; không export/screenshot/log hoặc paste vào terminal command. MySQL username không bị source allowlist; chọn quyền tối thiểu cho operation. DBA session có thể có quyền rộng, **không phải runtime quyền**.
 
 ## 2. Owner cấu hình Development secrets — PowerShell tại repo root
 
@@ -32,12 +32,12 @@ $env:RankSeasons__Finalization__Mode = 'Disabled'
 $env:RankSeasons__LifecycleScheduler__Enabled = 'false'
 $env:DemoSeed2026__Enabled = 'false'
 $env:AzureStorage__ConnectionString = ''
-powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\manual-sandbox-owner.ps1 -Action Configure -OwnerApproved
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\manual-sandbox-owner.ps1 -Action Configure
 ```
 
-Expected: `Development User Secrets configured; duration=360 ... opt-in OFF ... Disabled`. Helper hỏi runtime DB password và **owner-chosen demo password 12–100 ký tự**, ghi 20 password keys qua JSON stdin vào `dotnet user-secrets set`, không argv/log. Demo dùng cùng supplied development password để thuận tiện, không hardcoded; có thể chỉnh từng key bằng Manage User Secrets nếu cần unique passwords. Giữ password này để login. User Secrets là Development storage, không phải encrypted production vault.
+Expected: `Development User Secrets configured; duration=360 ... opt-in OFF ... Disabled`. Helper hỏi **demo password 12–100 ký tự** và ghi 20 password keys qua JSON stdin vào `dotnet user-secrets set`, không argv/log. Configure không thay đổi `ConnectionStrings:DefaultConnection`; nhập target/credentials riêng trong configuration provider hiện hành. Demo dùng cùng supplied Development password để thuận tiện, không hardcoded; có thể chỉnh từng key bằng Manage User Secrets nếu cần unique passwords. Giữ password này để login. User Secrets là Development storage, không phải encrypted production vault.
 
-Helper tạo JWT key mới riêng, đặt issuer/audience, Azure disabled, CORS localhost:5173, 360 phút. Nó merge User Secrets hiện có của **project API**, không sửa `.env`/appsettings và không kết nối DB ở Configure. Trong Manage User Secrets, owner xóa `Jwt:E2ETtlSeconds` **nếu key cũ tồn tại**: override này chỉ hợp lệ cho E2E cũ, không đặt TTL override trên manual sandbox. Không thay lifetime validation. Cần owner chấp thuận việc đổi local configuration này. Không chạy Configure lại sau seed nếu không muốn thay JWT/demo login secrets.
+Helper tạo JWT key mới riêng, đặt issuer/audience, Azure disabled, CORS localhost:5173, 360 phút. Nó merge User Secrets hiện có của **project API**, không sửa `.env`/appsettings và không kết nối DB ở Configure. Trong Manage User Secrets, xóa `Jwt:E2ETtlSeconds` nếu không chạy ControlledE2E mode. Không chạy Configure lại sau seed nếu không muốn thay JWT/demo login secrets.
 
 Kiểm tra bằng **Manage User Secrets** trong editor private, không `dotnet user-secrets list` ra terminal. Nếu có environment/CLI overrides khác cho `DemoSeed2026__*`, `RankSeasons__*`, ConnectionStrings/JWT/Azure, phải review/clear chúng trong các terminal API/seed; không dùng launch profile cũ. `RemoteSigned` chỉ cho child process chạy local reviewed helper, không đổi policy toàn máy; nếu organization policy chặn, **STOP**, không nới GPO.
 
@@ -48,7 +48,7 @@ Owner cần .NET 10 SDK và compatible `dotnet-ef` **10.0.x**. Packages EF thự
 Sau Configure, owner có thể xuất SQL **offline**, không chạy database update:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\manual-sandbox-owner.ps1 -Action ExportSchema -OwnerApproved
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\manual-sandbox-owner.ps1 -Action ExportSchema
 Get-FileHash .\.local-database\manual-sandbox-schema\17-ef.sql -Algorithm SHA256
 ```
 
@@ -81,7 +81,7 @@ SELECT DATABASE(), CURRENT_USER(), @@port;
 SHOW GRANTS;
 ```
 
-Expected `sporthub_manual_test`, `sporthub_manual_demo@localhost`, 3306 và grants đúng 02, không inherited/global write/admin grants/roles. Nếu khác: **BLOCKED**, không startup. Không test quyền bằng cách thử ghi protected DB.
+Expected values in this historical SQL example are `sporthub_manual_test`, `sporthub_manual_demo@localhost`, and port 3306 with least-privilege grants. They are not application allowlist entries. For another configured target, qualify/review every SQL statement and verify actual `DATABASE()`, `CURRENT_USER()`, and grants; stop on any mismatch with the selected configuration. Never test privileges by writing to unrelated databases.
 
 ## 4. Bootstrap trước seed — một lần startup có chủ đích
 
@@ -96,7 +96,7 @@ dotnet run --project backend/SportHub.API/SportHub.API/SportHub.API.csproj --con
 Terminal thứ hai ở repo root, sau khi owner kiểm tra đúng process/config sandbox, đăng ký actor qua API thật:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\manual-sandbox-owner.ps1 -Action RegisterActor -OwnerApproved
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\manual-sandbox-owner.ps1 -Action RegisterActor
 ```
 
 Chọn private manager password 12–100 ký tự, lưu password manager. Request POST localhost `/api/auth/register`, server hash password + UserProfile + USER link. Expected chỉ in `ActorUserId=N`, không token/password. Không dùng username user01 để bootstrap; `manual_manager` là **tài khoản vận hành riêng**, nên database sẽ có **21 users** sau demo seed, trong đó 20 demo users. Nếu 409 existing actor, dừng review, không adopt/re-register/reset password. Dừng API bằng **Ctrl+C ở terminal của chính process vừa mở** trước bước DBA tiếp theo.
@@ -118,17 +118,16 @@ Runtime còn SELECT và DML cần cho account/rank/team/match/lifecycle, không 
 
 ## 5. Seed một lần, 360 phút
 
-Đặt N/S bằng actual IDs; approval reference là quyết định owner thật, không để ví dụ placeholder:
+Đặt N/S bằng actual IDs đã xác minh cho scope cần chạy. Không cần approval reference; target MySQL được lấy trực tiếp từ configuration:
 
 ```powershell
 $actorId = [int](Read-Host 'Reviewed ActorUserId')
 $sportId = [int](Read-Host 'Reviewed FootballSportId')
-$approvalRef = Read-Host 'Actual owner approval reference'
-powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\manual-sandbox-owner.ps1 -Action EnableSeed -OwnerApproved -ActorUserId $actorId -SportId $sportId -ApprovalReference $approvalRef
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\manual-sandbox-owner.ps1 -Action EnableSeed -ActorUserId $actorId -SportId $sportId
 Remove-Item Env:DemoSeed2026__Enabled -ErrorAction SilentlyContinue
 dotnet run --project backend/SportHub.API/SportHub.API/SportHub.API.csproj --configuration Release --no-launch-profile -- --seed-demo-2026
 if ($LASTEXITCODE -ne 0) { throw 'BLOCKED: preserve registry/partial state; do not retry or cleanup.' }
-powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\manual-sandbox-owner.ps1 -Action DisableSeed -OwnerApproved
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\manual-sandbox-owner.ps1 -Action DisableSeed
 ```
 
 Expected `20 accounts, 20 registered ranks, 1 UPCOMING season`, EndAt khoảng **now + 360 phút**, registry COMPLETE tại `.local-database/manual-functional-sandbox/registry.json`. Ghi SeasonId/EndAt. Không activate/finalize tự động. UNKNOWN/IN_PROGRESS/`.pending` hoặc mismatch: giữ evidence, dừng để review exact IDs, không directory mới/cleanup. Opt-in OFF lại trước mọi normal startup.

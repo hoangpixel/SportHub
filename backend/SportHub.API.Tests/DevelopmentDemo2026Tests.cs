@@ -154,11 +154,10 @@ public sealed class DevelopmentDemo2026Tests
 
     private static Dictionary<string, string?> Config() => new()
     {
-        ["DemoSeed2026:Enabled"] = "true", ["DemoSeed2026:OwnerApproval"] = DevelopmentDemo2026Command.Approval,
-        ["DemoSeed2026:ApprovalReference"] = "OFFLINE_TEST_ONLY_NOT_LIVE_AUTHORIZATION",
+        ["DemoSeed2026:Enabled"] = "true",
         ["DemoSeed2026:ActorUserId"] = "1", ["DemoSeed2026:SportId"] = "1",
         ["DemoSeed2026:JournalDirectory"] = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "sporthub-offline-journal")),
-        ["ConnectionStrings:DefaultConnection"] = $"Server=localhost;Port=3306;Database={DevelopmentDemo2026Command.Target};User ID={DevelopmentDemo2026Command.DatabaseUser};Password={Password()};Pooling=false;AllowLoadLocalInfile=false"
+        ["ConnectionStrings:DefaultConnection"] = $"Server=localhost;Port=3306;Database=sporthub_manual_test;User ID=demo_account;Password={Password()};Pooling=false;AllowLoadLocalInfile=false"
     };
     private sealed class EnvironmentStub(string name) : IHostEnvironment
     {
@@ -170,22 +169,19 @@ public sealed class DevelopmentDemo2026Tests
     private static void Validate(Dictionary<string,string?> values, string environment = "Development", string[]? args = null) =>
         DevelopmentDemo2026Command.Validate(new ConfigurationBuilder().AddInMemoryCollection(values).Build(), new EnvironmentStub(environment), args ?? [DevelopmentDemo2026Command.Flag]);
 
-    [Fact] public void ExactSandboxGuardAcceptsExplicitDevelopmentPlanWithoutConnecting() => Validate(Config());
+    [Fact] public void ConfiguredTargetAcceptsExplicitDevelopmentPlanWithoutConnecting() => Validate(Config());
     [Theory]
     [InlineData("Production")]
     [InlineData("Staging")]
     public void NonDevelopmentAlwaysRefused(string environment) => Assert.Throws<InvalidOperationException>(() => Validate(Config(), environment));
     [Fact] public void NoCommandFlagRefused() => Assert.Throws<InvalidOperationException>(() => Validate(Config(), args: []));
     [Fact]
-    public void AutoSeedRequiresDedicatedDevelopmentTargetAndMatchingOwnerApproval()
+    public void AutoSeedDoesNotRequireAConfiguredDatabaseName()
     {
         var values = Config(); values["DemoSeed2026:AutoSeedOnStartup"] = "true";
-        Assert.Throws<InvalidOperationException>(() => Validate(values)); // manual sandbox NEVER automatic
-        values["DemoSeed2026:Database"] = DevelopmentDemo2026Command.DevelopmentTarget;
-        values["ConnectionStrings:DefaultConnection"] = values["ConnectionStrings:DefaultConnection"]!
-            .Replace("Database=sporthub_manual_test", "Database=sporthub_development");
-        Assert.Throws<InvalidOperationException>(() => Validate(values)); // manual approval is not reusable
-        values["DemoSeed2026:OwnerApproval"] = DevelopmentDemo2026Command.ApprovalFor("sporthub_development");
+        Validate(values);
+        values["ConnectionStrings:DefaultConnection"] =
+            $"Server=db.example;Port=3307;Database=arbitrary_name;User ID=root;Password={Password()};Pooling=false;AllowLoadLocalInfile=false";
         values["DemoSeed2026:SportId"] = "0"; values["DemoSeed2026:CreateFootball"] = "true";
         Validate(values);
     }
@@ -198,7 +194,8 @@ public sealed class DevelopmentDemo2026Tests
         {
             const string evidence = "{\"State\":\"UNKNOWN_REQUIRES_OWNER_RECONCILIATION\"}";
             File.WriteAllText(path, evidence);
-            Assert.Throws<InvalidOperationException>(() => DevelopmentDemo2026Command.RejectUnreconciledRegistry(path));
+            Assert.Throws<InvalidOperationException>(() => DevelopmentDemo2026Command.RejectUnreconciledRegistry(path,
+                new MySql.Data.MySqlClient.MySqlConnectionStringBuilder(Config()["ConnectionStrings:DefaultConnection"])));
             Assert.Equal(evidence, File.ReadAllText(path));
         }
         finally { File.Delete(path); }
@@ -222,7 +219,7 @@ public sealed class DevelopmentDemo2026Tests
         context.RankSeasonLifecycleAudits.Add(audit);
         context.UserSportRanks.AddRange(users.Select(u => new UserSportRank(u.Id, sport.Id)));
         await context.SaveChangesAsync();
-        var journal = new DemoSeedJournal { Database = DevelopmentDemo2026Command.DevelopmentTarget,
+        var journal = new DemoSeedJournal { Server = "localhost", Database = "sporthub_development", Port = 3306, Username = "demo_account",
             State = "COMPLETE", ActorUserId = users[0].Id, SportId = sport.Id, Season = plan };
         journal.Records.Add(new("Sports", sport.Id, true));
         foreach (var user in users)
@@ -245,18 +242,17 @@ public sealed class DevelopmentDemo2026Tests
         Assert.Single(context.Sports); Assert.Single(context.RankSeasons); Assert.Single(context.RankSeasonLifecycleAudits);
     }
     [Fact]
-    public async Task CommandWithoutOwnerApprovalExitsBeforeConnectionOrJournalAccess()
+    public void MissingApprovalFieldsDoNotBlockConfigurationValidation()
     {
-        var values = Config(); values.Remove("DemoSeed2026:OwnerApproval");
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
-        Assert.Equal(1, await DevelopmentDemo2026Command.RunAsync(configuration,
-            new EnvironmentStub("Development"), [DevelopmentDemo2026Command.Flag]));
+        var values = Config();
+        Validate(values);
     }
 
     [Fact]
     public void CompleteRegistryRequiresEveryExactIdentityAndUnknownStateCannotReplay()
     {
-        var journal = new DemoSeedJournal { State = "COMPLETE", ActorUserId = 3, SportId = 2,
+        var journal = new DemoSeedJournal { Server = "localhost", Database = "demo_db", Port = 3306, Username = "demo_user",
+            State = "COMPLETE", ActorUserId = 3, SportId = 2,
             Season = RankSeasonsDemo2026Seeder.Plan(new FixedClock(Now)) };
         for (var i = 1; i <= 20; i++)
         {
@@ -280,32 +276,39 @@ public sealed class DevelopmentDemo2026Tests
     }
     [Theory]
     [InlineData("DemoSeed2026:Enabled", "false")]
-    [InlineData("DemoSeed2026:OwnerApproval", "")]
-    [InlineData("DemoSeed2026:ApprovalReference", "")]
     [InlineData("DemoSeed2026:ActorUserId", "0")]
     [InlineData("DemoSeed2026:JournalDirectory", "relative/path")]
     [InlineData("DemoSeed2026:SeasonDurationMinutes", "14")]
     [InlineData("DemoSeed2026:SeasonDurationMinutes", "1441")]
     [InlineData("RankSeasons:Finalization:Mode", "ControlledE2E")]
     [InlineData("RankSeasons:LifecycleScheduler:Enabled", "true")]
-    public void MissingApprovalOrUnsafeOptionsRefused(string key, string value)
+    public void MissingOptInOrUnsafeOptionsRefused(string key, string value)
     {
         var values = Config(); values[key] = value;
         Assert.Throws<InvalidOperationException>(() => Validate(values));
     }
     [Theory]
-    [InlineData("sporthub", "localhost", "sporthub_manual_demo", false)]
-    [InlineData("sporthub_rs_e2e", "localhost", "sporthub_manual_demo", false)]
-    [InlineData("sporthub_rs_e2e_phase143b", "localhost", "sporthub_manual_demo", false)]
-    [InlineData("sporthub_manual_test", "remote", "sporthub_manual_demo", false)]
-    [InlineData("sporthub_manual_test", "localhost", "root", false)]
-    [InlineData("sporthub_manual_test", "localhost", "sporthub_stagea_ro", false)]
-    [InlineData("sporthub_manual_test", "localhost", "sporthub_manual_demo", true)]
-    public void ProtectedTargetsAndUnsafeAccountsRefused(string database, string host, string user, bool pooling)
+    [InlineData("sporthub", "localhost", "demo_account", 3306)]
+    [InlineData("sporthub_rs_e2e", "remote", "root", 3307)]
+    [InlineData("sporthub_rs_e2e_phase143b", "127.0.0.1", "sporthub_stagea_ro", 3308)]
+    [InlineData("arbitrary_name", "mysql.example", "any_valid_user", 3309)]
+    public void FormerlyRestrictedTargetsAndUsersAreAccepted(string database, string host, string user, int port)
     {
-        var connection = $"Server={host};Port=3306;Database={database};User ID={user};Password={Password()};Pooling={pooling}";
-        Assert.Throws<InvalidOperationException>(() => DevelopmentDemo2026Command.RequireConnection(connection));
+        var connection = $"Server={host};Port={port};Database={database};User ID={user};Password={Password()};Pooling=false;AllowLoadLocalInfile=false";
+        var target = DevelopmentDemo2026Command.RequireConnection(connection);
+        Assert.Equal(database, target.Database);
+        Assert.Equal(host, target.Server);
+        Assert.Equal((uint)port, target.Port);
+        Assert.Equal(user, target.UserID);
     }
+
+    [Theory]
+    [InlineData("not a connection string")]
+    [InlineData("Server=localhost;Port=0;Database=db;User ID=user;Pooling=false;AllowLoadLocalInfile=false")]
+    [InlineData("Server=localhost;Port=3306;Database=db;User ID=user;Pooling=true;AllowLoadLocalInfile=false")]
+    [InlineData("Server=localhost;Port=3306;Database=db;User ID=user;Pooling=false;AllowLoadLocalInfile=true")]
+    public void InvalidConnectionAndUnsafeSeedOptionsAreRejected(string connection) =>
+        Assert.Throws<InvalidOperationException>(() => DevelopmentDemo2026Command.RequireConnection(connection));
 
     [Fact]
     public void JournalWritesExactIdsAndNeverSilentlyOverwritesPendingPersistence()
@@ -316,7 +319,8 @@ public sealed class DevelopmentDemo2026Tests
         {
             using var authority = DemoSeedJournal.Acquire(directory);
             Assert.Throws<IOException>(() => DemoSeedJournal.Acquire(directory));
-            var journal = new DemoSeedJournal { FilePath = Path.Combine(directory, "registry.json"), ActorUserId = 1, SportId = 2 };
+            var journal = new DemoSeedJournal { FilePath = Path.Combine(directory, "registry.json"), Server = "localhost",
+                Database = "demo_db", Port = 3306, Username = "demo_user", ActorUserId = 1, SportId = 2 };
             journal.Records.Add(new("Users", 123, true));
             journal.Save();
             var text = File.ReadAllText(journal.FilePath);

@@ -14,4 +14,23 @@ namespace SportHub.API.DTOs.Booking
 
         public List<int> TimeSlotIds { get; set; } = new();
     }
+
+    public sealed class CreateOpenPlayRequest : CreateBookingRequest
+    {
+        [System.ComponentModel.DataAnnotations.Required]
+        [System.ComponentModel.DataAnnotations.StringLength(100, MinimumLength = 3)]
+        public string Title { get; set; } = string.Empty;
+
+        [System.ComponentModel.DataAnnotations.Required]
+        [System.ComponentModel.DataAnnotations.StringLength(30, MinimumLength = 1)]
+        public string Level { get; set; } = string.Empty;
+
+        [System.ComponentModel.DataAnnotations.Range(2, 100)]
+        public int MinPlayers { get; set; }
+
+        [System.ComponentModel.DataAnnotations.Range(2, 100)]
+        public int MaxPlayers { get; set; }
+
+        public DateTime JoinDeadline { get; set; }
+    }
 }

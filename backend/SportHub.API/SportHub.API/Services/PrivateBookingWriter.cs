@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using SportHub.API.Data;
 using SportHub.API.DTOs.Booking;
 using SportHub.API.Enums;
+using SportHub.API.Helpers;
 
 namespace SportHub.API.Services;
 
@@ -13,6 +14,7 @@ public sealed class BookingRequestException(int statusCode, string message, deci
 }
 
 public record PrivateBookingResult(CourtBookingReceipt Receipt, bool Replayed);
+public sealed record OpenPlayBookingOptions(string Title, string Level, int MinPlayers, int MaxPlayers, DateTime JoinDeadline);
 
 public class PrivateBookingWriter(AppDbContext context, CourtUsageReader usage, CourtBookingStore store, PendingBookingPolicy? pendingPolicy = null)
 {
@@ -70,11 +72,20 @@ public class PrivateBookingWriter(AppDbContext context, CourtUsageReader usage, 
         return slots;
     }
 
-    public async Task<PrivateBookingResult> CreateAsync(int userId, CreateBookingRequest request, int? createdByUserId = null)
+    public async Task<PrivateBookingResult> CreateAsync(int userId, CreateBookingRequest request, int? createdByUserId = null, OpenPlayBookingOptions? openPlay = null)
     {
+        if (openPlay != null)
+            openPlay = openPlay with
+            {
+                Title = openPlay.Title?.Trim() ?? string.Empty,
+                Level = openPlay.Level?.Trim() ?? string.Empty
+            };
         await ValidateAsync(userId, request);
         if (createdByUserId.HasValue && !await context.Users.AnyAsync(user => user.Id == createdByUserId && user.Status == UserStatus.Active))
             throw new BookingRequestException(403, "Tai khoan lap phieu khong hoat dong.");
+        var requestedPhone = request.Phone == null ? null : ContactPhone.Normalize(request.Phone);
+        if (request.Phone != null && requestedPhone == null)
+            throw new BookingRequestException(400, "Số điện thoại không hợp lệ");
         var voucherCode = BookingVoucherPricing.Normalize(request.VoucherCode);
         var personal = !createdByUserId.HasValue || createdByUserId.Value == userId;
         var userGate = !context.Database.IsRelational() ? UserGates[userId % UserGates.Length] : null;
@@ -97,26 +108,53 @@ public class PrivateBookingWriter(AppDbContext context, CourtUsageReader usage, 
                         || existing.Note != request.Note || existing.RequestVoucherCode != voucherCode
                         || (request.ExpectedTotal.HasValue && existing.RequestTotalAmount != request.ExpectedTotal)
                         || !existing.Slots.Order().SequenceEqual(request.TimeSlotIds.Order())
-                        || request.Phone != null && (SportHub.API.Helpers.ContactPhone.Normalize(request.Phone) == null
-                            || SportHub.API.Helpers.ContactPhone.Normalize(request.Phone) != existing.Receipt.ContactPhone))
+                        || (openPlay != null) != string.Equals(existing.BookingType, "OPEN_PLAY", StringComparison.OrdinalIgnoreCase)
+                        || openPlay != null && (existing.OpenPlayTitle != openPlay.Title || existing.OpenPlayLevel != openPlay.Level
+                            || existing.MinPlayers != openPlay.MinPlayers || existing.MaxPlayers != openPlay.MaxPlayers
+                            || existing.JoinDeadline != openPlay.JoinDeadline)
+                        || request.Phone != null && requestedPhone != existing.Receipt.ContactPhone)
                         throw new BookingRequestException(409, "Ma yeu cau da duoc dung cho noi dung khac.");
                     return new(existing.Receipt, true);
                 }
                 if (personal && await CurrentPersonalHoldAsync(userId) is int pendingId)
                     throw new BookingRequestException(409, "Bạn có đơn đang chờ thanh toán. Vui lòng tiếp tục đơn hiện tại.", pendingBookingId: pendingId);
-                var profilePhone = await context.UserProfiles.AsNoTracking().Where(profile => profile.UserId == userId).Select(profile => profile.Phone).SingleOrDefaultAsync();
-                var contactPhone = SportHub.API.Helpers.ContactPhone.Normalize(profilePhone);
+                var profilePhone = request.Phone == null
+                    ? await context.UserProfiles.AsNoTracking().Where(profile => profile.UserId == userId)
+                        .Select(profile => profile.Phone).SingleOrDefaultAsync()
+                    : null;
+                var contactPhone = request.Phone == null ? ContactPhone.Normalize(profilePhone) : requestedPhone;
                 if (personal && contactPhone == null)
                     throw new BookingRequestException(400, string.IsNullOrWhiteSpace(profilePhone) ? "Vui lòng nhập số điện thoại" : "Số điện thoại không hợp lệ");
-                if (request.Phone != null && (contactPhone == null || SportHub.API.Helpers.ContactPhone.Normalize(request.Phone) != contactPhone))
-                    throw new BookingRequestException(400, "Số điện thoại không hợp lệ hoặc đã thay đổi. Vui lòng kiểm tra và xác nhận lại.");
                 var slots = await ReadSlotsAsync(request);
                 var quote = await BookingVoucherPricing.QuoteAsync(context, slots.Sum(slot => slot.Price), voucherCode);
                 if (request.ExpectedTotal.HasValue && quote.TotalAmount != request.ExpectedTotal)
                     throw new BookingRequestException(409, "Gia da thay doi. Hay tai lai va xac nhan gia moi.", quote.TotalAmount);
-                var receipt = createdByUserId.HasValue
-                    ? await store.CreateForCustomerAsync(userId, createdByUserId.Value, request.CourtId, request.Date, code, request.Note, slots, quote, contactPhone)
-                    : await store.CreateAsync(userId, request.CourtId, request.Date, code, request.Note, slots, quote, contactPhone);
+                if (openPlay != null)
+                {
+                    var court = await context.Courts.AsNoTracking().Where(item => item.Id == request.CourtId)
+                        .Select(item => new { item.Status, item.Capacity, SportStatus = item.Sport!.Status }).SingleOrDefaultAsync();
+                    if (court == null || court.Status != "AVAILABLE" || court.SportStatus != "ACTIVE")
+                        throw new BookingRequestException(409, "Sân hoặc môn thể thao hiện không hoạt động.");
+                    var firstStart = request.Date + slots.Min(slot => slot.StartTime);
+                    var now = CourtUsageReader.LocalNow;
+                    if (string.IsNullOrWhiteSpace(openPlay.Title) || openPlay.Title.Trim().Length is < 3 or > 100
+                        || string.IsNullOrWhiteSpace(openPlay.Level) || openPlay.Level.Trim().Length > 30
+                        || openPlay.Level is not ("Mới bắt đầu" or "Trung bình" or "Khá" or "Mọi trình độ")
+                        || openPlay.MinPlayers < 2 || openPlay.MaxPlayers < openPlay.MinPlayers || openPlay.MaxPlayers > 100
+                        || court.Capacity is > 0 && openPlay.MaxPlayers > court.Capacity
+                        || openPlay.JoinDeadline <= now || openPlay.JoinDeadline >= firstStart)
+                        throw new BookingRequestException(400, "Thông tin Open Play, sức chứa hoặc hạn tham gia không hợp lệ.");
+                }
+                var receipt = (createdByUserId, openPlay) switch
+                {
+                    (int creatorId, OpenPlayBookingOptions options) => await store.CreateOpenPlayForCustomerAsync(userId, creatorId, request.CourtId,
+                        request.Date, code, request.Note, slots, quote, contactPhone, options),
+                    (null, OpenPlayBookingOptions options) => await store.CreateOpenPlayAsync(userId, request.CourtId, request.Date, code,
+                        request.Note, slots, quote, contactPhone, options),
+                    (int creatorId, null) => await store.CreateForCustomerAsync(userId, creatorId, request.CourtId,
+                        request.Date, code, request.Note, slots, quote, contactPhone),
+                    _ => await store.CreateAsync(userId, request.CourtId, request.Date, code, request.Note, slots, quote, contactPhone)
+                };
                 if (transaction != null) await transaction.CommitAsync();
                 return new(receipt, false);
             }

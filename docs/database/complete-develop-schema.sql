@@ -91,6 +91,8 @@ CREATE TABLE `bookings` (
   `min_players` INT NULL,
   `max_players` INT NULL,
   `join_deadline` DATETIME NULL,
+  `open_play_title` VARCHAR(100) NULL,
+  `open_play_level` VARCHAR(30) NULL,
   `note` VARCHAR(500) NULL,
   `created_at` DATETIME NOT NULL,
   `updated_at` DATETIME NULL,
@@ -117,14 +119,22 @@ CREATE TABLE `booking_participants` (
   `id` INT NOT NULL AUTO_INCREMENT,
   PRIMARY KEY (`id`),
   `booking_id` INT NOT NULL,
-  `user_id` INT NOT NULL,
+  `user_id` INT NULL,
+  `guest_name` VARCHAR(150) NULL,
+  `guest_phone` VARCHAR(20) NULL,
+  `added_by_user_id` INT NULL,
   `status` VARCHAR(30) NOT NULL DEFAULT 'JOINED',
-  `joined_at` DATETIME NOT NULL,
-  `left_at` DATETIME NULL,
+  `joined_at` DATETIME(6) NOT NULL,
+  `left_at` DATETIME(6) NULL,
   UNIQUE KEY `uq_booking_participants_1` (`booking_id`, `user_id`),
   KEY `ix_booking_participants_2` (`booking_id`),
   KEY `ix_booking_participants_3` (`user_id`),
-  KEY `ix_booking_participants_4` (`status`)
+  KEY `ix_booking_participants_4` (`status`),
+  KEY `ix_booking_participants_added_by_user_id` (`added_by_user_id`),
+  CONSTRAINT `ck_booking_participants_identity` CHECK (
+    (`user_id` IS NOT NULL AND `guest_name` IS NULL AND `guest_phone` IS NULL)
+    OR (`user_id` IS NULL AND `guest_name` IS NOT NULL AND `guest_phone` IS NOT NULL AND `added_by_user_id` IS NOT NULL)
+  )
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE `payments` (
@@ -374,10 +384,13 @@ ALTER TABLE `booking_details` ADD CONSTRAINT `fk_booking_details_time_slot_id`
   FOREIGN KEY (`time_slot_id`) REFERENCES `time_slots` (`id`);
 
 ALTER TABLE `booking_participants` ADD CONSTRAINT `fk_booking_participants_booking_id`
-  FOREIGN KEY (`booking_id`) REFERENCES `bookings` (`id`);
+  FOREIGN KEY (`booking_id`) REFERENCES `bookings` (`id`) ON DELETE RESTRICT;
 
 ALTER TABLE `booking_participants` ADD CONSTRAINT `fk_booking_participants_user_id`
-  FOREIGN KEY (`user_id`) REFERENCES `users` (`Id`);
+  FOREIGN KEY (`user_id`) REFERENCES `users` (`Id`) ON DELETE RESTRICT;
+
+ALTER TABLE `booking_participants` ADD CONSTRAINT `fk_booking_participants_added_by_user_id`
+  FOREIGN KEY (`added_by_user_id`) REFERENCES `users` (`Id`) ON DELETE RESTRICT;
 
 ALTER TABLE `payments` ADD CONSTRAINT `fk_payments_booking_id`
   FOREIGN KEY (`booking_id`) REFERENCES `bookings` (`id`);

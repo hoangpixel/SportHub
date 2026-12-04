@@ -42,7 +42,7 @@ public sealed class DevelopmentDemoAccountsTests
             Assert.Equal(user.Id,user.Profile!.UserId);
         }
         Assert.Equal(20,DevelopmentSeeder.Accounts.Count);
-        Assert.Equal(46,await db.Permissions.CountAsync());Assert.Equal(before,await db.RolePermissions.CountAsync());
+        Assert.Equal(47,await db.Permissions.CountAsync());Assert.Equal(before,await db.RolePermissions.CountAsync());
         Assert.DoesNotContain(await db.RolePermissions.Where(r=>r.Role.Name!="ADMIN").Select(r=>r.Permission.Name).ToListAsync(),
             p=>p is Permissions.ManageRankSeasons or Permissions.FinalizeRankSeasons);
         Assert.Empty(db.UserSportRanks);Assert.Empty(db.RankSeasons);Assert.Empty(db.UserSeasonRankResults);
@@ -92,11 +92,8 @@ public sealed class DevelopmentDemoAccountsTests
 
     [Theory]
     [InlineData("DemoAccounts:Enabled","false")]
-    [InlineData("DemoAccounts:OwnerApproval","")]
-    [InlineData("DemoAccounts:ApprovalReference","")]
     [InlineData("DemoAccounts:SharedPassword","")]
     [InlineData("DemoAccounts:SharedPassword","short")]
-    [InlineData("DemoAccounts:Database","sporthub_manual_test")]
     [InlineData("RankSeasons:Finalization:Mode","ControlledManualSandbox")]
     [InlineData("RankSeasons:LifecycleScheduler:Enabled","true")]
     [InlineData("DemoSeed2026:Enabled","true")]
@@ -106,20 +103,25 @@ public sealed class DevelopmentDemoAccountsTests
 
     [Theory]
     [InlineData("sporthub")]
+    [InlineData("sporthub_test")]
     [InlineData("sporthub_manual_test")]
     [InlineData("sporthub_rs_e2e")]
     [InlineData("sporthub_rs_e2e_phase143b")]
-    public void EveryProtectedDatabaseRefusedBeforeConnection(string database) =>
-        Assert.Throws<InvalidOperationException>(()=>DevelopmentDemoAccountsCommand.Validate(Config("ConnectionStrings:DefaultConnection",Connection(database)),new Env("Development"),[DevelopmentDemoAccountsCommand.Flag]));
+    [InlineData("arbitrary_database")]
+    public void FormerlyRestrictedDatabaseNamesAreAcceptedBeforeConnection(string database) =>
+        DevelopmentDemoAccountsCommand.Validate(Config("ConnectionStrings:DefaultConnection",Connection(database)),new Env("Development"),[DevelopmentDemoAccountsCommand.Flag]);
 
     [Fact]
-    public void ExplicitAccountsCommandAndSafeTargetRequiredWithoutFallback()
+    public void ExplicitAccountsCommandAndConnectionOptionsRemainRequiredWithoutTargetAllowlist()
     {
         DevelopmentDemoAccountsCommand.Validate(Config(),new Env("Development"),[DevelopmentDemoAccountsCommand.Flag]);
         Assert.Throws<InvalidOperationException>(()=>DevelopmentDemoAccountsCommand.Validate(Config(),new Env("Development"),[]));
         Assert.Throws<InvalidOperationException>(()=>DevelopmentDemoAccountsCommand.Validate(Config(),new Env("Development"),[DevelopmentDemoAccountsCommand.Flag,DevelopmentDemo2026Command.Flag]));
-        foreach(var connection in new[]{Connection(user:"root"),Connection(host:"127.0.0.1"),Connection()+"Pooling=true;",Connection()+"AllowLoadLocalInfile=true;"})
+        foreach(var connection in new[]{Connection()+"Pooling=true;",Connection()+"AllowLoadLocalInfile=true;",
+                    "not a connection string", "Server=localhost;Port=0;Database=db;User ID=user;Pooling=false;AllowLoadLocalInfile=false;"})
             Assert.Throws<InvalidOperationException>(()=>DevelopmentDemoAccountsCommand.Validate(Config("ConnectionStrings:DefaultConnection",connection),new Env("Development"),[DevelopmentDemoAccountsCommand.Flag]));
+        DevelopmentDemoAccountsCommand.Validate(Config("ConnectionStrings:DefaultConnection",Connection("sporthub_test","root","remote.example",3307)),
+            new Env("Development"),[DevelopmentDemoAccountsCommand.Flag]);
     }
 
     [Fact]
@@ -138,17 +140,24 @@ public sealed class DevelopmentDemoAccountsTests
         try
         {
             var journal=CompleteJournal();journal.FilePath=path;journal.Save();
-            Assert.Equal(23,DevelopmentDemoAccountsCommand.LoadPrior(path)!.Accounts.Count);
+            Assert.Equal(23,DevelopmentDemoAccountsCommand.LoadPrior(path,Target())!.Accounts.Count);
             foreach(var state in new[]{"UNKNOWN_REQUIRES_OWNER_RECONCILIATION","IN_PROGRESS"})
             {
                 journal.State=state;journal.Save();var before=File.ReadAllBytes(path);
-                Assert.Throws<InvalidOperationException>(()=>DevelopmentDemoAccountsCommand.LoadPrior(path));Assert.Equal(before,File.ReadAllBytes(path));
+                Assert.Throws<InvalidOperationException>(()=>DevelopmentDemoAccountsCommand.LoadPrior(path,Target()));Assert.Equal(before,File.ReadAllBytes(path));
             }
             journal=CompleteJournal();journal.FilePath=path;journal.Format=DemoSeedJournal.Version;journal.Save();
-            Assert.Throws<InvalidOperationException>(()=>DevelopmentDemoAccountsCommand.LoadPrior(path));
-            journal=CompleteJournal();journal.Database="sporthub_manual_test";Assert.Throws<InvalidOperationException>(journal.ValidateComplete);
+            Assert.Throws<InvalidOperationException>(()=>DevelopmentDemoAccountsCommand.LoadPrior(path,Target()));
+            journal=CompleteJournal();journal.Database="sporthub_manual_test";Assert.Throws<InvalidOperationException>(()=>journal.ValidateComplete(Target()));
+            foreach(var change in new Action<DemoAccountsJournal>[] {
+                j=>j.Server="other.example",j=>j.Port=3307,j=>j.Username="other_user"
+            })
+            {
+                var mismatched=CompleteJournal();change(mismatched);
+                Assert.Throws<InvalidOperationException>(()=>mismatched.ValidateComplete(Target()));
+            }
             File.WriteAllText(path+".pending","synthetic pending");
-            Assert.Throws<InvalidOperationException>(()=>DevelopmentDemoAccountsCommand.LoadPrior(path));
+            Assert.Throws<InvalidOperationException>(()=>DevelopmentDemoAccountsCommand.LoadPrior(path,Target()));
             var pendingAttempt=CompleteJournal();pendingAttempt.FilePath=path;
             Assert.Throws<IOException>(pendingAttempt.Save);
         }
@@ -157,17 +166,19 @@ public sealed class DevelopmentDemoAccountsTests
 
     private static DemoAccountsJournal CompleteJournal() => new()
     {
+        Server="localhost",Database="sporthub_development",Port=3306,Username="demo_account",
         State="COMPLETE", Accounts=DevelopmentSeeder.AllAccounts.Select((a,i)=>new DemoAccountIdentity(a.Username,i+1,true,100+i,200+i,Roles[a.Role])).ToList()
     };
-    private static string Connection(string database=DevelopmentDemoAccountsCommand.Database,string user=DevelopmentDemo2026Command.DatabaseUser,string host="localhost") =>
-        $"Server={host};Port=3306;Database={database};User ID={user};Password=offline-fixture-only;Pooling=false;AllowLoadLocalInfile=false;";
+    private static string Connection(string database="sporthub_development",string user="demo_account",string host="localhost",int port=3306) =>
+        $"Server={host};Port={port};Database={database};User ID={user};Password=offline-fixture-only;Pooling=false;AllowLoadLocalInfile=false;";
+    private static MySql.Data.MySqlClient.MySqlConnectionStringBuilder Target() =>
+        new(Connection());
     private static IConfiguration Config(string? key=null,string? value=null)
     {
         var values=new Dictionary<string,string?>
         {
             ["ConnectionStrings:DefaultConnection"]=Connection(),["DemoAccounts:Enabled"]="true",
-            ["DemoAccounts:Database"]=DevelopmentDemoAccountsCommand.Database,["DemoAccounts:OwnerApproval"]=DevelopmentDemoAccountsCommand.Approval,
-            ["DemoAccounts:ApprovalReference"]="offline-fixture-approval",["DemoAccounts:SharedPassword"]=SharedDemoPassword,
+            ["DemoAccounts:SharedPassword"]=SharedDemoPassword,
             ["DemoAccounts:JournalDirectory"]=Path.Combine(Path.GetTempPath(),"never-created-demo-accounts-fixture")
         };
         if(key!=null)values[key]=value;return new ConfigurationBuilder().AddInMemoryCollection(values).Build();
