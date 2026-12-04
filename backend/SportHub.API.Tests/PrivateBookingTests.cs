@@ -53,7 +53,8 @@ public class PrivateBookingTests
         var request = new AdminCreateBookingRequest
         {
             CustomerId = fixture.SecondUserId, CourtId = source.CourtId, Date = source.Date,
-            TimeSlotIds = source.TimeSlotIds, RequestId = source.RequestId, ExpectedTotal = source.ExpectedTotal
+            TimeSlotIds = source.TimeSlotIds, RequestId = source.RequestId, ExpectedTotal = source.ExpectedTotal,
+            Phone = "+84 901 234 567"
         };
         var controller = AdminController(context, fixture.FirstUserId);
         var writer = new PrivateBookingWriter(context, new FakeExternalUsage(context), new(context));
@@ -65,6 +66,8 @@ public class PrivateBookingTests
         Assert.Equal(fixture.FirstUserId, stored.CreatedByUserId);
         Assert.Equal(BookingStatus.Pending, stored.Status);
         Assert.Equal(390m, stored.TotalAmount);
+        Assert.Equal("0901234567", stored.ContactPhone);
+        Assert.Equal("0912345678", (await context.UserProfiles.SingleAsync(profile => profile.UserId == fixture.SecondUserId)).Phone);
         Assert.Equal(2, stored.BookingDetails.Count);
         Assert.Empty(await context.Payments.ToListAsync());
         Assert.Equal(fixture.SecondUserId, receipt.CustomerId);
@@ -417,25 +420,78 @@ public class PrivateBookingTests
     }
 
     [Fact]
-    public async Task ContactPhoneMatchesValidatedProfileAndIsSnapshottedOnTheBooking()
+    public async Task RequestPhoneIsAcceptedWhenProfilePhoneIsEmpty()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await using var db = fixture.Context();
+        (await db.UserProfiles.SingleAsync(profile => profile.UserId == fixture.FirstUserId)).Phone = null;
+        await db.SaveChangesAsync();
+        var writer = new PrivateBookingWriter(db, new FakeExternalUsage(db), new(db));
+        var request = fixture.Request();
+        request.Phone = "+84 901 234 567";
+        var created = await writer.CreateAsync(fixture.FirstUserId, request);
+        Assert.Equal("0901234567", created.Receipt.ContactPhone);
+        Assert.Equal("0901234567", (await db.Bookings.SingleAsync()).ContactPhone);
+        Assert.Null((await db.UserProfiles.SingleAsync(profile => profile.UserId == fixture.FirstUserId)).Phone);
+    }
+
+    [Fact]
+    public async Task RequestPhoneOverridesProfileAndIsIdempotentByNormalizedPhone()
     {
         await using var fixture = await Fixture.CreateAsync();
         await using var db = fixture.Context();
         var writer = new PrivateBookingWriter(db, new FakeExternalUsage(db), new(db));
-        var request = fixture.Request(); request.Phone = "0911111111";
-        Assert.Equal(400, (await Assert.ThrowsAsync<BookingRequestException>(() => writer.CreateAsync(fixture.FirstUserId, request))).StatusCode);
-        request.Phone = "";
-        Assert.Equal(400, (await Assert.ThrowsAsync<BookingRequestException>(() => writer.CreateAsync(fixture.FirstUserId, request))).StatusCode);
+        var request = fixture.Request();
         request.Phone = "+84 901 234 567";
         var created = await writer.CreateAsync(fixture.FirstUserId, request);
         Assert.Equal("0901234567", created.Receipt.ContactPhone);
-        var profile = await db.UserProfiles.SingleAsync(p => p.UserId == fixture.FirstUserId); profile.Phone = "0911111111"; await db.SaveChangesAsync();
+        Assert.Equal("0901234567", (await db.UserProfiles.SingleAsync(profile => profile.UserId == fixture.FirstUserId)).Phone);
         Assert.Equal("0901234567", (await db.Bookings.SingleAsync()).ContactPhone);
-        var adminList = Assert.IsType<OkObjectResult>(await AdminController(db, fixture.FirstUserId).List(DateOnly.FromDateTime(fixture.Date), DateOnly.FromDateTime(fixture.Date), null, CancellationToken.None));
-        Assert.Equal("0901234567", JsonSerializer.SerializeToElement(adminList.Value).GetProperty("Items")[0].GetProperty("Customer").GetProperty("Phone").GetString());
-        Assert.Equal(created.Receipt.Id, (await writer.CreateAsync(fixture.FirstUserId, request)).Receipt.Id);
-        request.Phone = profile.Phone;
+
+        var replay = await writer.CreateAsync(fixture.FirstUserId, request);
+        Assert.True(replay.Replayed);
+        Assert.Equal(created.Receipt.Id, replay.Receipt.Id);
+        request.Phone = "093 123 4567";
         Assert.Equal(409, (await Assert.ThrowsAsync<BookingRequestException>(() => writer.CreateAsync(fixture.FirstUserId, request))).StatusCode);
+        Assert.Single(await db.Bookings.ToListAsync());
+        Assert.Equal("0901234567", (await db.UserProfiles.SingleAsync(profile => profile.UserId == fixture.FirstUserId)).Phone);
+    }
+
+    [Fact]
+    public async Task ProfilePhoneIsUsedWhenRequestPhoneIsOmitted()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await using var db = fixture.Context();
+        (await db.UserProfiles.SingleAsync(profile => profile.UserId == fixture.FirstUserId)).Phone = "+84 901 234 567";
+        await db.SaveChangesAsync();
+        var writer = new PrivateBookingWriter(db, new FakeExternalUsage(db), new(db));
+        var result = await writer.CreateAsync(fixture.FirstUserId, fixture.Request());
+        Assert.Equal("0901234567", result.Receipt.ContactPhone);
+        Assert.Equal("+84 901 234 567", (await db.UserProfiles.SingleAsync(profile => profile.UserId == fixture.FirstUserId)).Phone);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("123")]
+    public async Task InvalidProvidedPhoneIsRejectedWithoutProfileFallback(string phone)
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await using var db = fixture.Context();
+        var writer = new PrivateBookingWriter(db, new FakeExternalUsage(db), new(db));
+        var request = fixture.Request();
+        request.Phone = phone;
+        Assert.Equal(400, (await Assert.ThrowsAsync<BookingRequestException>(() =>
+            writer.CreateAsync(fixture.FirstUserId, request))).StatusCode);
+        Assert.Empty(await db.Bookings.ToListAsync());
+        Assert.Equal("0901234567", (await db.UserProfiles.SingleAsync(profile => profile.UserId == fixture.FirstUserId)).Phone);
+    }
+
+    [Fact]
+    public void OpenPlayRequestBindsTheJsonPhoneProperty()
+    {
+        var request = JsonSerializer.Deserialize<CreateOpenPlayRequest>(
+            """{"phone":"+84 901 234 567"}""", new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.Equal("+84 901 234 567", request!.Phone);
     }
 
     [Fact]
@@ -450,11 +506,14 @@ public class PrivateBookingTests
             writer.CreateAsync(fixture.FirstUserId, fixture.Request(), openPlay: options with { Level = "Không hợp lệ" }))).StatusCode);
         Assert.Empty(await context.Bookings.ToListAsync());
 
-        var result = await writer.CreateAsync(fixture.FirstUserId, fixture.Request(), openPlay: options);
+        var request = fixture.Request();
+        request.Phone = "+84 901 234 567";
+        var result = await writer.CreateAsync(fixture.FirstUserId, request, openPlay: options);
         var booking = await context.Bookings.Include(item => item.BookingDetails)
             .Include(item => item.Participants).SingleAsync();
 
         Assert.Equal("OPEN_PLAY", booking.BookingType);
+        Assert.Equal("0901234567", booking.ContactPhone);
         Assert.Equal(BookingStatus.Pending, booking.Status);
         Assert.Equal(390m, booking.TotalAmount);
         Assert.Equal("Cuối tuần", booking.OpenPlayTitle);

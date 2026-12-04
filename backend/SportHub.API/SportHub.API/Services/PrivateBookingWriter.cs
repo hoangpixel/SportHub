@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using SportHub.API.Data;
 using SportHub.API.DTOs.Booking;
 using SportHub.API.Enums;
+using SportHub.API.Helpers;
 
 namespace SportHub.API.Services;
 
@@ -82,6 +83,9 @@ public class PrivateBookingWriter(AppDbContext context, CourtUsageReader usage, 
         await ValidateAsync(userId, request);
         if (createdByUserId.HasValue && !await context.Users.AnyAsync(user => user.Id == createdByUserId && user.Status == UserStatus.Active))
             throw new BookingRequestException(403, "Tai khoan lap phieu khong hoat dong.");
+        var requestedPhone = request.Phone == null ? null : ContactPhone.Normalize(request.Phone);
+        if (request.Phone != null && requestedPhone == null)
+            throw new BookingRequestException(400, "Số điện thoại không hợp lệ");
         var voucherCode = BookingVoucherPricing.Normalize(request.VoucherCode);
         var personal = !createdByUserId.HasValue || createdByUserId.Value == userId;
         var userGate = !context.Database.IsRelational() ? UserGates[userId % UserGates.Length] : null;
@@ -108,19 +112,19 @@ public class PrivateBookingWriter(AppDbContext context, CourtUsageReader usage, 
                         || openPlay != null && (existing.OpenPlayTitle != openPlay.Title || existing.OpenPlayLevel != openPlay.Level
                             || existing.MinPlayers != openPlay.MinPlayers || existing.MaxPlayers != openPlay.MaxPlayers
                             || existing.JoinDeadline != openPlay.JoinDeadline)
-                        || request.Phone != null && (SportHub.API.Helpers.ContactPhone.Normalize(request.Phone) == null
-                            || SportHub.API.Helpers.ContactPhone.Normalize(request.Phone) != existing.Receipt.ContactPhone))
+                        || request.Phone != null && requestedPhone != existing.Receipt.ContactPhone)
                         throw new BookingRequestException(409, "Ma yeu cau da duoc dung cho noi dung khac.");
                     return new(existing.Receipt, true);
                 }
                 if (personal && await CurrentPersonalHoldAsync(userId) is int pendingId)
                     throw new BookingRequestException(409, "Bạn có đơn đang chờ thanh toán. Vui lòng tiếp tục đơn hiện tại.", pendingBookingId: pendingId);
-                var profilePhone = await context.UserProfiles.AsNoTracking().Where(profile => profile.UserId == userId).Select(profile => profile.Phone).SingleOrDefaultAsync();
-                var contactPhone = SportHub.API.Helpers.ContactPhone.Normalize(profilePhone);
+                var profilePhone = request.Phone == null
+                    ? await context.UserProfiles.AsNoTracking().Where(profile => profile.UserId == userId)
+                        .Select(profile => profile.Phone).SingleOrDefaultAsync()
+                    : null;
+                var contactPhone = request.Phone == null ? ContactPhone.Normalize(profilePhone) : requestedPhone;
                 if (personal && contactPhone == null)
                     throw new BookingRequestException(400, string.IsNullOrWhiteSpace(profilePhone) ? "Vui lòng nhập số điện thoại" : "Số điện thoại không hợp lệ");
-                if (request.Phone != null && (contactPhone == null || SportHub.API.Helpers.ContactPhone.Normalize(request.Phone) != contactPhone))
-                    throw new BookingRequestException(400, "Số điện thoại không hợp lệ hoặc đã thay đổi. Vui lòng kiểm tra và xác nhận lại.");
                 var slots = await ReadSlotsAsync(request);
                 var quote = await BookingVoucherPricing.QuoteAsync(context, slots.Sum(slot => slot.Price), voucherCode);
                 if (request.ExpectedTotal.HasValue && quote.TotalAmount != request.ExpectedTotal)
