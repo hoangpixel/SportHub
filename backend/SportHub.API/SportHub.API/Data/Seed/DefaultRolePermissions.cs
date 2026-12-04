@@ -14,11 +14,11 @@ public static class DefaultRolePermissions
             Permissions.ViewOwnBookings,Permissions.ViewTeams,Permissions.CreateTeam,Permissions.ViewTournaments,
             Permissions.RegisterTournament,Permissions.ManageTournaments,Permissions.ViewMatches,Permissions.CreateReview,Permissions.ViewSupport,
             Permissions.ViewOwnerDashboard,Permissions.CreateVenue,Permissions.UpdateOwnVenue,Permissions.ManageOwnCourts,
-            Permissions.OperateCourts,Permissions.ViewOwnerBookings],
+            Permissions.OperateCourts,Permissions.ViewOwnerBookings,Permissions.ManageOpenPlayParticipants],
         ["STAFF"]=[Permissions.OperateCourts,Permissions.ViewUsers,Permissions.ViewSports,Permissions.ViewVenues,
             Permissions.ViewCourts,Permissions.ManageBookings,Permissions.ModerateReviews,Permissions.ViewTeams,
             Permissions.ViewTournaments,Permissions.ManageTournaments,Permissions.ViewMatches,Permissions.ManageMatches,
-            Permissions.ViewSupport,Permissions.ManageSupport],
+            Permissions.ViewSupport,Permissions.ManageSupport,Permissions.ManageOpenPlayParticipants],
         ["ADMIN"]=Permissions.All,
     };
 }

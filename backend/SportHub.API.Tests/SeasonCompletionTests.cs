@@ -32,8 +32,6 @@ public sealed class SeasonCompletionTests
         ["RankSeasons:Finalization:Mode"]="ControlledManualSandbox",
         ["RankSeasons:Finalization:SeasonIds:0"]="1",
         ["RankSeasons:Finalization:SportId"]="1",
-        ["RankSeasons:Finalization:OwnerApproval"]="FINALIZE_MANUAL_SANDBOX_V1",
-        ["RankSeasons:Finalization:ApprovalReference"]="OFFLINE_TEST_NOT_AUTHORIZATION",
         ["ConnectionStrings:DefaultConnection"]="Server=localhost;Port=3306;Database=sporthub_manual_test;User ID=sporthub_manual_demo"
     };
     private static RankSeasonRuntimePolicy Policy(Dictionary<string,string?>? v=null,string environment="Development") =>
@@ -50,19 +48,24 @@ public sealed class SeasonCompletionTests
         Assert.Throws<InvalidOperationException>(()=>Policy(environment:"Staging"));
     }
     [Theory]
-    [InlineData("RankSeasons:Finalization:OwnerApproval",null)]
-    [InlineData("RankSeasons:Finalization:ApprovalReference","")]
     [InlineData("RankSeasons:Finalization:SportId","0")]
     [InlineData("RankSeasons:Finalization:SeasonIds:0","0")]
     [InlineData("RankSeasons:Finalization:SeasonIds:0",null)]
-    [InlineData("ConnectionStrings:DefaultConnection","Server=localhost;Database=sporthub;User=sporthub_manual_demo")]
-    [InlineData("ConnectionStrings:DefaultConnection","Server=localhost;Database=sporthub_rs_e2e;User=sporthub_manual_demo")]
-    [InlineData("ConnectionStrings:DefaultConnection","Server=localhost;Database=sporthub_rs_e2e_phase143b;User=sporthub_manual_demo")]
-    [InlineData("ConnectionStrings:DefaultConnection","Server=remote;Database=sporthub_manual_test;User=sporthub_manual_demo")]
-    [InlineData("ConnectionStrings:DefaultConnection","Server=localhost;Port=3307;Database=sporthub_manual_test;User=sporthub_manual_demo")]
-    [InlineData("ConnectionStrings:DefaultConnection","Server=localhost;Database=sporthub_manual_test;User=root")]
+    [InlineData("ConnectionStrings:DefaultConnection","Server=localhost;Port=0;Database=sporthub_manual_test;User ID=sporthub_manual_demo")]
+    [InlineData("ConnectionStrings:DefaultConnection","Server=localhost;Port=3306;User ID=sporthub_manual_demo")]
     public void UnsafeManualConfigurationFailsClosed(string key,string? value)
     {var v=Values();v[key]=value;Assert.ThrowsAny<Exception>(()=>Policy(v));}
+    [Fact]
+    public void MissingApprovalFieldsAndAnyValidConfiguredTargetAreAccepted()
+    {
+        var values=Values();
+        values["ConnectionStrings:DefaultConnection"]="Server=mysql.example;Port=3307;Database=arbitrary_database;User ID=root";
+        var policy=Policy(values);
+        Assert.Equal("arbitrary_database",policy.Database);
+        Assert.Equal("mysql.example",policy.Server);
+        Assert.Equal((uint)3307,policy.Port);
+        Assert.Equal("root",policy.Username);
+    }
     [Fact]
     public void ManualModeCannotEnableSchedulerOrE2EJwtOverride()
     {

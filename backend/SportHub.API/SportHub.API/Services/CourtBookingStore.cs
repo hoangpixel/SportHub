@@ -22,6 +22,12 @@ public record ExistingCourtBooking(CourtBookingReceipt Receipt, int UserId, Date
     public string? RequestVoucherCode { get; init; }
     public decimal? RequestTotalAmount { get; init; }
     public int? CreatedByUserId { get; init; }
+    public string BookingType { get; init; } = "PRIVATE";
+    public string? OpenPlayTitle { get; init; }
+    public string? OpenPlayLevel { get; init; }
+    public int? MinPlayers { get; init; }
+    public int? MaxPlayers { get; init; }
+    public DateTime? JoinDeadline { get; init; }
 }
 
 public class CourtBookingStore(AppDbContext context, PendingBookingPolicy? pendingPolicy = null)
@@ -45,18 +51,30 @@ public class CourtBookingStore(AppDbContext context, PendingBookingPolicy? pendi
             booking.BookingDetails.Select(detail => detail.TimeSlotId).Order().ToList(), courts.Count == 1 ? courts[0] : -1)
         { CreatedByUserId = booking.CreatedByUserId,
           RequestVoucherCode = booking.RequestTotalAmount.HasValue ? booking.RequestVoucherCode : booking.VoucherCode,
-          RequestTotalAmount = booking.RequestTotalAmount ?? booking.TotalAmount };
+          RequestTotalAmount = booking.RequestTotalAmount ?? booking.TotalAmount,
+          BookingType = booking.BookingType, OpenPlayTitle = booking.OpenPlayTitle, OpenPlayLevel = booking.OpenPlayLevel,
+          MinPlayers = booking.MinPlayers, MaxPlayers = booking.MaxPlayers, JoinDeadline = booking.JoinDeadline };
     }
 
-    public virtual Task<CourtBookingReceipt> CreateAsync(int userId, int courtId, DateTime date, string code, string? note, IReadOnlyList<CourtBaseSlotDto> slots, BookingQuote? quote = null, string? contactPhone = null) =>
-        CreateCoreAsync(userId, userId, courtId, date, code, note, slots, quote, contactPhone);
+    public virtual Task<CourtBookingReceipt> CreateAsync(int userId, int courtId, DateTime date, string code, string? note,
+        IReadOnlyList<CourtBaseSlotDto> slots, BookingQuote? quote = null, string? contactPhone = null) =>
+        CreateCoreAsync(userId, userId, courtId, date, code, note, slots, quote, contactPhone, null);
 
     public Task<CourtBookingReceipt> CreateForCustomerAsync(int customerId, int createdByUserId, int courtId, DateTime date,
         string code, string? note, IReadOnlyList<CourtBaseSlotDto> slots, BookingQuote quote, string? contactPhone = null) =>
-        CreateCoreAsync(customerId, createdByUserId, courtId, date, code, note, slots, quote, contactPhone);
+        CreateCoreAsync(customerId, createdByUserId, courtId, date, code, note, slots, quote, contactPhone, null);
+
+    public Task<CourtBookingReceipt> CreateOpenPlayAsync(int userId, int courtId, DateTime date, string code, string? note,
+        IReadOnlyList<CourtBaseSlotDto> slots, BookingQuote quote, string? contactPhone, OpenPlayBookingOptions openPlay) =>
+        CreateCoreAsync(userId, userId, courtId, date, code, note, slots, quote, contactPhone, openPlay);
+
+    public Task<CourtBookingReceipt> CreateOpenPlayForCustomerAsync(int customerId, int createdByUserId, int courtId,
+        DateTime date, string code, string? note, IReadOnlyList<CourtBaseSlotDto> slots, BookingQuote quote,
+        string? contactPhone, OpenPlayBookingOptions openPlay) =>
+        CreateCoreAsync(customerId, createdByUserId, courtId, date, code, note, slots, quote, contactPhone, openPlay);
 
     private async Task<CourtBookingReceipt> CreateCoreAsync(int userId, int createdByUserId, int courtId, DateTime date,
-        string code, string? note, IReadOnlyList<CourtBaseSlotDto> slots, BookingQuote? quote, string? contactPhone)
+        string code, string? note, IReadOnlyList<CourtBaseSlotDto> slots, BookingQuote? quote, string? contactPhone, OpenPlayBookingOptions? openPlay)
     {
         RequireTransaction();
         var subtotal = slots.Sum(slot => slot.Price);
@@ -72,11 +90,16 @@ public class CourtBookingStore(AppDbContext context, PendingBookingPolicy? pendi
             RequestVoucherCode = quote.VoucherCode, RequestTotalAmount = quote.TotalAmount,
             Status = BookingStatus.Pending, Subtotal = quote.Subtotal, Discount = quote.Discount, TotalAmount = quote.TotalAmount,
             VoucherId = quote.VoucherId, VoucherCode = quote.VoucherCode,
+            BookingType = openPlay == null ? "PRIVATE" : "OPEN_PLAY",
+            OpenPlayTitle = openPlay?.Title, OpenPlayLevel = openPlay?.Level,
+            MinPlayers = openPlay?.MinPlayers, MaxPlayers = openPlay?.MaxPlayers, JoinDeadline = openPlay?.JoinDeadline,
             BookingDetails = slots.Select(slot => new BookingDetail
             {
                 CourtId = courtId, TimeSlotId = slot.TimeSlotId, Date = date, Price = slot.Price
             }).ToList()
         };
+        if (openPlay != null)
+            booking.Participants.Add(new BookingParticipant { UserId = userId, Status = "JOINED", JoinedAt = created });
         if (booking.HoldExpiresAtUtc <= policy.UtcNow) throw new BookingRequestException(409, "Da toi gio slot dau, khong the tao hold moi.");
         context.Bookings.Add(booking);
         await context.SaveChangesAsync();

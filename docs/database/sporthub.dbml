@@ -381,6 +381,8 @@ Table bookings {
   min_players int
   max_players int
   join_deadline datetime
+  open_play_title varchar(100)
+  open_play_level varchar(30)
 
   note varchar(500)
 
@@ -432,7 +434,11 @@ Table booking_participants {
   id int [pk, increment]
 
   booking_id int [not null]
-  user_id int [not null]
+  // NULL cho Guest không có tài khoản SportHub.
+  user_id int
+  guest_name varchar(150)
+  guest_phone varchar(20) // Chỉ API quản lý trong phạm vi Venue được truy cập.
+  added_by_user_id int // Người quản lý thêm Guest hoặc tài khoản Registered thay mặt.
 
   status varchar(30) [not null, default: 'JOINED']
 
@@ -986,6 +992,7 @@ Ref: booking_details.time_slot_id > time_slots.id
 
 Ref: booking_participants.booking_id > bookings.id
 Ref: booking_participants.user_id > users.id
+Ref: booking_participants.added_by_user_id > users.id
 
 
 // ---------- PAYMENT ----------

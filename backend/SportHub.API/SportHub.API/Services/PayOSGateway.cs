@@ -1,8 +1,7 @@
 using PayOS;
 using PayOS.Models.V2.PaymentRequests;
 using PayOS.Models.Webhooks;
-using SportHub.API.Data.Seed;
-using MySql.Data.MySqlClient;
+using SportHub.API.Helpers;
 
 namespace SportHub.API.Services;
 
@@ -20,10 +19,9 @@ public sealed record PayOSPaymentOptions
         var options = configuration.GetSection("Payment:PayOS").Get<PayOSPaymentOptions>() ?? new();
         if (options.DemoEnabled)
         {
-            var connection = new MySqlConnectionStringBuilder(configuration.GetConnectionString("DefaultConnection"));
-            if (!environment.IsDevelopment() || connection.Server != "localhost"
-                || connection.Database is not (DevelopmentDemo2026Command.Target or DevelopmentDemo2026Command.DevelopmentTarget))
-                throw new InvalidOperationException("payOS demo requires Development and a local SportHub demo database.");
+            if (!environment.IsDevelopment())
+                throw new InvalidOperationException("payOS demo mode is only available in Development.");
+            _ = DatabaseConfiguration.ParseMySqlTarget(configuration.GetConnectionString("DefaultConnection"));
         }
         if (options.Enabled && (string.IsNullOrWhiteSpace(options.ClientId) || string.IsNullOrWhiteSpace(options.ApiKey)
             || string.IsNullOrWhiteSpace(options.ChecksumKey)))

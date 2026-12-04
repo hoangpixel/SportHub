@@ -439,6 +439,36 @@ public class PrivateBookingTests
     }
 
     [Fact]
+    public async Task OpenPlayCreationUsesPendingBookingFlowAndAddsTheHost()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await using var context = fixture.Context();
+        var writer = new PrivateBookingWriter(context, new FakeExternalUsage(context), new(context));
+        var options = new OpenPlayBookingOptions("Cuối tuần", "Mọi trình độ", 2, 4, fixture.Date.AddHours(7));
+
+        Assert.Equal(400, (await Assert.ThrowsAsync<BookingRequestException>(() =>
+            writer.CreateAsync(fixture.FirstUserId, fixture.Request(), openPlay: options with { Level = "Không hợp lệ" }))).StatusCode);
+        Assert.Empty(await context.Bookings.ToListAsync());
+
+        var result = await writer.CreateAsync(fixture.FirstUserId, fixture.Request(), openPlay: options);
+        var booking = await context.Bookings.Include(item => item.BookingDetails)
+            .Include(item => item.Participants).SingleAsync();
+
+        Assert.Equal("OPEN_PLAY", booking.BookingType);
+        Assert.Equal(BookingStatus.Pending, booking.Status);
+        Assert.Equal(390m, booking.TotalAmount);
+        Assert.Equal("Cuối tuần", booking.OpenPlayTitle);
+        Assert.Equal("Mọi trình độ", booking.OpenPlayLevel);
+        Assert.Equal(2, booking.MinPlayers);
+        Assert.Equal(4, booking.MaxPlayers);
+        var host = Assert.Single(booking.Participants);
+        Assert.Equal(fixture.FirstUserId, host.UserId);
+        Assert.Equal("JOINED", host.Status);
+        Assert.Equal(booking.Id, result.Receipt.Id);
+        Assert.Empty(await context.Payments.ToListAsync());
+    }
+
+    [Fact]
     public async Task CurrentHoldEndpointUsesAuthenticatedOwnerAndCreateConflictReturnsItsId()
     {
         await using var fixture = await Fixture.CreateAsync();
