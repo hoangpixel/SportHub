@@ -4,7 +4,7 @@
 
 > Hướng dẫn fresh clone hiện hành: [fresh-clone-setup.md](fresh-clone-setup.md). Tài liệu này ghi lại source preparation trước đây; phần recovery manual sandbox là lịch sử, không mô tả durable state hiện tại của Season 1. Không chạy lại recovery/seed/migration từ tài liệu cũ trên manual sandbox đã nghiệm thu.
 
-19/11/2026 — source/offline preparation. **Chưa cấp phép tạo DB, migrate hoặc seed.** Không chạy các lệnh ghi cho tới khi owner phê duyệt đúng target. Không áp dụng quickstart này cho `sporthub_manual_test` đang UNKNOWN.
+19/11/2026 — source/offline preparation. **Chưa chạy tạo DB, migrate hoặc seed.** Các giá trị host/database/username dưới đây là ví dụ cấu hình, không phải danh sách target được phép. Không dùng lệnh ghi trên database có trạng thái UNKNOWN.
 
 ## Schema: EF quản lý phiên bản
 
@@ -23,9 +23,9 @@ dotnet ef migrations script 0 20261119120000_ManageSupplementalRankedSchema --no
 
 Chỉ export vào path mới, giữ evidence cũ. **Không execute SQL trong coding task.** Helper manual ExportSchema cũ vẫn xuất legacy chain 17 phục vụ workflow manual hiện có; không dùng nó để setup fresh Development 18.
 
-## Cấu hình một lần cho DB Development mới
+## Cấu hình target Development
 
-Owner/DBA chuẩn bị riêng **`localhost:3306/sporthub_development`**, schema 18 đã review, runtime account không root, runtime grants đúng flow. Hiện source giữ identity `sporthub_manual_demo@localhost` để không nới principal guard; owner cấp quyền riêng trên development DB nếu chọn sử dụng identity này. Không sao chép dữ liệu từ protected/manual databases. Runtime cần INSERT Sports để tạo Football, UPDATE Sports cho locking read; các table grants khác tương tự flow hiện có, không DDL/ADMIN hoặc snapshot/finalization-audit writes. Scripts DBA cũ qualified `sporthub_manual_test` **không được chạy nguyên xi cho DB mới**.
+`ConnectionStrings:DefaultConnection` được dùng trực tiếp theo configuration precedence hiện có; không cần OwnerApproval/ApprovalReference và không có database, host, port hay MySQL username allowlist. Có thể cấu hình bất kỳ MySQL target hợp lệ. Kết nối còn phụ thuộc credentials và quyền; schema/trigger/migration/grant checks của từng operation vẫn áp dụng. Runtime cần INSERT Sports để tạo Football, UPDATE Sports cho locking read; các table grants khác tương tự flow hiện có, không DDL/ADMIN hoặc snapshot/finalization-audit writes. Các scripts DBA dưới đây là ví dụ riêng và phải được điều chỉnh thủ công cho target đã cấu hình.
 
 Một lần bootstrap Auth Roles/Permissions và đăng ký operational actor qua existing API/PasswordHasher, khi AutoSeed OFF. Owner cấp current DB `MANAGE_RANK_SEASONS` và `CREATE_SPORT` riêng cho actor (cần CREATE_SPORT nếu Football chưa có). Không tạo ADMIN account tự động. USER role chỉ có standard USER permissions. Quyền Tournament/Match cấp riêng khi cần test; Finalize không được tự grant. App startup Auth baseline hiện có vẫn có thể INSERT missing definitions/default grants cho roles vừa tạo, cần nằm trong approval; Development log bootstrap lỗi là BLOCKED.
 
@@ -33,11 +33,8 @@ Qua **Manage User Secrets** của API, cấu hình private connection/passwords;
 
 ```json
 {
-  "DemoSeed2026:Database": "sporthub_development",
   "DemoSeed2026:AutoSeedOnStartup": "true",
   "DemoSeed2026:Enabled": "true",
-  "DemoSeed2026:OwnerApproval": "I_AUTHORIZE_DEMO_2026_WRITES_TO_sporthub_development",
-  "DemoSeed2026:ApprovalReference": "ACTUAL_OWNER_APPROVAL_REFERENCE",
   "DemoSeed2026:ActorUserId": "ACTUAL_EXISTING_ACTOR_ID",
   "DemoSeed2026:SportId": "0",
   "DemoSeed2026:CreateFootball": "true",
@@ -48,7 +45,7 @@ Qua **Manage User Secrets** của API, cấu hình private connection/passwords;
 }
 ```
 
-Thay placeholders bằng actual approval/ID/path, tạo durable directory riêng cho **new development scenario**, không phải để né UNKNOWN manual registry. `ConnectionStrings:DefaultConnection` phải exact localhost:3306/development DB/user trên, secret password, `Pooling=false;AllowLoadLocalInfile=false`. Cấp secrets `DemoSeed2026:Passwords:user01`…`:user20` (12–256 ký tự), JWT key riêng; không E2E TTL override. Azure disabled nếu không dùng. Existing Football ACTIVE được giữ nguyên; có thể đặt exact SportId >0 và bỏ CreateFootball nếu owner đã chuẩn bị.
+Thay placeholders bằng ID/path do người vận hành chọn, tạo durable directory riêng cho **new development scenario**, không phải để né UNKNOWN journal. `ConnectionStrings:DefaultConnection` phải chỉ rõ host, port, database và username; MySQL kiểm tra credentials/grants. Với seed command giữ `Pooling=false;AllowLoadLocalInfile=false`. Cấp secrets `DemoSeed2026:Passwords:user01`…`:user20` (12–256 ký tự), JWT key riêng; không E2E TTL override. Azure disabled nếu không dùng. Existing Football ACTIVE được giữ nguyên; có thể đặt exact SportId >0 và bỏ CreateFootball nếu đã có.
 
 ## Mỗi lần chạy: hai terminal
 
@@ -68,9 +65,9 @@ $env:VITE_API_BASE_URL = 'http://localhost:5170/api'
 npm.cmd run dev -- --host localhost --port 5173 --strictPort
 ```
 
-Xóa/review stale process overrides trước khi chạy để User Secrets đã duyệt có hiệu lực; không sửa global environment. .NET startup chỉ auto-seed khi đầy đủ Development + đúng approved development target/identity + Enabled/approval/reference + actor/current grants + duration + durable registry + Disabled gates. Không auto schema migration. Manual target bị từ chối auto dù có marker.
+Xóa/review stale process overrides trước khi chạy để provider precedence hoạt động đúng; không sửa global environment. .NET startup chỉ auto-seed khi Development, opt-in, credentials/privileges hợp lệ, actor/current grants, duration, durable registry và các gate khác Disabled. Không có target-name/principal approval gate và startup không auto-migrate schema.
 
-Expected lần đầu: Football qua SportService, 20 usernames/profiles/USER links bằng standard hasher, ranks qua UserSportRankService, một UPCOMING season/creation audit qua lifecycle service. Không set Elo/status/audits trực tiếp; không activate/finalize. Owner activate qua API trong thời hạn, chơi trận thật rồi close/preview như manual guide. COMPLETE replay chỉ verify exact IDs/relations, không tạo trùng Football/users/ranks/season hoặc gia hạn window. Quá hạn không tự tạo mùa mới. UNKNOWN/partial/legacy registry bị từ chối **trước connection**; không đổi state, xóa data hoặc mở authority mới để chạy lại. Muốn startup không seed: tắt `AutoSeedOnStartup`, giữ credentials/DB target đã review.
+Expected lần đầu: Football qua SportService, 20 usernames/profiles/USER links bằng standard hasher, ranks qua UserSportRankService, một UPCOMING season/creation audit qua lifecycle service. Không set Elo/status/audits trực tiếp; không activate/finalize. Operator activate qua API trong thời hạn, chơi trận thật rồi close/preview như manual guide. COMPLETE replay chỉ verify exact IDs/relations, không tạo trùng Football/users/ranks/season hoặc gia hạn window. Quá hạn không tự tạo mùa mới. UNKNOWN/partial/legacy registry bị từ chối **trước connection**; không đổi state, xóa data hoặc mở authority mới để chạy lại. Muốn startup không seed: tắt `AutoSeedOnStartup`, giữ target config hiện tại.
 
 ## Riêng manual sandbox hiện tại
 

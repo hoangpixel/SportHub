@@ -2,13 +2,10 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidateSet('Configure','ExportSchema','Migrate','RegisterActor','EnableSeed','DisableSeed')][string]$Action,
-    [switch]$OwnerApproved,
     [int]$ActorUserId = 0,
-    [int]$SportId = 0,
-    [string]$ApprovalReference = ''
+    [int]$SportId = 0
 )
 $ErrorActionPreference = 'Stop'
-if (!$OwnerApproved) { throw 'BLOCKED: obtain owner approval for this action, then supply -OwnerApproved.' }
 $projectPath = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../backend/SportHub.API/SportHub.API/SportHub.API.csproj'))
 if (!(Test-Path -LiteralPath $projectPath)) { throw 'API project not found.' }
 
@@ -19,15 +16,6 @@ function Read-PrivatePassword([string]$Prompt) {
     finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer); $secure.Dispose() }
     if ([string]::IsNullOrWhiteSpace($plain)) { throw 'Empty password refused.' }
     return $plain
-}
-function New-TargetConnection([string]$User, [string]$Password) {
-    # DbConnectionStringBuilder safely quotes semicolons/quotes in a supplied password.
-    $targetBuilder = New-Object System.Data.Common.DbConnectionStringBuilder
-    $targetBuilder['Server'] = 'localhost'; $targetBuilder['Port'] = 3306
-    $targetBuilder['Database'] = 'sporthub_manual_test'; $targetBuilder['User ID'] = $User
-    $targetBuilder['Password'] = $Password; $targetBuilder['Pooling'] = $false
-    $targetBuilder['AllowLoadLocalInfile'] = $false
-    return $targetBuilder.ConnectionString
 }
 function Protect-Diagnostic([string]$Text) {
     $safe = [regex]::Replace($Text, '(?im)^.*(?:password|pwd\s*=|accountkey|sharedaccess|authorization|bearer|jwt.*key|connectionstrings|client_secret|access_token).*$', '[REDACTED sensitive diagnostic line]')
@@ -71,25 +59,23 @@ function Set-PrivateSecrets([hashtable]$Values) {
 
 switch ($Action) {
     'Configure' {
-        $dbPassword = Read-PrivatePassword 'Private password returned for sporthub_manual_demo (not deploy/root)'
         $demoPassword = Read-PrivatePassword 'Owner-chosen demo login password for all 20 users (12..100 characters)'
         if ($demoPassword.Length -lt 12 -or $demoPassword.Length -gt 100) { throw 'Use a 12..100-character demo secret.' }
         $bytes = New-Object byte[] 64; $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
         try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
         $values = @{
-            'ConnectionStrings:DefaultConnection' = (New-TargetConnection 'sporthub_manual_demo' $dbPassword)
             'Jwt:Key' = [Convert]::ToBase64String($bytes)
             'Jwt:Issuer' = 'SportHub.API'; 'Jwt:Audience' = 'SportHub.Client'
             'AzureStorage:ConnectionString' = ''
-            'DemoSeed2026:Enabled' = 'false'; 'DemoSeed2026:OwnerApproval' = ''
+            'DemoSeed2026:Enabled' = 'false'
             'DemoSeed2026:SeasonDurationMinutes' = '360'
             'RankSeasons:Finalization:Mode' = 'Disabled'
             'RankSeasons:LifecycleScheduler:Enabled' = 'false'
             'Cors:AllowedOrigins:0' = 'http://localhost:5173'
         }
         foreach ($i in 1..20) { $values[('DemoSeed2026:Passwords:user{0:00}' -f $i)] = $demoPassword }
-        try { Set-PrivateSecrets $values } finally { $dbPassword = $null; $demoPassword = $null; $values.Clear(); [Array]::Clear($bytes,0,$bytes.Length) }
-        Write-Host 'Development User Secrets configured; duration=360, demo opt-in OFF, scheduler/finalization Disabled. No database connection.'
+        try { Set-PrivateSecrets $values } finally { $demoPassword = $null; $values.Clear(); [Array]::Clear($bytes,0,$bytes.Length) }
+        Write-Host 'Development User Secrets configured; the configured MySQL target was not changed. Demo opt-in OFF, scheduler/finalization Disabled. No database connection.'
     }
     'Migrate' {
         throw 'BLOCKED: log_bin=1/trust=0 requires separately authorized one-time DBA deployment. Use ExportSchema for offline SQL preparation, not database update.'
@@ -121,21 +107,19 @@ switch ($Action) {
         finally { $password = $null; $body = $null }
     }
     'EnableSeed' {
-        if ($ActorUserId -le 0 -or $SportId -le 0 -or [string]::IsNullOrWhiteSpace($ApprovalReference)) { throw 'Exact reviewed IDs and approval reference required.' }
+        if ($ActorUserId -le 0 -or $SportId -le 0) { throw 'Positive ActorUserId and SportId are required.' }
         $registryDirectory = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../.local-database/manual-functional-sandbox'))
         # Do not create a new directory to bypass any earlier/UNKNOWN registry.
         [void][IO.Directory]::CreateDirectory($registryDirectory)
         Set-PrivateSecrets @{
             'DemoSeed2026:Enabled'='true'
-            'DemoSeed2026:OwnerApproval'='I_AUTHORIZE_DEMO_2026_WRITES_TO_sporthub_manual_test'
-            'DemoSeed2026:ApprovalReference'=$ApprovalReference
             'DemoSeed2026:ActorUserId'=[string]$ActorUserId; 'DemoSeed2026:SportId'=[string]$SportId
             'DemoSeed2026:JournalDirectory'=$registryDirectory; 'DemoSeed2026:SeasonDurationMinutes'='360'
         }
         Write-Host 'Demo opt-in configured for reviewed IDs. Seeder has NOT run.'
     }
     'DisableSeed' {
-        Set-PrivateSecrets @{'DemoSeed2026:Enabled'='false';'DemoSeed2026:OwnerApproval'=''}
+        Set-PrivateSecrets @{'DemoSeed2026:Enabled'='false'}
         Write-Host 'Demo opt-in OFF. No database connection.'
     }
 }

@@ -47,30 +47,30 @@ dotnet run
 
 Hai lệnh dùng cùng loader và connection string trong `.env`. Nếu chỉ sửa tên database trong file này, User Secrets cũ không ghi đè nó. Precedence Development: **CLI > process environment > .env > User Secrets > appsettings**; process/CLI overrides còn tồn tại vẫn thắng, kể cả giá trị rỗng. Sửa `.env` cần khởi động lại process/lệnh EF. Có thể dùng User Secrets thay `.env` bằng cách bỏ key tương ứng khỏi `.env`.
 
-Migration cần quyền triển khai schema/trigger đã được DBA chuẩn bị; lỗi quyền hoặc binary logging phải dừng để DBA review, code không tự cấp quyền/đổi server settings. `dotnet run` không tự migrate; startup mặc định chỉ seed Role/Permission. Workflow legacy vẫn cần opt-in riêng; auto-bootstrap 23 accounts là tùy chọn riêng bên dưới. Giữ Finalization/Scheduler mặc định tắt. Production không đọc database credential từ `.env`. Các mục chi tiết bên dưới vẫn là hướng dẫn thay thế bằng User Secrets/deployment riêng, không cần thực hiện cả hai cách.
+Migration cần quyền triển khai schema/trigger đã được DBA chuẩn bị; lỗi quyền hoặc binary logging phải dừng để DBA review, code không tự cấp quyền/đổi server settings. Mỗi lần `dotnet run` đọc EF migration history và dừng nếu thiếu hoặc có migration ID không thuộc chain hiện tại; ứng dụng không tự áp dụng migration. Nếu kiểm tra đạt, startup mặc định chỉ seed Role/Permission. Workflow legacy vẫn cần opt-in riêng; auto-bootstrap 23 accounts là tùy chọn riêng bên dưới. Giữ Finalization/Scheduler mặc định tắt. Production không đọc database credential từ `.env`. Các mục chi tiết bên dưới vẫn là hướng dẫn thay thế bằng User Secrets/deployment riêng, không cần thực hiện cả hai cách.
 
-### Tự tạo 23 demo accounts trên database Development mới
+### Tự tạo 23 demo accounts trên database đủ điều kiện
 
-Sau khi owner/DBA duyệt **database local mới riêng**, cấu hình account MySQL **root hoặc account khác trên Development local**, migrate đầy đủ rồi đặt hai key sau trong `.env` riêng:
+Ứng dụng dùng trực tiếp `ConnectionStrings:DefaultConnection` theo precedence cấu hình hiện có. Không có OwnerApproval, ApprovalReference hoặc danh sách host/port/database/username được phép. Có thể cấu hình bất kỳ MySQL target hợp lệ; việc kết nối vẫn phụ thuộc credentials và quyền MySQL. Seed commands vẫn là thao tác Development có opt-in riêng.
 
 ```ini
 DemoAccounts__AutoSeedOnFreshDatabase=true
 DemoAccounts__SharedPassword=<DEVELOPMENT_DEMO_PASSWORD>
 ```
 
-Thay placeholder password bằng mật khẩu demo nhóm chọn (ví dụ public Development fixture `12345678`); không có fallback trong source và không ghi password vào `.env.example`. Không cần User Secrets, tên database có thể tùy chọn trong `ConnectionStrings__DefaultConnection` (ASCII chữ/số/gạch dưới), không giới hạn `sporthub_development`; `sporthub_dotnet` được hỗ trợ nếu đáp ứng mọi guard. Chỉ dùng localhost/127.0.0.1/::1 qua TCP, account có password, local infile tắt. MySQL root được phép cho workflow local này; không làm thay đổi quyền của tài khoản SportHub.
+Thay placeholder password bằng mật khẩu demo do người vận hành cấu hình; không có fallback trong source và không ghi password vào `.env.example`. Fresh bootstrap yêu cầu target có cấu hình `Server`, `Port`, `Database`, `User ID`; dùng TCP, `Pooling=false`, `AllowLoadLocalInfile=false`. Các giá trị host/database/username không bị allowlist; MySQL xác thực credentials và grants khi mở kết nối. Kết nối EF thông thường giữ pooling theo cấu hình và luôn tắt `AllowLoadLocalInfile`; điều kiện riêng của bootstrap không áp dụng khi auto-bootstrap tắt.
 
-Lần `dotnet run` đầu kiểm tra actual database/principal/server, exact applied migrations, 34 InnoDB tables, visibility 23 triggers và không trigger trên bảng sẽ ghi; **mọi bảng nghiệp vụ phải rỗng**, kể cả User/Rank/Season/Team/Tournament/Match/Sport/chat/booking và supplemental data. Chỉ Roles/Permissions/RolePermissions/EF history được coi là catalog. Trước lần seed cần direct grant TRIGGER trên toàn database target hoặc global TRIGGER/ALL PRIVILEGES hiện có (ví dụ root), không dựa vào username hoặc quyền qua role/revoke chưa giải được, để không bỏ sót trigger bị ẩn. Không cần cấp global grants cho account khác chỉ để bootstrap. Thiếu metadata privilege hoặc schema sai phải dừng nhờ DBA, không nới guard hay tự cấp quyền để chạy. COMPLETE verification không yêu cầu giữ quyền TRIGGER nếu DBA đã thu hẹp quyền sau bootstrap.
+Mọi lần khởi chạy API bình thường bằng `dotnet run` kiểm tra exact applied migration chain trước khi khởi tạo startup data. Khi auto-bootstrap bật, initializer còn kiểm tra actual database/principal/server, 34 InnoDB tables, visibility 23 triggers và không trigger trên bảng sẽ ghi; **mọi bảng nghiệp vụ phải rỗng**, kể cả User/Rank/Season/Team/Tournament/Match/Sport/chat/booking và supplemental data. Chỉ Roles/Permissions/RolePermissions/EF history được coi là catalog. Trước lần seed cần direct grant TRIGGER trên toàn database target hoặc global TRIGGER/ALL PRIVILEGES hiện có (ví dụ root), không dựa vào username hoặc quyền qua role/revoke chưa giải được, để không bỏ sót trigger bị ẩn. Không cần cấp global grants cho account khác chỉ để bootstrap. Thiếu metadata privilege hoặc schema sai phải dừng nhờ DBA, không nới guard hay tự cấp quyền để chạy. COMPLETE verification không yêu cầu giữ quyền TRIGGER nếu DBA đã thu hẹp quyền sau bootstrap.
 
-MySQL root không tạo ADMIN/OWNER bypass trong SportHub. `MANAGE_RANK_SEASONS` và `FINALIZE_RANK_SEASONS` vẫn cần grant nghiệp vụ riêng; Finalization/Scheduler mặc định Disabled và mọi scope/lifecycle/evidence/concurrency guard giữ nguyên. Auto-seed yêu cầu season automation Disabled; nếu sau này owner phê duyệt runtime finalization riêng thì tắt auto-seed trước, không dùng root để vượt gate.
+MySQL root không tự tạo application role bypass trong SportHub. Theo `DefaultRolePermissions`, ADMIN nhận toàn bộ catalog, gồm `MANAGE_RANK_SEASONS` và `FINALIZE_RANK_SEASONS`; USER/OWNER/STAFF không nhận hai quyền này theo mặc định. Có quyền FINALIZE vẫn không vượt qua mode, scope, lifecycle, evidence hoặc concurrency guards; Finalization/Scheduler mặc định Disabled. Auto-seed yêu cầu season automation Disabled; nếu sau này owner phê duyệt runtime finalization riêng thì tắt auto-seed trước.
 
-Trong một transaction SERIALIZABLE, seeder tái sử dụng RoleSeeder/PermissionSeeder và PasswordHasher để tạo `user01`–`user20` USER, `admin01` ADMIN, `owner01` OWNER, `staff01` STAFF. Không tạo Sport/Rank/Season/đội/giải/trận; không cấp mặc định MANAGE_RANK_SEASONS/FINALIZE_RANK_SEASONS. Sau đó nhóm tự tạo dữ liệu nghiệp vụ qua UI/API. Không tự sửa user đã tồn tại.
+Trong một transaction SERIALIZABLE, seeder tái sử dụng RoleSeeder/PermissionSeeder và PasswordHasher để tạo `user01`–`user20` USER, `admin01` ADMIN, `owner01` OWNER, `staff01` STAFF. Không tạo Sport/Rank/Season/đội/giải/trận; ADMIN nhận role matrix đầy đủ, còn các role khác chỉ nhận quyền trong matrix tương ứng. Sau đó nhóm tự tạo dữ liệu nghiệp vụ qua UI/API. Không tự sửa user đã tồn tại.
 
 Journal riêng lưu ở `<API content root>/.local-database/fresh-demo-accounts/<endpoint-hash>/`, không chứa password và bị Git ignore. Khóa file + cùng MySQL named lock với workflow cũ chống bootstrap đồng thời; journal lưu IN_PROGRESS/exact IDs trước COMMIT rồi COMPLETE. Các lần chạy sau chỉ kiểm tra COMPLETE và đúng 23 IDs/usernames; cho phép dữ liệu nghiệp vụ mới sau bootstrap, không đổi password/role/profile hoặc repair catalog.
 
-**FAIL CLOSED:** protected DB `sporthub`, `sporthub_manual_test`, các E2E DB và tên nhận diện production/acceptance/staging/UAT bị từ chối; database có dữ liệu nhưng không có journal COMPLETE phù hợp cũng bị từ chối. Partial/UNKNOWN/pending/mismatched journal, mất identities hoặc đổi server/principal đều dừng API để owner reconcile. Không xóa/đổi folder journal, đổi tên database hoặc rerun legacy seeder để bypass. Tên DB không chứng minh deployment là Development: owner phải chọn DB mới riêng, không đặt lại tên database nghiệm thu. Nếu dùng lại tên `sporthub_development` có legacy journal authority đã cấu hình thì cần owner review riêng.
+**FAIL CLOSED:** mọi bảng nghiệp vụ phải rỗng, schema và exact migration chain phải khớp, triggers phải được kiểm kê đầy đủ, và journal phải thuộc đúng configured endpoint. Không seed lại database có dữ liệu; không xóa/đổi journal để vượt UNKNOWN hoặc pending state. Những kiểm tra này độc lập với việc target có được chấp nhận hay không. Legacy seed journal được cấu hình cùng lúc sẽ chặn fresh auto-bootstrap để tránh nhập nhằng journal authority.
 
-Không khai báo hoặc đặt `AutoSeedOnFreshDatabase=false` giữ startup cũ. Hai lệnh `--seed-demo-accounts`/`--seed-demo-2026` giữ nguyên admission; không bật auto mode cùng chúng hoặc cùng các seed opt-ins cũ. Production không load hai key này từ `.env`; explicit process opt-in ngoài Development bị từ chối. Không tự chạy migration, Finalization hoặc Scheduler. Thực thi MySQL thực tế vẫn cần kiểm chứng riêng trên database fresh được duyệt.
+Không khai báo hoặc đặt `AutoSeedOnFreshDatabase=false` sẽ bỏ qua riêng fresh demo initializer; migration verification và startup Role/Permission vẫn chạy. Hai lệnh `--seed-demo-accounts`/`--seed-demo-2026` giữ nguyên admission; không bật auto mode cùng chúng hoặc cùng các seed opt-ins cũ. Production không load hai key này từ `.env`; explicit process opt-in ngoài Development bị từ chối. Không tự chạy migration, Finalization hoặc Scheduler. Thực thi MySQL thực tế vẫn cần kiểm chứng riêng trên database fresh được duyệt.
 
 <a id="a-gioi-thieu"></a>
 ## A. Giới thiệu
@@ -145,9 +145,9 @@ Trước khi nhóm clone, kiểm tra commit/PR được bàn giao chứa đủ h
 <a id="d-mysql"></a>
 ## D. Chuẩn bị MySQL — owner/DBA thực hiện riêng
 
-Target demo duy nhất của command 23 accounts là **`localhost:3306/sporthub_development`**, runtime principal **`sporthub_manual_demo@localhost`**. Không thay tên/host/port/principal tùy ý vì source có admission guards.
+Các giá trị `localhost:3306/sporthub_development` và `sporthub_manual_demo` trong ví dụ bên dưới chỉ là cấu hình mẫu, không phải target bắt buộc. Mọi host, port, database và MySQL username hợp lệ đều được sử dụng trực tiếp từ configuration.
 
-**Không dùng** `sporthub_manual_test`, `sporthub`, `sporthub_rs_e2e`, `sporthub_rs_e2e_phase143b`. Không copy dữ liệu nghiệm thu vào demo, không tạo lại hoặc xóa database đang có dữ liệu. Account MySQL dùng để kết nối server **khác** account đăng nhập SportHub được lưu trong bảng Users.
+Không copy dữ liệu nghiệm thu vào demo, không tạo lại hoặc xóa database đang có dữ liệu. Account MySQL dùng để kết nối server **khác** account đăng nhập SportHub được lưu trong bảng Users. App không phân loại target theo tên; database integrity checks quyết định thao tác có đủ điều kiện hay không.
 
 **Workbench, connection DBA localhost:3306 đã được owner quản lý — sau approval:**
 
@@ -290,7 +290,7 @@ dotnet build $api -c Release --no-restore
 if ($LASTEXITCODE -ne 0) { throw 'STOP: build backend failed' }
 ```
 
-**Chỉ sau DBA duyệt target mới và deployment identity**, dùng terminal riêng tại root, khai báo lại `Read-SportHubPrivateText` từ mục F. Connection deployment cũng phải trỏ đúng `sporthub_development`; kiểm tra private fields trước khi nhập, không dùng runtime identity để tự vượt lỗi DDL:
+**Chỉ sau khi deployment identity có đủ MySQL privileges cần cho DDL**, dùng terminal riêng tại root, khai báo lại `Read-SportHubPrivateText` từ mục F. Connection deployment dùng chính target do operator cấu hình; application không yêu cầu OwnerApproval hoặc target allowlist. Kiểm tra private fields trước khi nhập, không dùng runtime identity để tự vượt lỗi DDL:
 
 ```powershell
 $api = 'backend/SportHub.API/SportHub.API/SportHub.API.csproj'
@@ -310,7 +310,7 @@ try {
 **Expected từ source, CHƯA XÁC MINH TRÊN MYSQL THẬT:** 19 migration history entries, 33 application tables + history = 34, 23 triggers. DBA kiểm exact tables/indexes/FKs, InnoDB, SQL_MODE, DEFINER, trigger side effects và dependencies trước khi runtime chạy. Match counts không đủ tự approve privileged DEFINER. Xem [fresh database audit](docs/audits/fresh-clone-fresh-database-readiness-report.md).
 
 <a id="h-demo"></a>
-<a id="khởi-tạo-23-demo-accounts--chỉ-sau-ownerdba-phê-duyệt"></a>
+<a id="khởi-tạo-23-demo-accounts"></a>
 ## H. Khởi tạo 23 tài khoản demo
 
 | Username | Role duy nhất khi tạo mới | Shared demo password cấu hình |
@@ -322,24 +322,20 @@ try {
 
 Đây là **public demo input chỉ dành cho Development riêng**, không phải password production hoặc runtime fallback. PasswordHasher hash trước khi lưu. Account đã tồn tại không đổi ID/password/roles/profile/status, nên không đảm bảo login bằng bảng trên nếu account đó dùng credential khác. Không xóa account khác để ép tổng số Users bằng 23.
 
-**PowerShell root — sau schema/grants và approval riêng cho 23 accounts**, quay lại terminal runtime, khai báo lại helper nếu cần. Tạo một directory mới duy nhất cho accounts journal:
+**PowerShell root — sau khi đã cấu hình target và kiểm tra schema/grants**, quay lại terminal runtime, khai báo lại helper nếu cần. Không cần OwnerApproval hoặc ApprovalReference. Tạo một directory mới duy nhất cho accounts journal:
 
 ```powershell
 $accountsJournal = Join-Path (Get-Location) '.local-database/demo-23-accounts'
 if (Test-Path -LiteralPath $accountsJournal) { throw 'STOP: review existing journal, khong overwrite/recreate' }
 New-Item -ItemType Directory -Path $accountsJournal | Out-Null
-$approvalReference = Read-Host 'Nhap ma/tham chieu approval thuc te cua owner'
 Save-SportHubSettings @{
     'DemoAccounts:Enabled' = 'true'
-    'DemoAccounts:Database' = 'sporthub_development'
-    'DemoAccounts:OwnerApproval' = 'I_AUTHORIZE_23_DEMO_ACCOUNTS_IN_sporthub_development'
-    'DemoAccounts:ApprovalReference' = $approvalReference
     'DemoAccounts:SharedPassword' = (Read-SportHubPrivateText 'Nhap shared demo password theo bang')
     'DemoAccounts:JournalDirectory' = $accountsJournal
 }
 ```
 
-Giữ các flags Disabled ở mục F. Không dùng journal manual/season cũ; không tạo directory khác để né UNKNOWN. Tên principal/host/port/DB phải khớp mục D; root/production/protected DB bị source từ chối. Mật khẩu chung phải 8–256 ký tự, không có fallback nếu thiếu.
+Giữ các flags Disabled ở mục F. Không dùng journal manual/season cũ; không tạo directory khác để né UNKNOWN. App dùng target đã cấu hình ở mục F trực tiếp. MySQL phải chấp nhận credentials và cấp quyền thích hợp; root hay các target khác không bị special-cased. Mật khẩu chung phải 8–256 ký tự, không có fallback nếu thiếu.
 
 **PowerShell root — chạy account bootstrap riêng, không khởi động API:**
 
@@ -351,7 +347,7 @@ if ($LASTEXITCODE -ne 0) { throw 'STOP: review guards/private journal, khong bli
 Save-SportHubSettings @{ 'DemoAccounts:Enabled' = 'false' }
 ```
 
-Expected trên database mới: `Demo accounts COMPLETE: 23 created, 0 preserved...`. Lệnh tạo thiếu 4 roles/43 permissions bằng Seeders hiện có và 23 accounts, không tạo sport/rank/season/team/tournament. Nếu role cấp cho account mới đã có một trong hai quyền mùa nhạy cảm, lệnh từ chối thay vì sửa policy. Relational writes nằm trong transaction; runtime grants/locking và commit trên MySQL thật chưa được kiểm chứng trong audit.
+Expected trên database mới: `Demo accounts COMPLETE: 23 created, 0 preserved...`. Lệnh tạo các role/permission còn thiếu theo compiled matrix (hiện tại: 4 roles, 47 permissions, 94 role grants) và 23 accounts; không tạo sport/rank/season/team/tournament. Nếu non-admin role cấp cho account mới đã có một trong hai quyền mùa nhạy cảm, lệnh từ chối thay vì sửa policy. Relational writes nằm trong transaction; xác minh runtime grants/locking và commit riêng trên MySQL thật.
 
 | Tình huống | Hành vi |
 |---|---|
@@ -493,7 +489,7 @@ API-only build: `dotnet build backend/SportHub.API/SportHub.API/SportHub.API.csp
 | SDK không support net10.0 | `dotnet --version`, xác nhận đã cài SDK 10.x và mở terminal mới; không hạ TargetFramework hoặc sửa migration để build |
 | Node/npm không có hoặc engine mismatch | `node --version`, `npm.cmd --version`; cài version đáp ứng bảng B, mở terminal mới; không bỏ engine checks hoặc tùy tiện đổi lockfile |
 | Thiếu class/ảnh sau clone | Kiểm tra commit/branch có đủ new files, migration Designer và 10 PNG. Không tạo implementation trùng hoặc trỏ tới máy owner |
-| MySQL connection refused | Owner kiểm tra Windows service, TCP localhost:3306 và tên target trong cấu hình private. Không thử protected database để tìm connection hoạt động |
+| MySQL connection refused | Kiểm tra host/port/database/user trong cấu hình hiện hành và xác nhận credentials/grants với MySQL administrator. Không thử database ngẫu nhiên để tìm connection hoạt động |
 | Access denied / thiếu quyền locking read | DBA kiểm effective principal/grants trên exact Development schema. SELECT đơn thuần không đủ cho mọi FOR UPDATE; root chỉ là lựa chọn Development local đã được owner cho phép, không tự GRANT ALL |
 | Trigger/binlog lỗi 1419/1227 hoặc DEFINER không hợp lệ | STOP deployment, DBA review capability/DEFINER và durable state. Không SET GLOBAL trust/logging, replay DDL hoặc drop objects để ép qua |
 | Migration 18 báo supplemental objects đã tồn tại | Sai fresh/adoption workflow hoặc partial deployment. STOP metadata review; không fake EF history, DROP/TRUNCATE hoặc replay V003–V005 |

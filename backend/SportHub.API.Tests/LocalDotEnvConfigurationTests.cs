@@ -96,8 +96,31 @@ public sealed class LocalDotEnvConfigurationTests : IDisposable
         config.AddInMemoryCollection(new Dictionary<string,string?>{{"ConnectionStrings:DefaultConnection",connection},{"SyntheticProvider",provider}});
         LocalDotEnvConfiguration.AddDefaults(config,root);
         Assert.Equal(connection,config.GetConnectionString("DefaultConnection"));
-        Assert.Equal(connection,DatabaseConfiguration.Require(config));
+        var configured = new MySql.Data.MySqlClient.MySqlConnectionStringBuilder(connection);
+        var resolved = new MySql.Data.MySqlClient.MySqlConnectionStringBuilder(DatabaseConfiguration.Require(config));
+        Assert.True(resolved.AllowUserVariables);
+        Assert.Equal(configured.Server, resolved.Server);
+        Assert.Equal(configured.Port, resolved.Port);
+        Assert.Equal(configured.Database, resolved.Database);
+        Assert.Equal(configured.UserID, resolved.UserID);
+        Assert.Equal(configured.Password, resolved.Password);
+        Assert.Equal(configured.Pooling, resolved.Pooling);
+        Assert.False(resolved.AllowLoadLocalInfile);
         Assert.Equal(provider,config["SyntheticProvider"]);
+    }
+
+    [Fact]
+    public void NormalDatabaseConfigurationAllowsPoolingAndDisablesLocalInfile()
+    {
+        const string connection = "Server=offline.invalid;Port=3306;Database=synthetic_only;User=synthetic;Pooling=true;AllowLoadLocalInfile=true";
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            { ["ConnectionStrings:DefaultConnection"] = connection }).Build();
+
+        var resolved = new MySql.Data.MySqlClient.MySqlConnectionStringBuilder(DatabaseConfiguration.Require(config));
+
+        Assert.True(resolved.Pooling);
+        Assert.False(resolved.AllowLoadLocalInfile);
+        Assert.True(resolved.AllowUserVariables);
     }
     [Theory][InlineData(null)][InlineData("")][InlineData("  ")]
     public void MissingDatabaseConfigurationFailsWithoutCredentialDisclosure(string? value)

@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using MySql.Data.MySqlClient;
 using SportHub.API.Entities;
 using SportHub.API.Helpers;
 
@@ -12,17 +13,14 @@ namespace SportHub.API.Data.Seed;
 public static class DevelopmentDemoAccountsCommand
 {
     public const string Flag = "--seed-demo-accounts";
-    public const string Database = DevelopmentDemo2026Command.DevelopmentTarget;
-    public const string Approval = "I_AUTHORIZE_23_DEMO_ACCOUNTS_IN_sporthub_development";
     public const string Section = "DemoAccounts";
 
     public static void Validate(IConfiguration config, IHostEnvironment environment, string[] args)
     {
         if (!environment.IsDevelopment() || args.Count(a => a == Flag) != 1 || args.Contains(DevelopmentDemo2026Command.Flag) ||
-            !config.GetValue<bool>($"{Section}:Enabled") || config[$"{Section}:Database"] != Database ||
-            config[$"{Section}:OwnerApproval"] != Approval || string.IsNullOrWhiteSpace(config[$"{Section}:ApprovalReference"]))
-            throw new InvalidOperationException("Explicit approved Development accounts-only command required.");
-        DevelopmentDemo2026Command.RequireConnection(config.GetConnectionString("DefaultConnection"), Database);
+            !config.GetValue<bool>($"{Section}:Enabled"))
+            throw new InvalidOperationException("Explicit Development accounts-only opt-in and command required.");
+        DevelopmentDemo2026Command.RequireConnection(config.GetConnectionString("DefaultConnection"));
         if ((config["RankSeasons:Finalization:Mode"] ?? "Disabled") != "Disabled" ||
             config.GetValue<bool>("RankSeasons:LifecycleScheduler:Enabled") ||
             config.GetValue<bool>("DemoSeed2026:Enabled") || config.GetValue<bool>("DemoSeed2026:AutoSeedOnStartup"))
@@ -41,13 +39,13 @@ public static class DevelopmentDemoAccountsCommand
             throw new InvalidOperationException("New non-admin demo accounts must not inherit season management/finalization grants; review role policy without rewriting it.");
     }
 
-    public static DemoAccountsJournal? LoadPrior(string path)
+    public static DemoAccountsJournal? LoadPrior(string path, MySqlConnectionStringBuilder target)
     {
         if (File.Exists(path + ".pending")) throw new InvalidOperationException("Pending accounts journal requires owner reconciliation.");
         if (!File.Exists(path)) return null;
         var prior = JsonSerializer.Deserialize<DemoAccountsJournal>(File.ReadAllText(path))
             ?? throw new InvalidOperationException("Invalid accounts journal.");
-        prior.ValidateComplete(); // UNKNOWN, IN_PROGRESS, legacy V2 and wrong target never replay.
+        prior.ValidateComplete(target); // UNKNOWN, IN_PROGRESS, legacy and wrong target never replay.
         return prior;
     }
 
@@ -57,19 +55,22 @@ public static class DevelopmentDemoAccountsCommand
         try
         {
             Validate(config, environment, args); // before journal I/O or connection
+            var targetConfiguration = DevelopmentDemo2026Command.RequireConnection(config.GetConnectionString("DefaultConnection"));
             using var authority = DemoSeedJournal.Acquire(config[$"{Section}:JournalDirectory"]!);
             var path = Path.Combine(config[$"{Section}:JournalDirectory"]!, "registry.json");
-            var prior = LoadPrior(path);
+            var prior = LoadPrior(path, targetConfiguration);
             var options = new DbContextOptionsBuilder<AppDbContext>().UseMySQL(config.GetConnectionString("DefaultConnection")!).Options;
             await using var db = new AppDbContext(options);
             await db.Database.OpenConnectionAsync(token);
             await using (var target = db.Database.GetDbConnection().CreateCommand())
             {
-                target.CommandText = "SELECT DATABASE(),CURRENT_USER()";
+                target.CommandText = "SELECT DATABASE(),USER(),CURRENT_USER(),@@port";
                 await using var reader = await target.ExecuteReaderAsync(token);
-                if (!await reader.ReadAsync(token) || reader.GetString(0) != Database ||
-                    reader.GetString(1) != DevelopmentDemo2026Command.DatabaseUser + "@localhost")
-                    throw new InvalidOperationException("Effective accounts database/principal differs from approved target.");
+                if (!await reader.ReadAsync(token) || reader.GetString(0) != targetConfiguration.Database
+                    || !DatabaseConfiguration.MatchesConfiguredUsername(reader.GetString(1), targetConfiguration.UserID)
+                    || !DatabaseConfiguration.MatchesConfiguredUsername(reader.GetString(2), targetConfiguration.UserID)
+                    || Convert.ToUInt32(reader.GetValue(3)) != targetConfiguration.Port)
+                    throw new InvalidOperationException("Effective accounts database/principal differs from configured target.");
             }
             // Same connection-wide lock as the existing rank/season demo command.
             await using (var gate = db.Database.GetDbConnection().CreateCommand())
@@ -92,7 +93,14 @@ public static class DevelopmentDemoAccountsCommand
             if (await db.RankSeasons.AnyAsync(token) || await db.UserSportRanks.AnyAsync(token))
                 throw new InvalidOperationException("Accounts bootstrap is for a fresh approved Development database without rank/season data.");
 
-            journal = new DemoAccountsJournal { FilePath = path };
+            journal = new DemoAccountsJournal
+            {
+                FilePath = path,
+                Server = targetConfiguration.Server,
+                Database = targetConfiguration.Database,
+                Port = targetConfiguration.Port,
+                Username = targetConfiguration.UserID
+            };
             journal.Save(); // durable intent before any DB writes
             await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, token);
             var newRoleIds = await RoleSeeder.SeedAsync(db);
@@ -130,7 +138,7 @@ public static class DevelopmentDemoAccountsCommand
             journal.Save(); // exact generated IDs durable BEFORE commit; ambiguous outcomes never auto-retry
             await tx.CommitAsync(token);
             journal.State = "COMPLETE";
-            journal.ValidateComplete();
+            journal.ValidateComplete(targetConfiguration);
             journal.Save();
             Console.WriteLine($"Demo accounts COMPLETE: {created.Count} created, {23-created.Count} preserved. Existing accounts were not repaired; their credentials/roles may differ. Finalization/Scheduler remain Disabled.");
             return 0;
@@ -142,7 +150,7 @@ public static class DevelopmentDemoAccountsCommand
                 journal.State = "UNKNOWN_REQUIRES_OWNER_RECONCILIATION";
                 try { journal.Save(); } catch { /* preserve prior durable file/pending authority */ }
             }
-            Console.Error.WriteLine("Demo accounts refused/interrupted. No retry/cleanup. Review target, approval, grants and private journal; database outcome may be UNKNOWN. No credential/provider details logged.");
+            Console.Error.WriteLine("Demo accounts refused/interrupted. No retry/cleanup. Review configured target, grants and private journal; database outcome may be UNKNOWN. No credential/provider details logged.");
             return 1;
         }
     }
@@ -152,15 +160,20 @@ public sealed record DemoAccountIdentity(string Username, int Id, bool Created, 
 
 public sealed class DemoAccountsJournal
 {
-    public const string Version = "SPORTHUB_DEMO_ACCOUNTS_V1";
+    public const string Version = "SPORTHUB_DEMO_ACCOUNTS_V2";
     public string Format { get; set; } = Version;
-    public string Database { get; set; } = DevelopmentDemoAccountsCommand.Database;
+    public string Server { get; set; } = "";
+    public string Database { get; set; } = "";
+    public uint Port { get; set; }
+    public string Username { get; set; } = "";
     public string State { get; set; } = "IN_PROGRESS";
     public List<DemoAccountIdentity> Accounts { get; set; } = [];
     [System.Text.Json.Serialization.JsonIgnore] public string FilePath { get; set; } = "";
-    public void ValidateComplete()
+    public void ValidateComplete(MySqlConnectionStringBuilder target)
     {
-        if (Format != Version || Database != DevelopmentDemoAccountsCommand.Database || State != "COMPLETE" ||
+        if (Format != Version || !string.Equals(Server, target.Server, StringComparison.OrdinalIgnoreCase)
+            || Database != target.Database || Port != target.Port
+            || !string.Equals(Username, target.UserID, StringComparison.OrdinalIgnoreCase) || State != "COMPLETE" ||
             Accounts.Count != 23 || Accounts.Select(a => a.Id).Distinct().Count() != 23 ||
             !Accounts.Select(a => a.Username).Order().SequenceEqual(DevelopmentSeeder.AllAccounts.Select(a => a.Username).Order()) ||
             Accounts.Any(a => a.Id <= 0 || (a.Created ? a.ProfileId is null or <= 0 || a.UserRoleId is null or <= 0 || a.RoleId is null or <= 0

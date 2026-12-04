@@ -22,7 +22,7 @@ public sealed class FreshDevelopmentAccountsTests
         {
             [FreshDevelopmentAccountsInitializer.OptIn] = "true",
             ["DemoAccounts:SharedPassword"] = Password,
-            ["ConnectionStrings:DefaultConnection"] = $"Server=localhost;Database={database};User ID=demo_account;Password=synthetic-db-only;"
+            ["ConnectionStrings:DefaultConnection"] = $"Server=localhost;Port=3306;Database={database};User ID=demo_account;Password=synthetic-db-only;Pooling=false;AllowLoadLocalInfile=false;"
         };
         if (key is not null) values[key] = value;
         return new ConfigurationBuilder().AddInMemoryCollection(values).Build();
@@ -55,6 +55,20 @@ public sealed class FreshDevelopmentAccountsTests
         Assert.False(FreshDevelopmentAccountsInitializer.ValidateStartup(config, new Env("Development"), []));
     }
 
+    [Fact]
+    public async Task DisabledAutoBootstrapDoesNotOpenDatabaseOrCreateDemoAccounts()
+    {
+        var contentRoot = Path.Combine(Path.GetTempPath(), "sporthub-no-bootstrap-" + Guid.NewGuid().ToString("N"));
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            [FreshDevelopmentAccountsInitializer.OptIn] = "false"
+        }).Build();
+
+        await FreshDevelopmentAccountsInitializer.InitializeAsync(config, new Env("Development") { ContentRootPath = contentRoot });
+
+        Assert.False(Directory.Exists(contentRoot));
+    }
+
     [Theory]
     [InlineData("Production")]
     [InlineData("Staging")]
@@ -63,37 +77,51 @@ public sealed class FreshDevelopmentAccountsTests
 
     [Theory]
     [InlineData("sporthub")]
-    [InlineData("SPORTHUB_MANUAL_TEST")]
+    [InlineData("sporthub_manual_test")]
     [InlineData("sporthub_rs_e2e")]
     [InlineData("sporthub_rs_e2e_phase143b")]
-    [InlineData("sporthub_rs_e2e_copy")]
     [InlineData("lecturer_acceptance_2026")]
     [InlineData("app_production")]
     [InlineData("app_uat")]
     [InlineData("nghiem_thu")]
     [InlineData("mysql")]
-    public void ProtectedOrRecognizableProductionDatabaseRefusedEvenIfAssumedEmpty(string database) =>
-        Assert.Throws<InvalidOperationException>(() => FreshDevelopmentAccountsInitializer.ValidateStartup(Config(database), new Env("Development"), []));
+    public void FormerlyRestrictedDatabaseNamesAreAcceptedAsConfiguredTargets(string database)
+    {
+        var target = FreshDevelopmentAccountsInitializer.RequireTarget(Config(database).GetConnectionString("DefaultConnection"));
+        Assert.Equal(database, target.Database);
+    }
 
     [Theory]
-    [InlineData("Server=remote.example;Database=student_demo;User ID=demo_account;Password=synthetic;")]
-    [InlineData("Server=localhost;Database=student_demo;User ID=mysql.sys;Password=synthetic;")]
-    [InlineData("Server=localhost;Database=student_demo;User ID=demo_account;Password=synthetic;AllowLoadLocalInfile=true;")]
-    public void RemoteSystemAccountsAndUnsafeTransportOptionsRefused(string connection) =>
+    [InlineData("remote.example", 3307, "arbitrary_user", "arbitrary_database")]
+    [InlineData("127.0.0.1", 3308, "root", "sporthub_test")]
+    [InlineData("localhost", 3306, "sporthub_manual_demo", "sporthub_development")]
+    [InlineData("mysql.example", 3310, "mysql.sys", "mysql")]
+    public void ArbitraryValidConfiguredTargetsAreAccepted(string host, int port, string username, string database)
+    {
+        var connection = $"Server={host};Port={port};Database={database};User ID={username};Password=synthetic;Pooling=false;AllowLoadLocalInfile=false;";
+        var target = FreshDevelopmentAccountsInitializer.RequireTarget(connection);
+        Assert.Equal(host, target.Server);
+        Assert.Equal((uint)port, target.Port);
+        Assert.Equal(username, target.Username);
+        Assert.Equal(database, target.Database);
+        Assert.Equal(connection, target.Connection);
+    }
+
+    [Theory]
+    [InlineData("Server=localhost;Port=3306;Database=student_demo;User ID=demo_account;AllowLoadLocalInfile=true;Pooling=false;")]
+    [InlineData("Server=localhost;Port=3306;Database=student_demo;User ID=demo_account;AllowLoadLocalInfile=false;Pooling=true;")]
+    [InlineData("Server=localhost;Port=0;Database=student_demo;User ID=demo_account;Pooling=false;AllowLoadLocalInfile=false;")]
+    [InlineData("Server=localhost;Port=3306;User ID=demo_account;Pooling=false;AllowLoadLocalInfile=false;")]
+    [InlineData("not a connection string")]
+    public void InvalidConnectionStringsAndUnsafeSeedOptionsAreRejected(string connection) =>
         Assert.Throws<InvalidOperationException>(() => FreshDevelopmentAccountsInitializer.RequireTarget(connection));
 
-    [Theory]
-    [InlineData("root")]
-    [InlineData("student_account")]
-    public void LocalRootAndOtherAccountsUseTheSameDevelopmentAndProtectedTargetGuards(string username)
+    [Fact]
+    public void MissingPasswordIsLeftForMySqlAuthenticationToValidate()
     {
-        IConfiguration For(string database, string host = "localhost") => Config(database,
-            "ConnectionStrings:DefaultConnection", $"Server={host};Database={database};User ID={username};Password=synthetic-only;");
-        Assert.True(FreshDevelopmentAccountsInitializer.ValidateStartup(For("sporthub_dotnet"), new Env("Development"), []));
-        Assert.Throws<InvalidOperationException>(() => FreshDevelopmentAccountsInitializer.ValidateStartup(For("sporthub_dotnet"), new Env("Production"), []));
-        Assert.Throws<InvalidOperationException>(() => FreshDevelopmentAccountsInitializer.ValidateStartup(For("sporthub_dotnet", "remote.invalid"), new Env("Development"), []));
-        foreach (var database in new[] { "sporthub", "sporthub_manual_test", "sporthub_rs_e2e", "sporthub_rs_e2e_phase143b" })
-            Assert.Throws<InvalidOperationException>(() => FreshDevelopmentAccountsInitializer.ValidateStartup(For(database), new Env("Development"), []));
+        var target = FreshDevelopmentAccountsInitializer.RequireTarget(
+            "Server=db.example;Port=3306;Database=demo;User ID=root;Pooling=false;AllowLoadLocalInfile=false");
+        Assert.Equal("root", target.Username);
     }
 
     [Theory]
@@ -108,12 +136,12 @@ public sealed class FreshDevelopmentAccountsTests
         Assert.Throws<InvalidOperationException>(() => FreshDevelopmentAccountsInitializer.ValidateStartup(Config(key:key, value:value), new Env("Development"), []));
 
     [Fact]
-    public void LegacyCommandAndJournalAuthorityAreNotAdopted()
+    public void LegacyCommandsAndJournalAuthoritiesCannotOverlapFreshBootstrap()
     {
         foreach (var flag in new[] { DevelopmentDemoAccountsCommand.Flag, DevelopmentDemo2026Command.Flag })
             Assert.Throws<InvalidOperationException>(() => FreshDevelopmentAccountsInitializer.ValidateStartup(Config(), new Env("Development"), [flag]));
         Assert.Throws<InvalidOperationException>(() => FreshDevelopmentAccountsInitializer.ValidateStartup(
-            Config("sporthub_development", "DemoAccounts:JournalDirectory", "synthetic-existing-authority"), new Env("Development"), []));
+            Config("arbitrary_target", "DemoAccounts:JournalDirectory", "synthetic-existing-authority"), new Env("Development"), []));
     }
 
     private static string[] Tables()
@@ -127,7 +155,7 @@ public sealed class FreshDevelopmentAccountsTests
     [Fact]
     public void FreshnessRequiresEveryBusinessTableIncludingSupplementalTablesToBeEmpty()
     {
-        var tables = Tables(); Assert.Equal(58, tables.Length);
+        var tables = Tables(); Assert.Equal(59, tables.Length);
         Assert.DoesNotContain(tables, string.IsNullOrWhiteSpace);
         var counts = tables.Except(["Roles", "Permissions", "RolePermissions", "__EFMigrationsHistory"], StringComparer.OrdinalIgnoreCase)
             .ToDictionary(t => t, _ => 0L, StringComparer.OrdinalIgnoreCase);
@@ -189,14 +217,6 @@ public sealed class FreshDevelopmentAccountsTests
     }
 
     [Fact]
-    public void OnlyExactCompletedMigrationInventoryIsAccepted()
-    {
-        FreshDevelopmentAccountsInitializer.RequireMigrations(["a", "b"], ["b", "a"]);
-        foreach (var applied in new[] { Array.Empty<string>(), new[] { "a" }, new[] { "a", "b", "foreign" } })
-            Assert.Throws<InvalidOperationException>(() => FreshDevelopmentAccountsInitializer.RequireMigrations(["a", "b"], applied));
-    }
-
-    [Fact]
     public void TriggerCountAloneDoesNotProveFullVisibility()
     {
         const string grant = "GRANT SELECT, INSERT, UPDATE, TRIGGER ON `student_demo_2026`.* TO `synthetic`@`localhost`";
@@ -225,7 +245,8 @@ public sealed class FreshDevelopmentAccountsTests
 
     private static FreshAccountsJournal Complete() => new()
     {
-        Database = "student_demo_2026", Port = 3306, Principal = "demo_account@localhost", ServerUuid = "synthetic-server", State = "COMPLETE",
+        Server = "localhost", Database = "student_demo_2026", Port = 3306, Username = "demo_account",
+        Principal = "demo_account@localhost", ServerUuid = "synthetic-server", State = "COMPLETE",
         Accounts = DevelopmentSeeder.AllAccounts.Select((a, i) => new DemoAccountIdentity(a.Username, i + 1, true, i + 101, i + 201, 1)).ToList()
     };
 
@@ -235,10 +256,10 @@ public sealed class FreshDevelopmentAccountsTests
         var journal = Complete();
         var saved = journal.Accounts.Select(a => (a.Id, a.Username)).Append((999, "later-user")).ToArray();
         var before = JsonSerializer.Serialize(journal);
-        FreshDevelopmentAccountsInitializer.VerifyCompleted(journal, journal.Database, journal.Port, journal.Principal, journal.ServerUuid, saved);
+        FreshDevelopmentAccountsInitializer.VerifyCompleted(journal, journal.Server, journal.Database, journal.Port, journal.Username, journal.Principal, journal.ServerUuid, saved);
         Assert.Equal(before, JsonSerializer.Serialize(journal));
-        Assert.Throws<InvalidOperationException>(() => FreshDevelopmentAccountsInitializer.VerifyCompleted(journal, journal.Database, journal.Port, journal.Principal, journal.ServerUuid, saved.Skip(1)));
-        Assert.Throws<InvalidOperationException>(() => FreshDevelopmentAccountsInitializer.VerifyCompleted(journal, journal.Database, journal.Port, journal.Principal, "different-server", saved));
+        Assert.Throws<InvalidOperationException>(() => FreshDevelopmentAccountsInitializer.VerifyCompleted(journal, journal.Server, journal.Database, journal.Port, journal.Username, journal.Principal, journal.ServerUuid, saved.Skip(1)));
+        Assert.Throws<InvalidOperationException>(() => FreshDevelopmentAccountsInitializer.VerifyCompleted(journal, journal.Server, journal.Database, journal.Port, journal.Username, journal.Principal, "different-server", saved));
     }
 
     [Theory]
@@ -248,7 +269,7 @@ public sealed class FreshDevelopmentAccountsTests
     public void NonCompleteJournalNeverAuthorizesRetry(string state)
     {
         var journal = Complete(); journal.State = state;
-        Assert.Throws<InvalidOperationException>(() => journal.ValidateComplete(journal.Database, journal.Port));
+        Assert.Throws<InvalidOperationException>(() => journal.ValidateComplete(journal.Server, journal.Database, journal.Port, journal.Username));
     }
 
     [Fact]
@@ -257,8 +278,10 @@ public sealed class FreshDevelopmentAccountsTests
         foreach (var tamper in new Action<FreshAccountsJournal>[]
         {
             j => j.Format = DemoAccountsJournal.Version,
+            j => j.Server = "other.example",
             j => j.Database = "different_database",
             j => j.Port = 3307,
+            j => j.Username = "different_user",
             j => j.Principal = "",
             j => j.FailedAt = "COMMIT",
             j => j.Accounts.RemoveAt(0),
@@ -267,7 +290,7 @@ public sealed class FreshDevelopmentAccountsTests
         })
         {
             var journal = Complete(); tamper(journal);
-            Assert.Throws<InvalidOperationException>(() => journal.ValidateComplete("student_demo_2026", 3306));
+            Assert.Throws<InvalidOperationException>(() => journal.ValidateComplete("localhost", "student_demo_2026", 3306, "demo_account"));
         }
     }
 
@@ -282,9 +305,9 @@ public sealed class FreshDevelopmentAccountsTests
             using (var authority = DemoSeedJournal.Acquire(directory))
                 Assert.Throws<IOException>(() => DemoSeedJournal.Acquire(directory));
             var journal = Complete(); journal.FilePath = file; journal.Save();
-            Assert.NotNull(FreshAccountsJournal.Load(file, journal.Database, journal.Port));
+            Assert.NotNull(FreshAccountsJournal.Load(file, journal.Server, journal.Database, journal.Port, journal.Username));
             File.WriteAllText(file + ".pending", "synthetic-incomplete");
-            Assert.Throws<InvalidOperationException>(() => FreshAccountsJournal.Load(file, journal.Database, journal.Port));
+            Assert.Throws<InvalidOperationException>(() => FreshAccountsJournal.Load(file, journal.Server, journal.Database, journal.Port, journal.Username));
             Assert.Throws<IOException>(() => journal.Save());
             Assert.Equal("synthetic-incomplete", File.ReadAllText(file + ".pending"));
         }
@@ -344,7 +367,7 @@ public sealed class FreshDevelopmentAccountsTests
         }
         Assert.Empty(await db.RankSeasons.ToArrayAsync()); Assert.Empty(await db.UserSeasonEnrollments.ToArrayAsync());
         Assert.Empty(await db.Teams.ToArrayAsync());
-        journal.State = "COMPLETE"; journal.ValidateComplete(journal.Database, journal.Port);
+        journal.State = "COMPLETE"; journal.ValidateComplete(journal.Server, journal.Database, journal.Port, journal.Username);
     }
 
     [Fact]
@@ -360,8 +383,8 @@ public sealed class FreshDevelopmentAccountsTests
         for (var restart = 0; restart < 2; restart++)
         {
             var users = await db.Users.AsNoTracking().Select(u => new { u.Id, u.Username }).ToArrayAsync();
-            FreshDevelopmentAccountsInitializer.VerifyCompleted(journal, journal.Database, journal.Port,
-                journal.Principal, journal.ServerUuid, users.Select(u => (u.Id, u.Username)));
+            FreshDevelopmentAccountsInitializer.VerifyCompleted(journal, journal.Server, journal.Database, journal.Port,
+                journal.Username, journal.Principal, journal.ServerUuid, users.Select(u => (u.Id, u.Username)));
             var sports = await db.Sports.AsNoTracking().Select(s => new DemoSportIdentity(s.Id, s.Name)).ToArrayAsync();
             var ranks = await db.UserSportRanks.AsNoTracking().Select(r => new DemoRankIdentity(r.Id, r.UserId, r.SportId)).ToArrayAsync();
             FreshDevelopmentAccountsInitializer.VerifyCompletedInventory(journal, sports, ranks);
@@ -388,7 +411,7 @@ public sealed class FreshDevelopmentAccountsTests
             j => j.Ranks[0] = j.Ranks[0] with { UserId = j.Accounts.Single(a => a.Username == "admin01").Id }
         }) {
             var copy = JsonSerializer.Deserialize<FreshAccountsJournal>(JsonSerializer.Serialize(journal))!;
-            tamper(copy); Assert.Throws<InvalidOperationException>(() => copy.ValidateComplete(copy.Database, copy.Port));
+            tamper(copy); Assert.Throws<InvalidOperationException>(() => copy.ValidateComplete("localhost", "student_demo_2026", 3306, "demo_account"));
         }
         Assert.Throws<InvalidOperationException>(() => FreshDevelopmentAccountsInitializer.VerifyCompletedInventory(journal, journal.Sports.Skip(1), journal.Ranks));
         Assert.Throws<InvalidOperationException>(() => FreshDevelopmentAccountsInitializer.VerifyCompletedInventory(journal, journal.Sports, journal.Ranks.Skip(1)));
@@ -409,13 +432,13 @@ public sealed class FreshDevelopmentAccountsTests
         try
         {
             journal.Save(); // Durable intent with exact IDs still does not authorize a restart.
-            Assert.Throws<InvalidOperationException>(() => FreshAccountsJournal.Load(journal.FilePath, journal.Database, journal.Port));
+            Assert.Throws<InvalidOperationException>(() => FreshAccountsJournal.Load(journal.FilePath, journal.Server, journal.Database, journal.Port, journal.Username));
             journal.State = "UNKNOWN_REQUIRES_OWNER_RECONCILIATION"; journal.FailedAt = "COMMIT"; journal.Save();
-            Assert.Throws<InvalidOperationException>(() => FreshAccountsJournal.Load(journal.FilePath, journal.Database, journal.Port));
+            Assert.Throws<InvalidOperationException>(() => FreshAccountsJournal.Load(journal.FilePath, journal.Server, journal.Database, journal.Port, journal.Username));
             // Separate simulated successful outcome, never automatic recovery of UNKNOWN.
             journal.FilePath = Path.Combine(directory, "successful-registry.json");
             journal.State = "COMPLETE"; journal.FailedAt = null; journal.Save();
-            var loaded = FreshAccountsJournal.Load(journal.FilePath, journal.Database, journal.Port)!;
+            var loaded = FreshAccountsJournal.Load(journal.FilePath, journal.Server, journal.Database, journal.Port, journal.Username)!;
             Assert.Equal(journal.Accounts, loaded.Accounts);
             Assert.Equal(journal.Sports, loaded.Sports); Assert.Equal(journal.Ranks, loaded.Ranks);
             FreshDevelopmentAccountsInitializer.VerifyCompletedInventory(loaded, journal.Sports, journal.Ranks);

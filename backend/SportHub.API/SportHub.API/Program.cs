@@ -26,9 +26,9 @@ if (args.Contains(DevelopmentDemoAccountsCommand.Flag))
     return;
 }
 var explicitDemoCommand = args.Contains(DevelopmentDemo2026Command.Flag);
-var approvedAutoDemo = builder.Environment.IsDevelopment()
+var autoDemoSeedEnabled = builder.Environment.IsDevelopment()
     && builder.Configuration.GetValue<bool>("DemoSeed2026:AutoSeedOnStartup");
-if (explicitDemoCommand || approvedAutoDemo)
+if (explicitDemoCommand || autoDemoSeedEnabled)
 {
     var seedArgs = explicitDemoCommand ? args : args.Append(DevelopmentDemo2026Command.Flag).ToArray();
     Environment.ExitCode = await DevelopmentDemo2026Command.RunAsync(builder.Configuration, builder.Environment, seedArgs);
@@ -37,6 +37,7 @@ if (explicitDemoCommand || approvedAutoDemo)
 builder.Services.AddScoped<SportHub.API.Services.CourtUsageReader>();
 builder.Services.AddScoped<CourtBookingStore>();
 builder.Services.AddScoped<PrivateBookingWriter>();
+builder.Services.AddScoped<OpenPlayService>();
 builder.Services.AddScoped<MockPaymentService>();
 builder.Services.AddSingleton(PayOSPaymentOptions.Load(builder.Configuration, builder.Environment));
 builder.Services.AddScoped<IPayOSGateway, PayOSGateway>();
@@ -243,14 +244,16 @@ if (app.Environment.IsDevelopment())
 // 4. SEED DATA
 // ==============================
 
-if (autoFreshDemoAccounts)
-{
-    // Refusal/UNKNOWN is fatal even in Development; never continue startup after partial bootstrap.
-    await FreshDevelopmentAccountsInitializer.InitializeAsync(builder.Configuration, builder.Environment);
-}
-else
-{
-    await PermissionBootstrap.RunAsync(async () =>
+await StartupDatabaseInitializer.InitializeAsync(
+    autoFreshDemoAccounts,
+    async token =>
+    {
+        using var scope = app.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await StartupMigrationVerifier.VerifyAsync(dbContext.Database, token);
+    },
+    token => FreshDevelopmentAccountsInitializer.InitializeAsync(builder.Configuration, builder.Environment, token),
+    _ => PermissionBootstrap.RunAsync(async () =>
     {
         using var scope = app.Services.CreateScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -264,8 +267,7 @@ else
 
         // Demo accounts/history/venues require a separate approved sandbox command.
         // Normal startup never runs DevelopmentSeeder or DataSeeder.
-    }, app.Logger);
-}
+    }, app.Logger));
 
 // ==============================
 // 5. MIDDLEWARE

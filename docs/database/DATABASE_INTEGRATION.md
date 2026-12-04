@@ -103,17 +103,25 @@ EF tooling. Explicit non-Development environments do not load User Secrets.
 
 ## Supplemental tables
 
-The remaining 15 tables were preserved from the local `sporthub_db` schema:
+The historical supplemental schema contains 15 tables preserved from the local `sporthub_db` schema:
 bookings, booking_details, booking_participants, payments, reviews, teams,
 team_members, tournaments, tournament_rounds, tournament_teams,
 tournament_team_members, matches, match_participants, vouchers, voucher_usages.
 
-These tables are not EF entities or migrations in this module. Their presence
-does not mean that booking, payment or tournament features are implemented.
-`supplement-integrated-schema.sql` is a schema-only export for recreating them.
-It does not select a database, drop tables, or alter EF migration history.
-It targets the local Windows MySQL setup (`lower_case_table_names=1`); check
-Users/Sports table-name casing before adapting it for Linux.
+`Booking`, `BookingDetail` and `BookingParticipant` are mapped by the current
+EF model. The Open Play migration creates `booking_participants` when absent
+and upgrades the legacy user-only shape without discarding participant rows.
+Its participant-to-booking and participant-to-user relationships are
+RESTRICT on delete, matching the EF model.
+The API enables Connector/NET `AllowUserVariables` in its parsed connection
+configuration so the migration's guarded conditional DDL can use MySQL session
+variables without changing the configured server, database, or credentials.
+The other supplemental tables remain schema-only; their presence does not mean
+that payment or tournament workflows are implemented. The supplemental SQL is
+still a schema export, not an in-place upgrader. It does not select a database,
+drop tables, or alter EF migration history. It targets the local Windows MySQL
+setup (`lower_case_table_names=1`); check Users/Sports table-name casing before
+adapting it for Linux.
 
 ## Recreate on a fresh local database
 

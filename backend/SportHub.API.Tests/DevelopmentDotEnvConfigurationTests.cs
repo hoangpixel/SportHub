@@ -77,11 +77,22 @@ public sealed class DevelopmentDotEnvConfigurationTests : IDisposable
         var expected = winningSource switch { "cli" => Cli, "process" => Process, "dotenv" => DotEnv, "secrets" => Secrets, _ => Json };
         using var runtime = Runtime("Development", args, secrets, process);
         using var factory = Factory("Development", args, secrets, process);
-        Assert.Equal(expected, DatabaseConfiguration.Require(runtime));
-        Assert.Equal(expected, DatabaseConfiguration.Require(factory));
+        var expectedConnection = new MySql.Data.MySqlClient.MySqlConnectionStringBuilder(expected);
+        var runtimeConnection = new MySql.Data.MySqlClient.MySqlConnectionStringBuilder(DatabaseConfiguration.Require(runtime));
+        var factoryConnection = new MySql.Data.MySqlClient.MySqlConnectionStringBuilder(DatabaseConfiguration.Require(factory));
+        Assert.True(runtimeConnection.AllowUserVariables);
+        Assert.True(factoryConnection.AllowUserVariables);
+        Assert.Equal(expectedConnection.Server, runtimeConnection.Server);
+        Assert.Equal(expectedConnection.Database, runtimeConnection.Database);
+        Assert.Equal(expectedConnection.UserID, runtimeConnection.UserID);
+        Assert.Equal(expectedConnection.Password, runtimeConnection.Password);
+        Assert.Equal(expectedConnection.Server, factoryConnection.Server);
+        Assert.Equal(expectedConnection.Database, factoryConnection.Database);
+        Assert.Equal(expectedConnection.UserID, factoryConnection.UserID);
+        Assert.Equal(expectedConnection.Password, factoryConnection.Password);
         using var context = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
             .UseMySQL(DatabaseConfiguration.Require(factory)).Options);
-        Assert.Equal(expected, context.Database.GetConnectionString());
+        Assert.True(new MySql.Data.MySqlClient.MySqlConnectionStringBuilder(context.Database.GetConnectionString()).AllowUserVariables);
         Assert.Equal(ConnectionState.Closed, context.Database.GetDbConnection().State);
     }
 
