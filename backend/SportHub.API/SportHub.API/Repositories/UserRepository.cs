@@ -124,7 +124,9 @@ namespace SportHub.API.Repositories
 
         public async Task SaveChangesAsync()
         {
-            await DatabaseErrors.SaveAsync(_context);
+            var added = _context.ChangeTracker.Entries<User>().Where(e => e.State == EntityState.Added).Select(e => e.Entity).ToArray();
+            if (added.Length == 0) await DatabaseErrors.SaveAsync(_context);
+            else await new Services.RankInitializationService(_context, TimeProvider.System).PersistUsersAsync(added);
         }
 
         public async Task<User?> GetByUsernameOrEmailAsync(string usernameOrEmail)

@@ -14,6 +14,12 @@ namespace SportHub.API.Entities
 
         public string? BookingCode { get; set; }
         public string? Note { get; set; }
+        public string BookingType { get; set; } = "PRIVATE";
+        public int? MinPlayers { get; set; }
+        public int? MaxPlayers { get; set; }
+        public DateTime? JoinDeadline { get; set; }
+        public string? OpenPlayTitle { get; set; }
+        public string? OpenPlayLevel { get; set; }
         [System.ComponentModel.DataAnnotations.MaxLength(20)]
         public string? ContactPhone { get; set; }
         public int? VoucherId { get; set; }
@@ -36,6 +42,7 @@ namespace SportHub.API.Entities
         public decimal TotalAmount { get; set; }
 
         public ICollection<BookingDetail> BookingDetails { get; set; } = new List<BookingDetail>();
+        public ICollection<BookingParticipant> Participants { get; set; } = new List<BookingParticipant>();
         public ICollection<Payment> Payments { get; set; } = new List<Payment>();
         public ICollection<VoucherUsage> VoucherUsages { get; set; } = new List<VoucherUsage>();
         public Review? Review { get; set; }

@@ -10,7 +10,8 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { VenueRating } from '@/components/shared/venue-rating';
+import { getManagedVenueReviews } from '@/services/reviewService';
 import { Switch } from '@/components/ui/switch';
 import { StatusBadge, Stars, courtStatusMeta, venueStatusMeta, FormModal } from '@/components/shared';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -20,6 +21,69 @@ import { apiTime, timeText, formatVND, getManagedVenue, getAssignedVenues, getAs
 import { cn } from '@/services/utils';
 import { showToast, confirmDeleteAlert } from '@/services/toast';
 import './venue-detail.css';
+
+const REVIEW_PAGE_SIZE = 10;
+
+function VenueReviews({ venueId, total }) {
+    const [page, setPage] = useState(0);
+    const [reviews, setReviews] = useState(null);
+    const [error, setError] = useState('');
+
+    useEffect(() => {
+        if (!total) return;
+        const controller = new AbortController();
+        getManagedVenueReviews(venueId, page * REVIEW_PAGE_SIZE, REVIEW_PAGE_SIZE, controller.signal)
+            .then(items => {
+                if (!controller.signal.aborted) setReviews(items);
+            })
+            .catch(failure => {
+                if (!controller.signal.aborted) setError(apiError(failure));
+            });
+        return () => controller.abort();
+    }, [venueId, page, total]);
+
+    const changePage = nextPage => {
+        setReviews(null);
+        setError('');
+        setPage(nextPage);
+    };
+
+    return (
+        <Card>
+            <CardHeader>
+                <CardTitle>Đánh giá của khách</CardTitle>
+                <CardDescription>{total} lượt nhận xét từ cộng đồng người chơi</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+                {!total && <p className="text-sm text-muted-foreground">Chưa có đánh giá nào cho cơ sở này.</p>}
+                {total > 0 && error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+                {total > 0 && !error && !reviews && <p role="status" className="text-sm text-muted-foreground">Đang tải đánh giá...</p>}
+                {total > 0 && reviews && (
+                    <div className="divide-y">
+                        {reviews.map(review => (
+                            <div key={review.id} className="flex flex-col gap-1 py-3 first:pt-0 last:pb-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <span className="text-sm font-medium">{review.author}</span>
+                                    <span className="text-xs text-muted-foreground">
+                                        {review.courtName} · {new Date(review.createdAt).toLocaleDateString('vi-VN')}
+                                    </span>
+                                    <Stars value={review.rating} className="ml-auto" />
+                                </div>
+                                {review.comment && <p className="text-sm text-pretty">{review.comment}</p>}
+                            </div>
+                        ))}
+                    </div>
+                )}
+                {total > REVIEW_PAGE_SIZE && (
+                    <div className="flex items-center gap-2">
+                        <Button variant="outline" size="sm" disabled={page === 0} onClick={() => changePage(page - 1)}>Trang trước</Button>
+                        <Button variant="outline" size="sm" disabled={(page + 1) * REVIEW_PAGE_SIZE >= total} onClick={() => changePage(page + 1)}>Trang sau</Button>
+                    </div>
+                )}
+            </CardContent>
+        </Card>
+    );
+}
 
 export default function VenueDetailPage() {
     const { id } = useParams();
@@ -87,7 +151,6 @@ export default function VenueDetailPage() {
     if (!venue) return <div className="p-8 text-center text-sm text-muted-foreground">Đang tải thông tin cơ sở...</div>;
 
     const venueCourts = courtList.filter((c) => c.venueId === venue.id);
-    const venueReviews = [];
     const owner = { fullName: venue.ownerName || venue.ownerUsername || 'Chưa cập nhật', phone: venue.phone || '' };
     const meta = venueStatusMeta[venue.status] || { tone: 'neutral', label: venue.status };
 
@@ -340,9 +403,8 @@ export default function VenueDetailPage() {
                                 </div>
                                 <div>
                                     <dt className="text-xs text-muted-foreground">Đánh giá</dt>
-                                    <dd className="flex items-center gap-1.5 font-medium">
-                                        <span>Chưa có đánh giá</span>
-                                        <span className="text-xs text-muted-foreground">({venue.reviewCount || 0})</span>
+                                    <dd>
+                                        <VenueRating averageRating={venue.averageRating} publicReviewCount={venue.publicReviewCount} />
                                     </dd>
                                 </div>
                                 <div>
@@ -376,7 +438,7 @@ export default function VenueDetailPage() {
                         {!staffOnly && <TabsTrigger value="staff">Nhân viên phụ trách</TabsTrigger>}
                         <TabsTrigger value="operations">Vận hành sân và đón khách</TabsTrigger>
                         <TabsTrigger value="facilities">Tiện ích ({(venue.facilityIds || []).length})</TabsTrigger>
-                        <TabsTrigger value="reviews">Đánh giá ({venueReviews.length})</TabsTrigger>
+                        <TabsTrigger value="reviews">Đánh giá ({venue.publicReviewCount ?? 0})</TabsTrigger>
                     </TabsList>
 
                     {/* Tab: Sân */}
@@ -643,46 +705,7 @@ export default function VenueDetailPage() {
 
                     {/* Tab: Đánh giá */}
                     <TabsContent value="reviews" className="venue-detail-panel venue-detail-reviews">
-                        <Card>
-                            <CardHeader>
-                                <CardTitle>Đánh giá của khách</CardTitle>
-                                <CardDescription>{venueReviews.length} lượt nhận xét từ cộng đồng người chơi</CardDescription>
-                            </CardHeader>
-                            <CardContent className="flex flex-col divide-y">
-                                {venueReviews.length === 0 ? (
-                                    <p className="text-sm text-muted-foreground py-4">Chưa có đánh giá nào cho cơ sở này.</p>
-                                ) : (
-                                    venueReviews.map((r) => {
-                                        const u = null;
-                                        const c = courtList.find((x) => x.id === r.courtId);
-                                        return (
-                                            <div key={r.id} className="flex gap-3 py-3 first:pt-0 last:pb-0">
-                                                <Avatar className="size-9">
-                                                    <AvatarFallback className="bg-accent text-xs font-semibold text-accent-foreground">
-                                                        {'KH'}
-                                                    </AvatarFallback>
-                                                </Avatar>
-                                                <div className="flex flex-1 flex-col gap-1">
-                                                    <div className="flex flex-wrap items-center gap-2">
-                                                        <span className="text-sm font-medium">{u?.fullName || 'Khách hàng'}</span>
-                                                        <span className="text-xs text-muted-foreground">• {c?.name || 'Sân tập'} • {r.createdAt}</span>
-                                                        <Stars value={r.rating} className="ml-auto" />
-                                                    </div>
-                                                    <p className="text-sm text-pretty">{r.comment}</p>
-                                                    {r.replied ? (
-                                                        <span className="text-xs text-success font-medium">Đã phản hồi</span>
-                                                    ) : (
-                                                        <Button variant="link" size="xs" className="w-fit px-0 text-xs">
-                                                            Phản hồi
-                                                        </Button>
-                                                    )}
-                                                </div>
-                                            </div>
-                                        );
-                                    })
-                                )}
-                            </CardContent>
-                        </Card>
+                        <VenueReviews key={venue.id} venueId={venue.id} total={venue.publicReviewCount ?? 0} />
                     </TabsContent>
                 </Tabs>
             </div>

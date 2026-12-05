@@ -311,6 +311,10 @@ public sealed class Module2OperationsTests : IDisposable
     [Fact]
     public async Task CreationHonorsRequestedStatus()
     {
+        var venue = (await context.Venues.FindAsync(1))!;
+        venue.OpenTime = TimeSpan.FromHours(8);
+        venue.CloseTime = TimeSpan.FromHours(20);
+        await context.SaveChangesAsync();
         var controller = new CourtsController(context, usage);
         Login(controller, 1, "OWNER");
         Assert.IsType<CreatedAtActionResult>(await controller.CreateCourt(new() { VenueId = 1, SportId = 1, Name = "New", Status = "MAINTENANCE" }));

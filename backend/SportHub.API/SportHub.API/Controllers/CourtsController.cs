@@ -210,6 +210,8 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
         var sport = await context.Sports.FirstOrDefaultAsync(s => s.Id == dto.SportId && s.Status == "ACTIVE");
         if (venue.Status != "ACTIVE" || sport == null)
             return BadRequest(new { message = "Cơ sở hoặc môn thể thao không hoạt động." });
+        if (!CourtScheduleDefaults.ValidHours(venue.OpenTime, venue.CloseTime))
+            return BadRequest(new { message = CourtScheduleDefaults.MissingVenueHours });
 
         var court = new Court
         {
@@ -223,28 +225,10 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
             Status = dto.Status ?? "AVAILABLE"
         };
         context.Courts.Add(court);
+        context.CourtSchedules.AddRange(CourtScheduleDefaults.FromVenue(court, venue));
         await context.SaveChangesAsync();
-        if (!venue.OpenTime.HasValue || !venue.CloseTime.HasValue || !ValidRange(venue.OpenTime.Value, venue.CloseTime.Value))
-        {
-            if (transaction != null) await transaction.CommitAsync();
-            return CreatedAtAction(nameof(GetCourt), new { id = court.Id },
-                await context.Courts.Where(item => item.Id == court.Id).Select(Summary(CourtUsageReader.LocalNow.Date)).SingleAsync());
-        }
-
-        // 1. Tự động sinh CourtSchedules 7 ngày trong tuần theo giờ mở/đóng cửa cơ sở
-        var openTime = venue.OpenTime.Value;
-        var closeTime = venue.CloseTime.Value;
-        for (int day = 1; day <= 7; day++)
-        {
-            context.CourtSchedules.Add(new CourtSchedule
-            {
-                CourtId = court.Id,
-                DayOfWeek = day,
-                OpenTime = openTime,
-                CloseTime = closeTime,
-                IsActive = true
-            });
-        }
+        var openTime = venue.OpenTime!.Value;
+        var closeTime = venue.CloseTime!.Value;
 
         // 2. Tự động cấu hình khung giờ linh hoạt theo môn thể thao của sân
         int matchDuration = sport.DefaultMatchDurationMinutes > 0 ? sport.DefaultMatchDurationMinutes : 60;
@@ -257,7 +241,7 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
             .ToList();
 
         // Nếu chưa có sẵn khung giờ đúng độ dài môn này trong DB, tự động sinh bộ khung giờ phù hợp
-        if (durationSlots.Count == 0)
+        if (dto.BasePrice.HasValue && durationSlots.Count == 0)
         {
             var cur = openTime;
             while (cur + durationSpan <= closeTime)
@@ -412,15 +396,33 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
     [Authorize(Policy = Permissions.ManageOwnCourts)]
     [RequireOwnerEntitlement]
     [HttpPut("/api/owner/courts/{id:int}/schedule")]
-    public async Task<IActionResult> UpdateCourtSchedule(int id, List<SetCourtScheduleDto> schedules)
+    public async Task<IActionResult> UpdateCourtSchedule(int id, List<SetCourtScheduleDto> schedules, [FromQuery] bool initializeFromVenue = false)
     {
         await using var transaction = await CourtWriteLock.BeginAsync(context, id);
         var access = await CheckAccess(id);
         if (access != null) return access;
-        if (schedules.Count > 7 || schedules.GroupBy(schedule => schedule.DayOfWeek).Any(group => group.Count() > 1)
-            || schedules.Any(schedule => !Enum.IsDefined(schedule.DayOfWeek) || !ValidRange(schedule.OpenTime, schedule.CloseTime)))
-            return BadRequest(new { message = "Mỗi thứ chỉ có một lịch, giờ phải hợp lệ trong khoảng 00:00 đến 24:00." });
         var existing = await context.CourtSchedules.Where(schedule => schedule.CourtId == id).ToListAsync();
+        if (initializeFromVenue)
+        {
+            if (schedules.Count != 0)
+                return BadRequest(new { message = "Chọn khởi tạo theo giờ cơ sở hoặc gửi lịch tự cấu hình." });
+            if (existing.Count != 0)
+                return Conflict(new { message = "Sân đã có lịch tuần. Hãy tải lại để xem cấu hình hiện tại." });
+            var court = await context.Courts.Include(item => item.Venue).SingleAsync(item => item.Id == id);
+            var venue = court.Venue!;
+            if (!CourtScheduleDefaults.ValidHours(venue.OpenTime, venue.CloseTime))
+                return BadRequest(new { message = CourtScheduleDefaults.MissingVenueHours });
+            context.CourtSchedules.AddRange(CourtScheduleDefaults.FromVenue(court, venue));
+            await context.SaveChangesAsync();
+            if (transaction != null) await transaction.CommitAsync();
+            return NoContent();
+        }
+        if (schedules.Count > 7 || schedules.GroupBy(schedule => schedule.DayOfWeek).Any(group => group.Count() > 1)
+            || schedules.Any(schedule => !Enum.IsDefined(schedule.DayOfWeek) || !schedule.IsClosed && !ValidRange(schedule.OpenTime, schedule.CloseTime)))
+            return BadRequest(new { message = "Mỗi thứ chỉ có một lịch, giờ phải hợp lệ trong khoảng 00:00 đến 24:00." });
+        // Preserve an explicit all-week closure so legacy initialization cannot reopen it.
+        if (schedules.Count == 0)
+            schedules = Enum.GetValues<DayOfWeek>().Select(day => new SetCourtScheduleDto { DayOfWeek = day, IsClosed = true }).ToList();
         var reducesAvailability = existing.Any(old => old.IsActive && !schedules.Any(next =>
             !next.IsClosed && ToDay(next.DayOfWeek) == old.DayOfWeek && next.OpenTime <= old.OpenTime && next.CloseTime >= old.CloseTime));
         if (reducesAvailability)
@@ -429,8 +431,7 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
             if (!reservations.IsKnown) return StatusCode(503, new { message = CourtUsageReader.UnavailableMessage });
             if (reservations.Reservations.Any(reservation => !schedules.Any(schedule => !schedule.IsClosed
                 && schedule.DayOfWeek == reservation.Start.DayOfWeek
-                && reservation.Start >= reservation.Start.Date + schedule.OpenTime
-                && reservation.End <= reservation.Start.Date + schedule.CloseTime)))
+                && CourtScheduleDefaults.Covers(reservation, schedule.OpenTime, schedule.CloseTime))))
                 return Conflict(new { message = "Lịch mới ảnh hưởng booking hoặc trận đấu đã được ghi nhận." });
         }
         context.CourtSchedules.RemoveRange(existing.Where(old => !schedules.Any(next => ToDay(next.DayOfWeek) == old.DayOfWeek)));
@@ -442,8 +443,13 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
                 saved = new CourtSchedule { CourtId = id, DayOfWeek = ToDay(schedule.DayOfWeek) };
                 context.CourtSchedules.Add(saved);
             }
-            saved.OpenTime = schedule.OpenTime;
-            saved.CloseTime = schedule.CloseTime;
+            var validHours = ValidRange(schedule.OpenTime, schedule.CloseTime);
+            var open = validHours ? schedule.OpenTime : saved.OpenTime;
+            var close = validHours ? schedule.CloseTime : saved.CloseTime;
+            if (saved.Id != 0 && saved.OpenTime == open && saved.CloseTime == close && saved.IsActive == !schedule.IsClosed)
+                continue;
+            saved.OpenTime = open;
+            saved.CloseTime = close;
             saved.IsActive = !schedule.IsClosed;
             saved.UpdatedAt = DateTime.UtcNow;
         }

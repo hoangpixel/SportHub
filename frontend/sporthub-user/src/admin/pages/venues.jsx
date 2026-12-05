@@ -9,6 +9,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { PageHeader, StatusBadge, venueStatusMeta, FormModal } from '@/components/shared';
+import { VenueRating } from '@/components/shared/venue-rating';
 
 import { apiTime, timeText, getOwnerVenues, getOwnerCourts, getAssignedVenues, getAssignedCourts, getSports, deactivateVenue, createVenue, updateVenue, findVenuePeople, apiError, getDefaultVenueImage, cleanVenueDescription, packVenueDescriptionWithFacilities, getVenueActiveFacilityNames, syncVenueFacilitiesFromDescription } from '@/services/venueService';
 import { showToast, confirmDeleteAlert } from '@/services/toast';
@@ -64,9 +65,7 @@ export default function VenuesPage() {
                         ownerName: v.ownerName || v.ownerUsername,
                         rawDescription: v.description || '',
                         description: cleanVenueDescription(v.description),
-                        facilityIds: syncVenueFacilitiesFromDescription(v.id, v.description),
-                        rating: null,
-                        reviewCount: 0
+                        facilityIds: syncVenueFacilitiesFromDescription(v.id, v.description)
                     }));
                     setVenueList(mapped);
                 }
@@ -283,9 +282,8 @@ export default function VenuesPage() {
                                                 <LandPlot className="size-3.5 text-primary" /> {v.courtCount ?? 0} sân
                                             </span>
                                         </div>
-                                        <div className="flex items-center justify-between pt-2 border-t text-xs">
-                                            <span>Chưa có đánh giá</span>
-                                            <span className="text-muted-foreground">{v.reviewCount || 0} đánh giá</span>
+                                        <div className="border-t pt-2">
+                                            <VenueRating averageRating={v.averageRating} publicReviewCount={v.publicReviewCount} />
                                         </div>
                                     </CardContent>
                                 </div>

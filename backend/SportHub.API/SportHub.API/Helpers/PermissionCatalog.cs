@@ -30,6 +30,7 @@ public static class PermissionCatalog
             [Permissions.ViewOwnBookings]=("Bookings","Xem lượt đặt của chính mình."),
             [Permissions.ViewOwnerBookings]=("Bookings","Xem lượt đặt thuộc cơ sở quản lý."),
             [Permissions.ManageBookings]=("Bookings","Quản lý lượt đặt theo phạm vi được phép."),
+            [Permissions.ManageOpenPlayParticipants]=("Open Play","Quản lý participant Open Play theo phạm vi cơ sở được giao."),
             [Permissions.ViewPayments]=("Payments","Xem thông tin thanh toán."),
             [Permissions.RefundPayment]=("Payments","Thực hiện hoàn tiền theo nghiệp vụ được hỗ trợ."),
             [Permissions.ViewVouchers]=("Vouchers","Xem mã giảm giá."),

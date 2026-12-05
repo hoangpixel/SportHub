@@ -54,6 +54,7 @@ namespace SportHub.API.Helpers
         public const string ViewOwnBookings = "VIEW_OWN_BOOKINGS";
         public const string ViewOwnerBookings = "VIEW_OWNER_BOOKINGS";
         public const string ManageBookings = "MANAGE_BOOKINGS";
+        public const string ManageOpenPlayParticipants = "MANAGE_OPEN_PLAY_PARTICIPANTS";
 
         // ==============================
         // PAYMENT
@@ -147,6 +148,7 @@ namespace SportHub.API.Helpers
             ViewOwnBookings,
             ViewOwnerBookings,
             ManageBookings,
+            ManageOpenPlayParticipants,
 
             // Payment
             ViewPayments,

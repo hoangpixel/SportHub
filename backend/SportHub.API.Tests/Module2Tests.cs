@@ -44,13 +44,92 @@ public sealed class Module2Tests : IDisposable
         context.SaveChanges();
     }
 
-    [Fact]
-    public async Task CreatingCourtWithoutVenueHoursDoesNotPersistDefaults()
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData(8, null)]
+    [InlineData(22, 8)]
+    [InlineData(8, 8)]
+    public async Task CreatingCourtWithInvalidVenueHoursDoesNotPersistAnything(int? open, int? close)
     {
+        var venue = (await context.Venues.FindAsync(1))!;
+        venue.OpenTime = open.HasValue ? TimeSpan.FromHours(open.Value) : null;
+        venue.CloseTime = close.HasValue ? TimeSpan.FromHours(close.Value) : null;
+        await context.SaveChangesAsync();
+        Assert.IsType<BadRequestObjectResult>(await courts.CreateCourt(new() { VenueId = 1, SportId = 1, Name = "New" }));
+        Assert.Equal(2, await context.Courts.CountAsync());
+        Assert.Single(await context.CourtSchedules.ToListAsync());
+        Assert.Single(await context.CourtPrices.ToListAsync());
+        Assert.Equal(2, await context.TimeSlots.CountAsync());
+    }
+
+    [Fact]
+    public async Task CreatingCourtAddsSevenOpenDaysWithoutTimeSlotsOrPrices()
+    {
+        var venue = (await context.Venues.FindAsync(1))!;
+        venue.OpenTime = TimeSpan.FromHours(6);
+        venue.CloseTime = TimeSpan.FromHours(22);
+        context.CourtPrices.RemoveRange(context.CourtPrices);
+        context.TimeSlots.RemoveRange(context.TimeSlots);
+        await context.SaveChangesAsync();
         var result = Assert.IsType<CreatedAtActionResult>(await courts.CreateCourt(new() { VenueId = 1, SportId = 1, Name = "New" }));
-        var created = Assert.IsType<CourtSummaryDto>(result.Value);
-        Assert.False(await context.CourtSchedules.AnyAsync(schedule => schedule.CourtId == created.Id));
-        Assert.False(await context.CourtPrices.AnyAsync(price => price.CourtId == created.Id));
+        var id = Assert.IsType<CourtSummaryDto>(result.Value).Id;
+        var schedules = await context.CourtSchedules.Where(row => row.CourtId == id).OrderBy(row => row.DayOfWeek).ToListAsync();
+        Assert.Equal(Enumerable.Range(1, 7), schedules.Select(row => row.DayOfWeek));
+        Assert.All(schedules, row =>
+        {
+            Assert.True(row.IsActive);
+            Assert.Equal(venue.OpenTime, row.OpenTime);
+            Assert.Equal(venue.CloseTime, row.CloseTime);
+        });
+        Assert.Empty(await context.TimeSlots.ToListAsync());
+        Assert.Empty(await context.CourtPrices.ToListAsync());
+    }
+
+    [Fact]
+    public async Task LegacyInitializationRequiresValidHoursAndNeverOverwritesAnExistingSchedule()
+    {
+        context.CourtSchedules.RemoveRange(context.CourtSchedules);
+        await context.SaveChangesAsync();
+        Assert.IsType<BadRequestObjectResult>(await courts.UpdateCourtSchedule(1, [], initializeFromVenue: true));
+        Assert.Empty(await context.CourtSchedules.ToListAsync());
+        var venue = (await context.Venues.FindAsync(1))!;
+        venue.OpenTime = TimeSpan.FromHours(6);
+        venue.CloseTime = TimeSpan.FromHours(22);
+        await context.SaveChangesAsync();
+        Assert.IsType<NoContentResult>(await courts.UpdateCourtSchedule(1, [], initializeFromVenue: true));
+        Assert.Equal(7, await context.CourtSchedules.CountAsync());
+        Assert.IsType<NoContentResult>(await courts.UpdateCourtSchedule(1, []));
+        Assert.All(await context.CourtSchedules.ToListAsync(), row => Assert.False(row.IsActive));
+        Assert.IsType<ConflictObjectResult>(await courts.UpdateCourtSchedule(1, [], initializeFromVenue: true));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(42)]
+    public async Task VenueHoursProtectBookingsAndMatchesAndPreserveCustomDays(int? matchId)
+    {
+        var venue = (await context.Venues.FindAsync(1))!;
+        venue.OpenTime = TimeSpan.FromHours(6);
+        venue.CloseTime = TimeSpan.FromHours(22);
+        var inherited = await context.CourtSchedules.SingleAsync();
+        var custom = new CourtSchedule { CourtId = 1, DayOfWeek = Day(date.AddDays(1)),
+            OpenTime = inherited.OpenTime, CloseTime = inherited.CloseTime, UpdatedAt = DateTime.UtcNow };
+        var closed = new CourtSchedule { CourtId = 1, DayOfWeek = Day(date.AddDays(2)),
+            OpenTime = inherited.OpenTime, CloseTime = inherited.CloseTime, IsActive = false };
+        context.CourtSchedules.AddRange(custom, closed);
+        await context.SaveChangesAsync();
+        var change = new UpdateVenueDto { Name = venue.Name, Address = venue.Address, IsActive = true,
+            OpenTime = TimeSpan.FromHours(10), CloseTime = TimeSpan.FromHours(20) };
+        usage.Reservations = [new(date.AddHours(8), date.AddHours(9), matchId)];
+        Assert.IsType<ConflictObjectResult>(await venues.UpdateVenue(1, change));
+        Assert.Equal(TimeSpan.FromHours(6), venue.OpenTime);
+        Assert.Equal(TimeSpan.FromHours(6), inherited.OpenTime);
+        usage.Reservations = [new(date.AddHours(10), date.AddHours(11), matchId)];
+        Assert.IsType<NoContentResult>(await venues.UpdateVenue(1, change));
+        Assert.Equal(TimeSpan.FromHours(10), inherited.OpenTime);
+        Assert.Equal(TimeSpan.FromHours(6), custom.OpenTime);
+        Assert.False(closed.IsActive);
+        Assert.Equal(TimeSpan.FromHours(6), closed.OpenTime);
     }
 
     [Fact]

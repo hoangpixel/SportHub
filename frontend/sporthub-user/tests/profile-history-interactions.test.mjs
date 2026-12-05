@@ -57,3 +57,11 @@ test('pagination and detail actions forward selected entries without submitting 
   const pager=all.find(e=>e.type===SeasonPager);pager.props.onPage(2);assert.equal(page,2);
   const action=all.find(e=>e.props['aria-label']==='Xem chi tiết Mùa 1');action.props.onClick();assert.equal(detail,entries[0]);
 });
+test('season details open a centered 720px Dialog and close without changing season evidence',()=>{
+  const entry={season:{id:9,sportId:1,name:'Mùa đã chốt',status:'CLOSED'},dataStatus:'FINAL',final:{position:2,ratingPoints:47,rankTier:'IRON',rankedMatches:3,wins:2,losses:1,draws:0,nextSeasonInitialRating:23}};
+  tree();fixture.states[2]=entry;const all=tree();
+  const dialog=all.find(e=>e.type?.name==='Dialog');assert.equal(dialog.props.open,true);
+  assert.ok(all.find(e=>e.type?.name==='DialogContent').props.className.includes('720px'));
+  assert.ok(!all.some(e=>e.type==='section'&&e.props['aria-label']==='Chi tiết mùa đã chọn'));
+  dialog.props.onOpenChange(false);assert.equal(fixture.states[2],null);assert.equal(entry.final.ratingPoints,47);assert.equal(entry.final.nextSeasonInitialRating,23);
+});

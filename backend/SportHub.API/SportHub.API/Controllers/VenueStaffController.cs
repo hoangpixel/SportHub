@@ -135,7 +135,9 @@ public class VenueStaffController(AppDbContext context, IContractVenueScope cont
         if (!VenueAccess.HasRole(User, "STAFF")) return Forbid();
         var userId = VenueAccess.UserId(User);
         var venues = contractScope.StaffAssignments(DateTime.UtcNow).Where(scope => scope.StaffId == userId).Select(scope => scope.VenueId);
-        return Ok(await context.Venues.Where(venue => venues.Contains(venue.Id)).OrderBy(venue => venue.Name)
-            .Select(VenuesController.Summary).ToListAsync());
+        var result = await context.Venues.Where(venue => venues.Contains(venue.Id)).OrderBy(venue => venue.Name)
+            .Select(VenuesController.Summary).ToListAsync();
+        await VenuesController.PopulatePublicReviewStatsAsync(context, result);
+        return Ok(result);
     }
 }

@@ -80,7 +80,8 @@ export const getCourt = async (id) => (await axiosClient.get(`/courts/${id}`)).d
 export const getSports = async () => (await axiosClient.get('/sports')).data;
 export const getTimeSlots = async () => (await axiosClient.get('/timeslots')).data;
 export const getCourtBaseSlots = async (id, date) => validateAvailability((await axiosClient.get(`/courts/${id}/base-slots`, { params: { date } })).data);
-export const getAvailability = async (id, date) => validateAvailability((await axiosClient.get(`/courts/${id}/availability`, { params: { date } })).data);
+export const getAvailability = async (id, date, signal) =>
+  validateAvailability((await axiosClient.get(`/courts/${id}/availability`, { params: { date }, signal })).data);
 export const getOwnerVenues = async (params = {}) => (await axiosClient.get('/owner/venues', { params })).data;
 export const getOwnerCourts = async (venueId) => {
   const res = (await axiosClient.get('/owner/courts', { params: { venueId } })).data;
@@ -99,7 +100,10 @@ export const updateVenue = (id, data) => axiosClient.put(`/owner/venues/${id}`, 
 export const createCourt = async (data) => (await axiosClient.post('/owner/courts', data)).data;
 export const updateCourt = (id, data) => axiosClient.put(`/owner/courts/${id}`, data);
 export const getCourtSchedule = async (id) => (await axiosClient.get(`/owner/courts/${id}/schedule`)).data;
-export const setCourtSchedule = (id, data) => axiosClient.put(`/owner/courts/${id}/schedule`, data);
+export const setCourtSchedule = (id, data, { initializeFromVenue = false } = {}) =>
+  initializeFromVenue
+    ? axiosClient.put(`/owner/courts/${id}/schedule`, data, { params: { initializeFromVenue: true } })
+    : axiosClient.put(`/owner/courts/${id}/schedule`, data);
 export const getCourtPrices = async (id) => (await axiosClient.get(`/owner/courts/${id}/prices`)).data;
 export const setCourtPrices = (id, data) => axiosClient.put(`/owner/courts/${id}/prices`, data);
 export const autoGenerateCourtPrices = async (id, data) => (await axiosClient.post(`/owner/courts/${id}/auto-generate-prices`, data)).data;

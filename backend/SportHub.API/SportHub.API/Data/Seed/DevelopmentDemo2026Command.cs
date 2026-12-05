@@ -12,24 +12,14 @@ namespace SportHub.API.Data.Seed;
 public static class DevelopmentDemo2026Command
 {
     public const string Flag = "--seed-demo-2026";
-    public const string Target = "sporthub_manual_test";
-    public const string DevelopmentTarget = "sporthub_development";
-    public const string Approval = "I_AUTHORIZE_DEMO_2026_WRITES_TO_sporthub_manual_test";
-    public const string DatabaseUser = "sporthub_manual_demo";
-    public static string ApprovedDatabase(IConfiguration configuration) => configuration["DemoSeed2026:Database"] ?? Target;
-    public static string ApprovalFor(string database) => "I_AUTHORIZE_DEMO_2026_WRITES_TO_" + database;
 
     // Configuration validation only: no connections, filesystem, or credential logging.
     public static void Validate(IConfiguration configuration, IHostEnvironment environment, string[] args)
     {
         if (!environment.IsDevelopment() || args.Count(a => a == Flag) != 1 ||
-            !configuration.GetValue<bool>("DemoSeed2026:Enabled") ||
-            configuration["DemoSeed2026:OwnerApproval"] != ApprovalFor(ApprovedDatabase(configuration)) ||
-            string.IsNullOrWhiteSpace(configuration["DemoSeed2026:ApprovalReference"]))
-            throw new InvalidOperationException("Explicit Development demo authorization and command required.");
-        if (configuration.GetValue<bool>("DemoSeed2026:AutoSeedOnStartup") && ApprovedDatabase(configuration) != DevelopmentTarget)
-            throw new InvalidOperationException("Automatic demo seed is restricted to the separately approved development database; never manual UNKNOWN sandbox.");
-        RequireConnection(configuration.GetConnectionString("DefaultConnection"), ApprovedDatabase(configuration));
+            !configuration.GetValue<bool>("DemoSeed2026:Enabled"))
+            throw new InvalidOperationException("Explicit Development demo opt-in and command required.");
+        RequireConnection(configuration.GetConnectionString("DefaultConnection"));
         if ((configuration["RankSeasons:Finalization:Mode"] ?? "Disabled") != "Disabled" ||
             configuration.GetValue<bool>("RankSeasons:LifecycleScheduler:Enabled"))
             throw new InvalidOperationException("Demo command requires finalization and scheduler Disabled.");
@@ -44,16 +34,12 @@ public static class DevelopmentDemo2026Command
             throw new InvalidOperationException("An absolute local durable journal directory is required.");
     }
 
-    public static void RequireConnection(string? connection, string approvedDatabase = Target)
+    public static MySqlConnectionStringBuilder RequireConnection(string? connection)
     {
-        if (string.IsNullOrWhiteSpace(connection)) throw new InvalidOperationException("Sandbox connection required.");
-        MySqlConnectionStringBuilder target;
-        try { target = new(connection); }
-        catch { throw new InvalidOperationException("Invalid sandbox connection configuration."); }
-        if (approvedDatabase is not (Target or DevelopmentTarget) || target.Server != "localhost" || target.Port != 3306 || target.Database != approvedDatabase ||
-            target.UserID != DatabaseUser || string.IsNullOrWhiteSpace(target.Password) ||
-            target.ConnectionProtocol != MySqlConnectionProtocol.Tcp || target.Pooling || target.AllowLoadLocalInfile)
-            throw new InvalidOperationException("Exact TCP localhost sandbox and dedicated non-root account required; pooling/local infile must be disabled.");
+        var target = DatabaseConfiguration.ParseMySqlTarget(connection);
+        if (target.ConnectionProtocol != MySqlConnectionProtocol.Tcp || target.Pooling || target.AllowLoadLocalInfile)
+            throw new InvalidOperationException("Demo seed requires TCP with connection pooling and local infile disabled.");
+        return target;
     }
 
     public static async Task<int> RunAsync(IConfiguration configuration, IHostEnvironment environment,
@@ -65,14 +51,14 @@ public static class DevelopmentDemo2026Command
         try
         {
             Validate(configuration, environment, args);
-            var approvedDatabase = ApprovedDatabase(configuration);
+            var target = RequireConnection(configuration.GetConnectionString("DefaultConnection"));
             stage = "ACQUIRE_JOURNAL_AUTHORITY";
             using var authority = DemoSeedJournal.Acquire(configuration["DemoSeed2026:JournalDirectory"]!);
             var journalFile = Path.Combine(configuration["DemoSeed2026:JournalDirectory"]!, "registry.json");
             if (File.Exists(journalFile + ".pending"))
                 throw new InvalidOperationException("Pending journal persistence requires owner reconciliation before connection.");
             // UNKNOWN/legacy authority must stop before any connection or seeder operation.
-            RejectUnreconciledRegistry(journalFile);
+            RejectUnreconciledRegistry(journalFile, target);
             var options = new DbContextOptionsBuilder<AppDbContext>()
                 .UseMySQL(configuration.GetConnectionString("DefaultConnection")!).Options;
             await using var context = new AppDbContext(options);
@@ -80,11 +66,13 @@ public static class DevelopmentDemo2026Command
             await context.Database.OpenConnectionAsync(token);
             await using (var command = context.Database.GetDbConnection().CreateCommand())
             {
-                command.CommandText = "SELECT DATABASE(),CURRENT_USER()";
+                command.CommandText = "SELECT DATABASE(),USER(),CURRENT_USER(),@@port";
                 await using var reader = await command.ExecuteReaderAsync(token);
-                if (!await reader.ReadAsync(token) || reader.GetString(0) != approvedDatabase ||
-                    reader.GetString(1) != DatabaseUser + "@localhost")
-                    throw new InvalidOperationException("Effective sandbox identity differs from approved target.");
+                if (!await reader.ReadAsync(token) || reader.GetString(0) != target.Database
+                    || !DatabaseConfiguration.MatchesConfiguredUsername(reader.GetString(1), target.UserID)
+                    || !DatabaseConfiguration.MatchesConfiguredUsername(reader.GetString(2), target.UserID)
+                    || Convert.ToUInt32(reader.GetValue(3)) != target.Port)
+                    throw new InvalidOperationException("Effective MySQL identity differs from the configured target.");
             }
             // One process/connection at a time, including runs using another journal directory.
             await using (var command = context.Database.GetDbConnection().CreateCommand())
@@ -100,10 +88,10 @@ public static class DevelopmentDemo2026Command
             {
                 var prior = JsonSerializer.Deserialize<DemoSeedJournal>(await File.ReadAllTextAsync(journalFile, token))
                     ?? throw new InvalidOperationException("Invalid journal.");
-                if (prior.Format != DemoSeedJournal.Version || prior.State != "COMPLETE" ||
-                    prior.Database != approvedDatabase || prior.ActorUserId != actor || (sport != 0 && prior.SportId != sport))
-                    throw new InvalidOperationException("Incomplete or different journal: owner reconciliation required; never auto-replay.");
                 prior.ValidateCompleteShape();
+                if (prior.Format != DemoSeedJournal.Version || prior.State != "COMPLETE" ||
+                    !prior.MatchesTarget(target) || prior.ActorUserId != actor || (sport != 0 && prior.SportId != sport))
+                    throw new InvalidOperationException("Incomplete or different journal: owner reconciliation required; never auto-replay.");
                 await VerifyCompletedAsync(context, prior, token);
                 Console.WriteLine("Demo registry COMPLETE: exact IDs verified; no writes performed.");
                 return 0;
@@ -118,11 +106,13 @@ public static class DevelopmentDemo2026Command
                 {
                     if (!await SeasonFinalizationAuthorization.HasAsync(context, actor, Permissions.CreateSport, token))
                         throw new SeasonAdminForbiddenException();
-                    journal = new DemoSeedJournal { FilePath = journalFile, ActorUserId = actor, Database = approvedDatabase,
+                    journal = new DemoSeedJournal { FilePath = journalFile, ActorUserId = actor, Server = target.Server,
+                        Database = target.Database, Port = target.Port, Username = target.UserID,
                         Step = "CREATE_FOOTBALL", Season = RankSeasonsDemo2026Seeder.Plan(TimeProvider.System,
                             configuration.GetValue<int?>("DemoSeed2026:SeasonDurationMinutes") ?? 120) };
                     journal.Save();
-                    var createdSport = await new SportService(new SportRepository(context)).CreateAsync(new()
+                    // This guarded legacy workflow journals its exact ranks separately below.
+                    var createdSport = await new SportService(new SportRepository(context, initializeRanks: false)).CreateAsync(new()
                         { Name = "Football", Status = "ACTIVE", DefaultMatchDurationMinutes = 90 });
                     sport = createdSport.Id; context.ChangeTracker.Clear();
                     journal.SportId = sport; journal.Records.Add(new("Sports", sport, true)); journal.Save();
@@ -139,12 +129,13 @@ public static class DevelopmentDemo2026Command
                 name => configuration[$"DemoSeed2026:Passwords:{name}"], hasher, DateTime.UtcNow);
             journal ??= new DemoSeedJournal
             {
-                FilePath = journalFile, ActorUserId = actor, SportId = sport, Database = approvedDatabase,
+                FilePath = journalFile, ActorUserId = actor, SportId = sport, Server = target.Server,
+                Database = target.Database, Port = target.Port, Username = target.UserID,
                 Season = RankSeasonsDemo2026Seeder.Plan(TimeProvider.System,
                     configuration.GetValue<int?>("DemoSeed2026:SeasonDurationMinutes") ?? 120)
             };
             journal.Step = "CREATE_ACCOUNTS";
-            stage = "EXECUTE_APPROVED_SUBSET";
+            stage = "EXECUTE_REQUESTED_SUBSET";
             journal.Save();
             var users = await DevelopmentSeeder.SeedAsync(context, configuration, hasher, journal, token);
             if (users.Count != 20) throw new InvalidOperationException("Account set did not resolve to exactly 20 users.");
@@ -173,7 +164,7 @@ public static class DevelopmentDemo2026Command
         }
     }
 
-    public static void RejectUnreconciledRegistry(string path)
+    public static void RejectUnreconciledRegistry(string path, MySqlConnectionStringBuilder target)
     {
         if (!File.Exists(path)) return;
         var prior = JsonSerializer.Deserialize<DemoSeedJournal>(File.ReadAllText(path))
@@ -181,6 +172,8 @@ public static class DevelopmentDemo2026Command
         if (prior.State != "COMPLETE" || prior.Format != DemoSeedJournal.Version)
             throw new InvalidOperationException("Existing registry requires owner reconciliation; no connection/replay allowed.");
         prior.ValidateCompleteShape();
+        if (!prior.MatchesTarget(target))
+            throw new InvalidOperationException("Existing registry belongs to a different configured target; no connection/replay allowed.");
     }
 
     private static async Task PreflightAsync(AppDbContext context, int actor, int sport, CancellationToken token)
@@ -242,10 +235,13 @@ public sealed record DemoSeedRecord(string Table, int Id, bool Created);
 
 public sealed class DemoSeedJournal
 {
-    // V1 four-historical-season registries are intentionally not upgraded/adopted.
-    public const string Version = "SPORTHUB_MANUAL_DEMO_CURRENT_V2";
+    // Older fixed-target registries are intentionally not upgraded/adopted.
+    public const string Version = "SPORTHUB_DEMO_CURRENT_V3";
     public string Format { get; set; } = Version;
-    public string Database { get; set; } = DevelopmentDemo2026Command.Target;
+    public string Server { get; set; } = "";
+    public string Database { get; set; } = "";
+    public uint Port { get; set; }
+    public string Username { get; set; } = "";
     public string State { get; set; } = "IN_PROGRESS";
     public string Step { get; set; } = "CREATE_ACCOUNTS";
     public int ActorUserId { get; set; }
@@ -256,7 +252,8 @@ public sealed class DemoSeedJournal
 
     public void ValidateCompleteShape()
     {
-        if (Format != Version || State != "COMPLETE" || Database is not (DevelopmentDemo2026Command.Target or DevelopmentDemo2026Command.DevelopmentTarget) ||
+        if (Format != Version || State != "COMPLETE" || string.IsNullOrWhiteSpace(Server)
+            || string.IsNullOrWhiteSpace(Database) || Port is < 1 or > 65535 || string.IsNullOrWhiteSpace(Username) ||
             ActorUserId <= 0 || SportId <= 0 || Season is null || Season.Number != 1 ||
             Season.StartAt.Kind != DateTimeKind.Utc || Season.EndAt.Kind != DateTimeKind.Utc ||
             Season.StartAt >= Season.EndAt || string.IsNullOrWhiteSpace(Season.Name) ||
@@ -280,6 +277,12 @@ public sealed class DemoSeedJournal
             Records.Any(r => r.Table is "RankSeasons" or "RankSeasonLifecycleAudits" && !r.Created))
             throw new InvalidOperationException("Unsupported ownership registry.");
     }
+
+    public bool MatchesTarget(MySqlConnectionStringBuilder target) =>
+        string.Equals(Server, target.Server, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(Database, target.Database, StringComparison.Ordinal)
+        && Port == target.Port
+        && string.Equals(Username, target.UserID, StringComparison.OrdinalIgnoreCase);
 
     public static FileStream Acquire(string directory)
     {

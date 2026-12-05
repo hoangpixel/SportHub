@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using MySql.Data.MySqlClient;
 using SportHub.API.Data;
 using SportHub.API.DTOs;
 using SportHub.API.Entities;
@@ -35,7 +36,7 @@ public class VenuesController(AppDbContext context, CourtUsageReader usage) : Co
         if (!string.IsNullOrWhiteSpace(ward)) query = query.Where(venue => venue.Ward == ward);
         if (!string.IsNullOrWhiteSpace(keyword)) query = query.Where(venue => venue.Name.Contains(keyword) || venue.Address.Contains(keyword));
         var result = await query.OrderBy(venue => venue.Name).Select(Summary).ToListAsync();
-        await PopulatePublicReviewStatsAsync(result);
+        await PopulatePublicReviewStatsAsync(context, result);
         await VenueReferencePricing.PopulateAsync(context, result, CourtUsageReader.LocalNow.Date);
         return Ok(result);
     }
@@ -46,12 +47,12 @@ public class VenuesController(AppDbContext context, CourtUsageReader usage) : Co
     {
         var venue = await context.Venues.Where(venue => venue.Id == id && venue.Status == "ACTIVE").Select(Summary).FirstOrDefaultAsync();
         if (venue == null) return NotFound();
-        await PopulatePublicReviewStatsAsync([venue]);
+        await PopulatePublicReviewStatsAsync(context, [venue]);
         await VenueReferencePricing.PopulateAsync(context, [venue], CourtUsageReader.LocalNow.Date);
         return Ok(venue);
     }
 
-    private async Task PopulatePublicReviewStatsAsync(IReadOnlyList<VenueDto> venues)
+    internal static async Task PopulatePublicReviewStatsAsync(AppDbContext context, IReadOnlyList<VenueDto> venues)
     {
         if (venues.Count == 0) return;
         var ids = venues.Select(venue => venue.Id).ToList();
@@ -87,7 +88,7 @@ public class VenuesController(AppDbContext context, CourtUsageReader usage) : Co
             query = query.Where(venue => venue.Owner!.Username.Contains(ownerSearch)
                 || venue.Owner.Profile != null && venue.Owner.Profile.FullName != null && venue.Owner.Profile.FullName.Contains(ownerSearch));
         var result = await query.OrderByDescending(venue => venue.Id).Select(Summary).ToListAsync();
-        await PopulatePublicReviewStatsAsync(result);
+        await PopulatePublicReviewStatsAsync(context, result);
         var ownerIds = result.Select(venue => venue.OwnerId).Distinct().ToList();
         var owners = await context.Users.Where(user => ownerIds.Contains(user.Id))
             .Select(user => new { user.Id, user.Username, Name = user.Profile == null ? null : user.Profile.FullName }).ToDictionaryAsync(user => user.Id);
@@ -98,6 +99,30 @@ public class VenuesController(AppDbContext context, CourtUsageReader usage) : Co
                 venue.OwnerName = owner.Name;
             }
         return Ok(result);
+    }
+
+    [Authorize(Policy = Permissions.ViewVenues)]
+    [HttpGet("/api/management/venues/{id:int}/reviews")]
+    public async Task<IActionResult> GetManagedVenueReviews(int id, int skip = 0, int take = 10)
+    {
+        try { VoucherAdminService.ValidatePage(skip, take); }
+        catch (BookingRequestException error) { return StatusCode(error.StatusCode, new { message = error.Message }); }
+
+        if (!VenueAccess.UserId(User).HasValue) return Forbid();
+        if (!await VenueAccess.OperationalVenues(context, User).AnyAsync(venue => venue.Id == id))
+            return NotFound();
+
+        var query = from review in context.Reviews.AsNoTracking()
+                    join court in context.Courts on review.CourtId equals court.Id
+                    where court.VenueId == id && !review.IsHidden
+                    orderby review.CreatedAt descending, review.Id descending
+                    select new
+                    {
+                        review.Id, review.Rating, review.Comment, CourtName = court.Name,
+                        CreatedAt = DateTime.SpecifyKind(review.CreatedAt, DateTimeKind.Utc),
+                        Author = review.User.Profile != null ? review.User.Profile.FullName ?? "Khách hàng" : "Khách hàng"
+                    };
+        return Ok(await query.Skip(skip).Take(take).ToListAsync());
     }
 
     [Authorize(Policy = Permissions.CreateVenue)]
@@ -149,6 +174,7 @@ public class VenuesController(AppDbContext context, CourtUsageReader usage) : Co
     {
         await using var transaction = context.Database.IsRelational()
             ? await context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable) : null;
+        await CourtWriteLock.LockVenueCourtsAsync(context, id);
         var venue = await context.Venues.FindAsync(id);
         if (venue == null) return NotFound();
         if (!VenueAccess.CanManage(User, venue.OwnerId)) return Forbid();
@@ -157,6 +183,32 @@ public class VenuesController(AppDbContext context, CourtUsageReader usage) : Co
         {
             var error = await CheckUnused(id);
             if (error != null) return error;
+        }
+        if (venue.OpenTime != dto.OpenTime || venue.CloseTime != dto.CloseTime)
+        {
+            var inherited = await context.CourtSchedules.Where(schedule => schedule.Court!.VenueId == id
+                && schedule.IsActive && schedule.UpdatedAt == null
+                && schedule.OpenTime == venue.OpenTime && schedule.CloseTime == venue.CloseTime).ToListAsync();
+            if (inherited.Count > 0 && !CourtScheduleDefaults.ValidHours(dto.OpenTime, dto.CloseTime))
+                return BadRequest(new { message = CourtScheduleDefaults.MissingVenueHours });
+            if (dto.OpenTime > venue.OpenTime || dto.CloseTime < venue.CloseTime)
+            {
+                foreach (var court in inherited.GroupBy(schedule => schedule.CourtId))
+                {
+                    var reservations = await usage.ReadAsync(court.Key, CourtUsageReader.LocalNow);
+                    if (!reservations.IsKnown) return StatusCode(503, new { message = CourtUsageReader.UnavailableMessage });
+                    if (reservations.Reservations.Any(reservation => court.Any(schedule =>
+                        schedule.DayOfWeek == (reservation.Start.DayOfWeek == DayOfWeek.Sunday ? 7 : (int)reservation.Start.DayOfWeek)
+                        && CourtScheduleDefaults.Covers(reservation, schedule.OpenTime, schedule.CloseTime)
+                        && !CourtScheduleDefaults.Covers(reservation, dto.OpenTime!.Value, dto.CloseTime!.Value))))
+                        return Conflict(new { message = $"Giờ mới của cơ sở ảnh hưởng lượt đặt sân hoặc trận đấu đã được ghi nhận tại sân #{court.Key}." });
+                }
+            }
+            foreach (var schedule in inherited)
+            {
+                schedule.OpenTime = dto.OpenTime!.Value;
+                schedule.CloseTime = dto.CloseTime!.Value;
+            }
         }
         venue.Name = dto.Name.Trim(); venue.Address = dto.Address.Trim(); venue.City = dto.City;
         venue.District = dto.District; venue.Ward = dto.Ward; venue.Description = dto.Description;
@@ -180,6 +232,7 @@ public class VenuesController(AppDbContext context, CourtUsageReader usage) : Co
     {
         await using var transaction = context.Database.IsRelational()
             ? await context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable) : null;
+        await CourtWriteLock.LockVenueCourtsAsync(context, id);
         var venue = await context.Venues.FindAsync(id);
         if (venue == null) return NotFound();
         if (!VenueAccess.CanManage(User, venue.OwnerId)) return Forbid();
@@ -191,6 +244,41 @@ public class VenuesController(AppDbContext context, CourtUsageReader usage) : Co
         venue.Status = isActive ? "ACTIVE" : "INACTIVE"; venue.UpdatedAt = DateTime.UtcNow;
         await context.SaveChangesAsync();
         if (transaction != null) await transaction.CommitAsync();
+        return NoContent();
+    }
+
+    [Authorize(Policy = Permissions.UpdateOwnVenue)]
+    [RequireOwnerEntitlement]
+    [HttpDelete("/api/owner/venues/{id:int}")]
+    public async Task<IActionResult> DeleteVenue(int id)
+    {
+        await using var transaction = context.Database.IsRelational()
+            ? await context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable) : null;
+        var venue = await context.Venues.Include(item => item.Courts)
+            .SingleOrDefaultAsync(item => item.Id == id);
+        if (venue is null) return NotFound();
+        if (!VenueAccess.CanManage(User, venue.OwnerId)) return Forbid();
+
+        foreach (var court in venue.Courts)
+        {
+            var history = await usage.HasCourtHistoryAsync(court.Id);
+            if (history is null) return StatusCode(503, new { message = CourtUsageReader.UnavailableMessage });
+            if (history.Value)
+                return Conflict(new { message = "Cơ sở có sân đã phát sinh dữ liệu đặt sân, thi đấu hoặc sử dụng nên không thể xóa." });
+        }
+
+        var assignments = await context.VenueStaffAssignments.Where(item => item.VenueId == id).ToListAsync();
+        context.VenueStaffAssignments.RemoveRange(assignments);
+        context.Venues.Remove(venue);
+        try
+        {
+            await context.SaveChangesAsync();
+            if (transaction is not null) await transaction.CommitAsync();
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is MySqlException { Number: 1451 })
+        {
+            return Conflict(new { message = "Cơ sở còn dữ liệu liên quan nên không thể xóa." });
+        }
         return NoContent();
     }
 
@@ -207,5 +295,5 @@ public class VenuesController(AppDbContext context, CourtUsageReader usage) : Co
     }
 
     private static bool ValidHours(TimeSpan? open, TimeSpan? close) =>
-        !open.HasValue && !close.HasValue || open.HasValue && close.HasValue && open >= TimeSpan.Zero && open < close && close <= TimeSpan.FromDays(1);
+        !open.HasValue && !close.HasValue || CourtScheduleDefaults.ValidHours(open, close);
 }

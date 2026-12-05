@@ -25,6 +25,8 @@ CREATE TABLE `bookings` (
   `min_players` int DEFAULT NULL,
   `max_players` int DEFAULT NULL,
   `join_deadline` datetime DEFAULT NULL,
+  `open_play_title` varchar(100) DEFAULT NULL,
+  `open_play_level` varchar(30) DEFAULT NULL,
   `note` varchar(500) DEFAULT NULL,
   `created_at` datetime NOT NULL,
   `updated_at` datetime DEFAULT NULL,
@@ -59,20 +61,29 @@ CREATE TABLE `booking_details` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
-CREATE TABLE `booking_participants` (
+CREATE TABLE IF NOT EXISTS `booking_participants` (
   `id` int NOT NULL AUTO_INCREMENT,
   `booking_id` int NOT NULL,
-  `user_id` int NOT NULL,
+  `user_id` int DEFAULT NULL,
+  `guest_name` varchar(150) DEFAULT NULL,
+  `guest_phone` varchar(20) DEFAULT NULL,
+  `added_by_user_id` int DEFAULT NULL,
   `status` varchar(30) NOT NULL DEFAULT 'JOINED',
-  `joined_at` datetime NOT NULL,
-  `left_at` datetime DEFAULT NULL,
+  `joined_at` datetime(6) NOT NULL,
+  `left_at` datetime(6) DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_booking_participants_1` (`booking_id`,`user_id`),
   KEY `ix_booking_participants_2` (`booking_id`),
   KEY `ix_booking_participants_3` (`user_id`),
   KEY `ix_booking_participants_4` (`status`),
-  CONSTRAINT `fk_booking_participants_booking_id` FOREIGN KEY (`booking_id`) REFERENCES `bookings` (`id`),
-  CONSTRAINT `fk_booking_participants_user_id` FOREIGN KEY (`user_id`) REFERENCES `users` (`Id`)
+  KEY `ix_booking_participants_added_by_user_id` (`added_by_user_id`),
+  CONSTRAINT `fk_booking_participants_booking_id` FOREIGN KEY (`booking_id`) REFERENCES `bookings` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `fk_booking_participants_user_id` FOREIGN KEY (`user_id`) REFERENCES `users` (`Id`) ON DELETE RESTRICT,
+  CONSTRAINT `fk_booking_participants_added_by_user_id` FOREIGN KEY (`added_by_user_id`) REFERENCES `users` (`Id`) ON DELETE RESTRICT,
+  CONSTRAINT `ck_booking_participants_identity` CHECK (
+    (`user_id` IS NOT NULL AND `guest_name` IS NULL AND `guest_phone` IS NULL)
+    OR (`user_id` IS NULL AND `guest_name` IS NOT NULL AND `guest_phone` IS NOT NULL AND `added_by_user_id` IS NOT NULL)
+  )
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;

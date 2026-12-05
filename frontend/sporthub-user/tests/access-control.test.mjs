@@ -7,11 +7,11 @@ import {permissionGroups,sameAssignments,sensitivePermission,saveRolePermissions
 import {offlineHarnessStats} from './helpers/render-component.mjs';
 const require=createRequire(import.meta.url),React=require('react'),{renderToStaticMarkup}=require('react-dom/server');
 let server,ui,api,client;
-before(async()=>{server=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom'});ui=await server.ssrLoadModule('/src/admin/pages/permissions.jsx');api=await server.ssrLoadModule('/src/services/accessControlService.js');({default:client}=await server.ssrLoadModule('/src/config/axiosClient.js'));});
+before(async()=>{server=await createServer({optimizeDeps:{noDiscovery:true,include:[]},server:{middlewareMode:true,hmr:false},ssr:{external:['lucide-react']},appType:'custom'});ui=await server.ssrLoadModule('/src/admin/pages/permissions.jsx');api=await server.ssrLoadModule('/src/services/accessControlService.js');({default:client}=await server.ssrLoadModule('/src/config/axiosClient.js'));});
 after(async()=>{await server?.close();});
 test('every source permission and future API permission appears once including season grants',()=>{
   const source=readFileSync('../../backend/SportHub.API/SportHub.API/Helpers/Permissions.cs','utf8');
-  // Exact original 43 codes plus develop's tournament deletion and Policy B GENERAL capabilities.
+  // The baseline 43 codes plus Open Play, tournament deletion and Policy B GENERAL capabilities.
   const existing=[
     'VIEW_ADMIN_DASHBOARD','VIEW_OWNER_DASHBOARD','VIEW_USERS','CREATE_USER','UPDATE_USER','DELETE_USER','UPDATE_USER_STATUS','UPDATE_USER_ROLES',
     'VIEW_ROLES','VIEW_PERMISSIONS','MANAGE_ROLE_PERMISSIONS','VIEW_SPORTS','CREATE_SPORT','UPDATE_SPORT','DELETE_SPORT',
@@ -19,9 +19,9 @@ test('every source permission and future API permission appears once including s
     'CREATE_BOOKING','VIEW_OWN_BOOKINGS','VIEW_OWNER_BOOKINGS','MANAGE_BOOKINGS','VIEW_PAYMENTS','REFUND_PAYMENT',
     'VIEW_VOUCHERS','MANAGE_VOUCHERS','CREATE_REVIEW','MODERATE_REVIEWS','VIEW_TEAMS','CREATE_TEAM','MANAGE_TEAMS',
     'VIEW_TOURNAMENTS','REGISTER_TOURNAMENT','MANAGE_TOURNAMENTS','VIEW_MATCHES','MANAGE_MATCHES','MANAGE_RANK_SEASONS','FINALIZE_RANK_SEASONS',
-    'VIEW_SUPPORT','MANAGE_SUPPORT',
+    'VIEW_SUPPORT','MANAGE_SUPPORT','MANAGE_OPEN_PLAY_PARTICIPANTS',
   ];
-  assert.equal(existing.length,43);
+  assert.equal(existing.length,44);
   const expected=[...existing,'DELETE_TOURNAMENTS','VIEW_GENERAL_SUPPORT','MANAGE_GENERAL_SUPPORT'].sort();
   const constants=[...source.matchAll(/public const string (\w+) = "([A-Z_]+)"/g)];
   const names=constants.map(m=>m[2]),byMember=new Map(constants.map(m=>[m[1],m[2]]));

@@ -39,6 +39,7 @@ namespace SportHub.API.Data
         public DbSet<Booking> Bookings { get; set; }
 
         public DbSet<BookingDetail> BookingDetails { get; set; }
+        public DbSet<BookingParticipant> BookingParticipants { get; set; }
 
         public DbSet<Payment> Payments { get; set; }
         public DbSet<PaymentAllocation> PaymentAllocations { get; set; }
@@ -374,6 +375,15 @@ namespace SportHub.API.Data
 
 
             modelBuilder.Entity<Booking>().Property(booking => booking.BookingCode).HasMaxLength(34);
+            modelBuilder.Entity<Booking>().Property(booking => booking.BookingType)
+                .HasColumnName("booking_type").HasMaxLength(30).HasDefaultValue("PRIVATE");
+            modelBuilder.Entity<Booking>().Property(booking => booking.MinPlayers).HasColumnName("min_players");
+            modelBuilder.Entity<Booking>().Property(booking => booking.MaxPlayers).HasColumnName("max_players");
+            modelBuilder.Entity<Booking>().Property(booking => booking.JoinDeadline).HasColumnName("join_deadline");
+            modelBuilder.Entity<Booking>().Property(booking => booking.OpenPlayTitle)
+                .HasColumnName("open_play_title").HasMaxLength(100);
+            modelBuilder.Entity<Booking>().Property(booking => booking.OpenPlayLevel)
+                .HasColumnName("open_play_level").HasMaxLength(30);
             modelBuilder.Entity<Booking>().HasIndex(booking => booking.BookingCode).IsUnique();
             modelBuilder.Entity<Booking>().HasOne(booking => booking.CreatedByUser).WithMany()
                 .HasForeignKey(booking => booking.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
@@ -392,6 +402,29 @@ namespace SportHub.API.Data
                 .HasOne(bd => bd.Booking)
                 .WithMany(b => b.BookingDetails)
                 .OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<BookingParticipant>().ToTable("booking_participants", table =>
+                table.HasCheckConstraint("ck_booking_participants_identity",
+                    "((user_id IS NOT NULL AND guest_name IS NULL AND guest_phone IS NULL) OR " +
+                    "(user_id IS NULL AND guest_name IS NOT NULL AND guest_phone IS NOT NULL AND added_by_user_id IS NOT NULL))"));
+            modelBuilder.Entity<BookingParticipant>().Property(participant => participant.Status)
+                .HasDefaultValue("JOINED");
+            modelBuilder.Entity<BookingParticipant>().HasIndex(participant => new { participant.BookingId, participant.UserId })
+                .IsUnique().HasDatabaseName("uq_booking_participants_1");
+            modelBuilder.Entity<BookingParticipant>().HasIndex(participant => participant.BookingId)
+                .HasDatabaseName("ix_booking_participants_2");
+            modelBuilder.Entity<BookingParticipant>().HasIndex(participant => participant.UserId)
+                .HasDatabaseName("ix_booking_participants_3");
+            modelBuilder.Entity<BookingParticipant>().HasIndex(participant => participant.Status)
+                .HasDatabaseName("ix_booking_participants_4");
+            modelBuilder.Entity<BookingParticipant>().HasIndex(participant => participant.AddedByUserId)
+                .HasDatabaseName("ix_booking_participants_added_by_user_id");
+            modelBuilder.Entity<BookingParticipant>().HasOne(participant => participant.Booking)
+                .WithMany(booking => booking.Participants).HasForeignKey(participant => participant.BookingId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<BookingParticipant>().HasOne(participant => participant.User)
+                .WithMany().HasForeignKey(participant => participant.UserId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<BookingParticipant>().HasOne(participant => participant.AddedByUser)
+                .WithMany().HasForeignKey(participant => participant.AddedByUserId).OnDelete(DeleteBehavior.Restrict);
             // USER - USER SPORT RANK
             modelBuilder.Entity<UserSportRank>()
                 .HasOne(r => r.User)
