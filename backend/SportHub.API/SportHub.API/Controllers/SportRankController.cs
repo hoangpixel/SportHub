@@ -2,6 +2,10 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SportHub.API.Services.Interfaces;
 using SportHub.API.DTOs.Rank;
+using Microsoft.EntityFrameworkCore;
+using SportHub.API.Data;
+using SportHub.API.Enums;
+using SportHub.API.Helpers;
 
 namespace SportHub.API.Controllers;
 
@@ -19,6 +23,31 @@ public class UserSportRankController : ControllerBase
     {
         _userSportRankService = userSportRankService;
         _currentUserService = currentUserService;
+    }
+
+    [Authorize(Policy = Permissions.ViewUsers)]
+    [HttpGet("admin")]
+    public async Task<IActionResult> AdminRanks([FromServices] AppDbContext db, [FromQuery] int sportId,
+        [FromQuery] RankTier? tier, [FromQuery] string? search, [FromQuery] int page = 1,
+        CancellationToken token = default)
+    {
+        if (sportId <= 0 || page is < 1 or > 100000 || search?.Length > 150 || (tier.HasValue && !Enum.IsDefined(tier.Value)))
+            return BadRequest();
+        const int pageSize = 25;
+        var ranks = db.UserSportRanks.AsNoTracking().Where(rank => rank.SportId == sportId);
+        if (tier.HasValue) ranks = ranks.Where(rank => rank.RankTier == tier.Value);
+        var keyword = search?.Trim();
+        if (!string.IsNullOrEmpty(keyword)) ranks = ranks.Where(rank => rank.User!.Username.Contains(keyword) ||
+            rank.User!.Email.Contains(keyword) || (rank.User!.Profile!.FullName ?? "").Contains(keyword));
+        var totalItems = await ranks.CountAsync(token);
+        var items = await ranks.OrderByDescending(rank => rank.RatingPoints).ThenBy(rank => rank.Id)
+            .Skip((page - 1) * pageSize).Take(pageSize)
+            .Select(rank => new { rank.Id, rank.User!.Username, rank.User!.Email, rank.User!.Profile!.FullName,
+                rank.User!.Profile!.AvatarUrl, SportName = rank.Sport!.Name, rank.RankTier, rank.RatingPoints,
+                rank.RankedMatches, rank.Wins, rank.Losses, rank.Draws }).ToListAsync(token);
+        return Ok(new { items = items.Select(rank => new { rank.Id, rank.Username, rank.Email, rank.FullName,
+            rank.AvatarUrl, rank.SportName, RankTier = rank.RankTier.ToString(), rank.RatingPoints,
+            rank.RankedMatches, rank.Wins, rank.Losses, rank.Draws }), totalItems, page, pageSize });
     }
 
     // GET /api/user-sport-ranks/me

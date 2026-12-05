@@ -199,6 +199,13 @@ test('captain picks eligible teammates, saves a pending roster, and sees locked 
     '@/components/ui/button': { Button: button }, '@/services/venueService': venue,
   });
   const { default: Workspace } = loadComponent('components/tournaments/TournamentWorkspace.jsx', {
+    '@/components/ui/user-avatar': loadComponent('components/ui/user-avatar.jsx', {}),
+    '@/components/teams/TeamLogo': { __esModule: true, default: ({ team }) => team.logoDisplayUrl ? element('img', { alt: '', src: team.logoDisplayUrl }) : null },
+    '@/components/ui/dialog': {
+      Dialog: ({ open, children }) => open ? children : null,
+      DialogContent: ({ children }) => element('div', { role: 'dialog' }, children),
+      DialogDescription: wrapper, DialogTitle: wrapper,
+    },
     './ChampionCelebration': {
       ChampionCelebration: ({ name, logoUrl }) => element('img', { alt: 'Vô địch: ' + name, src: logoUrl }),
     },
@@ -214,21 +221,22 @@ test('captain picks eligible teammates, saves a pending roster, and sees locked 
   });
   const view = await render(Workspace);
   try {
-    assert.match(view.container.textContent, /Đội Một · Đội trưởng/);
-    const select = view.container.querySelector('select');
-    select.value = '43';
-    await view.event(select, 'change');
+    assert.match(view.container.textContent, /Đội Một.*Đội trưởng/);
+    await React.act(async () => view.container.querySelector('input[value="43"]').click());
     assert.match(view.container.querySelector('[role=alert]').textContent, /API chưa trả danh sách thành viên/);
     assert.equal(view.container.querySelector('button[type=submit]').disabled, true);
     await view.event(view.container.querySelector('form'), 'submit');
     assert.equal(writes.length, 0);
-    select.value = '41';
-    await view.event(select, 'change');
-    assert.match(view.container.textContent, /An · Chủ đội/);
+    await React.act(async () => view.container.querySelector('input[value="41"]').click());
+    assert.match(view.container.textContent, /An.*Chủ đội/);
     assert.equal(view.container.querySelectorAll('input[type=checkbox]').length, 2);
-    assert.doesNotMatch(view.container.querySelector('fieldset').textContent, /Chi/);
+    assert.doesNotMatch(view.container.querySelectorAll('fieldset')[1].textContent, /Chi/);
     await React.act(async () => view.container.querySelector('input[type=checkbox]').click());
     await view.event(view.container.querySelector('form'), 'submit');
+    assert.equal(writes.length, 0, 'Opening confirmation cannot write');
+    let dialog = view.container.querySelector('[role=dialog]');
+    assert.match(dialog.textContent, /Xác nhận gửi đăng ký/);
+    await React.act(async () => [...dialog.querySelectorAll('button')].find(item => item.textContent === 'Xác nhận').click());
     assert.deepEqual(writes[0], [7, 41, [1]]);
     assert.match(view.container.querySelector('li').textContent, /Đội MộtChờ duyệt/);
     const edit = [...view.container.querySelectorAll('button')].find(item => item.textContent === 'Sửa đề cử');
@@ -237,9 +245,11 @@ test('captain picks eligible teammates, saves a pending roster, and sees locked 
     assert.equal(owner.checked, true);
     await React.act(async () => { owner.click(); captain.click(); });
     await view.event(view.container.querySelector('form'), 'submit');
+    dialog = view.container.querySelector('[role=dialog]');
+    await React.act(async () => [...dialog.querySelectorAll('button')].find(item => item.textContent === 'Xác nhận').click());
     assert.deepEqual(writes[1], [7, 99, [2]]);
     assert.match(view.container.querySelector('li').textContent, /Đội MộtĐã duyệt và chốt/);
-    assert.match(view.container.textContent, /Đội hình đã khóa · Bình/);
+    assert.match(view.container.querySelector('ul[aria-label="Cầu thủ đã đăng ký"]').textContent, /Bình/);
     assert.match(view.container.textContent, /1 hồ sơ · 1\/3 đội đã duyệt · 2 chỗ còn lại/);
     assert.doesNotMatch(view.container.textContent, /Sửa đề cử/);
     assert.equal(reads, 3);
@@ -265,7 +275,7 @@ test('captain picks eligible teammates, saves a pending roster, and sees locked 
     assert.match(rejected.container.querySelector('li').textContent, /Đội MộtĐã từ chối/);
     assert.match(rejected.container.textContent, /không thể gửi lại trong demo/);
     assert.doesNotMatch(rejected.container.textContent, /Sửa đề cử/);
-    assert.doesNotMatch(rejected.container.querySelector('select').textContent, /Đội Một/);
+    assert.equal(rejected.container.querySelector('input[name=registration-team][value="41"]'), null);
   } finally { await rejected.cleanup(); }
 });
 
@@ -309,7 +319,29 @@ test('admin chooses a real team roster and reviews only pending registrations', 
     return { status: 200, data, headers: {}, config };
   };
   try {
-    view = await render(ui.TournamentRegistrationWorkflow, { tournament, canManage: true, onChanged: () => { refreshes++; } });
+    const { TournamentRegistrationWorkflow } = loadComponent('admin/components/tournament-workflow.jsx', {
+      'lucide-react': icons,
+      '@/components/ui/button': { Button: ({ variant, ...props }) => element('button', props) },
+      '@/components/ui/card': { Card: wrapper, CardContent: wrapper },
+      '@/components/ui/input': { Input: props => element('input', props) },
+      '@/components/ui/dialog': {
+        Dialog: ({ open, children }) => open ? children : null,
+        DialogContent: ({ children }) => element('div', { role: 'dialog' }, children),
+        DialogDescription: wrapper, DialogTitle: wrapper,
+      },
+      '@/components/teams/TeamLogo': { __esModule: true, default: () => null },
+      '@/components/tournaments/TournamentPlayerProfile': {
+        TournamentPlayerCard: ({ player }) => element('p', null, player.name),
+        TournamentPlayerPopover: ({ player }) => element('span', null, player?.name),
+      },
+      '@/services/venueService': api,
+      '@/services/tournamentService': await server.ssrLoadModule('/src/services/tournamentService.js'),
+      '@/services/teamService': await server.ssrLoadModule('/src/services/teamService.js'),
+      '@/services/authz': { hasPermission: () => true },
+      '@/components/shared/venue-api': await server.ssrLoadModule('/src/components/shared/venue-api.jsx'),
+      '@/services/tournament-workflow': logic,
+    });
+    view = await render(TournamentRegistrationWorkflow, { tournament, canManage: true, onChanged: () => { refreshes++; } });
     const select = view.container.querySelector('select');
     assert.match(select.textContent, /Đội Một/);
     select.value = '41';
@@ -321,6 +353,10 @@ test('admin chooses a real team roster and reviews only pending registrations', 
     assert.match(view.container.textContent, /Đội Một · Chờ duyệt/);
     const approve = [...view.container.querySelectorAll('button')].find(button => button.textContent === 'Duyệt và chốt Đội Một');
     await React.act(async () => approve.click());
+    assert.deepEqual(writes, [{ teamId: 41, userIds: [5] }]);
+    const modal = view.window.document.querySelector('[role=dialog]');
+    assert.match(modal.textContent, /Đội hình sẽ được khóa/);
+    await React.act(async () => [...modal.querySelectorAll('button')].find(button => button.textContent === 'Duyệt đội').click());
     assert.deepEqual(writes, [{ teamId: 41, userIds: [5] }, { approve: true }]);
     assert.match(view.container.textContent, /Đội Một · Đã duyệt và chốt/);
     assert.doesNotMatch(view.container.textContent, /Sửa đề cử Đội Một|Từ chối Đội Một/);

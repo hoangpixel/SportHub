@@ -1,3 +1,4 @@
+import UserAvatar from '@/components/ui/user-avatar';
 import { useEffect, useId, useRef, useState } from 'react';
 import './support-chat.css';
 
@@ -50,7 +51,7 @@ export function SupportIcon({ name = 'chat', ...props }) {
   return <svg {...props} aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name] || paths.chat} /></svg>;
 }
 export function SupportAvatar({ person, large = false }) {
-  return <span aria-hidden="true" className={`support-avatar${large ? ' support-avatar-large' : ''}`}>{supportName(person).trim().slice(0, 1).toLocaleUpperCase('vi')}</span>;
+  return <span aria-hidden="true" className="shrink-0"><UserAvatar src={person?.avatarUrl} name={supportName(person)} className={`support-avatar object-cover${large ? ' support-avatar-large' : ''}`} /></span>;
 }
 export function SupportStatus({ status }) {
   return <span className="support-status" data-status={status}>{supportStatusLabels[status] || status}</span>;

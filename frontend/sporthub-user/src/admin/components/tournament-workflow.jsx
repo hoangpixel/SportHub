@@ -1,4 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
+import { AlertTriangle } from 'lucide-react';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import TeamLogo from '@/components/teams/TeamLogo';
+import { TournamentPlayerCard, TournamentPlayerPopover } from '@/components/tournaments/TournamentPlayerProfile';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -83,6 +87,7 @@ export function TournamentMatchWorkflow({matchId,canManage,onChanged,onBusy,exte
 
 export function TournamentRegistrationWorkflow({ tournament, canManage, onChanged }) {
   const [rows, setRows] = useState([]);
+  const [reviewId, setReviewId] = useState(null);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -188,6 +193,7 @@ export function TournamentRegistrationWorkflow({ tournament, canManage, onChange
   if (!canManage) return <p className="text-sm">Cần quyền quản lý giải để xét duyệt hồ sơ.</p>;
   const seats = Math.max(0, tournament.maxTeams - tournament.approvedTeamsCount);
   const disabled = busy || loading || !!pending;
+  const review = rows.find(row => row.id === reviewId && row.status === "PENDING");
 
   return <Card><CardContent className="space-y-4">
     <h2 className="text-lg font-bold">Đăng ký và chốt đội hình</h2>
@@ -203,21 +209,61 @@ export function TournamentRegistrationWorkflow({ tournament, canManage, onChange
     {!denied && <>
       <ul className="space-y-3">
         {rows.map(row => {
-          const name = row.teamName || 'Đội #' + row.teamId;
-          const rosterIds = row.status === 'APPROVED' ? row.frozenRoster?.map(member => member.userId) : row.nominatedUserIds;
-          const roster = row.nominees?.map(member => member.name).join(', ')
-            || rosterIds?.map(id => '#' + id).join(', ');
+          const name = row.teamName || 'Chưa có tên đội';
+          const frozen = row.status === 'APPROVED';
+          const roster = frozen ? row.frozenRoster ?? [] : row.nominees ?? [];
           return <li key={row.id} className="space-y-2 rounded-lg border p-3">
             <p className="font-medium">{name} · {registrationStates[row.status] || row.status}</p>
-            <p className="text-sm">{row.status === 'APPROVED' ? 'Đội hình đã khóa' : 'Danh sách đề cử'} · {roster || 'Chưa có người chơi'}</p>
+            <p className="text-sm text-muted-foreground">{frozen ? 'Đội hình đã khóa' : 'Danh sách đề cử'}</p>
+            {roster.length ? <ul className="flex flex-wrap gap-2">
+              {roster.map(player => <li key={player.userId} className="max-w-full">
+                <TournamentPlayerPopover
+                  player={frozen ? row.nominees?.find(person => person.userId === player.userId) : player}
+                  snapshot={frozen ? player : null} sport={tournament.sportName} />
+              </li>)}
+            </ul> : <p className="text-sm text-muted-foreground">Chưa có thông tin cầu thủ.</p>}
             {row.status === 'PENDING' && open && <div className="flex flex-wrap gap-2">
-              <Button disabled={disabled || seats === 0} onClick={() => mutate(() => registrationApi.review(tournament.id, row.id, 'APPROVED'))}>Duyệt và chốt {name}</Button>
+              <Button disabled={disabled || seats === 0} onClick={() => setReviewId(row.id)}>Duyệt và chốt {name}</Button>
               <Button variant="outline" disabled={disabled} onClick={() => mutate(() => registrationApi.review(tournament.id, row.id, 'REJECTED'))}>Từ chối {name}</Button>
               {canNominate && <Button variant="outline" disabled={disabled} onClick={() => { setEditing(row.id); setTeam(String(row.teamId)); setUsers(row.nominatedUserIds.join(',')); }}>Sửa đề cử {name}</Button>}
             </div>}
           </li>;
         })}
       </ul>
+      <Dialog open={!!review} onOpenChange={open => { if (!open) setReviewId(null); }}>
+        {review && <DialogContent className="grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-lg">
+          <div className="space-y-2 pr-8">
+            <DialogTitle>Duyệt đội tham gia giải</DialogTitle>
+            <DialogDescription>Xem đội và cầu thủ trước khi xác nhận.</DialogDescription>
+          </div>
+          <div className="min-h-0 space-y-4 overflow-y-auto p-1">
+            <div className="flex min-w-0 items-center gap-3 rounded-xl border p-3">
+              <TeamLogo team={{ name: review.teamName || 'Đội', logoDisplayUrl: review.logoDisplayUrl }} preview={false} />
+              <div className="min-w-0">
+                <p className="truncate font-semibold" title={review.teamName}>{review.teamName || 'Chưa có tên đội'}</p>
+                <p className="truncate text-muted-foreground">{tournament.sportName}</p>
+                <p className="mt-1 font-medium">Đã duyệt {tournament.approvedTeamsCount}/{tournament.maxTeams} đội · Còn {seats} suất</p>
+              </div>
+            </div>
+            <ul className="grid gap-2 sm:grid-cols-2" aria-label="Cầu thủ đề cử">
+              {(review.nominees ?? []).map(player => <li key={player.userId} className="min-w-0 rounded-xl border p-2">
+                <TournamentPlayerCard player={player} sport={tournament.sportName} />
+              </li>)}
+            </ul>
+            {!review.nominees?.length && <p className="text-muted-foreground">Chưa có thông tin cầu thủ.</p>}
+            <p className="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/10 p-3 text-warning-text">
+              <AlertTriangle size={18} className="shrink-0" aria-hidden="true" /> Đội hình sẽ được khóa sau khi duyệt.
+            </p>
+          </div>
+          <div className="flex flex-wrap justify-end gap-2 border-t pt-4">
+            <Button variant="outline" onClick={() => setReviewId(null)}>Hủy</Button>
+            <Button disabled={disabled || seats === 0 || !open} onClick={() => {
+              setReviewId(null);
+              void mutate(() => registrationApi.review(tournament.id, review.id, 'APPROVED'));
+            }}>Duyệt đội</Button>
+          </div>
+        </DialogContent>}
+      </Dialog>
       {!loading && !error && !rows.length && <p>Chưa có đăng ký.</p>}
       {open && canNominate && <form onSubmit={nominate}>
         <fieldset disabled={disabled} className="space-y-3 rounded-lg border p-3">

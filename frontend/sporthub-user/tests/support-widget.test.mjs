@@ -29,7 +29,8 @@ for (const name of ['getMyConversations', 'getConversation', 'getMessages', 'cre
   };
 }
 const Link = ({ to, children, ...props }) => element('a', { ...props, href: to }, children);
-const supportUI = loadComponent('components/support/support-ui.jsx', { './support-chat.css': {} });
+const avatar = loadComponent('components/ui/user-avatar.jsx', {});
+const supportUI = loadComponent('components/support/support-ui.jsx', { './support-chat.css': {}, '@/components/ui/user-avatar': avatar });
 const { SupportWidget } = loadComponent('user/components/support-widget.jsx', {
   '@/services/support-chat/support-realtime': { subscribeSupportRealtime: (_session, callback) => { realtimeCallback = callback; return () => { realtimeCallback = null; }; } },
   '@/components/support/support-ui': supportUI,

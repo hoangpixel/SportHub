@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import SportRankCatchUpDialog from '@/admin/components/sport-rank-catch-up-dialog';
 import { hasPermission } from '@/services/authz';
 import {
     ChevronLeft,
@@ -94,6 +95,8 @@ export default function SportsPage() {
     const canCreateSport = hasPermission('CREATE_SPORT');
     const canUpdateSport = hasPermission('UPDATE_SPORT');
     const canDeleteSport = hasPermission('DELETE_SPORT');
+    const canInitializeRanks = hasPermission('MANAGE_RANK_SEASONS');
+    const [rankSport, setRankSport] = useState(null);
 
     // ==========================================
     // LOAD SPORTS
@@ -555,7 +558,12 @@ export default function SportsPage() {
                                                     </Button>
                                                 )}
 
-                                                {!canUpdateSport && !canDeleteSport && (
+                                                {canInitializeRanks && sport.status === 'ACTIVE' && (
+                                                    <Button size="sm" variant="outline" onClick={() => setRankSport(sport)}>
+                                                        Bổ sung Rank
+                                                    </Button>
+                                                )}
+                                                {!canUpdateSport && !canDeleteSport && !(canInitializeRanks && sport.status === 'ACTIVE') && (
                                                     <span className="text-xs text-muted-foreground">Chỉ xem</span>
                                                 )}
                                             </div>
@@ -773,6 +781,8 @@ export default function SportsPage() {
                     </form>
                 </DialogContent>
             </Dialog>
+
+            {rankSport && canInitializeRanks && <SportRankCatchUpDialog key={rankSport.id} sport={rankSport} onClose={() => setRankSport(null)} />}
 
             {/* DELETE MODAL */}
             <ConfirmDeleteModal

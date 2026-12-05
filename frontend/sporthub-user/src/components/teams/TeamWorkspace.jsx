@@ -162,18 +162,21 @@ export default function TeamWorkspace({ admin = false }) {
       {(category === 'all' || category === 'invites') && <TeamInvitations revision={revision} onChanged={() => setRevision(v => v + 1)} />}
     </CardContent></Card>}
     <Dialog open={Boolean(showForm)} onOpenChange={open => { if (!open) closeForm(); }}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto p-5 sm:max-w-[540px] sm:p-6" showCloseButton={!busy}>
+      <DialogContent className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)] overflow-hidden p-4 sm:max-w-[580px] sm:p-6" showCloseButton={!busy}>
       <DialogHeader className="pr-10"><DialogTitle>{view === 'create' ? 'Tạo đội mới' : 'Chỉnh sửa đội'}</DialogTitle></DialogHeader>
+      <form onSubmit={submit} aria-busy={busy} className="flex min-h-0 flex-col">
+      <div className="min-h-0 space-y-3 overflow-y-auto px-1 pb-3 pt-1">
+      {admin && view === "create" && <p className="rounded-xl border bg-muted/40 p-3 text-sm">Tài khoản đang đăng nhập sẽ là chủ đội.</p>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {sportError && <p role="alert" className="text-sm text-destructive">Không tải được môn thể thao: {sportError}</p>}
-      <form onSubmit={submit} aria-busy={busy}>
       <fieldset disabled={busy} className="space-y-4">
         <div className="space-y-1"><Label htmlFor="team-name">Tên đội *</Label><Input id="team-name" required maxLength={150} {...field('name')} /></div>
         {view === 'create' && <SearchableSelect label="Môn thể thao của đội" disabled={busy} value={form.sportId} onChange={value => setForm(previous => ({ ...previous, sportId: value }))} options={sports.filter(s => s.status === 'ACTIVE').map(s => ({ value: s.id, label: s.name }))} />}
         <TeamLogoPicker currentUrl={view === 'create' ? null : team?.logoDisplayUrl} file={logoFile} onChange={setLogoFile} disabled={busy} />
         <div className="space-y-1"><Label htmlFor="team-description">Mô tả</Label><Textarea id="team-description" maxLength={10000} {...field('description')} /></div>
-        <div className="flex gap-2"><Button disabled={busy || (view === 'create' && !form.sportId)} type="submit">{busy ? (logoFile ? 'Đang lưu / upload logo…' : 'Đang lưu…') : 'Lưu đội'}</Button><Button variant="outline" type="button" disabled={busy} onClick={closeForm}>Hủy</Button></div>
-      </fieldset>
+        </fieldset>
+      </div>
+        <div className="flex flex-wrap justify-end gap-2 border-t pt-4"><Button disabled={busy || (view === 'create' && !form.sportId)} type="submit">{busy ? (logoFile ? 'Đang lưu / upload logo…' : 'Đang lưu…') : view === 'create' ? 'Tạo đội' : 'Lưu đội'}</Button><Button variant="outline" type="button" disabled={busy} onClick={closeForm}>Hủy</Button></div>
       </form>
       </DialogContent>
     </Dialog>
@@ -232,7 +235,7 @@ export default function TeamWorkspace({ admin = false }) {
           <p className="text-sm">{item.memberCount} thành viên · {item.currentUserRole === 'OWNER' ? 'Bạn là chủ đội' : item.currentUserRole ? 'Bạn là thành viên' : item.ownerName}</p>
           {admin && <div className="flex min-w-0 items-center justify-center gap-2"><AvatarPreview name={item.ownerName || `Chủ đội #${item.ownerUserId}`} className="size-8 shrink-0 rounded-full object-cover" /><span className="truncate text-xs text-muted-foreground">{item.ownerName}</span></div>}
           {item.description && <p className="line-clamp-2 text-sm text-muted-foreground">{item.description}</p>}
-          <Button className="mt-auto w-full" variant="outline" onClick={() => choose(item.id)}>Xem đội →</Button>
+          <div className="mt-auto flex items-center justify-end gap-2 border-t pt-3"><Button className={admin ? "w-full sm:w-auto" : "w-full"} variant="outline" onClick={() => choose(item.id)}>{admin && item.canManage ? "Quản lý đội" : "Xem đội →"}</Button></div>
         </CardContent></Card>)}</div>
         {!visibleTeams.length && !error && <div className="rounded-2xl border border-dashed p-8 text-center"><Users className="mx-auto mb-3 size-9 text-primary" aria-hidden="true" /><p className="font-semibold">Chưa có đội phù hợp.</p><p className="mt-2 text-sm text-muted-foreground">Bạn có thể thay đổi bộ lọc{canCreate ? ' hoặc tạo đội mới.' : '.'}</p></div>}
         {result.totalPages > 0 && <nav className="flex justify-center items-center gap-3" aria-label="Phân trang đội"><Button variant="outline" disabled={page <= 1} onClick={() => setPage(v => v - 1)}>Trước</Button><span className="text-sm">Trang {page}/{result.totalPages} · {result.totalItems} đội</span><Button variant="outline" disabled={page >= result.totalPages} onClick={() => setPage(v => v + 1)}>Sau</Button></nav>}

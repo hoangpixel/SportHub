@@ -28,7 +28,8 @@ for (const name of ['getConversations', 'getConversation', 'getMessages', 'sendM
   return conversation(args[0], { version: 29, status: args[1].status });
 };
 const auth = { getAuthClaims: () => ({ ...claims, isAuthenticated: !!storage.get('accessToken') && claims.isAuthenticated }) };
-const supportUI = loadComponent('components/support/support-ui.jsx', { './support-chat.css': {} });
+const avatar = loadComponent('components/ui/user-avatar.jsx', {});
+const supportUI = loadComponent('components/support/support-ui.jsx', { './support-chat.css': {}, '@/components/ui/user-avatar': avatar });
 const { default: MessagesPage } = loadComponent('admin/pages/messages.jsx', {
   '@/services/support-chat/support-realtime': { subscribeSupportRealtime: (_session, callback) => { realtimeCallback = callback; return () => { realtimeCallback = null; }; } },
   '@/components/support/support-ui': supportUI,

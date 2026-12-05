@@ -38,6 +38,7 @@ import { useDrawerFocus } from '@/hooks/use-drawer-focus';
 
 const operations = [
   { title: 'Tổng quan', href: '/admin', icon: Home },
+  { title: 'Xếp hạng người chơi', href: '/admin/ranks', icon: BarChart3, permissions: ['VIEW_USERS'] },
   { title: 'Mùa xếp hạng', href: '/admin/rank-seasons', icon: Trophy, permissions: ['MANAGE_RANK_SEASONS'], strictPermission: true },
   { title: 'Cơ sở & Sân', href: '/admin/venues', icon: Goal, permissions: ['VIEW_VENUES'] },
   { title: 'Lịch sân', href: '/admin/schedule', icon: CalendarDays, permissions: ['VIEW_COURTS'] },
@@ -45,6 +46,7 @@ const operations = [
   { title: 'Môn thể thao', href: '/admin/sports', icon: Volleyball, permissions: ['VIEW_SPORTS'] },
   { title: 'Tin nhắn', href: '/admin/messages', icon: MessageCircle, permissions: ['VIEW_SUPPORT', 'MANAGE_SUPPORT'] },
   { title: 'Giải đấu', href: '/admin/tournaments', icon: Trophy, permissions: ['VIEW_TOURNAMENTS'] },
+  { title: 'Trận đấu', href: '/admin/matches', icon: Activity, permissions: ['VIEW_TOURNAMENTS'] },
   { title: 'Đội thể thao', href: '/admin/teams', icon: Users, permissions: ['VIEW_TEAMS'] },
   { title: 'Hợp đồng', href: '/admin/contracts', icon: FileSignature },
   { title: 'Thanh toán', href: '/admin/payments', icon: CircleDollarSign, permissions: ['VIEW_PAYMENTS'] },

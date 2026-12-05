@@ -8,6 +8,7 @@ using SportHub.API.Exceptions;
 using SportHub.API.Helpers;
 using SportHub.API.Repositories;
 using SportHub.API.Domain.Ranking;
+using SportHub.API.Services.Interfaces;
 
 namespace SportHub.API.Services;
 
@@ -15,16 +16,17 @@ public sealed record TournamentRegistrationState(int Id, int TournamentId, int T
     int? RosterCount, string? RosterHash, IReadOnlyList<int>? NominatedUserIds = null,
     IReadOnlyList<TournamentRegistrationPlayer>? FrozenRoster = null, int? ReviewedBy = null,
     DateTime? ReviewedAt = null, DateTime? FrozenAt = null, string? TeamName = null,
-    IReadOnlyList<TournamentNominee>? Nominees = null);
+    IReadOnlyList<TournamentNominee>? Nominees = null, string? LogoDisplayUrl = null);
 public sealed record TournamentRegistrationPlayer(int UserId, int RatingPointsSnapshot, string RankTierSnapshot);
-public sealed record TournamentNominee(int UserId, string Name);
-public sealed record TournamentEligibleMember(int UserId, string Name, string TeamRole);
-public sealed record TournamentEligibleTeam(int Id, string Name, string RepresentativeRole, IReadOnlyList<TournamentEligibleMember> Members);
+public sealed record TournamentNominee(int UserId, string Name, string? Username = null, string? AvatarUrl = null,
+    string? TeamRole = null, string? Email = null, string? CurrentRankTier = null, int? CurrentElo = null);
+public sealed record TournamentEligibleMember(int UserId, string Name, string TeamRole, string? Username = null, string? AvatarUrl = null);
+public sealed record TournamentEligibleTeam(int Id, string Name, string RepresentativeRole, IReadOnlyList<TournamentEligibleMember> Members, string? LogoDisplayUrl = null);
 public sealed record TournamentDefinition(int Id, int SportId, string Status, DateTime Start, DateTime End,
     DateTime? RegistrationStart, DateTime? RegistrationEnd, bool Ranked, int MaxTeams, string BracketType,
     string? CancellationReason = null);
 
-public sealed class TournamentRegistrationService(AppDbContext context, MatchIntegrationRepository sql, TimeProvider clock)
+public sealed class TournamentRegistrationService(AppDbContext context, MatchIntegrationRepository sql, TimeProvider clock, IImageStorageService? storage = null)
 {
     public const string RegistrationPolicy = "REGISTER_OR_MANAGE_TOURNAMENT";
     private DateTime Now { get { var value = clock.GetUtcNow().UtcDateTime; return new(value.Ticks - value.Ticks % 10, DateTimeKind.Utc); } }
@@ -280,8 +282,9 @@ public sealed class TournamentRegistrationService(AppDbContext context, MatchInt
         await context.Database.OpenConnectionAsync(token);
         var registration = await RequiredRegistration(id, tournamentId, token);
         var team = await context.Teams.AsNoTracking().SingleAsync(t => t.Id == registration.TeamId, token);
-        if (!await Has(actor, Permissions.ManageTournaments, token))
-            await RequireRegistrant(actor, team, token);
+        var manager = await Has(actor, Permissions.ManageTournaments, token);
+        if (!manager) await RequireRegistrant(actor, team, token);
+        var canReadEmail = manager && await Has(actor, Permissions.ViewUsers, token);
         var nominees = new List<int>();
         await using (var query = sql.Command("SELECT user_id FROM tournament_roster_nominations WHERE tournament_team_id=@id ORDER BY user_id", ("@id", id)))
         await using (var reader = await query.ExecuteReaderAsync(token))
@@ -293,9 +296,24 @@ public sealed class TournamentRegistrationService(AppDbContext context, MatchInt
         var rosterIds = registration.Status == "APPROVED" ? frozen.Select(player => player.UserId).ToArray() : nominees.ToArray();
         var names = await context.Users.AsNoTracking().Where(user => rosterIds.Contains(user.Id))
             .OrderBy(user => user.Id)
-            .Select(user => new TournamentNominee(user.Id, user.Profile!.FullName ?? user.Username))
+            .Select(user => new TournamentNominee(user.Id, user.Profile!.FullName ?? user.Username,
+                user.Username, user.Profile!.AvatarUrl,
+                user.Id == team.OwnerUserId ? "OWNER" : context.TeamMembers
+                    .Where(member => member.TeamId == team.Id && member.UserId == user.Id && member.Status == "ACTIVE")
+                    .Select(member => member.TeamRole).FirstOrDefault(),
+                canReadEmail ? user.Email : null))
             .ToListAsync(token);
-        return registration with { TeamName = team.Name, NominatedUserIds = nominees, Nominees = names, FrozenRoster = frozen };
+        if (manager && registration.Status == "PENDING" && rosterIds.Length > 0)
+        {
+            var ranks = await context.UserSportRanks.AsNoTracking()
+                .Where(rank => rank.SportId == team.SportId && rosterIds.Contains(rank.UserId))
+                .ToDictionaryAsync(rank => rank.UserId, token);
+            names = names.Select(person => ranks.TryGetValue(person.UserId, out var rank)
+                ? person with { CurrentRankTier = rank.RankTier.ToString(), CurrentElo = rank.RatingPoints }
+                : person).ToList();
+        }
+        return registration with { TeamName = team.Name, NominatedUserIds = nominees, Nominees = names,
+            FrozenRoster = frozen, LogoDisplayUrl = ReadLogo(team.Id, team.LogoUrl) };
     }
 
     public async Task<IReadOnlyList<TournamentRegistrationState>> ListAsync(int tournamentId, int actor, CancellationToken token = default)
@@ -317,17 +335,25 @@ public sealed class TournamentRegistrationService(AppDbContext context, MatchInt
             throw new TeamException(403, "Bạn không có quyền đăng ký giải đấu.");
         var tournament = await ReadAsync(tournamentId, token: token) ?? throw new TeamException(404, "Tournament not found.");
         if (!IsRegistrationOpen(tournament)) return [];
-        return await RepresentedTeams(actor)
+        var teams = await RepresentedTeams(actor)
             .Where(team => team.SportId == tournament.SportId && team.Status == "ACTIVE")
             .OrderBy(team => team.Name)
-            .Select(team => new TournamentEligibleTeam(team.Id, team.Name,
-                team.OwnerUserId == actor ? "OWNER" : "CAPTAIN",
-                team.Members.Where(member => member.Status == "ACTIVE" && member.User.Status == UserStatus.Active)
+            .Select(team => new
+            {
+                team.Id, team.Name, team.LogoUrl,
+                Role = team.OwnerUserId == actor ? "OWNER" : "CAPTAIN",
+                Members = team.Members.Where(member => member.Status == "ACTIVE" && member.User.Status == UserStatus.Active)
                     .OrderBy(member => member.User.Username).ThenBy(member => member.UserId)
                     .Select(member => new TournamentEligibleMember(member.UserId, member.User.Profile!.FullName ?? member.User.Username,
-                        member.UserId == team.OwnerUserId ? "OWNER" : member.TeamRole)).ToList()))
+                        member.UserId == team.OwnerUserId ? "OWNER" : member.TeamRole, member.User.Username,
+                        member.User.Profile!.AvatarUrl)).ToList()
+            })
             .ToListAsync(token);
+        return teams.Select(team => new TournamentEligibleTeam(team.Id, team.Name, team.Role, team.Members,
+            ReadLogo(team.Id, team.LogoUrl))).ToList();
     }
+
+    private string? ReadLogo(int teamId, string? logo) => storage?.GetReadUrl(logo, $"teams/{teamId}");
 
     public async Task<object> ListMineAsync(int tournamentId, int actor, CancellationToken token)
     {

@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Trophy, CalendarDays, MapPin, Users, Clock, ChevronRight, ArrowLeft } from 'lucide-react';
+import UserAvatar from '@/components/ui/user-avatar';
+import TeamLogo from '@/components/teams/TeamLogo';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { RemoteState, selectClass, useRemote } from '@/components/shared/venue-api';
@@ -11,6 +14,7 @@ import { formatTournamentFee, registrationIsOpen, registrationStates, tournament
 import { Bracket } from '@/admin/components/tournaments/bracket';
 import { ChampionCelebration } from './ChampionCelebration';
 
+const rosterLimit = 100;
 const day = value => value?.slice(0, 10) || 'Chưa cấu hình';
 const registrationTone = {
   PENDING: 'border-warning/30 bg-warning/10 text-warning-text',
@@ -29,6 +33,19 @@ function RegistrationCounts({ tournament }) {
   </p>;
 }
 
+function PlayerIdentity({ player }) {
+  const name = player.name || 'Chưa có thông tin';
+  const role = { OWNER: 'Chủ đội', CAPTAIN: 'Đội trưởng', MEMBER: 'Thành viên' }[player.teamRole];
+  return <>
+    <UserAvatar src={player.avatarUrl} name={name} className="size-9 shrink-0 rounded-full object-cover" />
+    <span className="min-w-0 flex-1">
+      <strong className="block truncate text-sm" title={name}>{name}</strong>
+      {player.username && <span className="block truncate text-xs text-muted-foreground" title={player.username}>@{player.username}</span>}
+      {role && <span className="mt-1 inline-block rounded-full bg-muted px-2 py-0.5 text-xs">{role}</span>}
+    </span>
+  </>;
+}
+
 function MyRegistrations({ tournament, refresh }) {
   const id = tournament.id;
   const resource = useRemote(async () => {
@@ -43,6 +60,7 @@ function MyRegistrations({ tournament, refresh }) {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const writing = useRef(false);
+  const [confirming, setConfirming] = useState(false);
 
   const { teams = [], registrations = [] } = resource.data ?? {};
   const selectable = teams.filter(team => !registrations.some(row => row.teamId === team.id));
@@ -50,6 +68,7 @@ function MyRegistrations({ tournament, refresh }) {
   const open = registrationIsOpen(tournament);
   const members = Array.isArray(selected?.members) ? selected.members : null;
   const chosen = members?.filter(member => draft.userIds.includes(member.userId)) ?? [];
+  const canSubmit = open && !resource.loading && !!selected && chosen.length > 0 && chosen.length <= rosterLimit;
 
   function selectMember(userId, checked) {
     setDraft(current => ({
@@ -58,10 +77,10 @@ function MyRegistrations({ tournament, refresh }) {
     }));
   }
 
-  async function save(event) {
-    event.preventDefault();
-    if (writing.current || !open || resource.loading || !selected || !chosen.length || chosen.length > 100) return;
+  async function save() {
+    if (writing.current || !canSubmit) return;
     const ids = chosen.map(member => member.userId);
+    setConfirming(false);
     writing.current = true;
     setBusy(true);
     setError('');
@@ -94,50 +113,76 @@ function MyRegistrations({ tournament, refresh }) {
     {error && <p role="alert" className="text-destructive">{error}</p>}
     {message && <p role="status">{message}</p>}
     {resource.data && <>
-      {open && <form onSubmit={save} className="space-y-3">
-        <label className="grid gap-1 text-sm">Đội bạn đại diện
-          <select className={selectClass} disabled={busy || !!draft?.registrationId} value={selected?.id ?? ''}
-            onChange={event => setDraft(event.target.value ? { teamId: Number(event.target.value), userIds: [] } : null)}>
-            <option value="">Chọn đội</option>
-            {(draft?.registrationId && selected ? [selected] : selectable).map(team =>
-              <option key={team.id} value={team.id}>{team.name}{team.representativeRole === 'OWNER' ? ' · Chủ đội' : team.representativeRole === 'CAPTAIN' ? ' · Đội trưởng' : ''}</option>)}
-          </select>
-        </label>
+      {open && <form onSubmit={event => { event.preventDefault(); if (!busy && canSubmit) setConfirming(true); }} className="space-y-4">
+        <fieldset disabled={busy || !!draft?.registrationId} className="grid gap-2 sm:grid-cols-2">
+          <legend className="mb-2 font-semibold">Đội bạn đại diện</legend>
+          {(draft?.registrationId && selected ? [selected] : selectable).map(team =>
+            <label key={team.id} className={`flex min-w-0 cursor-pointer items-center gap-3 rounded-xl border p-3 ${selected?.id === team.id ? 'border-primary bg-primary/5' : 'bg-card'}`}>
+              <input type="radio" name="registration-team" value={team.id} checked={selected?.id === team.id}
+                onChange={() => setDraft({ teamId: Number(team.id), userIds: [] })} />
+              <span className="size-10 shrink-0 overflow-hidden rounded-lg"><TeamLogo team={team} preview={false} large /></span>
+              <span className="min-w-0">
+                <strong className="block truncate" title={team.name}>{team.name}</strong>
+                <span className="block truncate text-xs text-muted-foreground">{tournament.sportName}</span>
+                {team.representativeRole === "OWNER" && <span className="text-xs text-primary">Chủ đội</span>}
+                {team.representativeRole === "CAPTAIN" && <span className="text-xs text-primary">Đội trưởng</span>}
+              </span>
+            </label>)}
+        </fieldset>
         {!selectable.length && !draft?.registrationId && <p>Không còn đội đủ điều kiện chưa đăng ký.</p>}
         {selected && !members && <div role="alert" className="space-y-2">
           <p>API chưa trả danh sách thành viên cho đội này. Hãy thử tải lại. Nếu lỗi tiếp diễn, kiểm tra phiên bản backend đang chạy.</p>
           <Button type="button" variant="outline" disabled={busy} onClick={resource.reload}>Tải lại danh sách thành viên</Button>
         </div>}
-        {members && <fieldset disabled={busy} className="space-y-2 rounded-lg border p-3">
-          <legend className="font-medium">Thành viên đề cử ({chosen.length})</legend>
-          {members.map(member => <label key={member.userId} className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={draft.userIds.includes(member.userId)}
-              onChange={event => selectMember(member.userId, event.target.checked)} />
-            {member.name}{member.teamRole === 'OWNER' ? ' · Chủ đội' : member.teamRole === 'CAPTAIN' ? ' · Đội trưởng' : ''}
-          </label>)}
+        {members && <fieldset disabled={busy} className="space-y-3">
+          <legend className="mb-1 font-semibold">Chọn cầu thủ tham gia</legend>
+          <p className="text-sm text-muted-foreground">Đã chọn {chosen.length}/{rosterLimit} cầu thủ</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {members.map(member => {
+              const checked = draft.userIds.includes(member.userId);
+              return <label key={member.userId} className={`flex min-w-0 cursor-pointer items-center gap-3 rounded-xl border p-3 ${checked ? 'border-primary bg-primary/5' : 'bg-card'}`}>
+                <input type="checkbox" checked={checked} disabled={!checked && chosen.length >= rosterLimit}
+                  onChange={event => selectMember(member.userId, event.target.checked)} />
+                <PlayerIdentity player={member} />
+              </label>;
+            })}
+          </div>
           {!members.length && <p>Đội chưa có thành viên đang hoạt động.</p>}
-          {chosen.length > 100 && <p role="alert">Chọn tối đa 100 thành viên.</p>}
         </fieldset>}
         {selected && <div className="flex gap-2">
-          <Button type="submit" disabled={busy || !chosen.length || chosen.length > 100}>
-            {draft.registrationId ? 'Lưu đề cử' : 'Gửi đăng ký'}
+          <Button type="submit" disabled={busy || !canSubmit}>
+            {busy ? 'Đang lưu…' : draft.registrationId ? 'Lưu đề cử' : 'Gửi đăng ký'}
           </Button>
           <Button type="button" variant="outline" disabled={busy} onClick={() => setDraft(null)}>Hủy thao tác</Button>
         </div>}
       </form>}
+      <Dialog open={confirming} onOpenChange={setConfirming}>
+        <DialogContent className="sm:max-w-md">
+          <DialogTitle>{draft?.registrationId ? 'Lưu đề cử' : 'Xác nhận gửi đăng ký'}</DialogTitle>
+          <DialogDescription>{selected?.name} · {chosen.length} cầu thủ</DialogDescription>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setConfirming(false)}>Hủy</Button>
+            <Button type="button" disabled={busy || !canSubmit} onClick={save}>Xác nhận</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
       <h3 className="font-semibold">Hồ sơ đội của bạn</h3>
       {!registrations.length && <p>Chưa có hồ sơ đăng ký.</p>}
       <ul className="space-y-2">
         {registrations.map(row => <li key={row.id} className="space-y-2 rounded-lg border p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="font-semibold">{row.teamName}</p>
+            <p className="min-w-0 truncate font-semibold" title={row.teamName}>{row.teamName}</p>
             <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-bold ${registrationTone[row.status] ?? 'bg-muted text-muted-foreground'}`}>
               <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
               {registrationStates[row.status] || row.status}
             </span>
           </div>
           {row.registeredAt && <p className="text-sm text-muted-foreground">Ngày gửi {day(row.registeredAt)}</p>}
-          <p className="text-sm">{row.status === 'APPROVED' ? 'Đội hình đã khóa' : 'Danh sách đề cử'} · {row.nominees?.map(member => member.name).join(', ') || 'Chưa có thành viên'}</p>
+          <p className="text-sm font-medium">{row.status === 'APPROVED' ? 'Đội hình đã khóa' : row.status === 'PENDING' ? 'Đang chờ Ban tổ chức xét duyệt' : 'Danh sách đề cử'}</p>
+          <ul className="grid gap-2 sm:grid-cols-2" aria-label="Cầu thủ đã đăng ký">
+            {(row.nominees ?? []).map(player => <li key={player.userId} className="flex min-w-0 items-center gap-3 rounded-lg border bg-card p-2"><PlayerIdentity player={player} /></li>)}
+          </ul>
+          {!row.nominees?.length && <p className="text-sm text-muted-foreground">Chưa có thông tin cầu thủ.</p>}
           {row.status === 'REJECTED' && <p className="text-sm">Mỗi đội có một hồ sơ cho mỗi giải. Hồ sơ bị từ chối được lưu để tra cứu và không thể gửi lại trong demo.</p>}
           {row.status === 'PENDING' && open && teams.some(team => team.id === row.teamId) &&
             <Button type="button" size="sm" variant="outline" disabled={busy}

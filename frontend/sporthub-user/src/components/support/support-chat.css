@@ -125,3 +125,9 @@ textarea.support-input{resize:vertical;min-height:72px;max-height:180px}
 .support-subject-options{position:absolute;z-index:30;top:calc(100% + 4px);left:0;right:0;max-height:min(180px,25dvh);overflow:auto;overscroll-behavior:contain;padding:4px;border:1px solid var(--border);border-radius:12px;background:var(--popover,var(--card));color:var(--popover-foreground,var(--foreground));box-shadow:0 8px 24px color-mix(in srgb,var(--foreground) 12%,transparent)}
 .support-subject-options>[role=option]{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;padding:9px 10px;border:0;border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:12px;overflow-wrap:anywhere;cursor:pointer}
 .support-subject-options>[role=option][aria-selected=true],.support-subject-options>[role=option][data-active=true],.support-subject-options>[role=option]:hover{background:color-mix(in srgb,var(--primary) 12%,var(--card));color:var(--primary)}
+
+.support-admin-grid .support-chat-person > div,.support-admin-grid .support-info-person > p{min-width:0;max-width:100%}
+.support-admin-grid .support-chat-person p,.support-admin-grid .support-info-person p{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.support-admin-grid .support-composer form{display:grid;gap:8px}
+.support-admin-grid .support-composer-row textarea{field-sizing:content;min-width:0}
+.support-admin-grid .support-send{width:auto;padding-inline:10px;white-space:nowrap}

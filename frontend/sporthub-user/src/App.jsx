@@ -45,6 +45,8 @@ const UserOpenPlayPage = lazy(() => import('@/user/pages/open-play'));
 import ProtectedRoute from '@/components/auth/ProtectedRoute';
 import AccessRoute from '@/components/auth/AccessRoute';
 import SeasonAdminRoute from '@/components/auth/SeasonAdminRoute';
+const AdminRanksPage = lazy(() => import('@/admin/pages/ranks'));
+const AdminMatchesPage = lazy(() => import('@/admin/pages/matches'));
 const RankSeasonsPage = lazy(() => import('@/admin/pages/rank-seasons'));
 const RankSeasonDetailPage = lazy(() => import('@/admin/pages/rank-seasons').then(module => ({default:module.RankSeasonDetailPage})));
 const RankReadinessPage = lazy(() => import('@/admin/pages/rank-seasons').then(module => ({default:module.RankReadinessPage})));
@@ -81,6 +83,8 @@ export default function App() {
       <Route path="/match-history" element={<ProtectedRoute><Navigate to="/profile/matches" replace /></ProtectedRoute>} />
 
       {/* ===== Admin Routes ===== */}
+      <Route path="/admin/ranks" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['VIEW_USERS']}><AdminShell><AdminRanksPage /></AdminShell></AccessRoute>} />
+      <Route path="/admin/matches" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['VIEW_TOURNAMENTS']}><AdminShell><AdminMatchesPage /></AdminShell></AccessRoute>} />
       <Route path="/admin/rank-seasons" element={<SeasonAdminRoute><AdminShell><RankSeasonsPage /></AdminShell></SeasonAdminRoute>} />
       <Route path="/admin/rank-seasons/readiness" element={<SeasonAdminRoute><AdminShell><RankReadinessPage /></AdminShell></SeasonAdminRoute>} />
       <Route path="/admin/rank-seasons/scheduler" element={<SeasonAdminRoute><AdminShell><RankSchedulerPage /></AdminShell></SeasonAdminRoute>} />

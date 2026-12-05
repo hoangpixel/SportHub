@@ -271,7 +271,7 @@ function OperatorSupport({ session }) {
           {inbox && <>
             {inbox.empty ? <SupportEmpty title="Không có yêu cầu hỗ trợ.">Các hội thoại bạn được phép xem sẽ xuất hiện ở đây.</SupportEmpty> : matching.length === 0 && <SupportEmpty title="Không tìm thấy hội thoại">Thử từ khóa khác hoặc chuyển trang.</SupportEmpty>}
             {matching.map(item => <button key={item.id} type="button" data-conversation-id={item.id} aria-current={selected.current === item.id} disabled={pending || !!unknown} className="support-conversation-row" onClick={() => { setNotice(''); setDraft(''); setReason(''); void readDetail(item.id); }}>
-              <SupportAvatar person={item.customer} /><span className="support-row-copy"><span className="support-row-heading"><strong>{title(item)}</strong><SupportTime value={item.lastMessageAt ?? item.updatedAt} /></span><span className="support-row-subject">#{item.id} — {item.subject ?? 'Yêu cầu hỗ trợ'}</span>{previews[item.id] && <span className="support-row-subject">{previews[item.id]}</span>}<SupportStatus status={item.status} />{unread[item.id] > 0 && <span className="support-status" aria-label="Tin nhắn chưa đọc">{unread[item.id]} mới</span>}</span>
+              <SupportAvatar person={item.customer} /><span className="support-row-copy"><span className="support-row-heading"><strong title={title(item)}>{title(item)}</strong><SupportTime value={item.lastMessageAt ?? item.updatedAt} /></span><span className="support-row-subject">#{item.id} — {item.subject ?? 'Yêu cầu hỗ trợ'}</span>{previews[item.id] && <span className="support-row-subject">{previews[item.id]}</span>}<SupportStatus status={item.status} />{unread[item.id] > 0 && <span className="support-status" aria-label="Tin nhắn chưa đọc">{unread[item.id]} mới</span>}</span>
             </button>)}
           </>}
         </div>
@@ -284,7 +284,7 @@ function OperatorSupport({ session }) {
       <section className="support-chat-main" aria-label="Nội dung hội thoại">
         {pending && <p role="status" className="px-4 py-2 text-xs text-primary">Đang xử lý…</p>}
         {!detail ? <SupportEmpty title={loading ? 'Đang tải hội thoại…' : 'Chọn một hội thoại để xử lý.'}>Trao đổi, giải đáp và đồng hành cùng khách hàng của SportHub.</SupportEmpty> : <>
-          <header className="support-chat-header"><div className="support-chat-person"><SupportAvatar person={detail.customer} /><div><h2>{title(detail)} <span className="text-xs font-normal text-muted-foreground">· #{detail.id}</span></h2><p>@{detail.customer.username} · {detail.subject ?? 'Yêu cầu hỗ trợ'}</p></div></div><SupportStatus status={detail.status} /></header>
+          <header className="support-chat-header"><div className="support-chat-person"><SupportAvatar person={detail.customer} /><div><h2>{title(detail)} <span className="text-xs font-normal text-muted-foreground">· #{detail.id}</span></h2><p title={detail.customer.username}>@{detail.customer.username} · {detail.subject ?? 'Yêu cầu hỗ trợ'}</p></div></div><SupportStatus status={detail.status} /></header>
           <SupportMessageList conversationId={detail.id} page={messages?.number} revision={shown.map(item => item.id).join(',')}>
             {messages && <>
               <p className="support-message-meta">Trang tin nhắn {messages.number + 1} (trang 1 mới nhất)</p>
@@ -301,16 +301,17 @@ function OperatorSupport({ session }) {
           <div className="support-composer">
             {caps.reply ? <form onSubmit={event => void mutate('reply', event)}>
               <SupportQuickReplies disabled={busy} onChoose={setDraft} />
-              <label className="support-field"><span>Nội dung trả lời <span className="support-field-hint">· Enter để gửi, Shift+Enter để xuống dòng</span></span><div className="support-composer-row"><textarea aria-label="Nội dung trả lời" className={input} placeholder="Nhập tin nhắn…" maxLength={10000} value={draft} disabled={pending} onChange={event => setDraft(event.target.value)} onKeyDown={event => {
+              <label className="support-field"><span>Phản hồi công khai</span><div className="support-composer-row"><textarea aria-label="Nội dung trả lời" aria-describedby="support-reply-shortcuts" className={input} placeholder="Nhập tin nhắn…" maxLength={10000} value={draft} disabled={pending} onChange={event => setDraft(event.target.value)} onKeyDown={event => {
                 if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); void mutate('reply'); }
-              }} /><button type="submit" className={`${button} support-button-primary support-send`} disabled={busy || !valid || !draft.trim()}><SupportIcon name="send" /><span className="sr-only">Gửi trả lời</span></button></div></label>
+              }} /><button type="submit" className={`${button} support-button-primary support-send`} disabled={busy || !valid || !draft.trim()}><SupportIcon name="send" /><span>{pending ? "Đang xử lý…" : "Gửi trả lời"}</span></button></div></label>
+              <p id="support-reply-shortcuts" className="support-field-hint">Enter để gửi · Shift+Enter để xuống dòng</p>
             </form> : <p className="text-xs text-muted-foreground">{detail.status === 'CLOSED' ? 'Hội thoại đã đóng.' : 'Chỉ xem theo quyền hiện tại.'}</p>}
           </div>
         </>}
       </section>
       <aside className="support-info" aria-label="Thông tin khách hàng">
         {detail ? <>
-          <div className="support-info-person"><SupportAvatar person={detail.customer} large /><h3>{title(detail)}</h3><p>@{detail.customer.username}</p><SupportStatus status={detail.status} /></div>
+          <div className="support-info-person"><SupportAvatar person={detail.customer} large /><h3>{title(detail)}</h3><p title={detail.customer.username}>@{detail.customer.username}</p><SupportStatus status={detail.status} /></div>
           <dl><div><dt>Mã khách hàng</dt><dd>#{detail.customer.id}</dd></div><div><dt>Chủ đề</dt><dd>{detail.subject ?? 'Yêu cầu hỗ trợ'}</dd></div><div><dt>Người phụ trách</dt><dd>{detail.assignedStaff?.fullName || detail.assignedStaff?.username || 'Chưa phân công'}</dd></div><div><dt>Tạo lúc</dt><dd><SupportTime value={detail.createdAt} date /></dd></div><div><dt>Hoạt động gần nhất</dt><dd><SupportTime value={detail.lastMessageAt ?? detail.updatedAt} date /></dd></div></dl>
           <div className="support-info-actions"><h4>Tác vụ hội thoại</h4>
             {(caps.claim || caps.status) && <label className="support-field">Lý do<textarea aria-label="Lý do" className={input} placeholder="Lý do thay đổi, nếu cần…" maxLength={500} value={reason} disabled={pending} onChange={event => setReason(event.target.value)} /></label>}
