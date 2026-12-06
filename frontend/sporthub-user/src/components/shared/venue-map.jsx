@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { venuePosition, venueMapMarkers } from '@/services/venue-map.mjs';
-import { MapboxMap, MapboxMarker, useMapbox, fitMap } from './mapbox-map';
+import { VIETNAM_CENTER, venuePosition, venueMapMarkers } from '@/services/venue-map.mjs';
+import { MapboxMap, MapboxMarker, useMapbox, fitMap, lngLat } from './mapbox-map';
 
-function LocationEvents({ position, focusPosition, onChange, disabled }) {
+function LocationEvents({ position, focusPosition, focusZoom, onChange, disabled }) {
   const map = useMapbox();
   const callback = useRef(onChange);
+  const hadLocation = useRef(false);
   callback.current = onChange;
   useEffect(() => {
     const click = event => {
@@ -17,19 +18,26 @@ function LocationEvents({ position, focusPosition, onChange, disabled }) {
   }, [map, disabled]);
   const latitude = (focusPosition || position)?.[0];
   const longitude = (focusPosition || position)?.[1];
+  const zoom = focusPosition ? focusZoom : 16;
   useEffect(() => {
-    if (latitude != null && longitude != null) map.jumpTo({ center: [longitude, latitude], zoom: Math.max(15, map.getZoom()) });
-  }, [map, latitude, longitude]);
+    if (latitude != null && longitude != null) {
+      hadLocation.current = true;
+      map.jumpTo({ center: [longitude, latitude], zoom });
+    } else if (hadLocation.current) {
+      hadLocation.current = false;
+      map.jumpTo({ center: lngLat(VIETNAM_CENTER), zoom: 6 });
+    }
+  }, [map, latitude, longitude, zoom]);
   return position && <MapboxMarker position={position} label="Vị trí cơ sở" draggable={!disabled} onMove={onChange} />;
 }
 
-export function VenueLocationPicker({ latitude, longitude, onChange, disabled = false, focusPosition }) {
+export function VenueLocationPicker({ latitude, longitude, onChange, disabled = false, focusPosition, focusZoom = 16 }) {
   const position = venuePosition({ latitude, longitude });
   return <div className="space-y-2">
     <p className="text-xs text-muted-foreground">Bấm trên bản đồ hoặc kéo ghim để chọn vị trí cơ sở.</p>
     <div className="relative isolate z-0 h-72 overflow-hidden rounded-xl border" aria-label="Bản đồ chọn vị trí cơ sở">
       <MapboxMap>
-        <LocationEvents position={position} focusPosition={focusPosition} onChange={onChange} disabled={disabled} />
+        <LocationEvents position={position} focusPosition={focusPosition} focusZoom={focusZoom} onChange={onChange} disabled={disabled} />
       </MapboxMap>
     </div>
     <p aria-live="polite" className="text-xs text-muted-foreground font-mono">

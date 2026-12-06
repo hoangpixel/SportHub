@@ -17,13 +17,13 @@ public sealed class PermissionBootstrapSafetyTests
         .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
 
     [Fact]
-    public void Current45CodesKeepIndependentPinned43Fingerprint()
+    public void Current47CodesKeepIndependentPinned43Fingerprint()
     {
         var current = Permissions.All;
-        Assert.Equal(46, current.Length); Assert.Equal(46, current.Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(47, current.Length); Assert.Equal(47, current.Distinct(StringComparer.Ordinal).Count());
         foreach (var code in new[] { Permissions.ViewGeneralSupport, Permissions.ManageGeneralSupport })
             Assert.Single(current, p => p == code);
-        var original = current.Except([Permissions.ViewGeneralSupport, Permissions.ManageGeneralSupport, Permissions.DeleteTournaments], StringComparer.Ordinal)
+        var original = current.Except([Permissions.ViewGeneralSupport, Permissions.ManageGeneralSupport, Permissions.DeleteTournaments, Permissions.ManageOpenPlayParticipants], StringComparer.Ordinal)
             .Order(StringComparer.Ordinal).ToArray();
         Assert.Equal(43, original.Length);
         // Independent literal fingerprint from approved HEAD 8e602a2, not derived from live catalog.
@@ -45,7 +45,7 @@ public sealed class PermissionBootstrapSafetyTests
         await PermissionSeeder.SeedAsync(db, created); // Repeated original IDs also must be safe.
         Assert.Empty(await RoleSeeder.SeedAsync(db));
         await PermissionSeeder.SeedAsync(db, []);
-        Assert.Equal(46, await db.Permissions.CountAsync()); Assert.Equal(4, await db.Roles.CountAsync());
+        Assert.Equal(47, await db.Permissions.CountAsync()); Assert.Equal(4, await db.Roles.CountAsync());
         Assert.Equal(expectedLinks, await db.RolePermissions.OrderBy(r => r.Id).Select(r => new { r.Id, r.RoleId, r.PermissionId }).ToArrayAsync());
         Assert.Equal(await db.RolePermissions.CountAsync(), await db.RolePermissions.Select(r => new { r.RoleId, r.PermissionId }).Distinct().CountAsync());
         Assert.Empty(await db.RolePermissions.Where(r => r.Role.Name != "ADMIN" &&
@@ -126,7 +126,7 @@ public sealed class PermissionBootstrapSafetyTests
         db.RolePermissions.RemoveRange(await db.RolePermissions.Where(r => r.PermissionId == removedId).ToArrayAsync());
         db.Permissions.Remove(removed); await db.SaveChangesAsync();
         Assert.Empty(await RoleSeeder.SeedAsync(db)); await PermissionSeeder.SeedAsync(db, []);
-        Assert.Equal(47, await db.Permissions.CountAsync());
+        Assert.Equal(48, await db.Permissions.CountAsync());
         var restored = await db.Permissions.SingleAsync(p => p.Name == Permissions.ManageGeneralSupport);
         Assert.Equal(links.Where(r => r.PermissionId != removedId), await db.RolePermissions.Where(r => r.PermissionId != restored.Id).OrderBy(r => r.Id).Select(r => new { r.Id, r.RoleId, r.PermissionId }).ToArrayAsync());
         Assert.Single(await db.RolePermissions.Where(r => r.PermissionId == restored.Id && r.Role.Name == "ADMIN").ToArrayAsync());

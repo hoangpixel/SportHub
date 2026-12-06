@@ -1,5 +1,5 @@
 const requests = new Map();
-const apiUrl = 'https://provinces.open-api.vn/api';
+const apiUrl = 'https://provinces.open-api.vn/api/v1';
 
 async function getAddressData(path) {
   if (!requests.has(path)) {
@@ -22,19 +22,19 @@ async function getAddressData(path) {
   return requests.get(path);
 }
 
-export async function getCurrentVietnamProvinces() {
-  const path = '/v2/';
+export async function getVietnamProvinces() {
+  const path = '/?depth=2';
   const data = await getAddressData(path);
-  if (!Array.isArray(data) || !data.length || data.some(item => !item.name || !item.code)) {
+  if (!Array.isArray(data) || !data.length || data.some(item => !item.name || !item.code || !Array.isArray(item.districts))) {
     requests.delete(path);
     throw new Error('Dữ liệu tỉnh/thành phố không hợp lệ');
   }
   return data;
 }
 
-export async function getCurrentVietnamWards(provinceCode) {
-  if (!/^\d+$/.test(String(provinceCode))) throw new Error('Mã tỉnh/thành phố không hợp lệ');
-  const path = '/v2/p/' + provinceCode + '?depth=2';
+export async function getVietnamWards(districtCode) {
+  if (!/^\d+$/.test(String(districtCode))) throw new Error('Mã quận/huyện không hợp lệ');
+  const path = '/d/' + districtCode + '?depth=2';
   const data = await getAddressData(path);
   if (!Array.isArray(data?.wards) || !data.wards.length || data.wards.some(item => !item.name || !item.code)) {
     requests.delete(path);

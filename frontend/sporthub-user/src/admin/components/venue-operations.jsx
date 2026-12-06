@@ -1,16 +1,13 @@
 export { VenueStaffManager } from './venue-staff-manager';
 import { useState, useEffect } from 'react';
-import { Button } from '@/components/ui/button';
 import { Field, RemoteState, selectClass, useRemote } from '@/components/shared/venue-api';
 import { hasRole, hasPermission } from '@/services/authz';
 import { VenueCheckIn } from './venue-check-in';
 import {
-  apiError,
   findVenuePeople,
   getAssignedVenues,
   getOwnerVenues,
-  getOperationalCourts,
-  setOperationalStatus
+  getOperationalCourts
 } from '@/services/venueService';
 
 const courtStatusLabels = {
@@ -227,39 +224,4 @@ function CourtOperationCard({ court }) {
       </span>
     </article>
   );
-}
-
-export function CourtStatusControl({ court, venueActive, onSaved }) {
-  const current = String(court.status).toUpperCase();
-  const [selection, setSelection] = useState(current);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const unavailable = busy || !venueActive || current === 'INACTIVE';
-
-  async function save(event) {
-    event.preventDefault();
-    if (unavailable || selection === current) return;
-    setBusy(true);
-    setError('');
-    try {
-      await setOperationalStatus(court.id, selection);
-      await onSaved();
-    } catch (failure) {
-      setError(apiError(failure));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  if (current === 'INACTIVE' || !venueActive) return null;
-  return <form onSubmit={save} className="mt-2 grid gap-1.5">
-    <select aria-label={'Trạng thái vận hành của ' + court.name} className={selectClass}
-      disabled={unavailable} value={selection} onChange={event => { setSelection(event.target.value); setError(''); }}>
-      {['AVAILABLE', 'UNAVAILABLE', 'MAINTENANCE'].map(status => (
-        <option key={status} value={status}>{courtStatusLabels[status]}</option>
-      ))}
-    </select>
-    <Button type="submit" variant="outline" size="xs" disabled={unavailable || selection === current}>Lưu trạng thái</Button>
-    {error && <p role="alert" className="max-w-48 whitespace-normal text-xs text-destructive">{error}</p>}
-  </form>;
 }

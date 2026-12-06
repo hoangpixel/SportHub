@@ -72,6 +72,7 @@ export default function UserHomePage() {
 
   const [selectedSport, setSelectedSport] = useState('all');
   const [selectedCity, setSelectedCity] = useState('all');
+  const [selectedDistrict, setSelectedDistrict] = useState('all');
   const [selectedWard, setSelectedWard] = useState('all');
   const [selectedDate, setSelectedDate] = useState('');
   const [activeCategory, setActiveCategory] = useState('all');
@@ -138,6 +139,7 @@ export default function UserHomePage() {
   const venueSearchUrl = (sport = selectedSport) => {
     const params = new URLSearchParams({ sport });
     if (selectedCity !== 'all') params.set('city', selectedCity);
+    if (selectedDistrict !== 'all') params.set('district', selectedDistrict);
     if (selectedWard !== 'all') params.set('ward', selectedWard);
     if (selectedDate) params.set('date', selectedDate);
     return '/venues?' + params.toString();
@@ -306,7 +308,7 @@ export default function UserHomePage() {
 
             {/* Form Tìm kiếm sân */}
             <ScrollReveal animation="fade-up" delay={300} duration={700}>
-              <div className="mt-8 bg-card border border-border rounded-2xl p-4 sm:p-5 shadow-xs grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 items-start hover:border-foreground/30 transition-all">
+              <div className="mt-8 bg-card border border-border rounded-2xl p-4 sm:p-5 shadow-xs grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 items-start hover:border-foreground/30 transition-all">
                 <div className="space-y-1.5 min-w-0">
                   <label id="home-sport-label" className="text-[11px] leading-4 font-bold text-foreground uppercase tracking-wider block">
                     Môn thể thao
@@ -330,8 +332,10 @@ export default function UserHomePage() {
                   controlClassName="bg-background text-xs font-medium h-10 rounded-xl border-border"
                   labelClassName="text-[11px] leading-4 font-bold text-foreground uppercase tracking-wider block"
                   city={selectedCity}
+                  district={selectedDistrict}
                   ward={selectedWard}
                   onCityChange={setSelectedCity}
+                  onDistrictChange={setSelectedDistrict}
                   onWardChange={setSelectedWard}
                 />
 

@@ -28,20 +28,35 @@ public sealed class MergeCourtUsageMySqlTests
     [MergeMySqlFact]
     public async Task UpgradePreservesLegacyOccupancyAndReadsAllSourcesFailClosed()
     {
-        var connection = Environment.GetEnvironmentVariable("SPORTHUB_MERGE_TEST_MYSQL")!;
-        Assert.StartsWith("sporthub_merge_verify_", new MySqlConnectionStringBuilder(connection).Database);
-        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseMySQL(connection).Options);
+        var target = new MySqlConnectionStringBuilder(Environment.GetEnvironmentVariable("SPORTHUB_MERGE_TEST_MYSQL"))
+        {
+            AllowUserVariables = true
+        };
+        Assert.StartsWith("sporthub_merge_verify_", target.Database);
+        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseMySQL(target.ConnectionString).Options);
         await db.GetService<IMigrator>().MigrateAsync("20261113094247_AddUc07MatchOccupancy");
-        var owner = new User { Username = "merge_owner", Email = "merge_owner@example.test" };
-        var sport = new Sport { Name = "Merge fixture" };
-        var venue = new Venue { Owner = owner, Name = "Merge fixture", Address = "Isolated test" };
-        var court = new Court { Venue = venue, Sport = sport, Name = "Merge court" };
-        db.Courts.Add(court);
-        await db.SaveChangesAsync();
-        var day = CourtUsageReader.LocalNow.Date.AddDays(2);
-        await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO matches (court_id, scheduled_start_at, scheduled_end_at) VALUES ({court.Id}, {day.AddHours(8)}, {day.AddHours(9)})");
+        // Seed with the old schema before the current entity model is available.
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO Users (Username, Email, PasswordHash, Status, CreatedAt)
+            VALUES ('merge_owner', 'merge_owner@example.test', 'fixture-only', {(int)UserStatus.Active}, UTC_TIMESTAMP());
+            INSERT INTO Sports (Name, Status, CreatedAt, DefaultMatchDurationMinutes)
+            VALUES ('Merge fixture', 'ACTIVE', UTC_TIMESTAMP(), 60);
+            INSERT INTO venues (owner_id, name, address)
+            SELECT Id, 'Merge fixture', 'Isolated test' FROM Users WHERE Username = 'merge_owner';
+            INSERT INTO courts (venue_id, sport_id, name)
+            SELECT venues.id, Sports.Id, 'Merge court' FROM venues CROSS JOIN Sports
+            WHERE venues.name = 'Merge fixture' AND Sports.Name = 'Merge fixture';
+            """);
+        var courtId = await db.Database.SqlQuery<int>($"SELECT id AS Value FROM courts WHERE name = {"Merge court"}").SingleAsync();
+        var day = DateTime.SpecifyKind(CourtUsageReader.LocalNow.Date.AddDays(2), DateTimeKind.Unspecified);
+        await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO matches (court_id, scheduled_start_at, scheduled_end_at) VALUES ({courtId}, {day.AddHours(8)}, {day.AddHours(9)})");
         await db.Database.MigrateAsync();
         Assert.False(db.Database.HasPendingModelChanges());
+        var court = await db.Courts.Include(item => item.Sport).Include(item => item.Venue).ThenInclude(item => item!.Owner)
+            .SingleAsync(item => item.Id == courtId);
+        var venue = court.Venue!;
+        var sport = court.Sport!;
+        var owner = venue.Owner!;
         var reader = new CourtUsageReader(db, NullLogger<CourtUsageReader>.Instance);
         var legacy = await reader.ReadAsync(court.Id, day, day.AddDays(1));
         Assert.True(legacy.IsKnown);
@@ -68,7 +83,7 @@ public sealed class MergeCourtUsageMySqlTests
         Assert.Single(all.Reservations, window => window.MatchId.HasValue);
         Assert.True(await reader.HasCourtHistoryAsync(court.Id));
 
-        owner.UserRoles.Add(new UserRole { Role = new Role { Name = "MERGE_SCHEDULER",
+        owner.UserRoles.Add(new UserRole { Role = new Role { Name = "ADMIN",
             RolePermissions = [new RolePermission { Permission = new Permission { Name = Permissions.ManageMatches } }] } });
         await db.SaveChangesAsync();
         var matchId = all.Reservations.Single(window => window.MatchId.HasValue).MatchId!.Value;
@@ -77,7 +92,10 @@ public sealed class MergeCourtUsageMySqlTests
         var scheduler = new TournamentBracketStore(db, usage: reader);
         Assert.Equal(200, (await scheduler.ScheduleMatchAsync(matchId, court.Id, day.AddHours(10), day.AddHours(11), owner.Id)).StatusCode);
         foreach (var hour in new[] { 8, 12, 14 })
-            Assert.Equal(409, (await scheduler.ScheduleMatchAsync(matchId, court.Id, day.AddHours(hour), day.AddHours(hour + 1), owner.Id)).StatusCode);
+        {
+            var overlap = await scheduler.ScheduleMatchAsync(matchId, court.Id, day.AddHours(hour), day.AddHours(hour + 1), owner.Id);
+            Assert.True(overlap.StatusCode == 409, $"Expected an occupancy conflict at {hour}:00, got {overlap.StatusCode}: {overlap.ErrorMessage}");
+        }
 
         await db.Database.ExecuteSqlRawAsync("RENAME TABLE booking_match_occupancy TO missing_occupancy_fixture");
         try

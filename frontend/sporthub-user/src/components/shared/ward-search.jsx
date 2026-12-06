@@ -15,8 +15,8 @@ export function WardSearch({ wards, disabled, loading, error, onSelect }) {
   }
 
   return <div className="space-y-1.5">
-    <Input type="search" autoComplete="off" aria-label="Tìm phường, xã hoặc đặc khu"
-      placeholder="Tìm phường, xã hoặc đặc khu…" value={search} disabled={disabled}
+    <Input type="search" autoComplete="off" aria-label="Tìm phường, xã"
+      placeholder="Tìm phường, xã…" value={search} disabled={disabled}
       onInput={event => setSearch(event.currentTarget.value)}
       onKeyDown={event => {
         if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;

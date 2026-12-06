@@ -16,67 +16,175 @@ namespace SportHub.API.Tests;
 
 public sealed class VenueGeocodingTests
 {
-    private const string Result = """{"features":[{"geometry":{"coordinates":[106.7012345,10.7761234]},"properties":{"name":"Venue street"}}]}""";
+    private const string Empty = """{"features":[]}""";
 
-    [Fact]
-    public void WardSearchSkipsSameStreetInAnotherWard()
+    [Theory]
+    [InlineData("206/12/5", "high", "matched", "rooftop", true, "exact", true)]
+    [InlineData("206/12/5", "exact", "matched", "point", false, "exact", false)]
+    [InlineData("206/12", "high", "matched", "rooftop", true, "street", false)]
+    [InlineData("206/12/6", "high", "matched", "rooftop", true, null, false)]
+    [InlineData("206/12/5", "", "", "", true, "address-suggestion", false)]
+    [InlineData("206/12/5", "high", "unmatched", "rooftop", true, "address-suggestion", false)]
+    [InlineData("206/12/5", "high", "matched", "interpolated", true, "address-suggestion", false)]
+    public async Task MapboxChecksWholeAlleyAndProviderMetadata(string number, string confidence, string numberMatch,
+        string accuracy, bool permanent, string? level, bool canSave)
     {
-        using var json = JsonDocument.Parse("""
-            {"features":[
-              {"geometry":{"coordinates":[107.0650780,10.6108380]},"properties":{"full_address":"Lã Xuân Oai, Mỹ Xuân, Phú Mỹ, Thành phố Hồ Chí Minh, Việt Nam"}},
-              {"geometry":{"coordinates":[106.78,10.84]},"properties":{"full_address":"40 Lã Xuân Oai, Tang Nhon Phu, Thành phố Hồ Chí Minh, Việt Nam"}}
-            ]}
-            """);
+        using var handler = new Handler((_, _) => Task.FromResult(Ok(Mapbox(number, confidence, numberMatch, accuracy))));
+        using var service = Service(handler, permanent, photon: false);
 
-        Assert.Equal(106.78m, VenueGeocoder.Parse(json.RootElement, "Phường Tăng Nhơn Phú")!.Longitude);
-        Assert.Null(VenueGeocoder.Parse(json.RootElement, "Phường Tân Mỹ"));
-    }
+        var result = await service.SearchAsync(Alley(), default);
 
-    [Fact]
-    public void MapboxLongitudeLatitudeIsMappedToVenueLatitudeLongitude()
-    {
-        using var json = JsonDocument.Parse(Result);
-        var result = VenueGeocoder.Parse(json.RootElement);
-        Assert.Equal(10.7761234m, result!.Latitude);
-        Assert.Equal(106.7012345m, result.Longitude);
+        Assert.Equal(level, result?.MatchLevel);
+        Assert.Equal(canSave, result?.CanSave ?? false);
+        if (result is not null)
+        {
+            Assert.Equal(10.76m, result.Latitude);
+            Assert.Equal(106.66m, result.Longitude);
+        }
+        var query = Uri.UnescapeDataString(handler.LastUri!.Query);
+        Assert.Contains("q=206/12/5 Đường số 20, Phường 3, Gò Vấp, TP.HCM, Vietnam", query);
+        Assert.Contains("country=vn&language=vi", query);
+        Assert.Equal(permanent, query.Contains("permanent=true"));
     }
 
     [Theory]
-    [InlineData("{}")]
-    [InlineData("null")]
-    [InlineData("{\"features\":[null]}")]
-    [InlineData("{\"features\":[{\"geometry\":{\"coordinates\":[181,0]}}]}")]
-    [InlineData("{\"features\":[{\"geometry\":{\"coordinates\":[106,91]}}]}")]
-    [InlineData("{\"features\":[{\"geometry\":{\"coordinates\":[\"106\",10]}}]}")]
-    public void InvalidCoordinatesOrProviderDataAreRejected(string body)
+    [InlineData(true, 1)]
+    [InlineData(false, 2)]
+    public async Task OnlyVerifiedPermanentResultsAreCached(bool permanent, int calls)
     {
-        using var json = JsonDocument.Parse(body);
-        Assert.Throws<JsonException>(() => VenueGeocoder.Parse(json.RootElement));
+        using var handler = new Handler((_, _) => Task.FromResult(Ok(Mapbox())));
+        using var service = Service(handler, permanent);
+        Assert.Equal(await service.SearchAsync(Alley(), default), await service.SearchAsync(Alley(), default));
+        Assert.Equal(calls, handler.Calls);
     }
 
     [Fact]
-    public async Task SearchesAreCachedCountryRestrictedAndThrottled()
+    public async Task EmptyResponsesUseTheBoundedFallbackAndStayNull()
     {
-        using var handler = new Handler(Result);
-        using var service = new VenueGeocoder(new Factory(handler), new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Mapbox:AccessToken"] = "test-token" }).Build());
-        var first = await service.SearchAsync("123 Street, Vietnam", default);
-        Assert.Equal(first, await service.SearchAsync("123 STREET, VIETNAM", default));
-        Assert.Equal(1, handler.Calls);
-        Assert.Contains("country=vn", handler.LastUri!.Query);
-        Assert.Equal("api.mapbox.com", handler.LastUri.Host);
-        await Assert.ThrowsAsync<VenueGeocoderBusyException>(() => service.SearchAsync("Other street", default));
+        using var handler = new Handler((_, _) => Task.FromResult(Ok(Empty)));
+        using var service = Service(handler);
+        Assert.Null(await service.SearchAsync(Alley(), default));
+        Assert.Null(await service.SearchAsync(Alley(), default));
+        Assert.Equal(2, handler.Calls);
+        Assert.Equal("photon.komoot.io", handler.LastUri!.Host);
+        Assert.DoesNotContain("test-token", handler.LastUri.Query);
+    }
+
+    [Fact]
+    public async Task PhotonReturnsAQualifiedAddressSuggestionWithoutPersistence()
+    {
+        const string photon = """
+            {"features":[{"geometry":{"coordinates":[106.66,10.76]},"properties":{
+                "housenumber":"206/12/5","street":"Đường số 20","district":"Gò Vấp","city":"Hồ Chí Minh"}}]}
+            """;
+        using var handler = new Handler((request, _) => Task.FromResult(Ok(request.RequestUri!.Host == "api.mapbox.com" ? Empty : photon)));
+        using var service = Service(handler);
+        var result = await service.SearchAsync(Alley(), default);
+        Assert.Equal("photon", result!.Provider);
+        Assert.Equal("address-suggestion", result.MatchLevel);
+        Assert.False(result.CanSave);
+    }
+
+    [Theory]
+    [InlineData("mapbox")]
+    [InlineData("photon")]
+    public async Task UpstreamRateLimitStopsFallbackAndPassesRetryAfterToController(string provider)
+    {
+        using var handler = new Handler((request, _) =>
+        {
+            if ((request.RequestUri!.Host == "api.mapbox.com") != (provider == "mapbox"))
+                return Task.FromResult(Ok(Empty));
+            var limited = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+            limited.Headers.RetryAfter = new(System.TimeSpan.FromSeconds(13));
+            return Task.FromResult(limited);
+        });
+        using var service = Service(handler);
+        var controller = Controller(service, "OWNER");
+        var result = Assert.IsType<ObjectResult>(await controller.Search(Alley(), default));
+        Assert.Equal(429, result.StatusCode);
+        Assert.Equal("13", controller.Response.Headers.RetryAfter.ToString());
+        Assert.Contains(provider, JsonSerializer.Serialize(result.Value));
+        Assert.Equal(provider == "mapbox" ? 1 : 2, handler.Calls);
+        var second = await Assert.ThrowsAsync<VenueGeocoderBusyException>(() => service.SearchAsync(Alley(), default));
+        Assert.Equal(provider, second.SourceCode);
+        Assert.Equal(provider == "mapbox" ? 1 : 3, handler.Calls);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task IdenticalLookupsShareOneRequestAndOnlyCancelWhenAllWaitersLeave(bool cancelBoth)
+    {
+        var entered = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var handler = new Handler(async (_, token) =>
+        {
+            entered.SetResult(token);
+            await release.Task.WaitAsync(token);
+            return Ok(Mapbox());
+        });
+        using var service = Service(handler);
+        using var firstCancel = new CancellationTokenSource();
+        using var secondCancel = new CancellationTokenSource();
+        var first = service.SearchAsync(Alley(), firstCancel.Token);
+        var token = await entered.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        var second = service.SearchAsync(Alley(), secondCancel.Token);
+        firstCancel.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
+        Assert.False(token.IsCancellationRequested);
+        if (cancelBoth)
+        {
+            secondCancel.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => second);
+            Assert.True(token.IsCancellationRequested);
+        }
+        else
+        {
+            release.SetResult();
+            Assert.Equal("exact", (await second)!.MatchLevel);
+        }
         Assert.Equal(1, handler.Calls);
     }
 
     [Fact]
-    public async Task EmptyResultsRemainNullAndAreCached()
+    public async Task InvalidProviderCoordinatesReturnUnavailable()
     {
-        using var handler = new Handler("{\"features\":[]}");
-        using var service = new VenueGeocoder(new Factory(handler), new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Mapbox:AccessToken"] = "test-token" }).Build());
-        Assert.Null(await service.SearchAsync("Unknown street", default));
-        Assert.Null(await service.SearchAsync("Unknown street", default));
-        Assert.Equal(1, handler.Calls);
+        using var handler = new Handler((_, _) => Task.FromResult(Ok(Mapbox().Replace("106.66", "181"))));
+        using var service = Service(handler);
+        var response = Assert.IsType<ObjectResult>(await Controller(service, "OWNER").Search(Alley(), default));
+        Assert.Equal(503, response.StatusCode);
     }
+
+    private static VenueGeocodeRequest Alley() => new()
+    {
+        Street = " 206/12/5 Đường số 20 ", Ward = "Phường 3", District = "Gò Vấp", City = "TP.HCM"
+    };
+
+    private static string Mapbox(string number = "206/12/5", string confidence = "high",
+        string numberMatch = "matched", string accuracy = "rooftop") => JsonSerializer.Serialize(new
+    {
+        features = new[] { new
+        {
+            geometry = new { coordinates = new[] { 106.66m, 10.76m } },
+            properties = new
+            {
+                feature_type = "address",
+                full_address = $"{number} Đường số 20, Phường 3, Quận Gò Vấp, Hồ Chí Minh, Việt Nam",
+                match_code = new { confidence, address_number = numberMatch, street = "matched" },
+                coordinates = new { accuracy }
+            }
+        } }
+    });
+
+    private static HttpResponseMessage Ok(string body) => new(HttpStatusCode.OK) { Content = new StringContent(body) };
+
+    private static VenueGeocoder Service(Handler handler, bool permanent = false, bool photon = true) =>
+        new(new Factory(handler), new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["MAPBOX_ACCESS_TOKEN"] = "test-token",
+            ["Mapbox:PermanentGeocoding"] = permanent.ToString(),
+            ["VenueGeocoding:PhotonEnabled"] = photon.ToString()
+        }).Build());
 
     [Fact]
     public void AddressValidationRequiresEnoughData()
@@ -131,20 +239,22 @@ public sealed class VenueGeocodingTests
     };
     private sealed class Fake(Func<Task<VenueGeocodeLocation?>> search) : IVenueGeocoder
     {
-        public Task<VenueGeocodeLocation?> SearchAsync(string query, CancellationToken cancellationToken, string? ward = null) => search();
+        public Task<VenueGeocodeLocation?> SearchAsync(VenueGeocodeRequest address, CancellationToken cancellationToken) => search();
     }
     private sealed class Factory(HttpMessageHandler handler) : IHttpClientFactory
     {
         public HttpClient CreateClient(string name) => new(handler, false);
     }
-    private sealed class Handler(string body) : HttpMessageHandler
+    private sealed class Handler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send) : HttpMessageHandler
     {
         public int Calls { get; private set; }
         public Uri? LastUri { get; private set; }
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            Calls++; LastUri = request.RequestUri;
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) });
+            Calls++;
+            LastUri = request.RequestUri;
+            return send(request, cancellationToken);
         }
     }
 }

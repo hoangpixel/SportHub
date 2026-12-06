@@ -16,7 +16,7 @@ import { Switch } from '@/components/ui/switch';
 import { StatusBadge, Stars, courtStatusMeta, venueStatusMeta, FormModal } from '@/components/shared';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { CourtConfiguration } from '@/admin/components/schedule/court-configuration';
-import { VenueStaffManager, CourtOperations, CourtStatusControl } from '@/admin/components/venue-operations';
+import { VenueStaffManager, CourtOperations } from '@/admin/components/venue-operations';
 import { apiTime, timeText, formatVND, getManagedVenue, getAssignedVenues, getAssignedCourts, getAssignedCourtPrices, getTimeSlots, deleteCourt, updateVenue, getOwnerCourts, createCourt, updateCourt, getSports, getCourtPrices, apiError, getDefaultVenueImage, getDefaultCourtImage, getAllFacilitiesCatalog, addCustomFacilityToCatalog, removeCustomFacilityFromCatalog, syncVenueFacilitiesFromDescription, packVenueDescriptionWithFacilities, cleanVenueDescription, updateVenueSafe } from '@/services/venueService';
 import { cn } from '@/services/utils';
 import { showToast, confirmDeleteAlert } from '@/services/toast';
@@ -159,7 +159,8 @@ export default function VenueDetailPage() {
     const venueFields = [
         { name: 'name', label: 'Tên cơ sở', required: true },
         { name: 'province', label: 'Tỉnh / Thành phố', type: 'province', required: true },
-        { name: 'ward', label: 'Phường / Xã / Đặc khu', type: 'ward', required: true },
+        { name: 'district', label: 'Quận / Huyện', type: 'district', required: true },
+        { name: 'ward', label: 'Phường / Xã', type: 'ward', required: true },
         { name: 'address', label: 'Số nhà, Tên đường', required: true },
         { name: 'location', label: 'Vị trí trên bản đồ', type: 'venue-location' },
         { name: 'phone', label: 'Số điện thoại', required: true },
@@ -514,8 +515,6 @@ export default function VenueDetailPage() {
                                                     <TableCell className="text-right font-mono text-xs font-semibold">{formatVND(c.peakPrice)}</TableCell>
                                                     <TableCell>
                                                         <StatusBadge tone={cMeta.tone}>{cMeta.label}</StatusBadge>
-                                                        {canOperateCourts && <CourtStatusControl key={String(c.status)} court={c}
-                                                            venueActive={venue.isActive} onSaved={() => reloadData({ background: true })} />}
                                                     </TableCell>
                                                     <TableCell className="text-right">
                                                         <div className="flex items-center justify-end gap-1">

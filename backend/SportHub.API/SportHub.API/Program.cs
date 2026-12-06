@@ -81,7 +81,7 @@ builder.Services.AddHealthChecks();
 builder.Services.AddHttpClient("VenueGeocoding", client => {
     client.Timeout = TimeSpan.FromSeconds(8);
     client.DefaultRequestHeaders.UserAgent.ParseAdd("SportHub/1.0 (venue-location)");
-});
+}).RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddSingleton<IVenueGeocoder, VenueGeocoder>();
 builder.Services.AddScoped<ApiExceptionFilter>();
 builder.Services.AddScoped<CurrentAccountJwtEvents>();
@@ -164,7 +164,7 @@ builder.Services.AddCors(options =>
     {
         var origins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ??
             (builder.Environment.IsDevelopment() ? new[] { "http://localhost:5173" } : Array.Empty<string>());
-        if (origins.Length > 0) policy.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod();
+        if (origins.Length > 0) policy.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod().WithExposedHeaders("Retry-After");
     });
 });
 

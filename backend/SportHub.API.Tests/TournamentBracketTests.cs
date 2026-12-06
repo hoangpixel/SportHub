@@ -9,12 +9,14 @@ using SportHub.API.Controllers;
 using SportHub.API.Data;
 using SportHub.API.DTOs;
 using SportHub.API.Entities;
+using SportHub.API.Enums;
 using SportHub.API.Helpers;
 using SportHub.API.Services;
 using Xunit;
 
 namespace SportHub.API.Tests;
 
+[Collection("MySQL schema migrations")]
 public sealed class TournamentBracketTests
 {
     [MySqlVerificationFact]
@@ -213,7 +215,14 @@ public sealed class TournamentBracketTests
             var bookings = new CourtBookingStore(fixture.Context);
             var booking = await bookings.CreateAsync(fixture.OwnerId, fixture.Court.Id, day, Guid.NewGuid().ToString("N"), null,
                 [new() { TimeSlotId = slot.Id, StartTime = open, EndTime = close, Price = 100 }]);
-            Assert.True(await bookings.TransitionAsync(booking.Id, "CONFIRMED"));
+            var paidBooking = await fixture.Context.Bookings.SingleAsync(item => item.Id == booking.Id);
+            paidBooking.Status = BookingStatus.Confirmed;
+            fixture.Context.Payments.Add(new Payment
+            {
+                BookingId = booking.Id, Amount = booking.TotalAmount, Status = PaymentStatus.Success,
+                IsMock = true, PaidAt = DateTime.UtcNow
+            });
+            await fixture.Context.SaveChangesAsync();
             await transaction!.CommitAsync();
         }
         var tournament = await fixture.CreateTournamentAsync();

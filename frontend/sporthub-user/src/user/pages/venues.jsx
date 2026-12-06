@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { apiError, getVenues, getCourts, getSports, formatVND, formatVenueTime, formatCourtType, getDefaultVenueImage, getDefaultCourtImage, getVenueActiveFacilityNames, cleanVenueDescription } from '@/services/venueService';
 import { cn } from '@/services/utils';
 import AddressFilters from '@/components/shared/AddressFilters';
-import { getWard, sameLocation } from '@/services/venue-location';
+import { getDistrict, getWard, sameLocation } from '@/services/venue-location';
 import { ScrollReveal } from '@/components/shared/ScrollReveal';
 import { VenueAreaMap } from '../components/venue-area-map';
 import { VenueRating } from '@/components/shared/venue-rating';
@@ -29,6 +29,7 @@ export default function UserVenuesPage() {
   const [search, setSearch] = useState('');
   const [selectedSport, setSelectedSport] = useState(initialSport);
   const [selectedCity, setSelectedCity] = useState(() => searchParams.get('city') || 'all');
+  const [selectedDistrict, setSelectedDistrict] = useState(() => searchParams.get('district') || 'all');
   const [selectedWard, setSelectedWard] = useState(() => searchParams.get('ward') || 'all');
   const [sortBy, setSortBy] = useState('name');
   const [viewMode, setViewMode] = useState('venue'); // 'venue' | 'court'
@@ -126,6 +127,7 @@ export default function UserVenuesPage() {
   const matchesLocation = (venue) =>
     venue &&
     (selectedCity === 'all' || sameLocation(venue.city || venue.province, selectedCity)) &&
+    (selectedDistrict === 'all' || sameLocation(getDistrict(venue), selectedDistrict)) &&
     (selectedWard === 'all' || sameLocation(getWard(venue), selectedWard));
 
   const matchesSearch = (venue, courtName = '') =>
@@ -179,12 +181,13 @@ export default function UserVenuesPage() {
   filteredCourts.sort(compare);
   const totalPages = Math.max(1, Math.ceil((viewMode === 'venue' ? filteredVenues.length : filteredCourts.length) / 12));
   const currentPage = Math.min(page, totalPages);
-  useEffect(() => setPage(1), [search, selectedSport, selectedCity, selectedWard, sortBy, viewMode, nearby]);
+  useEffect(() => setPage(1), [search, selectedSport, selectedCity, selectedDistrict, selectedWard, sortBy, viewMode, nearby]);
 
   const resetFilters = () => {
     setSearch('');
     setSelectedSport('all');
     setSelectedCity('all');
+    setSelectedDistrict('all');
     setSelectedWard('all');
     setNearby(false);
   };
@@ -271,13 +274,12 @@ export default function UserVenuesPage() {
 
                   <AddressFilters
                     city={selectedCity}
+                    district={selectedDistrict}
                     ward={selectedWard}
                     onCityChange={setSelectedCity}
+                    onDistrictChange={setSelectedDistrict}
                     onWardChange={setSelectedWard}
                   />
-                  <p className="text-[11px] text-muted-foreground">
-                    Địa chỉ toàn quốc · Tỉnh/thành và phường/xã theo địa giới hiện hành.
-                  </p>
 
                   {/* Môn thể thao (Radio list) */}
                   <div className="space-y-3 pt-3 border-t border-border">
@@ -337,7 +339,7 @@ export default function UserVenuesPage() {
           <div className="lg:col-span-3 space-y-6">
             <VenueAreaMap venues={venuesList} loading={isLoading} error={loadError}
               nearby={nearby} onNearbyChange={setNearby}
-              area={{ city: selectedCity, ward: selectedWard }} />
+              area={{ city: selectedCity, district: selectedDistrict, ward: selectedWard }} />
             <ScrollReveal animation="fade-up" duration={500}>
               <div className="flex items-center justify-between text-xs text-muted-foreground">
                 <span className="font-semibold text-foreground">

@@ -1,4 +1,5 @@
 import { venueMapMarkers } from './venue-map.mjs';
+import { getDistrict, getWard, sameLocation } from './venue-location.js';
 
 const normalize = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
   .replace(/[đĐ]/g, 'd').toLowerCase().trim();
@@ -19,9 +20,9 @@ export function publicVenueAreas(venues) {
 
 export function filterPublicVenueArea(venues, area = {}) {
   return venues.filter(venue => venue.isActive === true
-    && (unrestricted(area.city) || normalize(venue.city) === normalize(area.city))
-    && (unrestricted(area.district) || normalize(venue.district) === normalize(area.district))
-    && (unrestricted(area.ward) || normalize(venue.ward) === normalize(area.ward)));
+    && (unrestricted(area.city) || sameLocation(venue.city, area.city))
+    && (unrestricted(area.district) || sameLocation(getDistrict(venue), area.district))
+    && (unrestricted(area.ward) || sameLocation(getWard(venue), area.ward)));
 }
 
 export function publicVenueMapData(venues, area = {}) {

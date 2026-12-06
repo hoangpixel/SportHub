@@ -1,5 +1,7 @@
 import { VenueLocationPanel } from '@/components/shared/venue-location-panel';
+import { venuePinAddressChanged } from '@/services/venue-location-search.mjs';
 import { useAddressData } from '@/components/shared/AddressFilters';
+import { sameLocation } from '@/services/venue-location';
 import { WardSearch } from '@/components/shared/ward-search';
 import { showToast } from '@/services/toast';
 import React, { useState, useEffect } from 'react';
@@ -21,12 +23,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { getCurrentVietnamProvinces, getCurrentVietnamWards } from '@/services/vietnam-address';
+import { getVietnamProvinces, getVietnamWards } from '@/services/vietnam-address';
 import { uploadImage, apiError, getDefaultSportImage } from '@/services/venueService';
 
 /**
  * Reusable Form Modal for Add and Edit operations across all entities (Venue, Court, User, Sport...)
- * Supports the current Vietnam province and ward address API.
+ * Supports province, district and ward address selection.
  */
 export const FormModal = ({
   isOpen,
@@ -48,9 +50,11 @@ export const FormModal = ({
   const [manualAddress, setManualAddress] = useState(false);
   const [uploadingField, setUploadingField] = useState(null);
   const hasAddressFields = fields.some(field => field.type === 'province');
-  const selectedProvince = provinces.find(province => province.name === formData.province);
+  const selectedProvince = provinces.find(province => sameLocation(province.name, formData.province));
+  const districts = selectedProvince?.districts || [];
+  const selectedDistrict = districts.find(district => sameLocation(district.name, formData.district));
   const wardOptionsEnabled = isOpen && !manualAddress && fields.some(field => field.type === 'ward');
-  const wards = useAddressData(getCurrentVietnamWards, wardOptionsEnabled ? selectedProvince?.code ?? null : null);
+  const wards = useAddressData(getVietnamWards, wardOptionsEnabled ? selectedDistrict?.code ?? null : null);
 
   const isEditMode = Boolean(initialValues && initialValues.id);
   const modalHeading = isEditMode ? (title.startsWith('Chỉnh sửa') || title.startsWith('Sửa') ? title : `Chỉnh sửa ${title}`) : (title.startsWith('Thêm') ? title : `Thêm mới ${title}`);
@@ -61,7 +65,7 @@ export const FormModal = ({
     if (isOpen && hasAddressFields && provinces.length === 0) {
       setLoadingAddress(true);
       setAddressError('');
-      getCurrentVietnamProvinces()
+      getVietnamProvinces()
         .then((data) => {
           if (isMounted) {
             setProvinces(data);
@@ -99,8 +103,14 @@ export const FormModal = ({
   const handleChange = (name, value) => {
     setFormData((prev) => {
       const nextData = { ...prev, [name]: value };
-      if (prev[name] !== value && name === 'province') nextData.ward = '';
-      if (prev[name] !== value && ['province', 'ward'].includes(name)) nextData.district = '';
+      if (prev[name] !== value && !manualAddress) {
+        if (name === 'province') nextData.district = '';
+        if (name === 'province' || name === 'district') nextData.ward = '';
+      }
+      if (venuePinAddressChanged(prev, nextData)) {
+        nextData.latitude = null;
+        nextData.longitude = null;
+      }
       return nextData;
     });
 
@@ -111,13 +121,20 @@ export const FormModal = ({
 
   const validate = () => {
     const newErrors = {};
+    const savedAddress = isEditMode && ['province', 'district', 'ward', 'address']
+      .every(name => (formData[name] || '') === (initialValues[name] || ''));
     fields.forEach((field) => {
+      if (savedAddress && field.type === 'district') return;
       if (field.required && (!formData[field.name] || String(formData[field.name]).trim() === '')) {
         newErrors[field.name] = `${field.label} không được để trống`;
       }
     });
     if (hasAddressFields && !manualAddress) {
-      if (loadingAddress || addressError || !selectedProvince) newErrors.province = 'Chọn tỉnh/thành hợp lệ hoặc chuyển sang nhập tay.';
+      if (!savedAddress && !selectedDistrict) newErrors.district = 'Chọn quận/huyện hợp lệ hoặc chuyển sang nhập tay.';
+      if (!savedAddress && selectedDistrict && fields.some(field => field.type === 'ward')
+        && (wards.loading || wards.error || !wards.data.some(ward => sameLocation(ward.name, formData.ward))))
+        newErrors.ward = 'Chọn phường/xã hợp lệ hoặc chuyển sang nhập tay.';
+      if (loadingAddress || addressError || (!savedAddress && !selectedProvince)) newErrors.province = 'Chọn tỉnh/thành hợp lệ hoặc chuyển sang nhập tay.';
     }
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -137,6 +154,10 @@ export const FormModal = ({
     if (field.name === 'province' || field.type === 'province') {
       const options = provinces.map((p) => ({ value: p.name, label: p.name, code: p.code }));
       return valueOptions(options, formData[field.name]);
+    }
+
+    if (field.type === 'district') {
+      return valueOptions(districts.map(district => ({ value: district.name, label: district.name })), formData[field.name]);
     }
 
     if (field.type === 'ward') {
@@ -172,13 +193,14 @@ export const FormModal = ({
             <Button type="button" variant="outline" onClick={() => setManualAddress(value => !value)}>
               {manualAddress ? 'Dùng danh mục địa chỉ' : 'Nhập địa chỉ thủ công'}
             </Button>
-            {manualAddress && <p role="status">Đang nhập tay. Vui lòng kiểm tra tỉnh/thành phố và phường/xã/đặc khu.</p>}
+            {manualAddress && <p role="status">Đang nhập tay. Vui lòng kiểm tra tỉnh/thành phố, quận/huyện và phường/xã.</p>}
           </div>}
           {fields.map((field) => {
             const value = formData[field.name] !== undefined && formData[field.name] !== null ? String(formData[field.name]) : '';
             const errorMsg = errors[field.name];
             const isWard = field.type === 'ward';
-            const addressField = isWard || field.type === 'province';
+            const isDistrict = field.type === 'district';
+            const addressField = isWard || isDistrict || field.type === 'province';
             const isSelectType = !(manualAddress && addressField) && (field.type === 'select' || addressField);
             const currentOptions = isSelectType ? getFieldOptions(field) : [];
             const selectedOpt = currentOptions.find((opt) => String(opt.value) === String(value));
@@ -207,16 +229,16 @@ export const FormModal = ({
                   />
                 ) : isSelectType ? (
                   <>
-                  {isWard && <WardSearch key={formData.province} wards={wards.data}
-                    disabled={!selectedProvince} loading={wards.loading} error={wards.error}
+                  {isWard && <WardSearch key={selectedDistrict?.code} wards={wards.data}
+                    disabled={!selectedDistrict} loading={wards.loading} error={wards.error}
                     onSelect={name => handleChange(field.name, name)} />}
                   <Select
                     value={String(value)}
                     onValueChange={(val) => handleChange(field.name, val)}
-                    disabled={isWard ? !selectedProvince || wards.loading || wards.error : loadingAddress && addressField}
+                    disabled={isWard ? !selectedDistrict || wards.loading || wards.error : isDistrict ? !selectedProvince : loadingAddress && addressField}
                   >
                     <SelectTrigger id={field.name} className="w-full">
-                      <SelectValue placeholder={isWard && !selectedProvince ? 'Chọn tỉnh/thành phố trước' : field.placeholder || `Chọn ${field.label.toLowerCase()}...`}>
+                      <SelectValue placeholder={isWard && !selectedDistrict ? 'Chọn quận/huyện trước' : isDistrict && !selectedProvince ? 'Chọn tỉnh/thành phố trước' : field.placeholder || `Chọn ${field.label.toLowerCase()}...`}>
                         {selectedOpt ? selectedOpt.label : undefined}
                       </SelectValue>
                     </SelectTrigger>

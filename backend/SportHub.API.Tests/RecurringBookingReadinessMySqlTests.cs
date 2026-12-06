@@ -33,9 +33,12 @@ public sealed class RecurringBookingReadinessMySqlTests
     [RecurringBookingMySqlFact]
     public async Task FourWeeklyReadsExposeThirdBookingOrMatchWithoutPartialWritesAndPrivateStillReplays()
     {
-        var connection = Environment.GetEnvironmentVariable("SPORTHUB_RECURRING_TEST_MYSQL")!;
-        Assert.StartsWith("sporthub_recurring_verify_", new MySqlConnectionStringBuilder(connection).Database);
-        await using var context = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseMySQL(connection).Options);
+        var target = new MySqlConnectionStringBuilder(Environment.GetEnvironmentVariable("SPORTHUB_RECURRING_TEST_MYSQL"))
+        {
+            AllowUserVariables = true
+        };
+        Assert.StartsWith("sporthub_recurring_verify_", target.Database);
+        await using var context = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseMySQL(target.ConnectionString).Options);
         await context.Database.MigrateAsync();
         await PermissionSeeder.SeedAsync(context, await RoleSeeder.SeedAsync(context));
         var customer = new User { Username = "weekly_customer", Email = "weekly_customer@example.test", Profile = new() { Phone = "0901234567" } };

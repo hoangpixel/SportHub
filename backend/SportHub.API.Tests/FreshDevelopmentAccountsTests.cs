@@ -155,7 +155,7 @@ public sealed class FreshDevelopmentAccountsTests
     [Fact]
     public void FreshnessRequiresEveryBusinessTableIncludingSupplementalTablesToBeEmpty()
     {
-        var tables = Tables(); Assert.Equal(60, tables.Length);
+        var tables = Tables(); Assert.Equal(75, tables.Length);
         Assert.DoesNotContain(tables, string.IsNullOrWhiteSpace);
         var counts = tables.Except(["Roles", "Permissions", "RolePermissions", "__EFMigrationsHistory"], StringComparer.OrdinalIgnoreCase)
             .ToDictionary(t => t, _ => 0L, StringComparer.OrdinalIgnoreCase);
@@ -173,12 +173,18 @@ public sealed class FreshDevelopmentAccountsTests
     [Fact]
     public void OwnerContractTablesExactlyMatchTheActualMigrationAndMustAllBePresent()
     {
-        var created = new SportHub.API.Migrations.AddOwnerContracts().UpOperations
+        var created = new Microsoft.EntityFrameworkCore.Migrations.Migration[]
+            {
+                new SportHub.API.Migrations.AddOwnerContracts(),
+                new SportHub.API.Migrations.AddContractReceivingAccounts(),
+                new SportHub.API.Migrations.AddPlatformInvoiceQrRecipients()
+            }
+            .SelectMany(migration => migration.UpOperations)
             .OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>()
             .SelectMany(o => System.Text.RegularExpressions.Regex.Matches(o.Sql, @"(?i)\bCREATE\s+TABLE\s+([A-Za-z0-9_]+)")
                 .Cast<System.Text.RegularExpressions.Match>().Select(m => m.Groups[1].Value))
             .Order(StringComparer.Ordinal).ToArray();
-        Assert.Equal(new[] { "owner_platform_contracts", "owner_staff_contracts", "platform_invoices",
+        Assert.Equal(new[] { "contract_receiving_accounts", "owner_platform_contracts", "owner_staff_contracts", "platform_invoice_qr_recipients", "platform_invoices",
             "platform_payments", "platform_plans", "staff_payroll_periods", "staff_salary_payments" }, created);
         var tables = Tables();
         foreach (var table in created)

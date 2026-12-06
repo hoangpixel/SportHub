@@ -32,19 +32,25 @@ public sealed class SupportPermissionCatalogTests
     public void OriginalPermissionCodesAndRoleDefaultsMatchBaselinePlusExplicitGrants()
     {
         // Baseline fingerprints from approved commit 8e602a2; no Git/process/config reads in tests.
-        var oldCodes = Permissions.All.Except(new[] { Permissions.ViewGeneralSupport, Permissions.ManageGeneralSupport, Permissions.DeleteTournaments }).Order(StringComparer.Ordinal).ToArray();
+        var oldCodes = Permissions.All.Except(new[] { Permissions.ViewGeneralSupport, Permissions.ManageGeneralSupport, Permissions.DeleteTournaments, Permissions.ManageOpenPlayParticipants }).Order(StringComparer.Ordinal).ToArray();
         Assert.Equal(43, oldCodes.Length);
         Assert.Equal("E35345170D73140FA4DC39E6E843AA21BAFB582582624D5F760B5B08E762D52B", Hash(string.Join('\n', oldCodes)));
         // Pin the original defaults while separately requiring develop's explicit ADMIN=All policy.
         Assert.Equal(Permissions.All.Order(), DefaultRolePermissions.Matrix["ADMIN"].Order());
-        Assert.Contains(Permissions.ManageTournaments, DefaultRolePermissions.Matrix["OWNER"]);
-        var additions = new[] { Permissions.ViewGeneralSupport, Permissions.ManageGeneralSupport, Permissions.DeleteTournaments, Permissions.ManageRankSeasons, Permissions.FinalizeRankSeasons };
+        var ownerAdditions = new[] { Permissions.ManageTournaments, Permissions.ManageBookings,
+            Permissions.ManageOpenPlayParticipants, Permissions.ModerateReviews };
+        Assert.All(ownerAdditions, permission => Assert.Contains(permission, DefaultRolePermissions.Matrix["OWNER"]));
+        var additions = new[] { Permissions.ViewGeneralSupport, Permissions.ManageGeneralSupport, Permissions.DeleteTournaments, Permissions.ManageRankSeasons, Permissions.FinalizeRankSeasons, Permissions.ManageOpenPlayParticipants };
+        foreach (var role in new[] { "ADMIN", "OWNER", "STAFF" })
+            Assert.Contains(Permissions.ManageOpenPlayParticipants, DefaultRolePermissions.Matrix[role]);
+        Assert.DoesNotContain(Permissions.ManageOpenPlayParticipants, DefaultRolePermissions.Matrix["USER"]);
         var defaults = DefaultRolePermissions.Matrix.Select(kv =>
         {
             var baseline = kv.Key switch
             {
                 "ADMIN" => kv.Value.Except(additions),
-                "OWNER" => kv.Value.Where(permission => permission != Permissions.ManageTournaments),
+                "OWNER" => kv.Value.Except(ownerAdditions),
+                "STAFF" => kv.Value.Except([Permissions.ManageOpenPlayParticipants]),
                 _ => kv.Value
             };
             return kv.Key + ":" + string.Join(',', baseline.Order(StringComparer.Ordinal));

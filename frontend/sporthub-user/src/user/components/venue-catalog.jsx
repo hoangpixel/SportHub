@@ -11,7 +11,7 @@ import { isAuthenticated } from '@/services/authz';
 import { VenueAreaMap } from './venue-area-map';
 import AddressFilters from '@/components/shared/AddressFilters';
 
-const emptyFilters = { keyword: '', sportId: '', city: 'all', ward: 'all', courtType: '', minCapacity: '', minPrice: '', maxPrice: '', date: '', startTime: '', endTime: '', onlyAvailable: false, sortBy: 'name' };
+const emptyFilters = { keyword: '', sportId: '', city: 'all', district: 'all', ward: 'all', courtType: '', minCapacity: '', minPrice: '', maxPrice: '', date: '', startTime: '', endTime: '', onlyAvailable: false, sortBy: 'name' };
 const pageSize = 12;
 const days = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'];
 const address = venue => [venue.address || venue.venueAddress, venue.ward, venue.district, venue.city].filter(Boolean).join(', ');
@@ -23,7 +23,7 @@ function Photo({ src, name }) {
 
 export function VenueCatalog() {
   const [searchParams] = useSearchParams();
-  const initial = { ...emptyFilters, city: searchParams.get('city') || 'all', ward: searchParams.get('ward') || 'all', sportId: /^\d+$/.test(searchParams.get('sport') || '') ? searchParams.get('sport') : '' };
+  const initial = { ...emptyFilters, city: searchParams.get('city') || 'all', district: searchParams.get('district') || 'all', ward: searchParams.get('ward') || 'all', sportId: /^\d+$/.test(searchParams.get('sport') || '') ? searchParams.get('sport') : '' };
   const [draft, setDraft] = useState(initial);
   const [filters, setFilters] = useState(initial);
   const [view, setView] = useState('court');
@@ -33,18 +33,18 @@ export function VenueCatalog() {
   const resource = useRemote(async () => {
     const params = Object.fromEntries(Object.entries(filters).filter(([, value]) => value !== '' && value !== false && value !== 'all'));
     if (view === 'court') return getCourts({ ...params, pageNumber: page, pageSize });
-    const venues = await getVenues({ keyword: filters.keyword, city: filters.city === 'all' ? '' : filters.city, ward: filters.ward === 'all' ? '' : filters.ward });
+    const venues = await getVenues({ keyword: filters.keyword, city: params.city, district: params.district, ward: filters.ward === 'all' ? '' : filters.ward });
     return { items: venues.slice((page - 1) * pageSize, page * pageSize), totalItems: venues.length, totalPages: Math.ceil(venues.length / pageSize) };
   }, [filters, view, page]);
   const change = (key, value) => setDraft(current => ({ ...current, [key]: value }));
   return <main className="mx-auto max-w-7xl px-4 py-8 space-y-6">
     <header className="flex flex-wrap items-end justify-between gap-4 border-b pb-6"><div><p className="text-xs uppercase tracking-widest text-muted-foreground">Khám phá SportHub</p><h1 className="text-3xl font-bold mt-2">Tìm sân cho trận đấu tiếp theo</h1><p className="text-muted-foreground mt-2">Tra cứu địa chỉ, lịch hoạt động và giá từ hệ thống.</p></div><div className="flex gap-2">{[['court', 'Sân thể thao'], ['venue', 'Cơ sở']].map(([key, label]) => <Button key={key} variant={view === key ? 'default' : 'outline'} onClick={() => { setView(key); setPage(1); }}>{label}</Button>)}</div></header>
     <VenueAreaMap venues={mapVenues.data || []} loading={mapVenues.loading} error={mapVenues.error}
-      area={{ city: filters.city, ward: filters.ward }} />
+      area={{ city: filters.city, district: filters.district, ward: filters.ward }} />
     <Card><CardContent className="p-5"><form onSubmit={event => { event.preventDefault(); setPage(1); setFilters({ ...draft }); }} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
       <Field label="Tên hoặc địa chỉ" value={draft.keyword} onChange={value => change('keyword', value)} />
-      <AddressFilters city={draft.city} ward={draft.ward}
-        onCityChange={value => setDraft(current => ({ ...current, city: value, ward: 'all' }))}
+      <AddressFilters city={draft.city} district={draft.district} ward={draft.ward}
+        onCityChange={value => change('city', value)} onDistrictChange={value => change('district', value)}
         onWardChange={value => change('ward', value)} />
       {view === 'court' && <>
         <label className="grid gap-1.5 text-sm font-medium">Môn thể thao

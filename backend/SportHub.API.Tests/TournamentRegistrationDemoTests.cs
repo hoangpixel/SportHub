@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Http;
 using MySql.Data.MySqlClient;
 using SportHub.API.Data;
 using SportHub.API.DTOs;
@@ -8,12 +9,20 @@ using SportHub.API.Exceptions;
 using SportHub.API.Helpers;
 using SportHub.API.Repositories;
 using SportHub.API.Services;
+using SportHub.API.Services.Interfaces;
 using Xunit;
 
 namespace SportHub.API.Tests;
 
+[Collection("MySQL schema migrations")]
 public sealed class TournamentRegistrationDemoTests
 {
+    private sealed class ReadOnlyImageStorage : IImageStorageService
+    {
+        public Task<string> UploadAsync(IFormFile file, string folder) => throw new NotSupportedException();
+        public Task DeleteAsync(string? imageUrl, string folder) => throw new NotSupportedException();
+    }
+
     [MySqlVerificationFact]
     public async Task OnlyManagerCanDeleteUnusedTournamentAndRegisteredTournamentIsPreserved()
     {
@@ -226,6 +235,8 @@ public sealed class TournamentRegistrationDemoTests
         Assert.Equal(selected.Order(), enrollments.Where(entry => entry.EnrollmentSource == SeasonEnrollmentSource.NEW_RANK)
             .Select(entry => entry.UserId).Order());
         await fixture.Service.SetStatusAsync(tournamentId, "PAUSED", actor);
+        var sportsmanship = await matches.ConfirmSportsmanshipAsync(match.Id, 0, 0, actor);
+        Assert.True(sportsmanship.Success, sportsmanship.Code);
         var result = await matches.RecordResultAsync(match.Id, 2, 1, match.Team1Id, actor);
         Assert.True(result.Success, result.Code);
         var ranks = await db.UserSportRanks.AsNoTracking().Where(rank => rank.SportId == fixture.Sport.Id).ToListAsync();
@@ -324,7 +335,7 @@ public sealed class TournamentRegistrationDemoTests
     {
         public AppDbContext Database => db;
         public DemoClock Clock { get; } = new();
-        public TournamentRegistrationService Service => new(db, new MatchIntegrationRepository(db), Clock);
+        public TournamentRegistrationService Service => new(db, new MatchIntegrationRepository(db), Clock, new ReadOnlyImageStorage());
         public TournamentBracketStore Store => new(db);
         public int TournamentId { get; private set; }
         public User Owner { get; private set; } = null!;

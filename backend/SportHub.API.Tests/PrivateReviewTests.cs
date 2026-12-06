@@ -138,6 +138,8 @@ public sealed class PrivateReviewTests
         Assert.Equal(409, (await Assert.ThrowsAsync<BookingRequestException>(() => lifecycle.CompleteAsync(1, 1, true))).StatusCode);
         var operations = Operations(context, 2, "OWNER");
         Assert.IsType<NoContentResult>(await operations.Finish(1, session.Id));
+        Assert.Equal(BookingStatus.Confirmed, (await context.Bookings.FindAsync(1))!.Status);
+        Assert.IsType<OkObjectResult>(await operations.CompleteBooking(1, new() { BookingCode = "REVIEW1" }));
         Assert.Equal(BookingStatus.Completed, (await context.Bookings.FindAsync(1))!.Status);
     }
 

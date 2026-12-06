@@ -28,6 +28,8 @@ public static class LocalDotEnvConfiguration
             var key = development ? name.Replace("__", ":") : name switch
             {
                 "Mapbox__AccessToken" => "Mapbox:AccessToken",
+                "MAPBOX_ACCESS_TOKEN" => "MAPBOX_ACCESS_TOKEN",
+                "Mapbox__PermanentGeocoding" => "Mapbox:PermanentGeocoding",
                 "AzureStorage__ConnectionString" => "AzureStorage:ConnectionString",
                 "AzureStorage__ContainerName" => "AzureStorage:ContainerName",
                 "Jwt__Key" => "Jwt:Key",

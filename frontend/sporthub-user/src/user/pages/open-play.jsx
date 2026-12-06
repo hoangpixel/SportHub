@@ -321,6 +321,7 @@ export default function UserOpenPlayPage() {
   const [error, setError] = useState('');
   const [sport, setSport] = useState('all');
   const [city, setCity] = useState('all');
+  const [district, setDistrict] = useState('all');
   const [ward, setWard] = useState('all');
   const [date, setDate] = useState('');
   const [level, setLevel] = useState('all');
@@ -379,7 +380,7 @@ export default function UserOpenPlayPage() {
   }, []);
 
   const resetFilters = () => {
-    setSearch(''); setSport('all'); setCity('all'); setWard('all');
+    setSearch(''); setSport('all'); setCity('all'); setDistrict('all'); setWard('all');
     setDate(''); setLevel('all'); setOnlyAvailable(false); setTab('all'); setSort('date');
   };
   const isJoined = session => session.currentUserParticipationStatus === 'JOINED';
@@ -387,6 +388,7 @@ export default function UserOpenPlayPage() {
     const venue = session.venue;
     if (!venue || expired(session)) return false;
     if (city !== 'all' && !sameLocation(venue.city, city)) return false;
+    if (district !== 'all' && !sameLocation(getDistrict(venue), district)) return false;
     if (ward !== 'all' && !sameLocation(getWard(venue), ward)) return false;
     if (level !== 'all' && session.level !== level) return false;
     if (onlyAvailable && session.availableSlots <= 0) return false;
@@ -503,7 +505,8 @@ export default function UserOpenPlayPage() {
                     className="h-9 rounded-xl border-border bg-background px-2 text-xs" />
                 </label>
               </div>
-              <AddressFilters city={city} ward={ward} onCityChange={setCity} onWardChange={setWard} />
+              <AddressFilters city={city} district={district} ward={ward}
+                onCityChange={setCity} onDistrictChange={setDistrict} onWardChange={setWard} />
               <div className="space-y-1.5">
                 <label htmlFor="open-play-date" className="text-xs font-semibold text-foreground">Ngày chơi</label>
                 <Input id="open-play-date" type="date" min={openPlayDate()} value={date} onChange={event => setDate(event.target.value)} className="rounded-xl border-border text-xs" />

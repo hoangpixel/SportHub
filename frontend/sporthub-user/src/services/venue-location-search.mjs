@@ -3,7 +3,7 @@ import { venuePosition } from './venue-map.mjs';
 export const LOCATION_LOOKUP_DELAY = 650;
 
 export function applyVenueAddressResult(current, result) {
-  return venuePosition(current) ? current : result;
+  return venuePosition(current) || result.matchLevel !== 'exact' || result.canSave !== true ? current : result;
 }
 
 export function venueAddressParts(address) {
@@ -24,19 +24,11 @@ export function hasSearchableAddress(address) {
 const normalize = value => value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
   .replace(/đ/g, 'd').replace(/[^a-z0-9]+/g, ' ').trim();
 
-export function significantAddressChange(before, after) {
+export function venuePinAddressChanged(before, after) {
   const previous = venueAddressParts(before);
   const next = venueAddressParts(after);
-  if (['ward', 'district', 'city'].some(key => normalize(previous[key]) !== normalize(next[key]))) return true;
-  const oldStreet = normalize(previous.street);
-  const newStreet = normalize(next.street);
-  if (oldStreet.match(/\d+/)?.[0] !== newStreet.match(/\d+/)?.[0]) return true;
-  let prefix = 0;
-  while (prefix < oldStreet.length && prefix < newStreet.length && oldStreet[prefix] === newStreet[prefix]) prefix++;
-  let suffix = 0;
-  while (suffix < oldStreet.length - prefix && suffix < newStreet.length - prefix
-    && oldStreet[oldStreet.length - suffix - 1] === newStreet[newStreet.length - suffix - 1]) suffix++;
-  return Math.max(oldStreet.length, newStreet.length) - prefix - suffix >= 3;
+  const addressText = value => value.split('/').map(normalize).join('/');
+  return Object.keys(previous).some(key => addressText(previous[key]) !== addressText(next[key]));
 }
 
 export function createVenueLocationSearch({ lookup, onResult, onStatus, schedule = setTimeout, clear = clearTimeout }) {
@@ -50,6 +42,36 @@ export function createVenueLocationSearch({ lookup, onResult, onStatus, schedule
     clear(timer);
     request?.abort();
   };
+  const run = async (parts, key, current, retry = true) => {
+    onStatus('loading');
+    request = new AbortController();
+    try {
+      const result = cache.has(key) ? cache.get(key) : await lookup(parts, { signal: request.signal });
+      if (current !== version) return;
+      if (result == null) return onStatus('empty');
+      if (!venuePosition(result)) throw new Error('Dịch vụ trả về tọa độ không hợp lệ.');
+      if (result.canSave === true) {
+        if (cache.size >= 32) cache.delete(cache.keys().next().value);
+        cache.set(key, result);
+      }
+      onResult(result);
+      onStatus('found');
+    } catch (error) {
+      if (current !== version) return;
+      if (error.response?.status === 429) {
+        const seconds = Number(error.response.data?.retryAfterSeconds ?? error.response.headers?.['retry-after']);
+        const wait = Number.isFinite(seconds) && seconds >= 1 ? seconds : 2;
+        onStatus('rate-limited', error);
+        timer = schedule(() => {
+          if (current !== version) return;
+          if (retry && wait <= 30) return run(parts, key, current, false);
+          onStatus('idle');
+        }, Math.min(wait * 1000, 2_147_483_647));
+        return;
+      }
+      onStatus('error', error);
+    }
+  };
   return {
     cancel,
     manual(address) {
@@ -61,27 +83,13 @@ export function createVenueLocationSearch({ lookup, onResult, onStatus, schedule
       cancel();
       if (!open) return onStatus('idle');
       if (!hasSearchableAddress(address)) return onStatus('insufficient');
-      if (!force && manualAddress && !significantAddressChange(manualAddress, address)) return onStatus('manual');
+      if (!force && manualAddress && !venuePinAddressChanged(manualAddress, address)) return onStatus('manual');
       if (!force && preserveSaved) return onStatus('idle');
       const parts = venueAddressParts(address);
       const key = composeVenueAddress(parts);
       const current = version;
       onStatus('waiting');
-      timer = schedule(async () => {
-        onStatus('loading');
-        request = new AbortController();
-        try {
-          const result = cache.has(key) ? cache.get(key) : await lookup(parts, { signal: request.signal });
-          if (current !== version) return;
-          if (result != null && !venuePosition(result)) throw new Error('Dịch vụ trả về tọa độ không hợp lệ.');
-          cache.set(key, result);
-          if (result == null) return onStatus('empty');
-          onResult(result);
-          onStatus('found');
-        } catch (error) {
-          if (current === version) onStatus('error', error);
-        }
-      }, LOCATION_LOOKUP_DELAY);
+      timer = schedule(() => run(parts, key, current), LOCATION_LOOKUP_DELAY);
     }
   };
 }

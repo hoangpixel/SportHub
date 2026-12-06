@@ -1,7 +1,7 @@
 export const getDistrict = (venue) => (venue.district || '').split(',')[0].trim();
 export const getWard = (venue) => venue.ward || venue.address?.split(',').map((part) => part.trim()).find((part) => /^(phường|xã|thị trấn)\s/i.test(part)) || '';
 
-export const normalizeLocation = (value = '') => value
+export const normalizeLocation = (value) => (value ?? '')
   .normalize('NFD')
   .replace(/[\u0300-\u036f]/g, '')
   .replace(/[đĐ]/g, 'd')

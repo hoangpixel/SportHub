@@ -94,7 +94,12 @@ export const createVenue = async (data) => (await axiosClient.post('/owner/venue
 export const geocodeVenueAddress = async (address, { signal } = {}) => {
   const response = await axiosClient.post('/owner/venues/geocode', address, { signal });
   if (!response.data || !Object.hasOwn(response.data, 'location')) throw new Error('Dữ liệu tìm địa chỉ không hợp lệ.');
-  return response.data.location;
+  const { location } = response.data;
+  if (location !== null && (!location || !['exact', 'address-suggestion', 'street', 'area'].includes(location.matchLevel)
+    || typeof location.canSave !== 'boolean' || (location.canSave && location.matchLevel !== 'exact'))) {
+    throw new Error('Dữ liệu tìm địa chỉ không hợp lệ.');
+  }
+  return location;
 };
 export const updateVenue = (id, data) => axiosClient.put(`/owner/venues/${id}`, data);
 export const createCourt = async (data) => (await axiosClient.post('/owner/courts', data)).data;

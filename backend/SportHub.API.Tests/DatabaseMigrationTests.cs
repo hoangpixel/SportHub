@@ -55,6 +55,8 @@ public sealed class DatabaseMigrationTests
             "20261127093647_AddReviewEditTimestamp",
             "20261128023345_AddSupportNotificationOutbox",
             "20261128030000_AddOwnerContracts",
+            "20261129150000_AddContractReceivingAccounts",
+            "20261129160000_AddPlatformInvoiceQrRecipients",
             "20261130010000_AddBookingContactPhone",
             "20261201124648_AddBankHubSandbox",
             "20261202055020_AddSePayWebhooks",
@@ -65,9 +67,11 @@ public sealed class DatabaseMigrationTests
             "20261204084643_RepairOpenPlayBookingColumns",
             "20261205013815_AddRecurringBookingAndGroupPayment",
             "20261205014756_AddRecurringVoucherPolicies",
-            "20261205023633_AddVoucherReservations"
+            "20261205023633_AddVoucherReservations",
+            "20261205093814_AddBookingAttendance",
+            "20261205164447_AddMatchSportsmanship"
         }, context.Database.GetMigrations().Where(name => !name.EndsWith("_AddRankSeasonsAndSeasonResults") && !name.EndsWith("_AddSeasonEnrollmentsAndResultSequence") && !name.EndsWith("_AddSeasonEnrollmentActivationProof") && !name.EndsWith("_AddRankSeasonVoidLifecycle") && !name.EndsWith("_AddRankSeasonLifecycleAudits") && !name.EndsWith("_AddRankSeasonFinalizationAudit") && !name.EndsWith("_ManageSupplementalRankedSchema")));
-        Assert.Equal("20261205023633_AddVoucherReservations", context.Database.GetMigrations().Last());
+        Assert.Equal("20261205164447_AddMatchSportsmanship", context.Database.GetMigrations().Last());
     }
 
     [Fact]

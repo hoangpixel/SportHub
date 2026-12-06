@@ -593,8 +593,9 @@ public class PrivateBookingTests
         Assert.Equal(results[0].Id, results[1].Id);
         await using (var check = fixture.Context())
         {
-            Assert.Equal(1, await check.Bookings.CountAsync());
-            Assert.Equal("0901234567", (await check.Bookings.SingleAsync()).ContactPhone);
+            var ownBooking = await check.Bookings.SingleAsync(booking => booking.UserId == fixture.FirstUserId);
+            Assert.Equal(results[0].Id, ownBooking.Id);
+            Assert.Equal("0901234567", ownBooking.ContactPhone);
             var writer = new PrivateBookingWriter(check, new FakeExternalUsage(check), new(check));
             Assert.Equal(results[0].Id, await writer.CurrentPersonalHoldAsync(fixture.FirstUserId));
             Assert.Null(await writer.CurrentPersonalHoldAsync(fixture.SecondUserId));

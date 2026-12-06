@@ -44,7 +44,8 @@ public sealed class SupportSchemaMigrationTests : IDisposable
         var assembly = db.GetService<IMigrationsAssembly>(); var ids = assembly.Migrations.Keys.Order(StringComparer.Ordinal).ToArray();
         var position = Array.IndexOf(ids, Current);
         Assert.True(position > 0); Assert.Equal(Previous, ids[position - 1]);
-        Assert.Equal(new[] { "20261127064707_AddPayOSPayments", "20261127093647_AddReviewEditTimestamp", "20261128023345_AddSupportNotificationOutbox", "20261128030000_AddOwnerContracts", "20261130010000_AddBookingContactPhone", "20261201124648_AddBankHubSandbox", "20261202055020_AddSePayWebhooks", "20261202072246_AddSePayOwnerReceivers", "20261202124137_CompleteBankHubOwnerOnboarding", "20261202151304_AddPaymentRevenueAttribution" }, ids.Skip(position + 1));
+        Assert.Equal(new[] { "20261127064707_AddPayOSPayments", "20261127093647_AddReviewEditTimestamp", "20261128023345_AddSupportNotificationOutbox", "20261128030000_AddOwnerContracts", "20261129150000_AddContractReceivingAccounts", "20261129160000_AddPlatformInvoiceQrRecipients", "20261130010000_AddBookingContactPhone", "20261201124648_AddBankHubSandbox", "20261202055020_AddSePayWebhooks", "20261202072246_AddSePayOwnerReceivers", "20261202124137_CompleteBankHubOwnerOnboarding", "20261202151304_AddPaymentRevenueAttribution",
+            "20261202155841_AddOpenPlayGuestParticipants", "20261204084643_RepairOpenPlayBookingColumns", "20261205013815_AddRecurringBookingAndGroupPayment", "20261205014756_AddRecurringVoucherPolicies", "20261205023633_AddVoucherReservations", "20261205093814_AddBookingAttendance", "20261205164447_AddMatchSportsmanship" }, ids.Skip(position + 1));
         Assert.IsType<AddSupportPolicyB>(assembly.CreateMigration(assembly.Migrations[Current], db.Database.ProviderName!));
     }
 
@@ -198,15 +199,23 @@ public sealed class SupportSchemaMigrationTests : IDisposable
             var delta = differ.GetDifferences(initializer.Initialize(model, designTime: true).GetRelationalModel(), current);
             if (!ReferenceEquals(model, snapshot))
             {
-                // This frozen develop Designer predates integration of Booking/PayOS/Review.
-                // Their tables are verified by their own migration/snapshot tests; retain
-                // strict comparison of every support and shared-table operation here.
-                string[] bookingTables = ["PaymentAllocations", "PaymentReviewNotes", "SePayReceiverAccounts", "SePayReceiverRoutes", "SePayAttempts", "SePayEvents", "BankHubAttempts", "BankHubConnections", "BankHubEvents", "Bookings", "BookingDetails", "BookingRefunds", "Payments", "PayOSWebhookEvents", "Reviews", "Vouchers", "VoucherUsages"];
+                // Compare the frozen support model while accounting for separately migrated modules.
+                var recurringCourtColumns = new AddRecurringBookingAndGroupPayment().UpOperations
+                    .OfType<AddColumnOperation>().Where(column => column.Table == "courts")
+                    .ToDictionary(column => column.Name);
+                foreach (var column in delta.OfType<AddColumnOperation>().Where(column => column.Table == "courts"))
+                {
+                    Assert.True(recurringCourtColumns.TryGetValue(column.Name, out var approved), column.Name);
+                    Assert.Equal(approved.ColumnType, column.ColumnType);
+                    Assert.Equal(approved.IsNullable, column.IsNullable);
+                }
+                string[] bookingTables = ["booking_attendance", "booking_participants", "BookingGroups", "RecurringBookingRequests", "VoucherReservations", "match_sportsmanship", "PaymentAllocations", "PaymentReviewNotes", "SePayReceiverAccounts", "SePayReceiverRoutes", "SePayAttempts", "SePayEvents", "BankHubAttempts", "BankHubConnections", "BankHubEvents", "Bookings", "BookingDetails", "BookingRefunds", "Payments", "PayOSWebhookEvents", "Reviews", "Vouchers", "VoucherUsages"];
                 delta = delta.Where(op => !bookingTables.Contains(op switch {
                     CreateTableOperation t => t.Name, CreateIndexOperation i => i.Table,
                     AddForeignKeyOperation f => f.Table, AddColumnOperation c => c.Table,
-                    AlterColumnOperation c => c.Table, _ => ""
-                }, StringComparer.Ordinal)).ToArray();
+                    AlterColumnOperation c => c.Table, DropForeignKeyOperation f => f.Table, DropIndexOperation i => i.Table,
+                    DropColumnOperation c => c.Table, AddCheckConstraintOperation c => c.Table, DropCheckConstraintOperation c => c.Table, _ => ""
+                }, StringComparer.Ordinal) && op is not AddColumnOperation { Table: "courts" }).ToArray();
             }
             if (ReferenceEquals(model, snapshot)) Assert.Empty(delta);
             else

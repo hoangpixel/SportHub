@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import SearchableSelect from '@/components/shared/SearchableSelect';
-import { getCurrentVietnamProvinces, getCurrentVietnamWards } from '@/services/vietnam-address';
+import { getVietnamProvinces, getVietnamWards } from '@/services/vietnam-address';
 import { sameLocation } from '@/services/venue-location';
 
 export function useAddressData(load, key) {
@@ -57,20 +57,25 @@ function AddressField({ label, value, options, onChange, disabled, loading, erro
   );
 }
 
-export default function AddressFilters({ city, ward, onCityChange, onWardChange, controlClassName, labelClassName }) {
-  const provinces = useAddressData(getCurrentVietnamProvinces, 'all');
+export default function AddressFilters({ city, district, ward, onCityChange, onDistrictChange, onWardChange, controlClassName, labelClassName }) {
+  const provinces = useAddressData(getVietnamProvinces, 'all');
   const province = provinces.data.find((item) => sameLocation(item.name, city));
-  const wards = useAddressData(getCurrentVietnamWards, province?.code ?? null);
+  const districts = province?.districts || [];
+  const selectedDistrict = districts.find(item => sameLocation(item.name, district));
+  const wards = useAddressData(getVietnamWards, selectedDistrict?.code ?? null);
   const fieldStyles = { controlClassName, labelClassName };
 
   return (
     <>
       <AddressField {...fieldStyles} label="Tỉnh / thành phố" value={city} options={provinces.data}
         loading={provinces.loading} error={provinces.error} onRetry={provinces.retry}
-        onChange={(value) => { onCityChange(value); onWardChange('all'); }} />
-      <AddressField {...fieldStyles} label="Phường / xã / đặc khu" value={ward} options={wards.data} disabled={!province}
+        onChange={(value) => { onCityChange(value); onDistrictChange('all'); onWardChange('all'); }} />
+      <AddressField {...fieldStyles} label="Quận / huyện" value={district} options={districts} disabled={!province}
+        hint={!province ? 'Chọn tỉnh/thành phố trước' : ''}
+        onChange={(value) => { onDistrictChange(value); onWardChange('all'); }} />
+      <AddressField {...fieldStyles} label="Phường / xã" value={ward} options={wards.data} disabled={!selectedDistrict}
         loading={wards.loading} error={wards.error} onRetry={wards.retry}
-        hint={!province ? 'Chọn tỉnh/thành phố trước' : ''} onChange={onWardChange} />
+        hint={!selectedDistrict ? 'Chọn quận/huyện trước' : ''} onChange={onWardChange} />
     </>
   );
 }

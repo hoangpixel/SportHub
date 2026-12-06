@@ -26,7 +26,9 @@ public static class FreshDevelopmentAccountsInitializer
         "tournament_team_members", "matches", "match_participants", "tournament_roster_nominations", "vouchers", "bookings", "booking_details", "booking_match_occupancy",
         // AddOwnerContracts owns these raw-SQL tables; they are absent from the EF entity model.
         "platform_plans", "owner_platform_contracts", "platform_invoices", "platform_payments",
-        "owner_staff_contracts", "staff_payroll_periods", "staff_salary_payments"];
+        "owner_staff_contracts", "staff_payroll_periods", "staff_salary_payments",
+        // These tables are also created by raw-SQL migrations and are absent from the EF entity model.
+        "contract_receiving_accounts", "platform_invoice_qr_recipients"];
     private static readonly string[] WriteTables = ["Users", "UserProfiles", "UserRoles", "Roles", "Permissions", "RolePermissions", "Sports", "UserSportRanks"];
     public static IReadOnlyList<string> DefaultSports { get; } = Array.AsReadOnly(new[]
         { "Football", "Basketball", "Volleyball", "Badminton", "Tennis", "Pickleball" });

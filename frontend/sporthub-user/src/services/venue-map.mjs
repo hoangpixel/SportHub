@@ -12,6 +12,13 @@ export function venuePosition(venue) {
   return latitude === null || longitude === null ? null : [latitude, longitude];
 }
 
+export function parseVenueCoordinates(text) {
+  const match = /^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/.exec(text.trim());
+  if (!match) return null;
+  const position = venuePosition({ latitude: match[1], longitude: match[2] });
+  return position ? { latitude: position[0], longitude: position[1] } : null;
+}
+
 export function distanceInKm(from, to) {
   if (!Array.isArray(from) || !Array.isArray(to)) return null;
   const [lat1, lon1] = from.map(Number);

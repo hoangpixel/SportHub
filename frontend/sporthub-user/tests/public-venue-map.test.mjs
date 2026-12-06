@@ -146,7 +146,7 @@ test('map-first UI retains search, compact area panel, popups, navigation and ac
   const css = source('user/components/venue-explorer-map.css');
   assert.match(css, /height: 400px/);
   assert.match(css, /height: 480px/);
-  assert.match(css, /background: #059669/);
+  assert.match(css, /\.sporthub-map-marker__body\s*\{[^}]*background:\s*var\(--leaf\)/);
 });
 
 test('map search matches accent-insensitive venue name, address, district and city without fake results', () => {

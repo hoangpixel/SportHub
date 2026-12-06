@@ -22,6 +22,7 @@ public sealed class MySqlVerificationFactAttribute : FactAttribute
     }
 }
 
+[Collection("MySQL schema migrations")]
 public sealed class Module2MySqlTests
 {
     [MySqlVerificationFact]
