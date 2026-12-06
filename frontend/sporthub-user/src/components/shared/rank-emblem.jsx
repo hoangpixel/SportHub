@@ -1,5 +1,5 @@
 import {useState} from 'react';
-import ImagePreview from './image-preview';
+import ImagePreview, { PROFILE_PREVIEW_PIXELS } from './image-preview';
 import {CircleHelp} from 'lucide-react';
 import {getRankAsset,rankImageStyle} from '@/services/rank-assets';
 import {getRankAppearance} from '@/services/rank-appearance';
@@ -21,7 +21,7 @@ function EmblemImage({tier,pixels,decorative=false,className,responsive=false}) 
 export function RankEmblem({tier,size='md',decorative=false,enablePreview=true,className}) {
   const pixels=sizes[size]??sizes.md,{label}=getRankAsset(tier);
   if(!enablePreview)return <EmblemImage tier={tier} pixels={pixels} decorative={decorative} className={className}/>;
-  return <ImagePreview title={`Bậc ${label}`} className={className} style={{width:pixels,height:pixels}} preview={<EmblemImage tier={tier} pixels={230} responsive decorative/>}><EmblemImage tier={tier} pixels={pixels} decorative/></ImagePreview>;
+  return <ImagePreview title={`Bậc ${label}`} className={className} style={{width:pixels,height:pixels}} preview={<EmblemImage tier={tier} pixels={PROFILE_PREVIEW_PIXELS} responsive decorative/>}><EmblemImage tier={tier} pixels={pixels} decorative/></ImagePreview>;
 }
 
 export function RankBadge({tier,size='md',elo,className}) {

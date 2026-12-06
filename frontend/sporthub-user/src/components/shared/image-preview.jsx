@@ -1,7 +1,9 @@
 import {useId,useState} from 'react';
 import {Popover} from '@base-ui/react/popover';
 import {cn} from '@/services/utils';
-export default function ImagePreview({children,preview,title,label,details,className,style,pixels=230}){
+export const PROFILE_PREVIEW_PIXELS = 175;
+
+export default function ImagePreview({children,preview,title,label,details,className,style,pixels=PROFILE_PREVIEW_PIXELS}){
  const [open,setOpen]=useState(false),id=useId();
  return <Popover.Root open={open} onOpenChange={setOpen} triggerId={id} modal={false}>
   <Popover.Trigger id={id} type="button" openOnHover delay={150} closeDelay={120} onFocus={e=>{if(e.currentTarget.matches(':focus-visible'))setOpen(true);}} aria-label={label||title} style={style} className={cn('inline-flex shrink-0 cursor-zoom-in items-center justify-center rounded-lg border-0 bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',className)}>{children}</Popover.Trigger>

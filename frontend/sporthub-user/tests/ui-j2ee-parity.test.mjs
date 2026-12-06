@@ -25,10 +25,15 @@ before(async () => {
 after(async () => { await server?.close(); });
 const render = (Component, props, path='/') => renderToStaticMarkup(React.createElement(MemoryRouter,{initialEntries:[path]},React.createElement(Component,props)));
 
-test('J2EE avatar/player/rank previews all use the owner-required 230px image area', () => {
-  assert.equal(avatar({name:'Test'}).props.pixels,230);
-  assert.equal(player({player:{fullName:'Test'}}).props.pixels,230);
-  assert.equal(rank({tier:'IRON'}).props.preview.props.pixels,230);
+test('avatar, player and rank previews share the 175px image area', () => {
+  const avatarPreview=avatar({name:'Test'});
+  const playerPreview=player({player:{fullName:'Test'}});
+  const rankPreview=rank({tier:'IRON'});
+  for(const preview of [avatarPreview,playerPreview,rankPreview]){
+    assert.equal(preview.type,avatarPreview.type);
+    assert.equal(preview.props.pixels,undefined);
+  }
+  assert.equal(rankPreview.props.preview.props.pixels,175);
 });
 
 test('shared preview preserves portal, collision clamp, hover and focus configuration (structural)', () => {
@@ -46,7 +51,7 @@ test('shared preview preserves portal, collision clamp, hover and focus configur
     '@/services/utils':{cn:(...parts)=>parts.filter(Boolean).join(' ')}
   });
   const html=render(Preview,{title:'Test',preview:React.createElement('span',null,'image')});
-  for(const value of ['data-image-preview="230"','230px','100vw','100dvh','data-hover="true"','data-focus-handler="true"','data-position="fixed"','data-collision-padding="12"','z-[100]']) assert.ok(html.includes(value),value);
+  for(const value of ['data-image-preview="175"','175px','100vw','100dvh','data-hover="true"','data-focus-handler="true"','data-position="fixed"','data-collision-padding="12"','z-[100]']) assert.ok(html.includes(value),value);
 });
 
 test('public player preview excludes an email field while preserving selected-player badge', () => {

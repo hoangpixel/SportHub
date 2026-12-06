@@ -49,9 +49,9 @@ async function capture(width,theme,screen,index){
       assert.ok(target,`hover trigger missing: ${prefix}`);
       await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:target.x,y:target.y},sessionId);
       let popup;const until=Date.now()+3000;
-      do{await sleep(100);popup=await evaluate(`(()=>{const el=document.querySelector('[role="dialog"]');if(!el)return null;const image=el.querySelector('[data-image-preview]');const r=image?.getBoundingClientRect();return {text:el.textContent,width:r?.width,height:r?.height,portalled:!el.closest('[data-profile-overview]')};})()`);}while((!popup||(image&&Math.abs((popup.width??0)-230)>0.1))&&Date.now()<until);
+      do{await sleep(100);popup=await evaluate(`(()=>{const el=document.querySelector('[role="dialog"]');if(!el)return null;const image=el.querySelector('[data-image-preview]');const r=image?.getBoundingClientRect();return {text:el.textContent,width:r?.width,height:r?.height,portalled:!el.closest('[data-profile-overview]')};})()`);}while((!popup||(image&&Math.abs((popup.width??0)-175)>0.1))&&Date.now()<until);
       assert.ok(popup,`real mouse hover must open: ${prefix}`);assert.equal(popup.portalled,true);
-      if(image){assert.ok(Math.abs(popup.width-230)<0.1);assert.ok(Math.abs(popup.height-230)<0.1);}else assert.ok(popup.text.includes(target.text));
+      if(image){assert.ok(Math.abs(popup.width-175)<0.1);assert.ok(Math.abs(popup.height-175)<0.1);}else assert.ok(popup.text.includes(target.text));
       await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:0,y:0},sessionId);await sleep(350);
     }
     await evaluate('window.scrollTo(0,0)');
