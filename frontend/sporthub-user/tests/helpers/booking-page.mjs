@@ -27,6 +27,7 @@ export async function bookingPage(slots, { now = '2026-11-19T05:31:00Z', availab
     '@/components/shared/use-pending-booking': { usePendingBooking: () => ({ blocked: false }) },
     '@/components/shared/court-reviews': { CourtReviews: () => null },
     '@/components/shared/recurring-booking-preview': () => null,
+    '@/user/components/recurring-booking-form': { RecurringBookingForm: () => null },
     'react-router-dom': { useParams: () => ({ courtId: '1' }), useNavigate: () => (...args) => navigations.push(args),
       useLocation: () => ({ state: null }),
       Link: ({ children, to }) => element('a', { href: to }, children) },

@@ -6,9 +6,11 @@ using SportHub.API.Entities;
 namespace SportHub.API.Services;
 
 public sealed record VoucherWriteRequest(string? Code, string? DiscountType, decimal DiscountValue, decimal MinAmount,
-    DateTime ExpiryDate, int UsageLimit, bool IsActive = true);
+    DateTime ExpiryDate, int UsageLimit, bool IsActive = true, DateTime? StartDate = null, decimal? MaxDiscount = null,
+    int? PerUserLimit = null, string? Revision = null);
 public sealed record VoucherAdminReceipt(int Id, string Code, string DiscountType, decimal DiscountValue, decimal MinAmount,
-    DateTime ExpiryDate, int UsageLimit, bool IsActive, int Used);
+    DateTime ExpiryDate, int UsageLimit, bool IsActive, int Used, DateTime? StartDate = null, decimal? MaxDiscount = null,
+    int? PerUserLimit = null, string? Revision = null);
 public sealed record VoucherUsageReceipt(int Id, int BookingId, string? BookingCode, int UserId, decimal Discount, DateTime UsedAt,
     string? DisplayName = null);
 public sealed record ResultPage<T>(IReadOnlyList<T> Items, int Total, int Skip, int Take);
@@ -28,7 +30,7 @@ public sealed class VoucherAdminService(AppDbContext context)
         var total = await query.CountAsync();
         var items = await query.OrderByDescending(voucher => voucher.Id).Skip(skip).Take(take).Select(voucher => new VoucherAdminReceipt(voucher.Id, voucher.Code,
             voucher.DiscountType == DiscountType.Percent ? "PERCENT" : "FIXED_AMOUNT", voucher.DiscountValue,
-            voucher.MinAmount, voucher.ExpiryDate, voucher.UsageLimit, voucher.IsActive, voucher.VoucherUsages.Count)).ToListAsync();
+            voucher.MinAmount, voucher.ExpiryDate, voucher.UsageLimit, voucher.IsActive, voucher.VoucherUsages.Count, voucher.StartDate, voucher.MaxDiscount, voucher.PerUserLimit, voucher.Revision)).ToListAsync();
         return new(items, total, skip, take);
     }
 
@@ -55,14 +57,18 @@ public sealed class VoucherAdminService(AppDbContext context)
         { "PERCENT" => DiscountType.Percent, "FIXED_AMOUNT" => DiscountType.FixedAmount, _ => throw new BookingRequestException(400, "Loai giam khong hop le.") };
         if (request.DiscountValue <= 0 || request.DiscountValue > 9999999999.99m || decimal.Round(request.DiscountValue, 2) != request.DiscountValue
             || type == DiscountType.Percent && request.DiscountValue > 100 || request.MinAmount < 0 || request.MinAmount > 9999999999.99m
-            || decimal.Round(request.MinAmount, 2) != request.MinAmount || request.UsageLimit < 0 || request.ExpiryDate <= CourtUsageReader.LocalNow)
+            || decimal.Round(request.MinAmount, 2) != request.MinAmount || request.UsageLimit < 0 || request.PerUserLimit is < 1
+            || request.MaxDiscount is < 0 || request.StartDate.HasValue && request.StartDate.Value >= request.ExpiryDate
+            || request.ExpiryDate <= CourtUsageReader.LocalNow || request.Revision != null && id.HasValue && await context.Vouchers.Where(x => x.Id == id).Select(x => x.Revision).SingleOrDefaultAsync() != request.Revision)
             throw new BookingRequestException(400, "Kiem tra gia tri giam (percent <=100), minimum, quota va han dung tuong lai (gio Viet Nam).");
         if (await context.Vouchers.AnyAsync(other => other.Id != voucher.Id && other.Code.ToUpper() == code))
             throw new BookingRequestException(409, "Ma voucher da ton tai.");
         var used = id.HasValue ? await context.VoucherUsages.CountAsync(usage => usage.VoucherId == id) : 0;
         if (request.UsageLimit < used) throw new BookingRequestException(409, "Quota khong duoc nho hon so luot da dung.");
         voucher.Code = code; voucher.DiscountType = type; voucher.DiscountValue = request.DiscountValue;
-        voucher.MinAmount = request.MinAmount; voucher.ExpiryDate = DateTime.SpecifyKind(request.ExpiryDate, DateTimeKind.Unspecified);
+        voucher.MinAmount = request.MinAmount; voucher.StartDate = request.StartDate.HasValue ? DateTime.SpecifyKind(request.StartDate.Value, DateTimeKind.Unspecified) : null;
+        voucher.ExpiryDate = DateTime.SpecifyKind(request.ExpiryDate, DateTimeKind.Unspecified); voucher.MaxDiscount = request.MaxDiscount; voucher.PerUserLimit = request.PerUserLimit;
+        voucher.Revision = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"{code}|{request.DiscountValue}|{request.ExpiryDate:O}|{DateTime.UtcNow.Ticks}"))).ToLowerInvariant();
         voucher.UsageLimit = request.UsageLimit; voucher.IsActive = request.IsActive;
     });
 
@@ -86,7 +92,7 @@ public sealed class VoucherAdminService(AppDbContext context)
             if (transaction != null) await transaction.CommitAsync();
             var used = await context.VoucherUsages.CountAsync(usage => usage.VoucherId == voucher.Id);
             return new(voucher.Id, voucher.Code, voucher.DiscountType == DiscountType.Percent ? "PERCENT" : "FIXED_AMOUNT",
-                voucher.DiscountValue, voucher.MinAmount, voucher.ExpiryDate, voucher.UsageLimit, voucher.IsActive, used);
+                voucher.DiscountValue, voucher.MinAmount, voucher.ExpiryDate, voucher.UsageLimit, voucher.IsActive, used, voucher.StartDate, voucher.MaxDiscount, voucher.PerUserLimit, voucher.Revision);
         }
         finally { if (memory) MemoryGate.Release(); }
     }

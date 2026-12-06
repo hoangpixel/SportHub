@@ -38,6 +38,183 @@ namespace SportHub.API.Migrations
                     b.ToView("tournaments", (string)null);
                 });
 
+            modelBuilder.Entity("SportHub.API.Entities.BankHubAttempt", b =>
+                {
+                    b.Property<int>("PaymentId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("AccountHolderName")
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)");
+
+                    b.Property<string>("AccountNumber")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("AccountXid")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("BankBin")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("varchar(10)");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<string>("CompanyXid")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<int>("OwnerId")
+                        .HasColumnType("int");
+
+                    b.HasKey("PaymentId");
+
+                    b.HasIndex("Code")
+                        .IsUnique();
+
+                    b.ToTable("BankHubAttempts");
+                });
+
+            modelBuilder.Entity("SportHub.API.Entities.BankHubConnection", b =>
+                {
+                    b.Property<int>("OwnerId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("AccountHolderName")
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)");
+
+                    b.Property<string>("AccountNumber")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("AccountXid")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("BankBin")
+                        .HasMaxLength(10)
+                        .HasColumnType("varchar(10)");
+
+                    b.Property<string>("CompanyXid")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("ExpectedHolderName")
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)");
+
+                    b.Property<string>("HostedLinkUrl")
+                        .HasMaxLength(2000)
+                        .HasColumnType("varchar(2000)");
+
+                    b.Property<DateTime?>("LinkExpiresAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("LinkPurpose")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<string>("LinkTokenXid")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("ReviewReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<bool>("Suspended")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<string>("SuspensionReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<bool>("Verified")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<DateTime?>("VerifiedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("OwnerId");
+
+                    b.HasIndex("AccountXid")
+                        .IsUnique();
+
+                    b.HasIndex("CompanyXid")
+                        .IsUnique();
+
+                    b.HasIndex("LinkTokenXid")
+                        .IsUnique();
+
+                    b.HasIndex("BankBin", "AccountNumber")
+                        .IsUnique();
+
+                    b.ToTable("BankHubConnections");
+                });
+
+            modelBuilder.Entity("SportHub.API.Entities.BankHubEvent", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(160)
+                        .HasColumnType("varchar(160)");
+
+                    b.Property<string>("AccountXid")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<int?>("OwnerId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("PaymentId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("ReceivedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("ReviewNote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("varchar(1000)");
+
+                    b.Property<DateTime?>("ReviewedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int?>("ReviewedByAdminId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TransactionId")
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)");
+
+                    b.HasKey("Key");
+
+                    b.HasIndex("OwnerId", "ReceivedAtUtc");
+
+                    b.ToTable("BankHubEvents");
+                });
+
             modelBuilder.Entity("SportHub.API.Entities.Booking", b =>
                 {
                     b.Property<int>("Id")
@@ -50,6 +227,9 @@ namespace SportHub.API.Migrations
 
                     b.Property<DateTime>("BookingDate")
                         .HasColumnType("datetime(6)");
+
+                    b.Property<int?>("BookingGroupId")
+                        .HasColumnType("int");
 
                     b.Property<string>("BookingType")
                         .IsRequired()
@@ -147,6 +327,8 @@ namespace SportHub.API.Migrations
                     b.HasIndex("BookingCode")
                         .IsUnique();
 
+                    b.HasIndex("BookingGroupId");
+
                     b.HasIndex("CreatedByUserId");
 
                     b.HasIndex("UserId");
@@ -184,6 +366,85 @@ namespace SportHub.API.Migrations
                     b.HasIndex("BookingId");
 
                     b.ToTable("BookingDetails");
+                });
+
+            modelBuilder.Entity("SportHub.API.Entities.BookingGroup", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    b.Property<int>("CourtId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<decimal>("DiscountAmount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("DiscountPercent")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("EndDate")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("FixedSlotIds")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("varchar(1000)");
+
+                    b.Property<int>("Months")
+                        .HasColumnType("int");
+
+                    b.Property<string>("RequestFingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("RequestId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<DateTime>("StartDate")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<decimal>("Subtotal")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("TotalAmount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("TotalMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Weekdays")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CourtId");
+
+                    b.HasIndex("Status", "ExpiresAt");
+
+                    b.HasIndex("UserId", "RequestId")
+                        .IsUnique();
+
+                    b.ToTable("BookingGroups");
                 });
 
             modelBuilder.Entity("SportHub.API.Entities.BookingParticipant", b =>
@@ -423,6 +684,21 @@ namespace SportHub.API.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("varchar(150)")
                         .HasColumnName("name");
+
+                    b.Property<int>("RecurringDiscountOne")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RecurringDiscountThree")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RecurringDiscountTwo")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("RecurringEnabled")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<int>("RecurringMinSessions")
+                        .HasColumnType("int");
 
                     b.Property<int>("SportId")
                         .HasColumnType("int")
@@ -823,7 +1099,10 @@ namespace SportHub.API.Migrations
                     b.Property<decimal>("Amount")
                         .HasColumnType("decimal(18,2)");
 
-                    b.Property<int>("BookingId")
+                    b.Property<int?>("BookingGroupId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("BookingId")
                         .HasColumnType("int");
 
                     b.Property<string>("CheckoutUrl")
@@ -878,6 +1157,9 @@ namespace SportHub.API.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("BookingGroupId")
+                        .IsUnique();
+
                     b.HasIndex("OrderCode")
                         .IsUnique();
 
@@ -888,6 +1170,65 @@ namespace SportHub.API.Migrations
                         .IsUnique();
 
                     b.ToTable("Payments");
+                });
+
+            modelBuilder.Entity("SportHub.API.Entities.PaymentAllocation", b =>
+                {
+                    b.Property<int>("PaymentId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("BookingDetailId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("CourtId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("OwnerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("VenueId")
+                        .HasColumnType("int");
+
+                    b.HasKey("PaymentId", "BookingDetailId");
+
+                    b.HasIndex("BookingDetailId");
+
+                    b.HasIndex("OwnerId", "VenueId", "CourtId");
+
+                    b.ToTable("PaymentAllocations");
+                });
+
+            modelBuilder.Entity("SportHub.API.Entities.PaymentReviewNote", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    b.Property<int>("AdminId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Note")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("varchar(1000)");
+
+                    b.Property<int>("PaymentId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AdminId");
+
+                    b.HasIndex("PaymentId");
+
+                    b.ToTable("PaymentReviewNotes");
                 });
 
             modelBuilder.Entity("SportHub.API.Entities.Permission", b =>
@@ -1202,6 +1543,78 @@ namespace SportHub.API.Migrations
                         });
                 });
 
+            modelBuilder.Entity("SportHub.API.Entities.RecurringBookingRequest", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    b.Property<int?>("BookingGroupId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Contact")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("varchar(60)");
+
+                    b.Property<int>("CourtId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("CustomerNote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("varchar(1000)");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("OfferNote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("varchar(1000)");
+
+                    b.Property<int>("OfferVersion")
+                        .HasColumnType("int");
+
+                    b.Property<string>("OfferedQuote")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("OfferedSelection")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("RejectionReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("varchar(1000)");
+
+                    b.Property<string>("RequestedQuote")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("RequestedSelection")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BookingGroupId")
+                        .IsUnique();
+
+                    b.HasIndex("CourtId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("RecurringBookingRequests");
+                });
+
             modelBuilder.Entity("SportHub.API.Entities.Review", b =>
                 {
                     b.Property<int>("Id")
@@ -1306,6 +1719,157 @@ namespace SportHub.API.Migrations
                         .IsUnique();
 
                     b.ToTable("RolePermissions");
+                });
+
+            modelBuilder.Entity("SportHub.API.Entities.SePayAttempt", b =>
+                {
+                    b.Property<int>("PaymentId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("AccountName")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)");
+
+                    b.Property<string>("AccountNumber")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<string>("Bank")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<int>("OwnerId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ReceiverAccountId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("TestMode")
+                        .HasColumnType("tinyint(1)");
+
+                    b.HasKey("PaymentId");
+
+                    b.HasIndex("Code")
+                        .IsUnique();
+
+                    b.ToTable("SePayAttempts");
+                });
+
+            modelBuilder.Entity("SportHub.API.Entities.SePayEvent", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(160)
+                        .HasColumnType("varchar(160)");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<int?>("PaymentId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("ReceivedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("Key");
+
+                    b.ToTable("SePayEvents");
+                });
+
+            modelBuilder.Entity("SportHub.API.Entities.SePayReceiverAccount", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    b.Property<string>("AccountName")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)");
+
+                    b.Property<string>("AccountNumber")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<string>("Bank")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<int>("OwnerId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<DateTime>("SubmittedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<bool>("TestMode")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<string>("VerificationReference")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<DateTime?>("VerifiedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int?>("VerifiedByAdminId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerId", "TestMode", "Status");
+
+                    b.ToTable("SePayReceiverAccounts");
+                });
+
+            modelBuilder.Entity("SportHub.API.Entities.SePayReceiverRoute", b =>
+                {
+                    b.Property<int>("OwnerId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("TestMode")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<int>("AccountId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("AccountNumber")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<string>("Bank")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)");
+
+                    b.HasKey("OwnerId", "TestMode");
+
+                    b.HasIndex("AccountId");
+
+                    b.HasIndex("Bank", "AccountNumber", "TestMode")
+                        .IsUnique();
+
+                    b.ToTable("SePayReceiverRoutes");
                 });
 
             modelBuilder.Entity("SportHub.API.Entities.Sport", b =>
@@ -2202,8 +2766,20 @@ namespace SportHub.API.Migrations
                         .HasColumnType("tinyint(1)")
                         .HasDefaultValue(true);
 
+                    b.Property<decimal?>("MaxDiscount")
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<decimal>("MinAmount")
                         .HasColumnType("decimal(18,2)");
+
+                    b.Property<int?>("PerUserLimit")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Revision")
+                        .HasColumnType("longtext");
+
+                    b.Property<DateTime?>("StartDate")
+                        .HasColumnType("datetime(6)");
 
                     b.Property<int>("UsageLimit")
                         .HasColumnType("int");
@@ -2214,6 +2790,41 @@ namespace SportHub.API.Migrations
                         .IsUnique();
 
                     b.ToTable("Vouchers");
+                });
+
+            modelBuilder.Entity("SportHub.API.Entities.VoucherReservation", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    b.Property<int>("BookingId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime>("ReservedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("VoucherId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BookingId")
+                        .IsUnique();
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("VoucherId", "ExpiresAtUtc");
+
+                    b.HasIndex("VoucherId", "UserId", "ExpiresAtUtc");
+
+                    b.ToTable("VoucherReservations");
                 });
 
             modelBuilder.Entity("SportHub.API.Entities.VoucherUsage", b =>
@@ -2246,8 +2857,33 @@ namespace SportHub.API.Migrations
                     b.ToTable("VoucherUsages");
                 });
 
+            modelBuilder.Entity("SportHub.API.Entities.BankHubAttempt", b =>
+                {
+                    b.HasOne("SportHub.API.Entities.Payment", "Payment")
+                        .WithOne()
+                        .HasForeignKey("SportHub.API.Entities.BankHubAttempt", "PaymentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Payment");
+                });
+
+            modelBuilder.Entity("SportHub.API.Entities.BankHubConnection", b =>
+                {
+                    b.HasOne("SportHub.API.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("SportHub.API.Entities.Booking", b =>
                 {
+                    b.HasOne("SportHub.API.Entities.BookingGroup", "BookingGroup")
+                        .WithMany("Bookings")
+                        .HasForeignKey("BookingGroupId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("SportHub.API.Entities.User", "CreatedByUser")
                         .WithMany()
                         .HasForeignKey("CreatedByUserId")
@@ -2263,6 +2899,8 @@ namespace SportHub.API.Migrations
                         .WithMany()
                         .HasForeignKey("VoucherId")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("BookingGroup");
 
                     b.Navigation("CreatedByUser");
 
@@ -2280,6 +2918,25 @@ namespace SportHub.API.Migrations
                         .IsRequired();
 
                     b.Navigation("Booking");
+                });
+
+            modelBuilder.Entity("SportHub.API.Entities.BookingGroup", b =>
+                {
+                    b.HasOne("SportHub.API.Entities.Court", "Court")
+                        .WithMany()
+                        .HasForeignKey("CourtId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SportHub.API.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Court");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("SportHub.API.Entities.BookingParticipant", b =>
@@ -2454,13 +3111,56 @@ namespace SportHub.API.Migrations
 
             modelBuilder.Entity("SportHub.API.Entities.Payment", b =>
                 {
+                    b.HasOne("SportHub.API.Entities.BookingGroup", "BookingGroup")
+                        .WithOne("Payment")
+                        .HasForeignKey("SportHub.API.Entities.Payment", "BookingGroupId");
+
                     b.HasOne("SportHub.API.Entities.Booking", "Booking")
                         .WithMany("Payments")
                         .HasForeignKey("BookingId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Cascade);
 
                     b.Navigation("Booking");
+
+                    b.Navigation("BookingGroup");
+                });
+
+            modelBuilder.Entity("SportHub.API.Entities.PaymentAllocation", b =>
+                {
+                    b.HasOne("SportHub.API.Entities.BookingDetail", null)
+                        .WithMany()
+                        .HasForeignKey("BookingDetailId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SportHub.API.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SportHub.API.Entities.Payment", "Payment")
+                        .WithMany()
+                        .HasForeignKey("PaymentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Payment");
+                });
+
+            modelBuilder.Entity("SportHub.API.Entities.PaymentReviewNote", b =>
+                {
+                    b.HasOne("SportHub.API.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("AdminId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SportHub.API.Entities.Payment", null)
+                        .WithMany()
+                        .HasForeignKey("PaymentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("SportHub.API.Entities.RankSeason", b =>
@@ -2521,6 +3221,32 @@ namespace SportHub.API.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("SportHub.API.Entities.RecurringBookingRequest", b =>
+                {
+                    b.HasOne("SportHub.API.Entities.BookingGroup", "BookingGroup")
+                        .WithOne()
+                        .HasForeignKey("SportHub.API.Entities.RecurringBookingRequest", "BookingGroupId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SportHub.API.Entities.Court", "Court")
+                        .WithMany()
+                        .HasForeignKey("CourtId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SportHub.API.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("BookingGroup");
+
+                    b.Navigation("Court");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("SportHub.API.Entities.Review", b =>
                 {
                     b.HasOne("SportHub.API.Entities.Booking", "Booking")
@@ -2562,6 +3288,37 @@ namespace SportHub.API.Migrations
                     b.Navigation("Permission");
 
                     b.Navigation("Role");
+                });
+
+            modelBuilder.Entity("SportHub.API.Entities.SePayAttempt", b =>
+                {
+                    b.HasOne("SportHub.API.Entities.Payment", "Payment")
+                        .WithOne()
+                        .HasForeignKey("SportHub.API.Entities.SePayAttempt", "PaymentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Payment");
+                });
+
+            modelBuilder.Entity("SportHub.API.Entities.SePayReceiverAccount", b =>
+                {
+                    b.HasOne("SportHub.API.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SportHub.API.Entities.SePayReceiverRoute", b =>
+                {
+                    b.HasOne("SportHub.API.Entities.SePayReceiverAccount", "Account")
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Account");
                 });
 
             modelBuilder.Entity("SportHub.API.Entities.SupportContactGrant", b =>
@@ -2847,6 +3604,33 @@ namespace SportHub.API.Migrations
                     b.Navigation("Venue");
                 });
 
+            modelBuilder.Entity("SportHub.API.Entities.VoucherReservation", b =>
+                {
+                    b.HasOne("SportHub.API.Entities.Booking", "Booking")
+                        .WithMany()
+                        .HasForeignKey("BookingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SportHub.API.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SportHub.API.Entities.Voucher", "Voucher")
+                        .WithMany()
+                        .HasForeignKey("VoucherId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Booking");
+
+                    b.Navigation("User");
+
+                    b.Navigation("Voucher");
+                });
+
             modelBuilder.Entity("SportHub.API.Entities.VoucherUsage", b =>
                 {
                     b.HasOne("SportHub.API.Entities.Booking", "Booking")
@@ -2885,6 +3669,13 @@ namespace SportHub.API.Migrations
                     b.Navigation("Review");
 
                     b.Navigation("VoucherUsages");
+                });
+
+            modelBuilder.Entity("SportHub.API.Entities.BookingGroup", b =>
+                {
+                    b.Navigation("Bookings");
+
+                    b.Navigation("Payment");
                 });
 
             modelBuilder.Entity("SportHub.API.Entities.Conversation", b =>

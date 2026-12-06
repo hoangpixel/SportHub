@@ -26,6 +26,15 @@ function loadFailure(error) {
 }
 
 export default function BookingsPage() {
+  const [RecurringInbox, setRecurringInbox] = useState(null);
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.localStorage?.getItem('accessToken')) return undefined;
+    let active = true;
+    Promise.all([import('@/services/authz'), import('@/admin/components/bookings/recurring-request-inbox')]).then(([authz, module]) => {
+      if (active && authz.hasRole(['OWNER'])) setRecurringInbox(() => module.RecurringRequestInbox);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, []);
   const [filters, setFilters] = useState(defaultFilters);
   const [draft, setDraft] = useState({ from: '', to: '', venueId: '' });
   const [detailId, setDetailId] = useState(null);
@@ -171,6 +180,7 @@ export default function BookingsPage() {
           <BookingsTable key={detailId ?? 'list'} initialBookingId={detailId} bookings={items} loading={loading} onRefresh={refresh} />
         </>
       )}
+      {RecurringInbox && <RecurringInbox />}
     </>
   );
 }

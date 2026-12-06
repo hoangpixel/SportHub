@@ -6,8 +6,10 @@ namespace SportHub.API.Entities
     {
         public int Id { get; set; }
 
-        public int BookingId { get; set; }
-        public Booking Booking { get; set; } = null!;
+        public int? BookingId { get; set; }
+        public Booking? Booking { get; set; }
+        public int? BookingGroupId { get; set; }
+        public BookingGroup? BookingGroup { get; set; }
 
         public decimal Amount { get; set; }
         public PaymentMethod PaymentMethod { get; set; }

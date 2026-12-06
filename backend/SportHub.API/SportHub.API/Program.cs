@@ -37,11 +37,12 @@ if (explicitDemoCommand || autoDemoSeedEnabled)
 builder.Services.AddScoped<SportHub.API.Services.CourtUsageReader>();
 builder.Services.AddScoped<CourtBookingStore>();
 builder.Services.AddScoped<PrivateBookingWriter>();
+builder.Services.AddScoped<BookingPaymentReader>();
 builder.Services.AddScoped<OpenPlayService>();
-builder.Services.AddScoped<MockPaymentService>();
 builder.Services.AddSingleton(PayOSPaymentOptions.Load(builder.Configuration, builder.Environment));
 builder.Services.AddScoped<IPayOSGateway, PayOSGateway>();
 builder.Services.AddScoped<PayOSPaymentService>();
+builder.Services.AddHostedService<PayOSReconciliationWorker>();
 builder.Services.AddScoped<BookingCancellationService>();
 builder.Services.AddScoped<VoucherAdminService>();
 builder.Services.AddScoped<ReviewDirectoryService>();
@@ -53,8 +54,9 @@ builder.Services.AddScoped<PendingBookingService>();
 builder.Services.AddHostedService<PendingBookingWorker>();
 builder.Services.AddScoped<BookingLifecycleService>();
 builder.Services.AddScoped<PrivateBookingReviewService>();
-builder.Services.AddSingleton(new MockPaymentOptions(
-    builder.Configuration.GetValue<bool?>("Payment:MockEnabled") ?? builder.Environment.IsDevelopment()));
+builder.Services.AddScoped<RecurringBookingService>();
+builder.Services.AddScoped<DashboardService>();
+builder.Services.AddHostedService<RecurringBookingWorker>();
 builder.Services.AddScoped<TournamentBracketStore>();
 builder.Services.AddScoped<TournamentRegistrationService>();
 JwtConfiguration.Configure(builder.Configuration, builder.Environment);
@@ -64,6 +66,9 @@ JwtConfiguration.Configure(builder.Configuration, builder.Environment);
 // ==============================
 
 builder.Services.AddControllers();
+builder.Services.Configure<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions>(options =>
+    ReverseProxyConfiguration.Configure(options, builder.Configuration));
+builder.Services.AddHealthChecks();
 builder.Services.AddHttpClient("VenueGeocoding", client => {
     client.Timeout = TimeSpan.FromSeconds(8);
     client.DefaultRequestHeaders.UserAgent.ParseAdd("SportHub/1.0 (venue-location)");
@@ -224,12 +229,17 @@ builder.Services
     });
 
 builder.Services.AddPermissionPolicies();
+builder.Services.AddAuthorization(options => options.AddPolicy(
+    SportHub.API.Controllers.PaymentManagementController.AccessPolicy,
+    policy => policy.RequireAuthenticatedUser().RequireAssertion(context =>
+        SportHub.API.Controllers.PaymentManagementController.CanRead(context.User))));
 
 // ==================================================
 // BUILD APP
 // ==================================================
 
 var app = builder.Build();
+app.UseForwardedHeaders();
 app.UseMiddleware<DatabaseConflictMiddleware>();
 // Inside the global conflict handler, outside authentication/MVC. Path matching needs no route metadata.
 app.UseMiddleware<SupportExceptionMiddleware>();
@@ -244,6 +254,19 @@ if (app.Environment.IsDevelopment())
 // 4. SEED DATA
 // ==============================
 
+async Task SeedPermissionsAsync()
+{
+    await PermissionBootstrap.RunAsync(async () =>
+    {
+        using var scope = app.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await using var seedTransaction = await dbContext.Database.BeginTransactionAsync();
+        var newRoleIds = await RoleSeeder.SeedAsync(dbContext);
+        await PermissionSeeder.SeedAsync(dbContext, newRoleIds);
+        await seedTransaction.CommitAsync();
+    }, app.Logger);
+}
+
 await StartupDatabaseInitializer.InitializeAsync(
     autoFreshDemoAccounts,
     async token =>
@@ -253,21 +276,7 @@ await StartupDatabaseInitializer.InitializeAsync(
         await StartupMigrationVerifier.VerifyAsync(dbContext.Database, token);
     },
     token => FreshDevelopmentAccountsInitializer.InitializeAsync(builder.Configuration, builder.Environment, token),
-    _ => PermissionBootstrap.RunAsync(async () =>
-    {
-        using var scope = app.Services.CreateScope();
-        var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-
-        // Dữ liệu nền bắt buộc
-        // One transaction: a failed permission seed must not leave new roles without defaults.
-        await using var seedTransaction = await dbContext.Database.BeginTransactionAsync();
-        var newRoleIds = await RoleSeeder.SeedAsync(dbContext);
-        await PermissionSeeder.SeedAsync(dbContext, newRoleIds);
-        await seedTransaction.CommitAsync();
-
-        // Demo accounts/history/venues require a separate approved sandbox command.
-        // Normal startup never runs DevelopmentSeeder or DataSeeder.
-    }, app.Logger));
+    _ => SeedPermissionsAsync());
 
 // ==============================
 // 5. MIDDLEWARE
@@ -293,6 +302,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapHealthChecks("/health/live");
 app.MapHub<SupportHub>("/hubs/support", options => options.CloseOnAuthenticationExpiration = true);
 
 app.Run();

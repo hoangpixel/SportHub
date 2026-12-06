@@ -36,7 +36,7 @@ public class PrivateBookingWriter(AppDbContext context, CourtUsageReader usage, 
     {
         await ValidateAsync(userId, request);
         var slots = await ReadSlotsAsync(request);
-        return await BookingVoucherPricing.QuoteAsync(context, slots.Sum(slot => slot.Price), request.VoucherCode);
+        return await BookingVoucherPricing.QuoteAsync(context, slots.Sum(slot => slot.Price), request.VoucherCode, userId);
     }
 
     private async Task ValidateAsync(int userId, CreateBookingRequest request)
@@ -126,7 +126,7 @@ public class PrivateBookingWriter(AppDbContext context, CourtUsageReader usage, 
                 if (personal && contactPhone == null)
                     throw new BookingRequestException(400, string.IsNullOrWhiteSpace(profilePhone) ? "Vui lòng nhập số điện thoại" : "Số điện thoại không hợp lệ");
                 var slots = await ReadSlotsAsync(request);
-                var quote = await BookingVoucherPricing.QuoteAsync(context, slots.Sum(slot => slot.Price), voucherCode);
+                var quote = await BookingVoucherPricing.QuoteAsync(context, slots.Sum(slot => slot.Price), voucherCode, userId);
                 if (request.ExpectedTotal.HasValue && quote.TotalAmount != request.ExpectedTotal)
                     throw new BookingRequestException(409, "Gia da thay doi. Hay tai lai va xac nhan gia moi.", quote.TotalAmount);
                 if (openPlay != null)

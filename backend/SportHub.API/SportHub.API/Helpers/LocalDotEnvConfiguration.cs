@@ -34,6 +34,11 @@ public static class LocalDotEnvConfiguration
                 _ when development && name.StartsWith("RankSeasons__Finalization__SeasonIds__", StringComparison.Ordinal)
                     && int.TryParse(name["RankSeasons__Finalization__SeasonIds__".Length..], out var seasonIndex) && seasonIndex >= 0
                     => $"RankSeasons:Finalization:SeasonIds:{seasonIndex}",
+                "Payment__PayOS__Enabled" when development => "Payment:PayOS:Enabled",
+                "Payment__PayOS__ClientId" when development => "Payment:PayOS:ClientId",
+                "Payment__PayOS__ApiKey" when development => "Payment:PayOS:ApiKey",
+                "Payment__PayOS__ChecksumKey" when development => "Payment:PayOS:ChecksumKey",
+                "Payment__PayOS__FrontendUrl" when development => "Payment:PayOS:FrontendUrl",
                 "Mapbox__AccessToken" => "Mapbox:AccessToken",
                 "AzureStorage__ConnectionString" => "AzureStorage:ConnectionString",
                 "AzureStorage__ContainerName" => "AzureStorage:ContainerName",

@@ -64,6 +64,17 @@ public sealed class ReviewDirectoryService(AppDbContext context, TimeProvider cl
         return new(venues, courts);
     }
 
+    public async Task<ReviewFilterOptions> OwnerFilterOptionsAsync(int ownerId)
+    {
+        var venues = await context.Venues.AsNoTracking().Where(venue => venue.OwnerId == ownerId)
+            .OrderBy(venue => venue.Name).ThenBy(venue => venue.Id)
+            .Select(venue => new ReviewVenueOption(venue.Id, venue.Name)).ToListAsync();
+        var courts = await context.Courts.AsNoTracking().Where(court => context.Venues.Any(venue => venue.Id == court.VenueId && venue.OwnerId == ownerId))
+            .OrderBy(court => court.Name).ThenBy(court => court.Id)
+            .Select(court => new ReviewCourtOption(court.Id, court.VenueId, court.Name)).ToListAsync();
+        return new(venues, courts);
+    }
+
     public async Task<ResultPage<ManagedReviewReceipt>> ManagedAsync(int skip, int take,
         int? venueId = null, int? courtId = null, int? rating = null)
     {
@@ -86,7 +97,31 @@ public sealed class ReviewDirectoryService(AppDbContext context, TimeProvider cl
         return new(items, total, skip, take);
     }
 
-    public async Task SetVisibilityAsync(int userId, int reviewId, bool isHidden, string? reason)
+    public Task<ResultPage<ManagedReviewReceipt>> OwnerManagedAsync(int ownerId, int skip, int take, int? venueId = null, int? courtId = null, int? rating = null)
+    {
+        return ManagedScopedAsync(ownerId, skip, take, venueId, courtId, rating);
+    }
+
+    private async Task<ResultPage<ManagedReviewReceipt>> ManagedScopedAsync(int ownerId, int skip, int take, int? venueId, int? courtId, int? rating)
+    {
+        VoucherAdminService.ValidatePage(skip, take);
+        var query = from review in context.Reviews.AsNoTracking()
+                    join court in context.Courts on review.CourtId equals court.Id
+                    join venue in context.Venues on court.VenueId equals venue.Id
+                    where venue.OwnerId == ownerId
+                    select new { Review = review, Court = court, Venue = venue };
+        if (venueId.HasValue) query = query.Where(row => row.Venue.Id == venueId.Value);
+        if (courtId.HasValue) query = query.Where(row => row.Court.Id == courtId.Value);
+        if (rating.HasValue) query = query.Where(row => row.Review.Rating == rating.Value);
+        var total = await query.CountAsync();
+        var items = await query.OrderByDescending(row => row.Review.Id).Skip(skip).Take(take)
+            .Select(row => new ManagedReviewReceipt(row.Review.Id, row.Review.BookingId, row.Court.Id, row.Court.Name, row.Venue.Name,
+                row.Review.Rating, row.Review.Comment, row.Review.IsHidden, row.Review.ModerationReason, row.Review.ModeratedAtUtc)
+                { UpdatedAtUtc = row.Review.UpdatedAtUtc.HasValue ? DateTime.SpecifyKind(row.Review.UpdatedAtUtc.Value, DateTimeKind.Utc) : null }).ToListAsync();
+        return new(items, total, skip, take);
+    }
+
+    public async Task SetVisibilityAsync(int userId, int reviewId, bool isHidden, string? reason, bool ownerOnly = false)
     {
         if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length > 500)
             throw new BookingRequestException(400, "Can ly do kiem duyet 1-500 ky tu.");
@@ -98,6 +133,8 @@ public sealed class ReviewDirectoryService(AppDbContext context, TimeProvider cl
             var review = memory ? await context.Reviews.SingleOrDefaultAsync(review => review.Id == reviewId)
                 : (await context.Reviews.FromSqlInterpolated($"SELECT * FROM Reviews WHERE Id = {reviewId} FOR UPDATE").ToListAsync()).SingleOrDefault();
             if (review == null) throw new BookingRequestException(404, "Khong tim thay danh gia.");
+            if (ownerOnly && !await context.Courts.Where(court => court.Id == review.CourtId).Join(context.Venues, court => court.VenueId, venue => venue.Id, (_, venue) => venue.OwnerId).AnyAsync(owner => owner == userId))
+                throw new BookingRequestException(403, "Review khong thuoc venue cua ban.");
             if (review.IsHidden != isHidden)
             {
                 review.IsHidden = isHidden; review.ModerationReason = reason.Trim();

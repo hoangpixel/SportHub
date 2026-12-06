@@ -37,17 +37,29 @@ namespace SportHub.API.Data
         public DbSet<RolePermission> RolePermissions { get; set; }
         
         public DbSet<Booking> Bookings { get; set; }
+        public DbSet<BookingGroup> BookingGroups { get; set; }
+        public DbSet<RecurringBookingRequest> RecurringBookingRequests { get; set; }
 
         public DbSet<BookingDetail> BookingDetails { get; set; }
         public DbSet<BookingParticipant> BookingParticipants { get; set; }
 
         public DbSet<Payment> Payments { get; set; }
+        public DbSet<PaymentAllocation> PaymentAllocations { get; set; }
+        public DbSet<PaymentReviewNote> PaymentReviewNotes { get; set; }
+        public DbSet<BankHubConnection> BankHubConnections { get; set; }
+        public DbSet<BankHubAttempt> BankHubAttempts { get; set; }
+        public DbSet<SePayReceiverAccount> SePayReceiverAccounts { get; set; }
+        public DbSet<SePayReceiverRoute> SePayReceiverRoutes { get; set; }
+        public DbSet<SePayAttempt> SePayAttempts { get; set; }
+        public DbSet<SePayEvent> SePayEvents { get; set; }
+        public DbSet<BankHubEvent> BankHubEvents { get; set; }
         public DbSet<PayOSWebhookEvent> PayOSWebhookEvents { get; set; }
         public DbSet<BookingRefund> BookingRefunds { get; set; }
 
         public DbSet<Voucher> Vouchers { get; set; }
 
         public DbSet<VoucherUsage> VoucherUsages { get; set; }
+        public DbSet<VoucherReservation> VoucherReservations { get; set; }
 
         public DbSet<Review> Reviews { get; set; }
 
@@ -96,6 +108,46 @@ namespace SportHub.API.Data
             ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
+            modelBuilder.Entity<PaymentAllocation>().HasKey(x => new { x.PaymentId, x.BookingDetailId });
+            modelBuilder.Entity<PaymentAllocation>().HasOne(x => x.Payment).WithMany().HasForeignKey(x => x.PaymentId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<PaymentAllocation>().HasOne<BookingDetail>().WithMany().HasForeignKey(x => x.BookingDetailId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<PaymentAllocation>().HasOne<User>().WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<PaymentAllocation>().Property(x => x.Amount).HasPrecision(18,2);
+            modelBuilder.Entity<PaymentAllocation>().HasIndex(x => new { x.OwnerId, x.VenueId, x.CourtId });
+            modelBuilder.Entity<BookingGroup>().HasIndex(x => new { x.UserId, x.RequestId }).IsUnique();
+            modelBuilder.Entity<BookingGroup>().HasIndex(x => new { x.Status, x.ExpiresAt });
+            modelBuilder.Entity<BookingGroup>().HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<BookingGroup>().HasOne(x => x.Court).WithMany().HasForeignKey(x => x.CourtId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<Booking>().HasOne(x => x.BookingGroup).WithMany(x => x.Bookings).HasForeignKey(x => x.BookingGroupId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<RecurringBookingRequest>().HasIndex(x => x.BookingGroupId).IsUnique();
+            modelBuilder.Entity<RecurringBookingRequest>().HasOne(x => x.BookingGroup).WithOne().HasForeignKey<RecurringBookingRequest>(x => x.BookingGroupId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<RecurringBookingRequest>().HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<RecurringBookingRequest>().HasOne(x => x.Court).WithMany().HasForeignKey(x => x.CourtId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<VoucherReservation>().HasIndex(x => x.BookingId).IsUnique();
+            modelBuilder.Entity<VoucherReservation>().HasIndex(x => new { x.VoucherId, x.ExpiresAtUtc });
+            modelBuilder.Entity<VoucherReservation>().HasIndex(x => new { x.VoucherId, x.UserId, x.ExpiresAtUtc });
+            modelBuilder.Entity<VoucherReservation>().HasOne(x => x.Voucher).WithMany().HasForeignKey(x => x.VoucherId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<VoucherReservation>().HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<VoucherReservation>().HasOne(x => x.Booking).WithMany().HasForeignKey(x => x.BookingId).OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<PaymentReviewNote>().HasOne<Payment>().WithMany().HasForeignKey(x => x.PaymentId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<PaymentReviewNote>().HasOne<User>().WithMany().HasForeignKey(x => x.AdminId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<SePayReceiverAccount>().HasIndex(x => new { x.OwnerId, x.TestMode, x.Status });
+            modelBuilder.Entity<SePayReceiverAccount>().HasOne<User>().WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<SePayReceiverRoute>().HasKey(x => new { x.OwnerId, x.TestMode });
+            modelBuilder.Entity<SePayReceiverRoute>().HasIndex(x => new { x.Bank, x.AccountNumber, x.TestMode }).IsUnique();
+            modelBuilder.Entity<SePayReceiverRoute>().HasOne(x => x.Account).WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<SePayAttempt>().HasIndex(x => x.Code).IsUnique();
+            modelBuilder.Entity<SePayAttempt>().HasOne(x => x.Payment).WithOne().HasForeignKey<SePayAttempt>(x => x.PaymentId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<SePayEvent>().Property(x => x.Amount).HasPrecision(18, 2);
+            modelBuilder.Entity<BankHubConnection>().HasIndex(x => x.CompanyXid).IsUnique();
+            modelBuilder.Entity<BankHubConnection>().HasIndex(x => x.LinkTokenXid).IsUnique();
+            modelBuilder.Entity<BankHubConnection>().HasIndex(x => x.AccountXid).IsUnique();
+            modelBuilder.Entity<BankHubConnection>().HasIndex(x => new { x.BankBin, x.AccountNumber }).IsUnique();
+            modelBuilder.Entity<BankHubConnection>().HasOne<User>().WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<BankHubAttempt>().HasIndex(x => x.Code).IsUnique();
+            modelBuilder.Entity<BankHubAttempt>().HasOne(x => x.Payment).WithOne().HasForeignKey<BankHubAttempt>(x => x.PaymentId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<BankHubEvent>().Property(x => x.Amount).HasPrecision(18, 2);
+            modelBuilder.Entity<BankHubEvent>().HasIndex(x => new { x.OwnerId, x.ReceivedAtUtc });
             modelBuilder.ApplyConfiguration(new Configurations.TeamConfiguration());
             modelBuilder.ApplyConfiguration(new Configurations.TeamMemberConfiguration());
             modelBuilder.ApplyConfiguration(new Configurations.TeamInvitationConfiguration());
