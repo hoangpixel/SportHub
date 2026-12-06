@@ -152,8 +152,11 @@ public sealed class BookingAttendanceService(AppDbContext db, IContractVenueScop
                           select new
                           {
                               detail.Id, detail.BookingId, detail.Booking.BookingCode, detail.Booking.Status,
-                              Name = detail.Booking.User!.Profile == null ? null : detail.Booking.User!.Profile!.FullName,
-                              detail.Booking.User!.Username, detail.CourtId, CourtName = court.Name, detail.Date,
+                              Name = detail.Booking.User != null && detail.Booking.User.Profile != null
+                                  ? detail.Booking.User.Profile.FullName
+                                  : detail.Booking.GuestName,
+                              Username = detail.Booking.User != null ? detail.Booking.User.Username : detail.Booking.GuestPhone,
+                              detail.CourtId, CourtName = court.Name, detail.Date,
                               slot.StartTime, slot.EndTime, Attendance = row, Legacy = old
                           }).ToListAsync(token);
         var slots = new List<AttendanceSlot>();

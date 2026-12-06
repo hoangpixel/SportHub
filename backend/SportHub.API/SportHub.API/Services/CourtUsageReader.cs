@@ -15,7 +15,7 @@ public record CurrentBookingResult(bool IsKnown, CurrentBooking? Booking);
 public class CourtUsageReader(AppDbContext context, ILogger<CourtUsageReader> logger, PendingBookingPolicy? pendingPolicy = null)
 {
     public const string UnavailableMessage = "Chưa xác minh được lượt đặt sân, lịch thi đấu và phiên sử dụng sân. Vui lòng thử lại hoặc liên hệ quản trị viên.";
-    public static DateTime LocalNow => DateTime.UtcNow.AddHours(7);
+    public static DateTime LocalNow => VenueClock.System.LocalNow;
 
     public virtual async Task<CourtUsageResult> ReadAsync(int courtId, DateTime from, DateTime? until = null)
     {
@@ -153,7 +153,7 @@ public class CourtUsageReader(AppDbContext context, ILogger<CourtUsageReader> lo
     {
         try
         {
-            var now = LocalNow;
+            var now = VenueClock.ToVenueLocal((pendingPolicy ?? PendingBookingPolicy.Default).UtcNow);
             var rows = await (from detail in context.BookingDetails.AsNoTracking()
                               join slot in context.TimeSlots on detail.TimeSlotId equals slot.Id
                               where detail.CourtId == courtId && detail.Booking.BookingCode == bookingCode

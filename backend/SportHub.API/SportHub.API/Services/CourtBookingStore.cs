@@ -18,8 +18,10 @@ public record CourtBookingReceipt(int Id, string BookingCode, string Status, dec
     public int? CreatedByUserId { get; init; }
     public string? ContactPhone { get; init; }
 }
-public record ExistingCourtBooking(CourtBookingReceipt Receipt, int UserId, DateTime Date, string? Note, IReadOnlyList<int> Slots, int CourtId)
+public record ExistingCourtBooking(CourtBookingReceipt Receipt, int? UserId, DateTime Date, string? Note, IReadOnlyList<int> Slots, int CourtId)
 {
+    public string? GuestName { get; init; }
+    public string? GuestPhone { get; init; }
     public string? RequestVoucherCode { get; init; }
     public decimal? RequestTotalAmount { get; init; }
     public int? CreatedByUserId { get; init; }
@@ -56,11 +58,11 @@ public class CourtBookingStore(AppDbContext context, PendingBookingPolicy? pendi
         { CreatedByUserId = booking.CreatedByUserId,
           RequestVoucherCode = booking.RequestTotalAmount.HasValue ? booking.RequestVoucherCode : booking.VoucherCode,
           RequestTotalAmount = booking.RequestTotalAmount ?? booking.TotalAmount,
-          // Publishing an existing booking does not change the fingerprint of its original checkout.
-          BookingType = booking.OpenPlayExistingGroupSize.HasValue ? "PRIVATE" : booking.BookingType,
+          BookingType = booking.BookingType,
           OpenPlayTitle = booking.OpenPlayTitle, OpenPlayLevel = booking.OpenPlayLevel,
           MinPlayers = booking.MinPlayers, MaxPlayers = booking.MaxPlayers, JoinDeadline = booking.JoinDeadline,
-          InitialPlayers = booking.Participants.Count(participant => participant.Status == "JOINED"),
+          InitialPlayers = booking.InitialPlayersSnapshot ?? booking.Participants.Count(participant => participant.Status == "JOINED"),
+          GuestName = booking.GuestName, GuestPhone = booking.GuestPhone,
           OpenPlayGuests = booking.Participants.Where(participant => participant.UserId == null && participant.GuestName != null
               && participant.GuestPhone != null && !participant.GuestName.StartsWith("Bạn đi cùng #", StringComparison.Ordinal))
               .Select(participant => (participant.GuestName!, participant.GuestPhone!)).ToList() };
@@ -72,19 +74,24 @@ public class CourtBookingStore(AppDbContext context, PendingBookingPolicy? pendi
 
     public Task<CourtBookingReceipt> CreateForCustomerAsync(int customerId, int createdByUserId, int courtId, DateTime date,
         string code, string? note, IReadOnlyList<CourtBaseSlotDto> slots, BookingQuote quote, string? contactPhone = null) =>
-        CreateCoreAsync(customerId, createdByUserId, courtId, date, code, note, slots, quote, contactPhone, null);
+        CreateCoreAsync(customerId, createdByUserId, courtId, date, code, note, slots, quote, contactPhone, null, null, null);
+
+    public Task<CourtBookingReceipt> CreateForGuestAsync(string guestName, string guestPhone, int createdByUserId, int courtId, DateTime date,
+        string code, string? note, IReadOnlyList<CourtBaseSlotDto> slots, BookingQuote quote) =>
+        CreateCoreAsync(null, createdByUserId, courtId, date, code, note, slots, quote, guestPhone, null, guestName, guestPhone);
 
     public Task<CourtBookingReceipt> CreateOpenPlayAsync(int userId, int courtId, DateTime date, string code, string? note,
         IReadOnlyList<CourtBaseSlotDto> slots, BookingQuote quote, string? contactPhone, OpenPlayBookingOptions openPlay) =>
-        CreateCoreAsync(userId, userId, courtId, date, code, note, slots, quote, contactPhone, openPlay);
+        CreateCoreAsync(userId, userId, courtId, date, code, note, slots, quote, contactPhone, openPlay, null, null);
 
     public Task<CourtBookingReceipt> CreateOpenPlayForCustomerAsync(int customerId, int createdByUserId, int courtId,
         DateTime date, string code, string? note, IReadOnlyList<CourtBaseSlotDto> slots, BookingQuote quote,
         string? contactPhone, OpenPlayBookingOptions openPlay) =>
-        CreateCoreAsync(customerId, createdByUserId, courtId, date, code, note, slots, quote, contactPhone, openPlay);
+        CreateCoreAsync(customerId, createdByUserId, courtId, date, code, note, slots, quote, contactPhone, openPlay, null, null);
 
-    private async Task<CourtBookingReceipt> CreateCoreAsync(int userId, int createdByUserId, int courtId, DateTime date,
-        string code, string? note, IReadOnlyList<CourtBaseSlotDto> slots, BookingQuote? quote, string? contactPhone, OpenPlayBookingOptions? openPlay)
+    private async Task<CourtBookingReceipt> CreateCoreAsync(int? userId, int createdByUserId, int courtId, DateTime date,
+        string code, string? note, IReadOnlyList<CourtBaseSlotDto> slots, BookingQuote? quote, string? contactPhone, OpenPlayBookingOptions? openPlay,
+        string? guestName = null, string? guestPhone = null)
     {
         RequireTransaction();
         var subtotal = slots.Sum(slot => slot.Price);
@@ -95,14 +102,17 @@ public class CourtBookingStore(AppDbContext context, PendingBookingPolicy? pendi
         var created = policy.UtcNow;
         var booking = new Booking
         {
-            UserId = userId, CreatedByUserId = createdByUserId, BookingCode = code, BookingDate = date, Note = note, ContactPhone = contactPhone,
+            UserId = userId, GuestName = guestName, GuestPhone = guestPhone,
+            CreatedByUserId = createdByUserId, BookingCode = code, BookingDate = date, Note = note, ContactPhone = contactPhone,
             CreatedAtUtc = created, HoldExpiresAtUtc = policy.Deadline(created, slots.Min(slot => date + slot.StartTime)), DeadlineSource = "CREATED",
             RequestVoucherCode = quote.VoucherCode, RequestTotalAmount = quote.TotalAmount,
             Status = BookingStatus.Pending, Subtotal = quote.Subtotal, Discount = quote.Discount, TotalAmount = quote.TotalAmount,
             VoucherId = quote.VoucherId, VoucherCode = quote.VoucherCode,
             BookingType = openPlay == null ? "PRIVATE" : "OPEN_PLAY",
             OpenPlayTitle = openPlay?.Title, OpenPlayLevel = openPlay?.Level,
+            OpenPlayDescription = openPlay == null ? null : note,
             MinPlayers = openPlay?.MinPlayers, MaxPlayers = openPlay?.MaxPlayers, JoinDeadline = openPlay?.JoinDeadline,
+            InitialPlayersSnapshot = openPlay?.InitialPlayers,
             BookingDetails = slots.Select(slot => new BookingDetail
             {
                 CourtId = courtId, TimeSlotId = slot.TimeSlotId, Date = date, Price = slot.Price
@@ -110,21 +120,24 @@ public class CourtBookingStore(AppDbContext context, PendingBookingPolicy? pendi
         };
         if (openPlay != null)
         {
-            booking.Participants.Add(new BookingParticipant { UserId = userId, Status = "JOINED", JoinedAt = created });
+            if (!userId.HasValue) throw new BookingRequestException(400, "Khách vãng lai không thể tạo buổi Open Play.");
+            var localCreated = VenueClock.ToVenueLocal(created);
+            booking.Participants.Add(new BookingParticipant { UserId = userId.Value, Status = "JOINED", JoinedAt = localCreated });
             foreach (var guest in openPlay.Guests ?? [])
             {
                 booking.Participants.Add(new BookingParticipant
                 {
-                    GuestName = guest.GuestName, GuestPhone = guest.GuestPhone, AddedByUserId = userId,
-                    Status = "JOINED", JoinedAt = created
+                    GuestName = guest.GuestName, GuestPhone = guest.GuestPhone, AddedByUserId = userId.Value,
+                    Status = "JOINED", JoinedAt = localCreated
                 });
             }
             for (var index = (openPlay.Guests?.Count ?? 0) + 1; index < openPlay.InitialPlayers; index++)
             {
                 booking.Participants.Add(new BookingParticipant
                 {
-                    GuestName = $"Bạn đi cùng #{index}", GuestPhone = booking.ContactPhone, AddedByUserId = userId,
-                    Status = "JOINED", JoinedAt = created
+                    GuestName = $"Bạn đi cùng #{index}", GuestPhone = booking.ContactPhone, AddedByUserId = userId.Value,
+                    OpenPlayGroupLeaderId = userId.Value,
+                    Status = "JOINED", JoinedAt = localCreated
                 });
             }
         }

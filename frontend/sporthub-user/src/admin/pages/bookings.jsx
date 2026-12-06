@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { useLocation } from 'react-router-dom';
-import { CalendarClock, CheckCircle2, Hourglass, Info, RotateCw, XCircle } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { CalendarClock, CheckCircle2, ChevronLeft, ChevronRight, Hourglass, Info, RotateCw, XCircle } from 'lucide-react';
 import { PageHeader, StatCard } from '@/components/shared';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -10,23 +10,45 @@ import { venueDate } from '@/services/court-contract.mjs';
 import { CreateCustomerBooking } from '@/admin/components/bookings/create-customer-booking';
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '@/components/ui/tooltip';
 
-function defaultFilters() {
-  const today = venueDate();
-  return { from: today, to: today, today: true };
+const PAGE_SIZE = 20;
+
+function monthBounds(year, month) {
+  const mm = String(month).padStart(2, '0');
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return {
+    dateFrom: `${year}-${mm}-01`,
+    dateTo: `${year}-${mm}-${String(lastDay).padStart(2, '0')}`,
+  };
 }
 
-function dashboardSelection(search) {
-  const params = new URLSearchParams(search);
-  const id = params.get('bookingId');
-  const venueId = params.get('venueId');
-  const date = params.get('date');
-  const validId = value => /^\d{1,10}$/.test(value ?? '') && Number(value) > 0 && Number(value) <= 2147483647;
-  const parsedDate = Date.parse(date);
-  const validDate = /^\d{4}-\d{2}-\d{2}$/.test(date ?? '') &&
-    !Number.isNaN(parsedDate) && new Date(parsedDate).toISOString().slice(0, 10) === date;
-  const filters = validDate ? { from: date, to: date, today: false } : defaultFilters();
-  if (validId(venueId)) filters.venueId = venueId;
-  return { filters, bookingId: validId(id) ? Number(id) : null };
+function currentMonthBounds() {
+  const [y, m] = venueDate().split('-').map(Number);
+  return monthBounds(y, m);
+}
+
+function shiftMonth(dateFrom, delta) {
+  const [y, m] = dateFrom.split('-').map(Number);
+  const d = new Date(Date.UTC(y, m - 1 + delta, 1));
+  return monthBounds(d.getUTCFullYear(), d.getUTCMonth() + 1);
+}
+
+function defaultFilters(initialType = 'ALL') {
+  const { dateFrom, dateTo } = currentMonthBounds();
+  const normalizedType = ['PRIVATE', 'OPEN_PLAY'].includes(String(initialType || '').toUpperCase())
+    ? String(initialType).toUpperCase()
+    : 'ALL';
+  return {
+    page: 1,
+    pageSize: PAGE_SIZE,
+    dateFrom,
+    dateTo,
+    venueId: '',
+    courtId: '',
+    code: '',
+    customer: '',
+    status: 'ALL',
+    type: normalizedType,
+  };
 }
 
 function loadFailure(error) {
@@ -36,13 +58,11 @@ function loadFailure(error) {
   if (status === 404 && error.response.data?.code === 'VENUE_OUT_OF_SCOPE')
     return { message: 'Cơ sở đã chọn không còn trong phạm vi truy cập.', invalidVenue: true };
   if (status === 404) return { message: 'API quản lý đặt sân chưa khả dụng. Vui lòng kiểm tra phiên bản API đang chạy.' };
-  if (status === 400) return { message: 'Khoảng ngày chơi không hợp lệ. Vui lòng chọn lại, tối đa 31 ngày.' };
+  if (status === 400) return { message: error.response?.data?.message || 'Bộ lọc ngày chơi không hợp lệ (tối đa 366 ngày).' };
   return { message: 'Không tải được danh sách đặt sân. Vui lòng thử lại.' };
 }
 
 export default function BookingsPage() {
-  const { search, state } = useLocation();
-  const createdBooking = state?.createdBooking;
   const [RecurringInbox, setRecurringInbox] = useState(null);
   useEffect(() => {
     if (typeof window === 'undefined' || !window.localStorage?.getItem('accessToken')) return undefined;
@@ -52,97 +72,113 @@ export default function BookingsPage() {
     }).catch(() => {});
     return () => { active = false; };
   }, []);
-  const [initial] = useState(() => createdBooking ? {
-    filters: { from: createdBooking.date, to: createdBooking.date, today: false },
-    bookingId: createdBooking.id,
-  } : dashboardSelection(search));
-  const [filters, setFilters] = useState(initial.filters);
-  const [draft, setDraft] = useState({
-    from: initial.filters.today ? '' : initial.filters.from,
-    to: initial.filters.today ? '' : initial.filters.to,
-    venueId: initial.filters.venueId ?? '',
-  });
-  const [detailId, setDetailId] = useState(initial.bookingId);
+
+  const [searchParams] = useSearchParams();
+  const urlType = searchParams.get('type');
+  const [filters, setFilters] = useState(() => defaultFilters(urlType));
+  const [draft, setDraft] = useState(() => defaultFilters(urlType));
+
+  useEffect(() => {
+    if (!urlType) return;
+    const normalized = ['PRIVATE', 'OPEN_PLAY'].includes(urlType.toUpperCase()) ? urlType.toUpperCase() : 'ALL';
+    setDraft(current => (current.type === normalized ? current : { ...current, type: normalized }));
+    setFilters(current => (current.type === normalized ? current : { ...current, type: normalized, page: 1 }));
+  }, [urlType]);
+  const [detailId, setDetailId] = useState(null);
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState(null);
   const [venues, setVenues] = useState([]);
+  const [courts, setCourts] = useState([]);
   const [allVenues, setAllVenues] = useState(true);
   const [failure, setFailure] = useState(null);
   const [settled, setSettled] = useState(null);
+
   const data = result?.filters === filters && result.revision === revision ? result.data : null;
   const error = failure?.filters === filters && failure.revision === revision ? failure : null;
   const loading = settled?.filters !== filters || settled.revision !== revision;
 
   useEffect(() => {
     const controller = new AbortController();
-    listAdminBookings(filters, controller.signal).then(data => {
+    listAdminBookings(filters, controller.signal).then(res => {
       if (!controller.signal.aborted) {
-        setResult({ filters, revision, data });
-        setVenues(data.venues);
-        setAllVenues(data.allVenues);
+        setResult({ filters, revision, data: res });
+        setVenues(res.venues ?? []);
+        setCourts(res.courts ?? []);
+        setAllVenues(Boolean(res.allVenues));
         setFailure(null);
       }
-    }).catch(error => {
+    }).catch(err => {
       if (controller.signal.aborted) return;
       setResult(null);
-      const failure = loadFailure(error);
-      if (failure.invalidVenue) {
-        setVenues(error.response.data.venues);
-        setAllVenues(error.response.data.allVenues);
+      const parsed = loadFailure(err);
+      if (parsed.invalidVenue) {
+        setVenues(err.response.data.venues ?? []);
+        setAllVenues(Boolean(err.response.data.allVenues));
       }
-      setFailure({ filters, revision, ...failure });
+      setFailure({ filters, revision, ...parsed });
     }).finally(() => {
       if (!controller.signal.aborted) setSettled({ filters, revision });
     });
     return () => controller.abort();
   }, [filters, revision]);
 
-  const refresh = () => {
-    const today = venueDate();
-    if (filters.today) setFilters({ ...filters, from: today, to: today });
-    setRevision(value => value + 1);
-  };
+  const refresh = () => setRevision(value => value + 1);
   const items = data?.items ?? [];
-  const pending = items.filter(booking => booking.status === 'PENDING').length;
-  const upcoming = items.filter(booking => booking.usage === 'UPCOMING').length;
-  const paid = items.reduce((sum, booking) => sum + (booking.payment?.status === 'SUCCESS' ? booking.payment.amount : 0), 0);
-  const cancelled = items.filter(booking => booking.status === 'CANCELLED').length;
-  const scope = venues.find(venue => venue.id === Number(filters.venueId))?.name
+  const statusCounts = data?.statusCounts ?? {};
+  const pending = statusCounts.PENDING ?? items.filter(b => b.status === 'PENDING').length;
+  const upcoming = items.filter(b => b.usage === 'UPCOMING').length;
+  const paid = items.reduce((sum, b) => sum + (b.payment?.status === 'SUCCESS' ? b.payment.amount : 0), 0);
+  const totalAll = statusCounts.ALL ?? items.length;
+  const cancelledTotal = statusCounts.CANCELLED ?? items.filter(b => b.status === 'CANCELLED').length;
+
+  const scope = venues.find(v => String(v.id) === String(filters.venueId))?.name
     ?? (allVenues ? 'Tất cả cơ sở' : 'Cơ sở trong phạm vi được giao');
-  const period = filters.today ? `Đang xem lịch chơi hôm nay · ${formatBookingDate(filters.from)} · ${scope}`
-    : filters.from === filters.to ? `Đang xem lịch chơi ngày · ${formatBookingDate(filters.from)} · ${scope}`
-      : `Đang xem lịch chơi · ${formatBookingDate(filters.from)} – ${formatBookingDate(filters.to)} · ${scope}`;
-  const unknownVenue = draft.venueId && !venues.some(venue => String(venue.id) === draft.venueId);
+  const period = `Đang xem lịch chơi · ${formatBookingDate(filters.dateFrom)} – ${formatBookingDate(filters.dateTo)} · ${scope}`;
+  const filteredCourts = draft.venueId
+    ? courts.filter(c => String(c.venueId) === String(draft.venueId))
+    : courts;
 
   function applyFilters(event) {
     event.preventDefault();
-    const from = draft.from || draft.to || venueDate();
-    const to = draft.to || draft.from || from;
-    if (from > to || Date.parse(to) - Date.parse(from) >= 31 * 86400000) {
-      event.currentTarget.elements.to.setCustomValidity('Chọn khoảng ngày chơi tối đa 31 ngày.');
+    const from = draft.dateFrom || draft.dateTo || currentMonthBounds().dateFrom;
+    const to = draft.dateTo || draft.dateFrom || from;
+    if (from > to || Date.parse(to) - Date.parse(from) > 366 * 86400000) {
+      event.currentTarget.elements.dateTo?.setCustomValidity('Chọn khoảng ngày chơi hợp lệ, tối đa 366 ngày.');
       event.currentTarget.reportValidity();
       return;
     }
     setDetailId(null);
-    setFilters({ from, to, today: !draft.from && !draft.to, ...(draft.venueId ? { venueId: draft.venueId } : {}) });
+    setFilters({ ...draft, dateFrom: from, dateTo: to, page: 1 });
   }
 
-  function viewAllVenues() {
-    setDraft({ from: filters.today ? '' : filters.from, to: filters.today ? '' : filters.to, venueId: '' });
-    setFilters({ from: filters.from, to: filters.to, today: filters.today });
+  function navigateMonth(delta) {
+    const nextRange = shiftMonth(filters.dateFrom, delta);
+    setDetailId(null);
+    setDraft(current => ({ ...current, ...nextRange }));
+    setFilters(current => ({ ...current, ...nextRange, page: 1 }));
   }
 
   function clearFilters(event) {
-    event.currentTarget.form.elements.to.setCustomValidity('');
-    setDraft({ from: '', to: '', venueId: '' });
-    setFilters(defaultFilters());
+    event.currentTarget.form?.elements.dateTo?.setCustomValidity('');
+    const reset = defaultFilters();
+    setDraft(reset);
+    setFilters(reset);
     setDetailId(null);
   }
 
+  function viewAllVenues() {
+    setDraft(current => ({ ...current, venueId: '', courtId: '' }));
+    setFilters(current => ({ ...current, venueId: '', courtId: '', page: 1 }));
+  }
+
   function openCreatedBooking(booking, date) {
-    setDraft({ from: date, to: date, venueId: '' });
-    setFilters({ from: date, to: date, today: false });
+    const [y, m] = date.split('-').map(Number);
+    const bounds = monthBounds(y, m);
+    const next = { ...defaultFilters(), ...bounds };
+    setDraft(next);
+    setFilters(next);
     setDetailId(booking.id);
+    setRevision(v => v + 1);
   }
 
   return (
@@ -151,37 +187,113 @@ export default function BookingsPage() {
         {data?.canCreateForCustomer && <CreateCustomerBooking onOpenBooking={openCreatedBooking} />}
         <Button variant="outline" onClick={refresh} disabled={loading}><RotateCw /> Làm mới</Button>
       </PageHeader>
-      <form className="flex flex-wrap items-end gap-3" onSubmit={applyFilters}>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" variant="outline" size="sm" disabled={loading} onClick={() => navigateMonth(-1)}>
+          <ChevronLeft className="size-4" /> Tháng trước
+        </Button>
+        <Button type="button" variant="outline" size="sm" disabled={loading} onClick={() => {
+          const bounds = currentMonthBounds();
+          setDraft(c => ({ ...c, ...bounds }));
+          setFilters(c => ({ ...c, ...bounds, page: 1 }));
+        }}>
+          Tháng hiện tại
+        </Button>
+        <Button type="button" variant="outline" size="sm" disabled={loading} onClick={() => navigateMonth(1)}>
+          Tháng sau <ChevronRight className="size-4" />
+        </Button>
+      </div>
+
+      <form className="grid gap-3 rounded-lg border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4" onSubmit={applyFilters}>
+        <label className="grid gap-1 text-sm">
+          Mã booking
+          <Input
+            name="code"
+            placeholder="VD: SH..."
+            value={draft.code}
+            onChange={e => setDraft({ ...draft, code: e.target.value })}
+          />
+        </label>
+        <label className="grid gap-1 text-sm">
+          Khách hàng / Guest
+          <Input
+            name="customer"
+            placeholder="Tên, username, SĐT, email..."
+            value={draft.customer}
+            onChange={e => setDraft({ ...draft, customer: e.target.value })}
+          />
+        </label>
         <label className="grid gap-1 text-sm">
           Cơ sở
-          <select name="venueId" value={draft.venueId ?? ''}
-            onChange={event => setDraft({ ...draft, venueId: event.target.value })}
-            className="h-9 max-w-72 rounded-md border bg-background px-3">
+          <select
+            name="venueId"
+            value={draft.venueId}
+            onChange={e => setDraft({ ...draft, venueId: e.target.value, courtId: '' })}
+            className="h-9 rounded-md border bg-background px-3"
+          >
             <option value="">Tất cả cơ sở</option>
-            {unknownVenue && <option value={draft.venueId} disabled>Cơ sở đã chọn không còn khả dụng</option>}
-            {venues.map(venue => <option key={venue.id} value={venue.id}>{venue.name}</option>)}
+            {venues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
+          </select>
+        </label>
+        <label className="grid gap-1 text-sm">
+          Sân
+          <select
+            name="courtId"
+            value={draft.courtId}
+            onChange={e => setDraft({ ...draft, courtId: e.target.value })}
+            className="h-9 rounded-md border bg-background px-3"
+          >
+            <option value="">Tất cả sân</option>
+            {filteredCourts.map(c => <option key={c.id} value={c.id}>{c.venueName} · {c.name}</option>)}
+          </select>
+        </label>
+        <label className="grid gap-1 text-sm">
+          Loại đặt sân
+          <select
+            name="type"
+            value={draft.type}
+            onChange={e => setDraft({ ...draft, type: e.target.value })}
+            className="h-9 rounded-md border bg-background px-3"
+          >
+            <option value="ALL">Tất cả loại</option>
+            <option value="PRIVATE">Private Booking</option>
+            <option value="OPEN_PLAY">Open Play</option>
           </select>
         </label>
         <label className="grid gap-1 text-sm">
           Từ ngày chơi
-          <Input type="date" name="from" value={draft.from}
-            onChange={event => {
-              event.currentTarget.form.elements.to.setCustomValidity('');
-              setDraft({ ...draft, from: event.target.value });
-            }} />
+          <Input
+            type="date"
+            name="dateFrom"
+            value={draft.dateFrom}
+            onChange={e => {
+              e.currentTarget.form?.elements.dateTo?.setCustomValidity('');
+              setDraft({ ...draft, dateFrom: e.target.value });
+            }}
+          />
         </label>
         <label className="grid gap-1 text-sm">
           Đến ngày chơi
-          <Input type="date" name="to" value={draft.to}
-            onChange={event => {
-              event.currentTarget.setCustomValidity('');
-              setDraft({ ...draft, to: event.target.value });
-            }} />
+          <Input
+            type="date"
+            name="dateTo"
+            value={draft.dateTo}
+            onChange={e => {
+              e.currentTarget.setCustomValidity('');
+              setDraft({ ...draft, dateTo: e.target.value });
+            }}
+          />
         </label>
-        <Button type="submit" variant="outline" disabled={loading}>Áp dụng bộ lọc</Button>
-        <Button type="button" variant="ghost" onClick={clearFilters} disabled={loading}>Xóa bộ lọc</Button>
+        <div className="flex items-end gap-2">
+          <Button type="submit" variant="default" disabled={loading}>Áp dụng bộ lọc</Button>
+          <Button type="button" variant="ghost" onClick={clearFilters} disabled={loading}>Xóa lọc</Button>
+        </div>
       </form>
-      <p className="text-sm text-muted-foreground" aria-live="polite" data-applied-filters>{period}</p>
+
+      <p className="text-sm text-muted-foreground" aria-live="polite" data-applied-filters>
+        {period} {data ? `· Tổng ${data.totalCount} đơn` : ''}
+      </p>
+
       {loading && <p role="status" className="rounded-lg border p-5">Đang tải danh sách đặt sân…</p>}
       {error && (
         <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border p-5">
@@ -190,19 +302,59 @@ export default function BookingsPage() {
           {error.login && <a className="underline" href="/login">Đăng nhập lại</a>}
         </div>
       )}
+
       {data && (
         <>
           <section aria-label="Thống kê đặt sân" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <StatCard label="Chờ thanh toán" value={String(pending)} icon={Hourglass} />
-            <StatCard label="Sắp diễn ra" value={String(upcoming)} icon={CalendarClock} />
-            <StatCard label={<span className="inline-flex items-center gap-1">Đã thanh toán
+            <StatCard label="Sắp diễn ra (trang này)" value={String(upcoming)} icon={CalendarClock} />
+            <StatCard label={<span className="inline-flex items-center gap-1">Đã thanh toán (trang này)
               <TooltipProvider><Tooltip><TooltipTrigger aria-label="Cách tính tiền đã thanh toán">
                 <Info className="size-3.5" />
-              </TooltipTrigger><TooltipContent>Tổng giao dịch SUCCESS của các đơn trong phạm vi đang xem, gồm giao dịch mô phỏng, trước hoàn tiền.</TooltipContent></Tooltip></TooltipProvider>
+              </TooltipTrigger><TooltipContent>Tổng giao dịch SUCCESS của các đơn trên trang hiện tại.</TooltipContent></Tooltip></TooltipProvider>
             </span>} value={formatBookingMoney(paid)} icon={CheckCircle2} />
-            <StatCard label="Tỷ lệ hủy" value={items.length ? `${Math.round(cancelled * 100 / items.length)}%` : '0%'} icon={XCircle} />
+            <StatCard label="Tỷ lệ hủy" value={totalAll ? `${Math.round(cancelledTotal * 100 / totalAll)}%` : '0%'} icon={XCircle} />
           </section>
-          <BookingsTable key={detailId ?? 'list'} initialBookingId={detailId} bookings={items} loading={loading} onRefresh={refresh} />
+
+          <BookingsTable
+            key={detailId ?? `${filters.page}-${filters.status}`}
+            initialBookingId={detailId}
+            bookings={items}
+            statusFilter={filters.status}
+            statusCounts={statusCounts}
+            onStatusChange={nextStatus => {
+              setDraft(c => ({ ...c, status: nextStatus }));
+              setFilters(c => ({ ...c, status: nextStatus, page: 1 }));
+            }}
+            canManageBookings={Boolean(data.canManageBookings)}
+            canRefund={Boolean(data.canRefund)}
+            loading={loading}
+            onRefresh={refresh}
+          />
+
+          <nav aria-label="Phân trang danh sách đặt sân" className="flex flex-wrap items-center justify-between gap-3 pt-2 text-sm">
+            <span className="text-muted-foreground">
+              Trang {data.page} / {Math.max(1, data.totalPages || 1)} · Tổng {data.totalCount} phiếu
+            </span>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={loading || data.page <= 1}
+                onClick={() => setFilters(c => ({ ...c, page: c.page - 1 }))}
+              >
+                <ChevronLeft className="size-4" /> Trang trước
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={loading || data.page >= (data.totalPages || 1)}
+                onClick={() => setFilters(c => ({ ...c, page: c.page + 1 }))}
+              >
+                Trang sau <ChevronRight className="size-4" />
+              </Button>
+            </div>
+          </nav>
         </>
       )}
       {RecurringInbox && <RecurringInbox />}

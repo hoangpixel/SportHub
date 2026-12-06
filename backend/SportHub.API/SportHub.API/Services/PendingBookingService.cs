@@ -27,6 +27,8 @@ public sealed class PendingBookingService(AppDbContext context, PendingBookingPo
         await using var scope = await BookingMutationLock.BeginAsync(context, bookingId);
         var booking = await OwnedAsync(userId, bookingId);
         if (booking.BookingGroupId.HasValue) throw new BookingRequestException(409, "Hay huy ca nhom dat san co dinh.");
+        if (string.Equals(booking.BookingType, "OPEN_PLAY", StringComparison.OrdinalIgnoreCase) && booking.Status == BookingStatus.Confirmed)
+            throw new BookingRequestException(403, "Chủ kèo không thể hủy buổi Open Play đã xác nhận thanh toán. Vui lòng liên hệ quản trị viên.", code: "HOST_CANNOT_CANCEL_OPEN_PLAY");
         if (await HasSuccess(bookingId)) throw new BookingRequestException(409, "Don da thanh toan; can luong huy/hoan tien rieng.");
         if (booking.Status == BookingStatus.Cancelled)
         {

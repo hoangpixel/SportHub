@@ -6,6 +6,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import UserAvatar from '@/components/ui/user-avatar';
 import AddressFilters from '@/components/shared/AddressFilters';
 import SearchableSelect from '@/components/shared/SearchableSelect';
@@ -60,7 +61,7 @@ function OpenPlayList() {
   const [ward, setWard] = useState('all');
   const [date, setDate] = useState('');
   const [level, setLevel] = useState('all');
-  const [onlyAvailable, setOnlyAvailable] = useState(false);
+  const [onlyAvailable, setOnlyAvailable] = useState(true);
   const [ownedOnly, setOwnedOnly] = useState(false);
   const [nearby, setNearby] = useState({ status: 'idle' });
   const locationRequest = useRef(0);
@@ -81,11 +82,15 @@ function OpenPlayList() {
     page: 1, pageSize: 50,
     ...(sport !== 'all' ? { sportId: Number(sport) } : {}),
     ...(date ? { dateFrom: date, dateTo: date } : {}),
+    ...(level !== 'all' ? { level } : {}),
+    ...(city !== 'all' ? { city } : {}),
+    ...(district !== 'all' ? { district } : {}),
+    ...(ward !== 'all' ? { ward } : {}),
     ...(debouncedSearch ? { keyword: debouncedSearch } : {}),
-    ...(onlyAvailable ? { onlyAvailable: true } : {}),
+    ...(onlyAvailable ? { onlyAvailable: true } : { includeClosed: true }),
     ...(ownedOnly ? { ownedOnly: true } : {}),
     ...(tab === 'joined' ? { joinedOnly: true } : {}),
-  }), [sport, date, debouncedSearch, onlyAvailable, ownedOnly, tab]);
+  }), [sport, date, level, city, district, ward, debouncedSearch, onlyAvailable, ownedOnly, tab]);
 
   useEffect(() => {
     let active = true;
@@ -138,7 +143,7 @@ function OpenPlayList() {
 
   const resetFilters = () => {
     setSearch(''); setSport('all'); setCity('all'); setDistrict('all'); setWard('all');
-    setDate(''); setLevel('all'); setOnlyAvailable(false); setTab('all'); setSort('date');
+    setDate(''); setLevel('all'); setOnlyAvailable(true); setTab('all'); setSort('date');
     setOwnedOnly(false);
     changeNearby(false);
   };
@@ -410,6 +415,8 @@ function OpenPlayDetail({ id }) {
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [joinDialogOpen, setJoinDialogOpen] = useState(false);
+  const [joinQuantity, setJoinQuantity] = useState('1');
   const participationLock = useRef(false);
 
   useEffect(() => {
@@ -447,34 +454,53 @@ function OpenPlayDetail({ id }) {
   const groupSize = session?.currentUserGroupSize || 1;
   const open = session && isOpen(session);
   const canJoin = open && session.availableSlots >= 1;
-  const canLeave = session && session.bookingStatus === 'CONFIRMED' && !session.closedAt && !expired(session)
-    && (session.existingGroupSize == null || (!host && toVnDate(session.joinDeadline).getTime() > Date.now()));
+  const canLeave = Boolean(session && !host && session.currentUserCanLeave);
+  const leaveBlockedReason = session?.leaveBlockedReason || null;
 
-  async function toggleParticipation() {
+  async function executeParticipation(quantity = 1) {
     if (participationLock.current || loading || !auth.isAuthenticated || !(joined ? canLeave : canJoin)) return;
     if (joined && groupSize > 1 && !window.confirm(
       `Bạn đang giữ chỗ cho cả nhóm ${groupSize} người. Rời buổi chơi sẽ trả lại toàn bộ ${groupSize} chỗ cho kèo. Bạn có chắc chắn muốn rời không?`
     )) return;
+    if (!joined) {
+      if (!Number.isInteger(quantity) || quantity < 1 || quantity > session.availableSlots) {
+        setError(`Số người tham gia phải từ 1 đến ${session.availableSlots}.`);
+        return;
+      }
+    }
     participationLock.current = true;
     setBusy(true);
     setError('');
     setNotice('');
     try {
       if (joined) await leaveOpenPlaySession(session.id);
-      else await joinOpenPlaySession(session.id, 1);
+      else await joinOpenPlaySession(session.id, quantity);
+      setJoinDialogOpen(false);
+      setJoinQuantity('1');
       setNotice(joined
         ? `Bạn đã rời buổi chơi${groupSize > 1 ? ` cùng nhóm ${groupSize} người` : ''}.`
-        : 'Bạn đã tham gia buổi chơi.');
+        : `Bạn đã tham gia buổi chơi${quantity > 1 ? ` (${quantity} người)` : ''}.`);
       reload();
     } catch (failure) {
       setError(describeApiError(failure));
       if (failure.response?.status === 409) {
+        setJoinDialogOpen(false);
         setLoading(true);
         setRevision(value => value + 1);
       }
     } finally {
       participationLock.current = false;
       setBusy(false);
+    }
+  }
+
+  function handleParticipationClick() {
+    if (joined) {
+      executeParticipation(1);
+    } else if (canJoin) {
+      setJoinQuantity('1');
+      setError('');
+      setJoinDialogOpen(true);
     }
   }
 
@@ -587,9 +613,9 @@ function OpenPlayDetail({ id }) {
               {canEdit && <Button type="button" disabled={busy || loading} onClick={() => setEditing(true)}>
                 <Pencil className="size-4" aria-hidden="true" /> Chỉnh sửa kèo
               </Button>}
-              {auth.isAuthenticated && (!host || session.existingGroupSize == null) &&
+              {auth.isAuthenticated && !host &&
                 <Button type="button" variant={joined ? 'outline' : 'default'}
-                  disabled={busy || loading || !(joined ? canLeave : canJoin)} onClick={toggleParticipation}>
+                  disabled={busy || loading || !(joined ? canLeave : canJoin)} onClick={handleParticipationClick}>
                   {busy ? 'Đang xử lý…' : joined ? 'Rời buổi chơi' : open ? 'Tham gia' : status}
                 </Button>}
               {!auth.isAuthenticated && open && <Button asChild><Link to="/login">Đăng nhập để tham gia</Link></Button>}
@@ -598,7 +624,11 @@ function OpenPlayDetail({ id }) {
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><CalendarDays className="size-3.5" aria-hidden="true" />
             Hạn tham gia: {dateText(session.joinDeadline)} {timeText(session.joinDeadline)} (giờ Việt Nam)</p>
           {joined && <p className="text-xs text-muted-foreground">{host
-            ? `Bạn là chủ kèo và đang giữ chỗ cho ${groupSize} người.` : `Bạn đã tham gia (${groupSize} người).`}</p>}
+            ? `Bạn là chủ kèo và đang giữ chỗ cho ${groupSize} người. Chủ kèo không thể rời kèo; hãy liên hệ quản trị viên nếu cần hủy.`
+            : `Bạn đã tham gia (${groupSize} người).`}</p>}
+          {joined && !host && !canLeave && leaveBlockedReason && (
+            <p role="status" className="text-xs font-medium text-amber-700 dark:text-amber-300">{leaveBlockedReason}</p>
+          )}
         </div>
       </div>
     </article>}
@@ -615,5 +645,67 @@ function OpenPlayDetail({ id }) {
         </details>
       </section>}
     {editing && canEdit && <OpenPlayEditDialog session={session} onClose={() => setEditing(false)} onSaved={editSaved} onConflict={reload} />}
+    {session && (
+      <Dialog open={joinDialogOpen} onOpenChange={next => { if (!busy) setJoinDialogOpen(next); }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Xác nhận tham gia Open Play</DialogTitle>
+            <DialogDescription>
+              {session.title} · Còn {session.availableSlots} chỗ trống
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            className="space-y-4"
+            onSubmit={event => {
+              event.preventDefault();
+              executeParticipation(Number(joinQuantity));
+            }}
+          >
+            <label className="grid gap-1.5 text-sm font-medium">
+              Số người tham gia (từ 1 đến {session.availableSlots})
+              <Input
+                type="number"
+                min={1}
+                max={session.availableSlots}
+                required
+                disabled={busy}
+                value={joinQuantity}
+                onChange={event => setJoinQuantity(event.target.value)}
+              />
+              <span className="text-xs font-normal text-muted-foreground">
+                Người đi cùng sẽ được giữ chỗ theo tài khoản của bạn. Nếu bạn rời kèo trước hạn chốt, toàn bộ nhóm sẽ được trả chỗ.
+              </span>
+            </label>
+            {(() => {
+              const qty = Number(joinQuantity);
+              const unitPrice = session.feePerPersonVnd ?? session.estimatedAmountPerPlayer ?? 0;
+              const validQty = Number.isInteger(qty) && qty >= 1 && qty <= session.availableSlots;
+              return (
+                <div className="rounded-lg bg-muted/60 p-3 text-sm">
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted-foreground">Phí dự kiến / người</span>
+                    <span className="font-mono font-semibold">{formatVND(unitPrice)}</span>
+                  </div>
+                  <div className="mt-1 flex items-center justify-between border-t border-border pt-2">
+                    <span className="font-semibold">Tạm tính thu tại sân ({validQty ? qty : 0} người)</span>
+                    <span className="font-mono text-base font-bold">{formatVND(validQty ? unitPrice * qty : 0)}</span>
+                  </div>
+                </div>
+              );
+            })()}
+            {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" disabled={busy} onClick={() => setJoinDialogOpen(false)}>Hủy</Button>
+              <Button
+                type="submit"
+                disabled={busy || !Number.isInteger(Number(joinQuantity)) || Number(joinQuantity) < 1 || Number(joinQuantity) > session.availableSlots}
+              >
+                {busy ? 'Đang xử lý…' : 'Xác nhận tham gia'}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+    )}
   </div>;
 }

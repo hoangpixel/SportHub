@@ -120,7 +120,7 @@ export default function PaymentsPage() {
               <TableHeader><TableRow>
                 <TableHead>Mã giao dịch</TableHead><TableHead>Mã đặt sân</TableHead><TableHead>Khách</TableHead>
                 <TableHead>Phương thức</TableHead><TableHead className="text-right">Số tiền</TableHead>
-                <TableHead>Trạng thái</TableHead><TableHead>Thời điểm thanh toán</TableHead>
+                <TableHead>Trạng thái</TableHead><TableHead>Đối soát / Hoàn tiền</TableHead><TableHead>Thời điểm thanh toán</TableHead>
               </TableRow></TableHeader>
               <TableBody>{data.items.map(payment => {
                 const meta = paymentStatusMeta[payment.status.toLowerCase()];
@@ -132,6 +132,18 @@ export default function PaymentsPage() {
                   <TableCell className="text-right font-mono">{formatVND(payment.receivedAmount > 0 ? payment.receivedAmount : payment.amount)}</TableCell>
                   <TableCell><StatusBadge tone={meta?.tone || 'neutral'}>{meta?.label || payment.status}</StatusBadge>
                     {(payment.isMock || payment.isDemo) && <span className="block text-xs text-muted-foreground">Thử nghiệm</span>}
+                  </TableCell>
+                  <TableCell>
+                    {payment.reconciliationReason && (
+                      <span className="block font-mono text-xs text-amber-700 dark:text-amber-300">{payment.reconciliationReason}</span>
+                    )}
+                    {payment.bookingRefundStatus === 'REFUND_PENDING' && (
+                      <StatusBadge tone="warning">Chờ hoàn tiền</StatusBadge>
+                    )}
+                    {payment.bookingRefundStatus === 'REFUNDED' && (
+                      <StatusBadge tone="success">Đã hoàn tiền</StatusBadge>
+                    )}
+                    {!payment.reconciliationReason && !['REFUND_PENDING', 'REFUNDED'].includes(payment.bookingRefundStatus) && '—'}
                   </TableCell>
                   <TableCell>{payment.paidAt ? paidDate.format(new Date(payment.paidAt)) : '—'}</TableCell>
                 </TableRow>;

@@ -78,7 +78,7 @@ public sealed class PrivateBookingReviewService(AppDbContext context, BookingLif
             var createdAt = DateTime.UtcNow;
             var review = new Review
             {
-                BookingId = bookingId, UserId = booking.UserId, CourtId = state.Slots[0].CourtId, Rating = rating,
+                BookingId = bookingId, UserId = userId, CourtId = state.Slots[0].CourtId, Rating = rating,
                 Comment = string.IsNullOrWhiteSpace(comment) ? null : comment.Trim(),
                 CreatedAt = new DateTime(createdAt.Ticks - createdAt.Ticks % 10, DateTimeKind.Utc)
             };

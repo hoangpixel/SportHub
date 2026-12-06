@@ -8,10 +8,18 @@ public sealed class VoucherUsageConfiguration : IEntityTypeConfiguration<Voucher
 {
     public void Configure(EntityTypeBuilder<VoucherUsage> builder)
     {
+        builder.Property(vu => vu.GuestPhone).HasMaxLength(20);
+        builder
+            .HasOne(vu => vu.User)
+            .WithMany()
+            .HasForeignKey(vu => vu.UserId)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
         builder
             .HasOne(vu => vu.Booking)
             .WithMany(b => b.VoucherUsages)
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(usage => usage.BookingId).IsUnique();
+        builder.HasIndex(usage => new { usage.VoucherId, usage.GuestPhone });
     }
 }

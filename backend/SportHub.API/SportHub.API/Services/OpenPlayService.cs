@@ -14,7 +14,7 @@ public sealed partial class OpenPlayService(AppDbContext context, TimeProvider t
     private const string Joined = "JOINED";
     private const string Left = "LEFT";
 
-    private DateTime LocalNow => DateTime.SpecifyKind(timeProvider.GetUtcNow().UtcDateTime.AddHours(7), DateTimeKind.Unspecified);
+    private DateTime LocalNow => VenueClock.ToVenueLocal(timeProvider.GetUtcNow().UtcDateTime);
 
     public async Task<OpenPlayPage> ListAsync(OpenPlayQuery request, int? currentUserId, CancellationToken cancellationToken)
     {
@@ -27,6 +27,7 @@ public sealed partial class OpenPlayService(AppDbContext context, TimeProvider t
         var query = context.Bookings.AsNoTracking().Where(booking =>
             booking.BookingType == OpenPlayType && booking.Status == BookingStatus.Confirmed);
         var now = LocalNow;
+        var openOnly = request.OnlyAvailable || (!request.IncludeClosed && !request.JoinedOnly && !request.OwnedOnly);
         if (!request.JoinedOnly)
             query = query.Where(booking => booking.BookingDetails.Any() &&
                 !booking.BookingDetails.Any(detail => context.TimeSlots.Any(time => time.Id == detail.TimeSlotId &&
@@ -43,7 +44,30 @@ public sealed partial class OpenPlayService(AppDbContext context, TimeProvider t
         if (request.VenueId.HasValue)
             query = query.Where(booking => booking.BookingDetails.Any(detail => context.Courts
                 .Any(court => court.Id == detail.CourtId && court.VenueId == request.VenueId.Value)));
-        if (request.OnlyAvailable)
+        if (!string.IsNullOrWhiteSpace(request.Level))
+        {
+            var level = request.Level.Trim();
+            query = query.Where(booking => booking.OpenPlayLevel == level);
+        }
+        if (!string.IsNullOrWhiteSpace(request.City))
+        {
+            var city = request.City.Trim();
+            query = query.Where(booking => booking.BookingDetails.Any(detail => context.Courts.Any(court =>
+                court.Id == detail.CourtId && context.Venues.Any(venue => venue.Id == court.VenueId && venue.City == city))));
+        }
+        if (!string.IsNullOrWhiteSpace(request.District))
+        {
+            var district = request.District.Trim();
+            query = query.Where(booking => booking.BookingDetails.Any(detail => context.Courts.Any(court =>
+                court.Id == detail.CourtId && context.Venues.Any(venue => venue.Id == court.VenueId && venue.District == district))));
+        }
+        if (!string.IsNullOrWhiteSpace(request.Ward))
+        {
+            var ward = request.Ward.Trim();
+            query = query.Where(booking => booking.BookingDetails.Any(detail => context.Courts.Any(court =>
+                court.Id == detail.CourtId && context.Venues.Any(venue => venue.Id == court.VenueId && venue.Ward == ward))));
+        }
+        if (openOnly)
             query = query.Where(booking => booking.MaxPlayers.HasValue && booking.OpenPlayClosedAt == null && booking.JoinDeadline > now
                 && context.BookingParticipants.Count(participant => participant.BookingId == booking.Id && participant.Status == Joined)
                     + (booking.OpenPlayExistingGroupSize ?? 1) - 1 < booking.MaxPlayers.Value);
@@ -60,8 +84,8 @@ public sealed partial class OpenPlayService(AppDbContext context, TimeProvider t
             query = query.Where(booking =>
                 (booking.OpenPlayTitle != null && booking.OpenPlayTitle.Contains(keyword))
                 || (booking.Note != null && booking.Note.Contains(keyword))
-                || booking.User.Username.Contains(keyword)
-                || (booking.User.Profile != null && booking.User.Profile.FullName != null
+                || (booking.User != null && booking.User.Username.Contains(keyword))
+                || (booking.User != null && booking.User.Profile != null && booking.User.Profile.FullName != null
                     && booking.User.Profile.FullName.Contains(keyword))
                 || booking.BookingDetails.Any(detail => context.Courts.Any(court => court.Id == detail.CourtId
                     && (court.Name.Contains(keyword) || context.Venues.Any(venue => venue.Id == court.VenueId &&
@@ -84,7 +108,8 @@ public sealed partial class OpenPlayService(AppDbContext context, TimeProvider t
     public async Task<OpenPlaySessionDto> GetAsync(int bookingId, int? currentUserId, CancellationToken cancellationToken)
     {
         var booking = await FindOpenPlayBookingAsync(bookingId, publicOnly: false, cancellationToken);
-        if (booking.Status != BookingStatus.Confirmed && booking.OpenPlayExistingGroupSize is null)
+        if (booking.Status is not (BookingStatus.Confirmed or BookingStatus.Cancelled or BookingStatus.Completed)
+            && currentUserId != booking.UserId)
             throw new BookingRequestException(404, "Không tìm thấy buổi Open Play.");
         var result = (await BuildSessionsAsync([booking], currentUserId, cancellationToken)).SingleOrDefault();
         if (result == null) throw new BookingRequestException(404, "Không tìm thấy buổi Open Play.");
@@ -95,7 +120,7 @@ public sealed partial class OpenPlayService(AppDbContext context, TimeProvider t
             .ToListAsync(cancellationToken);
         var editOptions = currentUserId == booking.UserId && CanEdit(booking, result.StartsAt)
             ? await GetEditOptionsAsync(booking, cancellationToken) : null;
-        return CopyWithParticipants(result, participants.Select(participant => ToPublicParticipant(participant, booking.UserId)).ToList(), editOptions);
+        return CopyWithParticipants(result, participants.Select(participant => ToPublicParticipant(participant, booking.UserId ?? 0)).ToList(), editOptions);
     }
 
     public async Task<IReadOnlyList<ManagedOpenPlayParticipantDto>> GetManagedParticipantsAsync(
@@ -121,7 +146,7 @@ public sealed partial class OpenPlayService(AppDbContext context, TimeProvider t
     public async Task<IReadOnlyList<OpenPlayUserOptionDto>> SearchUsersAsync(
         int bookingId, string? username, ClaimsPrincipal principal, CancellationToken cancellationToken)
     {
-        await RequireParticipantManagementAsync(bookingId, principal, cancellationToken);
+        await RequireParticipantManagementAsync(bookingId, principal, cancellationToken, managerOnly: true);
         var keyword = username?.Trim() ?? string.Empty;
         if (keyword.Length is < 2 or > 50)
             throw new BookingRequestException(400, "Username tìm kiếm phải có từ 2 đến 50 ký tự.");
@@ -153,12 +178,13 @@ public sealed partial class OpenPlayService(AppDbContext context, TimeProvider t
             .Select(user => new
             {
                 Name = user.Profile != null && !string.IsNullOrWhiteSpace(user.Profile.FullName)
-                    ? user.Profile.FullName.Trim() : user.Username
+                    ? user.Profile.FullName.Trim() : user.Username,
+                Phone = user.Profile != null ? user.Profile.Phone : null
             })
             .SingleAsync(cancellationToken);
-        var companionPhone = ContactPhone.Normalize(booking.ContactPhone);
-        if (quantity > 1 && companionPhone == null)
-            throw new BookingRequestException(409, "Không thể giữ chỗ cho người đi cùng vì thiếu số điện thoại liên hệ.");
+        var companionPhone = ContactPhone.Normalize(representative.Phone)
+            ?? ContactPhone.Normalize(booking.ContactPhone)
+            ?? "0000000000";
         var now = LocalNow;
         if (participant == null)
         {
@@ -191,15 +217,15 @@ public sealed partial class OpenPlayService(AppDbContext context, TimeProvider t
         var booking = await FindOpenPlayBookingAsync(bookingId, publicOnly: false, cancellationToken);
         var participant = await context.BookingParticipants.SingleOrDefaultAsync(row =>
             row.BookingId == bookingId && row.UserId == userId && row.Status == Joined, cancellationToken);
-        if (participant == null) throw new BookingRequestException(409, "Bạn chưa tham gia buổi chơi này.");
         var startAt = await GetStartEndAsync(bookingId, cancellationToken);
-        if (booking.OpenPlayExistingGroupSize.HasValue && booking.UserId == userId)
-            throw new BookingRequestException(403, "Chủ kèo không thể rời buổi chơi.");
-        if (booking.Status != BookingStatus.Confirmed || booking.OpenPlayClosedAt.HasValue || startAt.Start <= LocalNow ||
-            (booking.OpenPlayExistingGroupSize.HasValue && booking.JoinDeadline <= LocalNow))
-            throw new BookingRequestException(409, "Không thể rời buổi chơi sau khi buổi chơi đã bắt đầu hoặc đóng.");
         var now = LocalNow;
-        participant.Status = Left;
+        var eligibility = OpenPlayRules.EvaluateParticipantLeave(booking, userId, participant != null, startAt.Start, now);
+        if (!eligibility.CanLeave)
+        {
+            var statusCode = eligibility.Code == "HOST_CANNOT_LEAVE" ? 403 : 409;
+            throw new BookingRequestException(statusCode, eligibility.Reason!, code: eligibility.Code);
+        }
+        participant!.Status = Left;
         participant.LeftAt = now;
         var companions = await context.BookingParticipants.Where(row =>
             row.BookingId == bookingId && row.UserId == null && row.Status == Joined &&
@@ -331,8 +357,8 @@ public sealed partial class OpenPlayService(AppDbContext context, TimeProvider t
             throw new BookingRequestException(409, "Không thể xóa chủ kèo; hãy hủy booking để giải phóng sân.");
         var startAt = await GetStartEndAsync(bookingId, cancellationToken);
         if (booking.Status != BookingStatus.Confirmed || booking.OpenPlayClosedAt.HasValue || startAt.Start <= LocalNow ||
-            (booking.OpenPlayExistingGroupSize.HasValue && booking.JoinDeadline <= LocalNow))
-            throw new BookingRequestException(409, "Không thể xóa participant sau khi buổi chơi đã bắt đầu hoặc đóng.");
+            (booking.JoinDeadline.HasValue && booking.JoinDeadline <= LocalNow))
+            throw new BookingRequestException(409, "Không thể xóa participant sau khi buổi chơi đã bắt đầu, chốt danh sách hoặc đóng.");
         var removalReason = reason is not null || (booking.OpenPlayExistingGroupSize.HasValue && !participant.UserId.HasValue)
             ? ValidateReason(reason) : null;
         participant.Status = Left;
@@ -464,6 +490,10 @@ public sealed partial class OpenPlayService(AppDbContext context, TimeProvider t
                 : booking.JoinDeadline <= now || startAt <= now ? "EXPIRED"
                 : available == 0 ? "FULL" : "OPEN";
             var registrationStatus = effectiveStatus is "FULL" or "OPEN" ? effectiveStatus : "CLOSED";
+            var participationStatus = current.GetValueOrDefault(booking.Id);
+            var leaveCheck = currentUserId.HasValue
+                ? OpenPlayRules.EvaluateParticipantLeave(booking, currentUserId.Value, participationStatus == Joined, startAt, now)
+                : new LeaveEligibility(false, null, null);
             return new OpenPlaySessionDto
             {
                 Id = booking.Id, BookingCode = booking.BookingCode ?? string.Empty,
@@ -477,10 +507,15 @@ public sealed partial class OpenPlayService(AppDbContext context, TimeProvider t
                 MinPlayers = booking.MinPlayers.Value, MaxPlayers = booking.MaxPlayers.Value,
                 ParticipantCount = count, AvailableSlots = available, MinimumReached = count >= booking.MinPlayers.Value,
                 CurrentUserGroupSize = currentGroupSizes.GetValueOrDefault(booking.Id),
-                CurrentUserParticipationStatus = current.GetValueOrDefault(booking.Id),
+                CurrentUserParticipationStatus = participationStatus,
+                CurrentUserCanLeave = leaveCheck.CanLeave,
+                LeaveBlockedReason = participationStatus == Joined && !leaveCheck.CanLeave ? leaveCheck.Reason : null,
+                RefundStatus = booking.RefundStatus,
+                CancellationReason = booking.CancellationReason,
+                CancelReasonText = booking.CancelReasonText,
                 TotalAmount = booking.TotalAmount,
                 EstimatedAmountPerPlayer = decimal.Round(booking.TotalAmount / booking.MaxPlayers.Value, 2),
-                Host = new(booking.UserId, DisplayName(booking.User.Profile?.FullName, booking.User.Username), booking.User.Profile?.AvatarUrl),
+                Host = new(booking.UserId ?? 0, DisplayName(booking.User?.Profile?.FullName, booking.User?.Username), booking.User?.Profile?.AvatarUrl),
                 Sport = new(first.SportId, first.SportName, first.SportIcon),
                 Court = new(first.CourtId, first.CourtName),
                 Venue = new(first.VenueId, first.VenueName, first.VenueAddress, first.VenueWard, first.VenueDistrict, first.VenueCity,
@@ -508,7 +543,13 @@ public sealed partial class OpenPlayService(AppDbContext context, TimeProvider t
             MinPlayers = source.MinPlayers, MaxPlayers = source.MaxPlayers, ParticipantCount = source.ParticipantCount,
             AvailableSlots = source.AvailableSlots, CurrentUserGroupSize = source.CurrentUserGroupSize,
             MinimumReached = source.MinimumReached,
-            CurrentUserParticipationStatus = source.CurrentUserParticipationStatus, TotalAmount = source.TotalAmount,
+            CurrentUserParticipationStatus = source.CurrentUserParticipationStatus,
+            CurrentUserCanLeave = source.CurrentUserCanLeave,
+            LeaveBlockedReason = source.LeaveBlockedReason,
+            RefundStatus = source.RefundStatus,
+            CancellationReason = source.CancellationReason,
+            CancelReasonText = source.CancelReasonText,
+            TotalAmount = source.TotalAmount,
             EstimatedAmountPerPlayer = source.EstimatedAmountPerPlayer, Host = source.Host, Sport = source.Sport,
             Court = source.Court, Venue = source.Venue, Participants = participants, EditOptions = editOptions
         };
@@ -521,7 +562,7 @@ public sealed partial class OpenPlayService(AppDbContext context, TimeProvider t
 
     private static string CompanionName(string representativeName, int index)
     {
-        var name = $"Bạn đi cùng {representativeName} #{index}";
+        var name = $"{representativeName} (đi cùng)";
         return name.Length <= 150 ? name : name[..150];
     }
 

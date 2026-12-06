@@ -135,10 +135,10 @@ public class PrivateBookingTests
         await using var context = fixture.Context();
         var controller = AdminController(context, fixture.FirstUserId, canCreate: false);
         var writer = new PrivateBookingWriter(context, new FakeExternalUsage(context), new(context));
-        var listed = Assert.IsType<OkObjectResult>(await controller.List(null, null, null, CancellationToken.None));
+        var listed = Assert.IsType<OkObjectResult>(await controller.List(new AdminBookingsQuery(), CancellationToken.None));
         var listData = JsonSerializer.SerializeToElement(listed.Value);
         Assert.False(listData.GetProperty("CanCreateForCustomer").GetBoolean());
-        Assert.Equal(listData.GetProperty("From").GetString(), listData.GetProperty("To").GetString());
+        Assert.True(string.CompareOrdinal(listData.GetProperty("From").GetString(), listData.GetProperty("To").GetString()) <= 0);
         Assert.IsType<ForbidResult>(await controller.CreateOptions());
         Assert.IsType<ForbidResult>(await controller.Quote(new(), writer));
         Assert.IsType<ForbidResult>(await controller.Create(new(), writer));
@@ -444,7 +444,7 @@ public class PrivateBookingTests
         await using var db = fixture.Context();
         var holds = await db.Bookings.Where(b => (b.UserId == fixture.FirstUserId || b.UserId == fixture.SecondUserId)
             && b.Status == BookingStatus.Pending).ToListAsync();
-        foreach (var hold in holds) await new PendingBookingService(db, PendingBookingPolicy.Default).CancelAsync(hold.UserId, hold.Id);
+        foreach (var hold in holds) await new PendingBookingService(db, PendingBookingPolicy.Default).CancelAsync(hold.UserId!.Value, hold.Id);
     }
 
     [Fact]

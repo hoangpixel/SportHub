@@ -8,6 +8,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { AlertCircle } from 'lucide-react';
 import { createPrivateBooking } from '@/services/bookingService';
+import { createOpenPlaySession } from '@/services/openPlayService';
 import { getPrivateBookingQuote } from '@/services/bookingQuote';
 import { getAvailability } from '@/services/venueService';
 import { getCurrentUser } from '@/services/authz';
@@ -97,6 +98,7 @@ export default function UserBookingConfirmPage() {
   const venue = bookingState.venue || { name: 'Cơ sở' };
   const dateText = bookingState.dateText || 'Hôm nay';
   const selectedSlots = bookingState.selectedSlots || [];
+  const openPlay = bookingState.openPlay || null;
 
   const subtotal = quote?.subtotal;
   const total = quote?.totalAmount;
@@ -111,12 +113,31 @@ export default function UserBookingConfirmPage() {
     try {
       if (!attempt.current) {
         const phone = await contact.savePhone();
-        attempt.current = {
-          courtId: court.id, date: bookingState.date, timeSlotIds: selectedSlots.map(slot => slot.id),
-          requestId: requestId.current, expectedTotal: total, note, voucherCode: quote.voucherCode, phone,
-        };
+        attempt.current = openPlay
+          ? {
+            courtId: court.id,
+            date: bookingState.date,
+            timeSlotIds: selectedSlots.map(slot => slot.id),
+            requestId: requestId.current,
+            expectedTotal: total,
+            note: openPlay.description || note || null,
+            voucherCode: quote.voucherCode,
+            phone,
+            title: openPlay.title,
+            level: openPlay.level,
+            minPlayers: openPlay.minPlayers,
+            maxPlayers: openPlay.maxPlayers,
+            initialPlayers: openPlay.initialPlayers,
+            joinDeadline: openPlay.joinDeadline,
+          }
+          : {
+            courtId: court.id, date: bookingState.date, timeSlotIds: selectedSlots.map(slot => slot.id),
+            requestId: requestId.current, expectedTotal: total, note, voucherCode: quote.voucherCode, phone,
+          };
       }
-      const booking = await createPrivateBooking(attempt.current);
+      const booking = openPlay
+        ? await createOpenPlaySession(attempt.current)
+        : await createPrivateBooking(attempt.current);
       rememberPendingBooking(booking.id, bookingState?.requestId);
       navigate('/payment?bookingId=' + booking.id, {
         replace: false,
@@ -164,9 +185,9 @@ export default function UserBookingConfirmPage() {
     <div className="booking-confirm-page py-4 bg-background">
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 space-y-3">
         <div>
-          <div className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-0.5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-2">
-            XÁC NHẬN ĐẶT SÂN
-          </div>
+                <div className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-0.5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-2">
+                  {openPlay ? 'XÁC NHẬN TẠO KÈO OPEN PLAY' : 'XÁC NHẬN ĐẶT SÂN'}
+                </div>
           <h1 className="text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">Thông tin liên hệ</h1>
           <p className="text-xs text-muted-foreground mt-0.5">Chúng tôi sẽ gửi xác nhận đặt sân qua thông tin này.</p>
         </div>
@@ -179,7 +200,7 @@ export default function UserBookingConfirmPage() {
                 <div className="space-y-1.5">
                   <Label className="text-xs font-semibold text-foreground">Họ và tên</Label>
                   <Input
-                    value={currentUser?.fullName || currentUser?.username || 'Tài khoản đang đăng nhập'}
+                    value={contact.fullName || currentUser?.fullName || contact.username || currentUser?.username || 'Tài khoản đang đăng nhập'}
                     readOnly
                     className="bg-muted text-sm font-semibold rounded-xl border-border"
                   />
@@ -215,6 +236,23 @@ export default function UserBookingConfirmPage() {
                 </div>
               </CardContent>
             </Card>
+
+            {openPlay && (
+              <Card className="rounded-2xl border-border bg-card shadow-xs py-0">
+                <CardContent className="p-4 space-y-2 text-xs">
+                  <h3 className="font-bold text-sm text-foreground">Thông tin buổi Open Play</h3>
+                  <p><span className="text-muted-foreground">Tên buổi chơi:</span> <strong>{openPlay.title}</strong></p>
+                  <p><span className="text-muted-foreground">Trình độ:</span> <strong>{openPlay.level}</strong></p>
+                  <p>
+                    <span className="text-muted-foreground">Số người:</span>{' '}
+                    <strong>Tối thiểu {openPlay.minPlayers} · Tối đa {openPlay.maxPlayers} · Có sẵn {openPlay.initialPlayers}</strong>
+                  </p>
+                  <p><span className="text-muted-foreground">Hạn chốt tham gia:</span> <strong>{String(openPlay.joinDeadline).slice(0, 16).replace('T', ' ')} (UTC+7)</strong></p>
+                  {openPlay.description && <p className="text-muted-foreground">{openPlay.description}</p>}
+                  <p className="text-muted-foreground">Kèo sẽ được công khai tự động sau khi hoàn tất thanh toán.</p>
+                </CardContent>
+              </Card>
+            )}
 
             {/* Chi tiết đặt sân Table */}
             <Card className="rounded-2xl border-border bg-card shadow-xs py-0 overflow-hidden">

@@ -18,7 +18,7 @@ public sealed class PendingBookingPolicy(TimeProvider clock, BookingHoldOptions 
 {
     public static PendingBookingPolicy Default { get; } = new(TimeProvider.System, new());
     public DateTime UtcNow => clock.GetUtcNow().UtcDateTime;
-    public DateTime Deadline(DateTime created, DateTime firstLocalStart) => new[] { created.AddMinutes(options.Minutes), firstLocalStart.AddHours(-7) }.Min();
+    public DateTime Deadline(DateTime created, DateTime firstLocalStart) => new[] { created.AddMinutes(options.Minutes), VenueClock.ToUtc(firstLocalStart) }.Min();
     public bool IsExpired(Booking booking) => booking.HoldExpiresAtUtc.HasValue && booking.HoldExpiresAtUtc <= UtcNow;
     public string Status(Booking booking, bool success = false) => !success && (booking.CancellationReason == "HOLD_EXPIRED"
         || booking.Status == BookingStatus.Pending && IsExpired(booking)) ? "EXPIRED" : booking.Status.ToString().ToUpperInvariant();

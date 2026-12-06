@@ -29,6 +29,6 @@ public sealed class PendingBookingsController(PendingBookingService bookings) : 
     {
         var userId = VenueAccess.UserId(User); if (!userId.HasValue) return Forbid();
         try { return Ok(await action(userId.Value)); }
-        catch (BookingRequestException exception) { return StatusCode(exception.StatusCode, new { message = exception.Message, currentTotal = exception.CurrentTotal }); }
+        catch (BookingRequestException exception) { return StatusCode(exception.StatusCode, new { message = exception.Message, code = exception.Code, currentTotal = exception.CurrentTotal }); }
     }
 }

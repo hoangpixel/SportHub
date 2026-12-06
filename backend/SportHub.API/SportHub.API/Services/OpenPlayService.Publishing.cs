@@ -9,117 +9,24 @@ namespace SportHub.API.Services;
 
 public sealed partial class OpenPlayService
 {
-    private sealed record BookingSlot(int BookingId, Court Court, DateTime Date, TimeSpan Start, TimeSpan End);
-
-    public async Task<IReadOnlyList<OpenPlayBookingOption>> MyBookingsAsync(int actor, int[] ids, CancellationToken token)
-    {
-        if (ids.Length > 100) throw new BookingRequestException(400, "Chỉ chọn tối đa 100 lượt đặt sân.");
-        var query = context.Bookings.AsNoTracking().Where(item => item.UserId == actor);
-        if (ids.Length > 0) query = query.Where(item => ids.Contains(item.Id));
-        var bookings = await query.OrderByDescending(item => item.Id).Take(100).ToListAsync(token);
-        var slots = (await ReadBookingSlots(bookings.Select(item => item.Id).ToArray(), token)).ToLookup(slot => slot.BookingId);
-        return bookings.Select(item => BookingOption(item, slots[item.Id].ToArray())).ToArray();
-    }
-
-    private Task<List<BookingSlot>> ReadBookingSlots(int[] ids, CancellationToken token) =>
-        (from detail in context.BookingDetails.AsNoTracking()
-         join time in context.TimeSlots on detail.TimeSlotId equals time.Id
-         join court in context.Courts.Include(item => item.Venue).Include(item => item.Sport) on detail.CourtId equals court.Id
-         where ids.Contains(detail.BookingId)
-         orderby detail.Date, time.StartTime
-         select new BookingSlot(detail.BookingId, court, detail.Date, time.StartTime, time.EndTime)).ToListAsync(token);
-
-    private OpenPlayBookingOption BookingOption(Booking booking, IReadOnlyList<BookingSlot> slots, bool checkDefaultDeadline = true)
-    {
-        var first = slots.FirstOrDefault();
-        var court = first?.Court;
-        var start = first is null ? (DateTime?)null : first.Date.Date + first.Start;
-        var end = start;
-        var continuous = first is not null;
-        foreach (var slot in slots)
-        {
-            if (slot.Court.Id != court!.Id || slot.Date.Date + slot.Start != end || slot.End <= slot.Start)
-                continuous = false;
-            end = slot.Date.Date + slot.End;
-        }
-
-        var deadline = start?.AddMinutes(-Math.Clamp(court?.OpenPlayCloseBeforeMinutes ?? 0, 0, 10080));
-        var capacity = court?.OpenPlayMaxCapacity ?? 100;
-        if (court?.Capacity is > 0) capacity = Math.Min(capacity, court.Capacity.Value);
-        var existing = booking.BookingType == OpenPlayType ? booking.Id : (int?)null;
-        var now = LocalNow;
-        var reason = existing.HasValue ? null
-            : booking.BookingType != "PRIVATE" || booking.BookingGroupId.HasValue ? "Chỉ mở kèo từ lượt đặt sân lẻ."
-            : booking.Status != BookingStatus.Confirmed ? "Lượt đặt sân chưa được xác nhận hoặc không còn hiệu lực."
-            : !continuous ? "Cần các khung giờ liên tục trên cùng một sân."
-            : court is not { OpenPlayEnabled: true } ? "Sân đã tắt mở kèo mới."
-            : capacity < 2 ? "Sức chứa của sân không đủ để mở kèo."
-            : start <= now || (checkDefaultDeadline && deadline <= now) ? "Đã qua thời gian mở kèo."
-            : null;
-        return new(booking.Id, existing, !existing.HasValue && reason is null, reason, court?.Name,
-            court?.Venue?.Name, court?.Sport?.Name, start, end, deadline, capacity, booking.TotalAmount);
-    }
-
-    public async Task<OpenPlaySessionDto> PublishAsync(int actor, PublishOpenPlayRequest request, CancellationToken token)
-    {
-        var title = request.Title?.Trim();
-        var description = request.Description?.Trim();
-        var level = ResolveLevel(request.Level);
-        if (request.BookingId <= 0 || title is not { Length: >= 3 and <= 100 } || description?.Length > 500 ||
-            level is null || request.Capacity is < 2 or > 100 ||
-            request.ExistingGroupSize < 1 || request.ExistingGroupSize > request.Capacity ||
-            request.FeePerPersonVnd is < 0 or > 9999999999L)
-            throw new BookingRequestException(400, "Thông tin kèo, số người hoặc phí VND không hợp lệ.");
-
-        await using var mutation = await BookingMutationLock.BeginAsync(context, request.BookingId);
-        await RequireActiveUserAsync(actor, token);
-        var booking = await context.Bookings.SingleOrDefaultAsync(item => item.Id == request.BookingId && item.UserId == actor, token)
-            ?? throw new BookingRequestException(404, "Không tìm thấy lượt đặt sân của bạn.");
-        var slots = await ReadBookingSlots([booking.Id], token);
-        var option = BookingOption(booking, slots, checkDefaultDeadline: false);
-        if (!option.OpenPlayEligible)
-            throw new BookingRequestException(409, option.OpenPlayReason ?? "Lượt đặt sân đã được mở thành kèo.");
-        if (await context.BookingParticipants.AnyAsync(item => item.BookingId == booking.Id, token))
-            throw new BookingRequestException(409, "Lượt đặt sân đã có dữ liệu người tham gia.");
-        var deadline = request.JoinDeadline ?? option.DefaultJoinDeadline;
-        if (!deadline.HasValue || deadline <= LocalNow || deadline > option.StartsAt ||
-            request.Capacity > option.OpenPlayMaxCapacity ||
-            (decimal)request.FeePerPersonVnd * request.Capacity > booking.TotalAmount)
-            throw new BookingRequestException(400, "Sức chứa, hạn tham gia hoặc tổng phí của kèo không hợp lệ.");
-
-        booking.BookingType = OpenPlayType;
-        booking.OpenPlayTitle = title;
-        booking.OpenPlayDescription = description;
-        booking.OpenPlayLevel = level;
-        booking.MinPlayers = 2;
-        booking.MaxPlayers = request.Capacity;
-        booking.JoinDeadline = deadline;
-        booking.OpenPlayFeePerPersonVnd = request.FeePerPersonVnd;
-        booking.OpenPlayExistingGroupSize = request.ExistingGroupSize;
-        booking.Participants.Add(new BookingParticipant { UserId = actor, Status = Joined, JoinedAt = LocalNow });
-        await context.SaveChangesAsync(token);
-        await mutation.CommitAsync();
-        return await GetAsync(booking.Id, actor, token);
-    }
-
     public async Task<OpenPlaySessionDto> UpdateAsync(int bookingId, int actor, UpdateOpenPlayRequest request, CancellationToken token)
     {
         var title = request.Title?.Trim();
         var description = request.Description?.Trim() ?? string.Empty;
         var level = ResolveLevel(request.Level);
         if (title is not { Length: >= 3 and <= 100 } || description.Length > 500 || level is null ||
-            request.Capacity < 2 || request.JoinDeadline is not { Kind: DateTimeKind.Unspecified } deadline ||
+            request.Capacity < 2 || !request.JoinDeadline.HasValue ||
             request.FeePerPersonVnd is < 0 or > 9999999999L)
             throw new BookingRequestException(400, "Thông tin kèo không hợp lệ.");
 
+        var deadline = request.JoinDeadline.Value;
         await using var mutation = await BookingMutationLock.BeginAsync(context, bookingId);
         var booking = await FindOpenPlayBookingAsync(bookingId, publicOnly: false, token);
         if (booking.UserId != actor) throw new BookingRequestException(403, "Chỉ chủ kèo mới được chỉnh sửa kèo.");
         await RequireActiveUserAsync(actor, token);
         var (start, _) = await GetStartEndAsync(bookingId, token);
         if (!CanEdit(booking, start)) throw new BookingRequestException(409, "Kèo này đã đóng hoặc không còn chỉnh sửa được.");
-        if (deadline <= LocalNow || deadline > start || (deadline == start && deadline != booking.JoinDeadline))
-            throw new BookingRequestException(400, "Hạn tham gia phải ở tương lai và trước giờ chơi.");
+        OpenPlayDeadlinePolicy.Validate(deadline, start, LocalNow);
 
         var options = await GetEditOptionsAsync(booking, token);
         if (request.Capacity < booking.MinPlayers || request.Capacity > options.MaxCapacity)
@@ -149,17 +56,26 @@ public sealed partial class OpenPlayService
 
     private async Task<OpenPlayEditOptions> GetEditOptionsAsync(Booking booking, CancellationToken token)
     {
-        var slots = await ReadBookingSlots([booking.Id], token);
-        var capacity = BookingOption(booking, slots).OpenPlayMaxCapacity;
+        var courtIds = await context.BookingDetails.AsNoTracking()
+            .Where(detail => detail.BookingId == booking.Id)
+            .Select(detail => detail.CourtId).Distinct().ToListAsync(token);
+        var court = courtIds.Count > 0
+            ? await context.Courts.AsNoTracking().SingleOrDefaultAsync(c => c.Id == courtIds[0], token)
+            : null;
+        var capacity = court?.OpenPlayMaxCapacity ?? 100;
+        if (court?.Capacity is > 0) capacity = Math.Min(capacity, court.Capacity.Value);
         var feeLocked = await context.BookingParticipants.AsNoTracking().AnyAsync(row => row.BookingId == booking.Id &&
             (row.UserId == null || row.UserId != booking.UserId), token);
         return new OpenPlayEditOptions(Math.Max(capacity, booking.MaxPlayers.GetValueOrDefault()), feeLocked);
     }
 
-    private static string? ResolveLevel(string? level) => level switch
+    private static string? ResolveLevel(string? level) => level?.Trim() switch
     {
-        "ANY" => "Mọi trình độ", "BEGINNER" => "Mới bắt đầu",
-        "INTERMEDIATE" => "Trung bình", "ADVANCED" => "Khá", _ => null
+        "ANY" or "Mọi trình độ" => "Mọi trình độ",
+        "BEGINNER" or "Mới bắt đầu" => "Mới bắt đầu",
+        "INTERMEDIATE" or "Trung bình" => "Trung bình",
+        "ADVANCED" or "Khá" => "Khá",
+        _ => null
     };
 
     private IQueryable<Court> ManagedCourts(ClaimsPrincipal principal)
@@ -209,13 +125,12 @@ public sealed partial class OpenPlayService
         }
         if (!string.IsNullOrEmpty(keyword))
             query = query.Where(item => (item.OpenPlayTitle ?? item.Note ?? "").Contains(keyword) ||
-                item.User.Username.Contains(keyword) || (item.User.Profile != null &&
-                item.User.Profile.FullName != null && item.User.Profile.FullName.Contains(keyword)));
+                (item.User != null && (item.User.Username.Contains(keyword) || (item.User.Profile != null &&
+                item.User.Profile.FullName != null && item.User.Profile.FullName.Contains(keyword)))));
 
         var now = LocalNow;
         var today = now.Date;
         var time = now.TimeOfDay;
-        // Match BuildSessionsAsync so the state filter and page totals agree with the table.
         var sessions = query.Select(item => new
         {
             Booking = item,
@@ -234,7 +149,7 @@ public sealed partial class OpenPlayService
         if (!string.IsNullOrEmpty(state))
             query = sessions.Where(item => item.State == state).Select(item => item.Booking);
         var total = await query.CountAsync(token);
-        var rows = await query.Include(item => item.User).ThenInclude(user => user.Profile)
+        var rows = await query.Include(item => item.User).ThenInclude(user => user!.Profile)
             .OrderByDescending(item => item.BookingDate).ThenByDescending(item => item.Id)
             .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(token);
         return new(page, pageSize, total, (int)Math.Ceiling(total / (double)pageSize),

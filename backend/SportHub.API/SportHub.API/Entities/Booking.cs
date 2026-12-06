@@ -6,8 +6,13 @@ namespace SportHub.API.Entities
     {
         public int Id { get; set; }
 
-        public int UserId { get; set; }
-        public User User { get; set; } = null!;
+        public int? UserId { get; set; }
+        public User? User { get; set; }
+
+        [System.ComponentModel.DataAnnotations.MaxLength(150)]
+        public string? GuestName { get; set; }
+        [System.ComponentModel.DataAnnotations.MaxLength(20)]
+        public string? GuestPhone { get; set; }
 
         public int? CreatedByUserId { get; set; }
         public User? CreatedByUser { get; set; }
@@ -37,6 +42,19 @@ namespace SportHub.API.Entities
         public string? DeadlineSource { get; set; }
         public DateTime? CancelledAtUtc { get; set; }
         public string? CancellationReason { get; set; }
+        public string? CancelReasonText { get; set; }
+        public int? CancelledByUserId { get; set; }
+        public User? CancelledByUser { get; set; }
+        public string? CancelledByRole { get; set; }
+        public string RefundStatus { get; set; } = "NONE";
+        public decimal? RefundAmount { get; set; }
+        public DateTime? RefundDueAtUtc { get; set; }
+        public DateTime? RefundedAtUtc { get; set; }
+        public int? RefundMarkedByUserId { get; set; }
+        public User? RefundMarkedByUser { get; set; }
+        public string? RefundNote { get; set; }
+        public DateTime? OpenPlayAutoCancelProcessedAt { get; set; }
+        public int? InitialPlayersSnapshot { get; set; }
         public int PriceRevision { get; set; }
         public string? RequestVoucherCode { get; set; }
         public decimal? RequestTotalAmount { get; set; }

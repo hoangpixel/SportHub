@@ -10,6 +10,7 @@ public sealed class UserProfileConfiguration : IEntityTypeConfiguration<UserProf
     {
         builder.Property(p => p.FullName).HasMaxLength(150);
         builder.Property(p => p.Phone).HasMaxLength(20);
+        builder.HasIndex(p => p.Phone);
         builder.Property(p => p.Gender).HasMaxLength(20);
         builder.Property(p => p.AvatarUrl).HasMaxLength(500);
         builder.Property(p => p.Address).HasMaxLength(255);

@@ -23,6 +23,17 @@ export default function OpenPlayEditDialog({ session, onClose, onSaved, onConfli
   const capacity = Number(form.capacity);
   const originalDeadline = session.joinDeadline.slice(0, 16);
   const start = session.startsAt.slice(0, 16);
+  const latestAllowedDeadline = (() => {
+    const startMs = Date.parse(`${start}:00+07:00`);
+    if (!Number.isFinite(startMs)) return start;
+    const latest = new Date(startMs - 3600000);
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Ho_Chi_Minh',
+      year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
+    }).formatToParts(latest);
+    const get = type => parts.find(p => p.type === type)?.value || '00';
+    return `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}`;
+  })();
   const date = start.slice(0, 10).split('-').reverse().join('/');
   const currentFee = feeLocked ? session.feePerPersonVnd ?? '' : form.feePerPersonVnd;
 
@@ -41,8 +52,14 @@ export default function OpenPlayEditDialog({ session, onClose, onSaved, onConfli
       setError('Kiểm tra tên kèo và số người tối đa.');
       return;
     }
-    if (!(Date.parse(`${deadline}+07:00`) > Date.now()) || (!unchangedDeadline && form.joinDeadline >= start)) {
-      setError('Hạn tham gia phải ở tương lai và trước giờ chơi.');
+    const deadlineMs = Date.parse(`${deadline.slice(0, 16)}:00+07:00`);
+    const latestMs = Date.parse(`${latestAllowedDeadline}:00+07:00`);
+    if (!Number.isFinite(deadlineMs) || deadlineMs <= Date.now()) {
+      setError('Hạn tham gia phải ở thời điểm trong tương lai.');
+      return;
+    }
+    if (Number.isFinite(latestMs) && deadlineMs > latestMs) {
+      setError('Hạn tham gia phải trước giờ bắt đầu ít nhất 1 tiếng.');
       return;
     }
     submitting.current = true;
@@ -85,8 +102,8 @@ export default function OpenPlayEditDialog({ session, onClose, onSaved, onConfli
             <Input name="capacity" type="number" required min={minimum} max={maxCapacity} value={form.capacity} onChange={change} />
             <span className="text-xs text-muted-foreground">Đã giữ {session.participantCount} chỗ</span>
           </label>
-          <label className="grid gap-1 text-sm">Hạn tham gia (giờ Việt Nam)
-            <Input name="joinDeadline" type="datetime-local" required max={start} value={form.joinDeadline} onChange={change} />
+          <label className="grid gap-1 text-sm">Hạn tham gia (trước giờ chơi ≥ 1 tiếng · UTC+7)
+            <Input name="joinDeadline" type="datetime-local" required max={latestAllowedDeadline} value={form.joinDeadline} onChange={change} />
           </label>
           <label className="grid gap-1 text-sm">Phí mỗi người (VND)
             <Input name="feePerPersonVnd" type="number" min={0} max={9999999999} disabled={feeLocked}

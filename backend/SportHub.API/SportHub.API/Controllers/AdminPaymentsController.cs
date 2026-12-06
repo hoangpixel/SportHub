@@ -30,7 +30,7 @@ public sealed class AdminPaymentsController(AppDbContext context) : ControllerBa
         {
             var venueIds = VenueAccess.OperationalVenues(context, User).Select(venue => venue.Id);
             var courtIds = context.Courts.Where(court => venueIds.Contains(court.VenueId)).Select(court => court.Id);
-            payments = payments.Where(payment => payment.Booking.BookingDetails.Any()
+            payments = payments.Where(payment => payment.Booking != null && payment.Booking.BookingDetails.Any()
                 && payment.Booking.BookingDetails.All(detail => courtIds.Contains(detail.CourtId)));
         }
 
@@ -49,11 +49,17 @@ public sealed class AdminPaymentsController(AppDbContext context) : ControllerBa
             .Skip((page - 1) * size).Take(size)
             .Select(payment => new
             {
-                payment.Id, payment.BookingId, payment.Booking.BookingCode,
-                CustomerName = payment.Booking.User.Profile != null && !string.IsNullOrEmpty(payment.Booking.User.Profile.FullName)
-                    ? payment.Booking.User.Profile.FullName : payment.Booking.User.Username,
+                payment.Id, payment.BookingId,
+                BookingCode = payment.Booking != null ? payment.Booking.BookingCode : null,
+                CustomerName = payment.Booking == null ? null
+                    : payment.Booking.User != null
+                        ? (payment.Booking.User.Profile != null && !string.IsNullOrEmpty(payment.Booking.User.Profile.FullName)
+                            ? payment.Booking.User.Profile.FullName : payment.Booking.User.Username)
+                        : payment.Booking.GuestName,
                 payment.Amount, payment.ReceivedAmount, payment.PaidAt, payment.Status,
-                payment.PaymentMethod, payment.OrderCode, payment.IsMock, payment.IsDemo
+                payment.PaymentMethod, payment.OrderCode, payment.IsMock, payment.IsDemo,
+                payment.ReconciliationReason,
+                BookingRefundStatus = payment.Booking != null ? payment.Booking.RefundStatus : null
             }).ToListAsync(cancellationToken);
         if (snapshot != null) await snapshot.CommitAsync(cancellationToken);
         var successful = paymentStats.Where(group => group.Status == PaymentStatus.Success).ToArray();
@@ -71,7 +77,8 @@ public sealed class AdminPaymentsController(AppDbContext context) : ControllerBa
             {
                 row.Id, row.BookingId, row.BookingCode, row.CustomerName, row.Amount, row.ReceivedAmount,
                 PaidAt = row.PaidAt.HasValue ? DateTime.SpecifyKind(row.PaidAt.Value, DateTimeKind.Utc) : (DateTime?)null,
-                Status = row.Status.ToString(), Method = row.PaymentMethod.ToString(), row.OrderCode, row.IsMock, row.IsDemo
+                Status = row.Status.ToString(), Method = row.PaymentMethod.ToString(), row.OrderCode, row.IsMock, row.IsDemo,
+                row.ReconciliationReason, row.BookingRefundStatus
             })
         });
     }

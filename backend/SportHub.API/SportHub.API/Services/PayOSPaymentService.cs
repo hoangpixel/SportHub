@@ -1,4 +1,4 @@
-﻿using System.Security.Cryptography;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
@@ -149,6 +149,11 @@ public sealed class PayOSPaymentService(AppDbContext context, PayOSPaymentOption
             {
                 var booking = payment.Booking;
                 if (policy.IsExpired(booking) || payment.PaymentExpiresAtUtc <= policy.UtcNow) reason = "LATE_PAYMENT";
+                else if (payment.InvalidationReason == "ADMIN_CASH_CONFIRMED")
+                {
+                    reason = "PAID_AFTER_CASH";
+                    MarkPaidAfterCashRefund(booking, received);
+                }
                 else if (payment.Status != PaymentStatus.Pending || payment.InvalidationReason != null || payment.PriceRevision != booking.PriceRevision)
                     reason = "ATTEMPT_INVALIDATED";
                 else if (booking.Status != BookingStatus.Pending || await context.Payments.AnyAsync(candidate =>
@@ -170,7 +175,13 @@ public sealed class PayOSPaymentService(AppDbContext context, PayOSPaymentOption
     private static string? ReadString(JsonElement element, string name) => element.TryGetProperty(name, out var value) ? value.GetString() : element.TryGetProperty(char.ToUpperInvariant(name[0]) + name[1..], out value) ? value.GetString() : null;
     private static long? ReadLong(JsonElement element, string name) => element.TryGetProperty(name, out var value) && value.TryGetInt64(out var result) ? result : element.TryGetProperty(char.ToUpperInvariant(name[0]) + name[1..], out value) && value.TryGetInt64(out result) ? result : null;
     private static decimal ReadDecimal(JsonElement element, string name) => element.TryGetProperty(name, out var value) && value.TryGetDecimal(out var result) ? result : element.TryGetProperty(char.ToUpperInvariant(name[0]) + name[1..], out value) && value.TryGetDecimal(out result) ? result : 0;
-    public async Task<BookingPaymentReceipt> StartAsync(int userId, int bookingId, int? revision, decimal? expectedTotal)
+    public Task<BookingPaymentReceipt> StartAsync(int userId, int bookingId, int? revision, decimal? expectedTotal) =>
+        StartCoreAsync(userId, bookingId, revision, expectedTotal);
+
+    public Task<BookingPaymentReceipt> StartForAdminAsync(int bookingId) =>
+        StartCoreAsync(null, bookingId, null, null);
+
+    private async Task<BookingPaymentReceipt> StartCoreAsync(int? ownerUserId, int bookingId, int? revision, decimal? expectedTotal)
     {
         if (!options.Enabled) throw new BookingRequestException(404, "payOS chua duoc cau hinh.");
         int paymentId;
@@ -178,7 +189,10 @@ public sealed class PayOSPaymentService(AppDbContext context, PayOSPaymentOption
         await using (var scope = await BookingMutationLock.BeginAsync(context, bookingId))
         {
             var booking = await context.Bookings.SingleOrDefaultAsync(b => b.Id == bookingId);
-            PendingBookingService.RequireOwner(booking, userId);
+            if (ownerUserId.HasValue)
+                PendingBookingService.RequireOwner(booking, ownerUserId.Value);
+            else if (booking == null)
+                throw new BookingRequestException(404, "Không tìm thấy đơn đặt sân.");
             if (await context.Payments.AnyAsync(p => p.BookingId == bookingId && p.Status == PaymentStatus.Success))
                 throw new BookingRequestException(409, "Don da thanh toan.");
             if (await context.Payments.AnyAsync(p => p.BookingId == bookingId && p.OrderCode != null
@@ -257,7 +271,9 @@ public sealed class PayOSPaymentService(AppDbContext context, PayOSPaymentOption
             }
             await scope.CommitAsync();
         }
-        return await receipts.GetAsync(userId, bookingId);
+        return ownerUserId.HasValue
+            ? await receipts.GetAsync(ownerUserId.Value, bookingId)
+            : await receipts.GetForAdminAsync(bookingId);
     }
 
     public async Task HandleWebhookAsync(Webhook webhook)
@@ -333,6 +349,11 @@ public sealed class PayOSPaymentService(AppDbContext context, PayOSPaymentOption
                     if (data.Amount != payment.Amount || payment.ReceivedAmount != payment.Amount) reason = "AMOUNT_MISMATCH";
                     else if (payment.Status == PaymentStatus.Success) reason = "EXTRA_TRANSFER";
                     else if (payment.PaymentExpiresAtUtc <= policy.UtcNow || policy.IsExpired(singleBooking)) reason = "LATE_PAYMENT";
+                    else if (payment.InvalidationReason == "ADMIN_CASH_CONFIRMED")
+                    {
+                        reason = "PAID_AFTER_CASH";
+                        MarkPaidAfterCashRefund(singleBooking, data.Amount);
+                    }
                     else if (payment.Status != PaymentStatus.Pending || payment.InvalidationReason != null
                         || payment.PriceRevision != singleBooking.PriceRevision) reason = "ATTEMPT_INVALIDATED";
                     else if (singleBooking.Status != BookingStatus.Pending || await context.Payments.AnyAsync(p =>
@@ -363,25 +384,15 @@ public sealed class PayOSPaymentService(AppDbContext context, PayOSPaymentOption
         await context.SaveChangesAsync(); await scope.CommitAsync();
     }
 
-    private async Task<string> ConsumeVoucherAsync(Booking booking)
+    private void MarkPaidAfterCashRefund(Booking booking, decimal extraAmount)
     {
-        if (!booking.VoucherId.HasValue) return "";
-        var id = booking.VoucherId.Value;
-        var voucher = context.Database.IsRelational()
-            ? await context.Vouchers.FromSqlInterpolated($"SELECT * FROM Vouchers WHERE Id = {id} FOR UPDATE").SingleOrDefaultAsync()
-            : await context.Vouchers.SingleOrDefaultAsync(v => v.Id == id);
-        if (voucher == null || await context.VoucherUsages.AnyAsync(u => u.BookingId == booking.Id)
-            || await context.VoucherUsages.CountAsync(u => u.VoucherId == id) >= voucher.UsageLimit
-            || voucher.PerUserLimit.HasValue && await context.VoucherUsages.CountAsync(u => u.VoucherId == id && u.UserId == booking.UserId) >= voucher.PerUserLimit.Value
-            || await context.VoucherReservations.CountAsync(r => r.VoucherId == id && r.BookingId != booking.Id && r.ExpiresAtUtc > policy.UtcNow) + await context.VoucherUsages.CountAsync(u => u.VoucherId == id) >= voucher.UsageLimit
-            || voucher.PerUserLimit.HasValue && await context.VoucherReservations.CountAsync(r => r.VoucherId == id && r.UserId == booking.UserId && r.BookingId != booking.Id && r.ExpiresAtUtc > policy.UtcNow) + await context.VoucherUsages.CountAsync(u => u.VoucherId == id && u.UserId == booking.UserId) >= voucher.PerUserLimit.Value)
-            return "VOUCHER_UNAVAILABLE";
-        var reservation = await context.VoucherReservations.SingleOrDefaultAsync(r => r.BookingId == booking.Id && r.VoucherId == id);
-        if (reservation != null) context.VoucherReservations.Remove(reservation);
-        context.VoucherUsages.Add(new VoucherUsage { BookingId = booking.Id, UserId = booking.UserId,
-            VoucherId = id, UsedAt = CourtUsageReader.LocalNow });
-        return "";
+        booking.RefundStatus = "REFUND_PENDING";
+        booking.RefundAmount = (booking.RefundAmount ?? 0m) + extraAmount;
+        booking.RefundDueAtUtc ??= policy.UtcNow.AddDays(3);
     }
+
+    private Task<string> ConsumeVoucherAsync(Booking booking) =>
+        BookingVoucherPricing.ConsumeAsync(context, booking, policy.UtcNow);
 }
 
 public sealed record GroupPaymentReceipt(int BookingGroupId, string GroupStatus, decimal Amount, string Status,

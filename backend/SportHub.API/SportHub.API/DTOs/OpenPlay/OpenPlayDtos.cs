@@ -10,7 +10,12 @@ public sealed class OpenPlayQuery
     public DateOnly? DateFrom { get; set; }
     public DateOnly? DateTo { get; set; }
     public string? Keyword { get; set; }
+    public string? Level { get; set; }
+    public string? City { get; set; }
+    public string? District { get; set; }
+    public string? Ward { get; set; }
     public bool OnlyAvailable { get; set; }
+    public bool IncludeClosed { get; set; }
     public bool JoinedOnly { get; set; }
     public bool OwnedOnly { get; set; }
 }
@@ -54,6 +59,11 @@ public sealed class OpenPlaySessionDto
     public int CurrentUserGroupSize { get; init; }
     public bool MinimumReached { get; init; }
     public string? CurrentUserParticipationStatus { get; init; }
+    public bool CurrentUserCanLeave { get; init; }
+    public string? LeaveBlockedReason { get; init; }
+    public string? RefundStatus { get; init; }
+    public string? CancellationReason { get; init; }
+    public string? CancelReasonText { get; init; }
     public decimal TotalAmount { get; init; }
     public decimal EstimatedAmountPerPlayer { get; init; }
     public OpenPlayHostDto Host { get; init; } = new();
@@ -112,22 +122,6 @@ public sealed class JoinOpenPlayRequest
 {
     [System.ComponentModel.DataAnnotations.Range(1, 100)]
     public int Quantity { get; set; } = 1;
-}
-
-public sealed record OpenPlayBookingOption(int BookingId, int? OpenPlayId, bool OpenPlayEligible, string? OpenPlayReason,
-    string? CourtName, string? VenueName, string? SportName, DateTime? StartsAt, DateTime? EndsAt,
-    DateTime? DefaultJoinDeadline, int OpenPlayMaxCapacity, decimal TotalAmount);
-
-public sealed class PublishOpenPlayRequest
-{
-    public int BookingId { get; set; }
-    public string Title { get; set; } = "";
-    public string? Description { get; set; }
-    public string Level { get; set; } = "ANY";
-    public int Capacity { get; set; }
-    public int ExistingGroupSize { get; set; } = 1;
-    public DateTime? JoinDeadline { get; set; }
-    public long FeePerPersonVnd { get; set; }
 }
 
 public sealed class OpenPlayReasonRequest

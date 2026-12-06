@@ -60,8 +60,8 @@ public sealed class SupportAccessPolicy(AppDbContext db, ISupportResourceOwnersh
         return (from booking in db.Bookings
                 join detail in db.BookingDetails on booking.Id equals detail.BookingId
                 join court in db.Courts on detail.CourtId equals court.Id
-                where venues.Contains(court.VenueId)
-                select new BookedVenue { CustomerId = booking.UserId, VenueId = court.VenueId }).Distinct();
+                where booking.UserId.HasValue && venues.Contains(court.VenueId)
+                select new BookedVenue { CustomerId = booking.UserId.Value, VenueId = court.VenueId }).Distinct();
     }
 
     public async Task<IReadOnlyList<int>?> ReadEmploymentContactVenuesAsync(int actorId, int customerId, CancellationToken token = default)

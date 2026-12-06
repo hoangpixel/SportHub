@@ -40,33 +40,13 @@ public sealed class OpenPlayController(OpenPlayService openPlay, PrivateBookingW
     }
 
     [Authorize]
-    [HttpGet("my-bookings")]
-    public async Task<IActionResult> MyBookings([FromQuery] int[] bookingIds, CancellationToken token)
-    {
-        var actor = VenueAccess.UserId(User);
-        if (!actor.HasValue) return Forbid();
-        try { return Ok(await openPlay.MyBookingsAsync(actor.Value, bookingIds, token)); }
-        catch (BookingRequestException failure) { return StatusCode(failure.StatusCode, new { message = failure.Message }); }
-    }
-
-    [Authorize(Policy = Permissions.CreateBooking)]
-    [HttpPost("publish")]
-    public async Task<IActionResult> Publish([FromBody] PublishOpenPlayRequest request, CancellationToken token)
-    {
-        var actor = VenueAccess.UserId(User);
-        if (!actor.HasValue) return Forbid();
-        try { return StatusCode(201, await openPlay.PublishAsync(actor.Value, request, token)); }
-        catch (BookingRequestException failure) { return StatusCode(failure.StatusCode, new { message = failure.Message }); }
-    }
-
-    [Authorize]
     [HttpPut("{bookingId:int}")]
     public async Task<IActionResult> Update(int bookingId, [FromBody] UpdateOpenPlayRequest request, CancellationToken token)
     {
         var actor = VenueAccess.UserId(User);
         if (!actor.HasValue) return Forbid();
         try { return Ok(await openPlay.UpdateAsync(bookingId, actor.Value, request, token)); }
-        catch (BookingRequestException failure) { return StatusCode(failure.StatusCode, new { message = failure.Message }); }
+        catch (BookingRequestException failure) { return StatusCode(failure.StatusCode, new { message = failure.Message, code = failure.Code }); }
     }
 
     [Authorize(Policy = Permissions.ManageOpenPlayParticipants)]
@@ -104,10 +84,10 @@ public sealed class OpenPlayController(OpenPlayService openPlay, PrivateBookingW
     {
         var userId = VenueAccess.UserId(User);
         if (!userId.HasValue) return Forbid();
-        if (request.Guests is { Count: > 0 } || request.InitialPlayers is > 1)
-            return BadRequest(new { message = "Chỉ người có quyền quản lý Open Play được thêm khách vãng lai." });
+        if (request.Guests is { Count: > 0 } && !User.HasClaim("permission", Permissions.ManageOpenPlayParticipants))
+            return BadRequest(new { message = "Chỉ người có quyền quản lý Open Play được thêm danh sách khách vãng lai." });
         var options = new OpenPlayBookingOptions(request.Title, request.Level, request.MinPlayers, request.MaxPlayers,
-            request.JoinDeadline, request.InitialPlayers ?? 1);
+            request.JoinDeadline, request.InitialPlayers ?? 1, request.Guests);
         try
         {
             var result = await writer.CreateAsync(userId.Value, request, openPlay: options);
@@ -117,7 +97,7 @@ public sealed class OpenPlayController(OpenPlayService openPlay, PrivateBookingW
         {
             return StatusCode(exception.StatusCode, new
             {
-                message = exception.Message, currentTotal = exception.CurrentTotal, pendingBookingId = exception.PendingBookingId
+                message = exception.Message, code = exception.Code, currentTotal = exception.CurrentTotal, pendingBookingId = exception.PendingBookingId
             });
         }
     }
@@ -128,8 +108,8 @@ public sealed class OpenPlayController(OpenPlayService openPlay, PrivateBookingW
     {
         var userId = VenueAccess.UserId(User);
         if (!userId.HasValue) return Forbid();
-        if (request.Quantity != 1)
-            return BadRequest(new { message = "Mỗi tài khoản chỉ đăng ký một chỗ." });
+        if (request.Quantity < 1)
+            return BadRequest(new { message = "Số lượng người tham gia phải từ 1 trở lên." });
         try
         {
             await openPlay.JoinAsync(bookingId, userId.Value, request.Quantity, cancellationToken);
@@ -154,7 +134,7 @@ public sealed class OpenPlayController(OpenPlayService openPlay, PrivateBookingW
         }
         catch (BookingRequestException exception)
         {
-            return StatusCode(exception.StatusCode, new { message = exception.Message });
+            return StatusCode(exception.StatusCode, new { message = exception.Message, code = exception.Code });
         }
     }
 

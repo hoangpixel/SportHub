@@ -11,7 +11,7 @@ public sealed record VoucherWriteRequest(string? Code, string? DiscountType, dec
 public sealed record VoucherAdminReceipt(int Id, string Code, string DiscountType, decimal DiscountValue, decimal MinAmount,
     DateTime ExpiryDate, int UsageLimit, bool IsActive, int Used, DateTime? StartDate = null, decimal? MaxDiscount = null,
     int? PerUserLimit = null, string? Revision = null);
-public sealed record VoucherUsageReceipt(int Id, int BookingId, string? BookingCode, int UserId, decimal Discount, DateTime UsedAt,
+public sealed record VoucherUsageReceipt(int Id, int BookingId, string? BookingCode, int? UserId, decimal Discount, DateTime UsedAt,
     string? DisplayName = null);
 public sealed record ResultPage<T>(IReadOnlyList<T> Items, int Total, int Skip, int Take);
 
@@ -65,9 +65,11 @@ public sealed class VoucherAdminService(AppDbContext context)
         var items = await query.OrderByDescending(usage => usage.Id).Skip(skip).Take(take)
             .Select(usage => new VoucherUsageReceipt(usage.Id, usage.BookingId, usage.Booking.BookingCode, usage.UserId,
                 usage.Booking.Discount, usage.UsedAt, includeDisplayNames
-                    ? context.Users.Where(user => user.Id == usage.UserId)
-                        .Select(user => user.Profile == null || user.Profile.FullName == null ? null : user.Profile.FullName.Trim())
-                        .FirstOrDefault()
+                    ? (usage.UserId.HasValue
+                        ? context.Users.Where(user => user.Id == usage.UserId.Value)
+                            .Select(user => user.Profile == null || user.Profile.FullName == null ? null : user.Profile.FullName.Trim())
+                            .FirstOrDefault()
+                        : usage.Booking.GuestName)
                     : null)).ToListAsync();
         return new(items, total, skip, take);
     }

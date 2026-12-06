@@ -24,6 +24,6 @@ public sealed class BookingCancellationController(BookingCancellationService can
         var userId = VenueAccess.UserId(User);
         if (!userId.HasValue) return Forbid();
         try { return Ok(await operation(userId.Value)); }
-        catch (BookingRequestException failure) { return StatusCode(failure.StatusCode, new { message = failure.Message }); }
+        catch (BookingRequestException failure) { return StatusCode(failure.StatusCode, new { message = failure.Message, code = failure.Code }); }
     }
 }

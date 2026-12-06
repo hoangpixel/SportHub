@@ -50,6 +50,8 @@ public sealed class BookingCancellationService(AppDbContext context, BookingLife
 
     private async Task<BookingCancellationQuote> QuoteLockedAsync(Booking booking)
     {
+        if (string.Equals(booking.BookingType, "OPEN_PLAY", StringComparison.OrdinalIgnoreCase))
+            throw new BookingRequestException(403, "Chủ kèo không thể hủy buổi Open Play đã xác nhận thanh toán. Vui lòng liên hệ quản trị viên.", code: "HOST_CANNOT_CANCEL_OPEN_PLAY");
         if (booking.Status != BookingStatus.Confirmed)
             throw new BookingRequestException(409, "Chi huy/hoan don CONFIRMED chua su dung; don PENDING dung thao tac huy don cho.");
         var state = await lifecycle.ReadAsync(booking.Id);
@@ -63,7 +65,7 @@ public sealed class BookingCancellationService(AppDbContext context, BookingLife
             throw new BookingRequestException(409, "Can dung mot giao dich SUCCESS co thoi diem thanh toan de doi soat.");
         var successful = payments[0];
         var paidAt = DateTime.SpecifyKind(successful.PaidAt!.Value, DateTimeKind.Utc);
-        var startsAt = DateTime.SpecifyKind(state.Slots.Min(slot => slot.StartsAt).AddHours(-7), DateTimeKind.Utc);
+        var startsAt = VenueClock.ToUtc(state.Slots.Min(slot => slot.StartsAt));
         var now = clock.GetUtcNow().UtcDateTime;
         var percentage = BookingRefundPolicy.Percentage(now, startsAt, paidAt);
         var amount = BookingRefundPolicy.Amount(successful.Amount, percentage);

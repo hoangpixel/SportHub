@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using SportHub.API.Entities;
 
 namespace SportHub.API.Data
@@ -42,6 +42,8 @@ namespace SportHub.API.Data
 
         public DbSet<BookingDetail> BookingDetails { get; set; }
         public DbSet<BookingParticipant> BookingParticipants { get; set; }
+        public DbSet<BookingAuditLog> BookingAuditLogs { get; set; }
+        public DbSet<NotificationOutbox> NotificationOutboxes { get; set; }
 
         public DbSet<Payment> Payments { get; set; }
         public DbSet<PaymentAllocation> PaymentAllocations { get; set; }

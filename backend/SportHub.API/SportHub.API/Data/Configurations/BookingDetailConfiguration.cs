@@ -10,6 +10,7 @@ public sealed class BookingDetailConfiguration : IEntityTypeConfiguration<Bookin
     {
         builder.ToTable("BookingDetails");
         builder.HasIndex(detail => detail.LegacyDetailId).IsUnique();
+        builder.HasIndex(detail => new { detail.CourtId, detail.Date });
         builder
             .HasOne(bd => bd.Booking)
             .WithMany(b => b.BookingDetails)

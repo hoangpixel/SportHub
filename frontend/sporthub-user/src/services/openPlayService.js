@@ -28,6 +28,7 @@ export async function getOpenPlayParticipants(id, signal) {
 export const addOpenPlayGuest = (id, guest) => axiosClient.post(`/open-play/${id}/participants/guests`, guest);
 export const addOpenPlayRegisteredUser = (id, user) =>
   axiosClient.post(`/open-play/${id}/participants/users`, user);
+
 export async function searchOpenPlayUsers(bookingId, username, signal) {
   const { data } = await axiosClient.get(`/open-play/${bookingId}/users`, {
     params: { username },
@@ -36,16 +37,12 @@ export async function searchOpenPlayUsers(bookingId, username, signal) {
   if (!Array.isArray(data)) throw new Error('Dữ liệu tài khoản người chơi không hợp lệ.');
   return data;
 }
-export const removeOpenPlayParticipant = (id, participantId) =>
-  axiosClient.delete(`/open-play/${id}/participants/${participantId}`);
 
-export async function getOpenPlayBookingOptions(ids, signal) {
-  const params = new URLSearchParams();
-  for (const id of ids) params.append('bookingIds', id);
-  return (await axiosClient.get('/open-play/my-bookings', { params, signal })).data;
-}
+export const removeOpenPlayParticipant = (id, participantId, reason) =>
+  axiosClient.delete(`/open-play/${id}/participants/${participantId}`, {
+    data: reason != null ? { reason } : undefined,
+  });
 
-export const publishOpenPlay = async request => (await axiosClient.post('/open-play/publish', request)).data;
 export const updateOpenPlay = async (id, request) => (await axiosClient.put(`/open-play/${id}`, request)).data;
 export const listManagedOpenPlay = async (params, signal) =>
   (await axiosClient.get('/open-play/manage', { params, signal })).data;

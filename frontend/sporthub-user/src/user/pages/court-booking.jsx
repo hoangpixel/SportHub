@@ -7,6 +7,8 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { ChevronRight, MapPin, Clock, Users, Home, AlertCircle, Check, MousePointerClick, X, Zap, Calendar, ArrowRight, ShieldCheck, Phone } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { openPlayLevels } from '@/services/open-play';
 import { getCourt, getCourts, getVenue, getAvailability, getCourtBaseSlots, formatVenueTime, formatCourtType, getCourtScheduleForDate, formatScheduleRange, apiError, getDefaultCourtImage } from '@/services/venueService';
 import { cn } from '@/services/utils';
 import { showToast } from '@/services/toast';
@@ -491,6 +493,35 @@ export default function UserCourtBookingPage() {
   const formattedRange = useMemo(() => selectedSlotsData.length
     ? selectedSlotsData[0].start + '–' + selectedSlotsData.at(-1).end : 'Chưa chọn', [selectedSlotsData]);
 
+  const [isOpenPlay, setIsOpenPlay] = useState(() => new URLSearchParams(location.search).get('mode') === 'open-play');
+  const [openPlayTitle, setOpenPlayTitle] = useState('');
+  const [openPlayLevel, setOpenPlayLevel] = useState('Mọi trình độ');
+  const [openPlayMinPlayers, setOpenPlayMinPlayers] = useState('2');
+  const [openPlayMaxPlayers, setOpenPlayMaxPlayers] = useState('6');
+  const [openPlayInitialPlayers, setOpenPlayInitialPlayers] = useState('1');
+  const [openPlayDeadline, setOpenPlayDeadline] = useState('');
+  const [openPlayDescription, setOpenPlayDescription] = useState('');
+
+  const earliestStartStr = selectedSlotsData.length ? selectedSlotsData[0].start : '';
+  const maxJoinDeadlineLocal = useMemo(() => {
+    if (!currentDay?.dateStr || !earliestStartStr) return '';
+    const startMs = Date.parse(`${currentDay.dateStr}T${earliestStartStr}:00+07:00`);
+    if (!Number.isFinite(startMs)) return '';
+    const latest = new Date(startMs - 3600000);
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Ho_Chi_Minh',
+      year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
+    }).formatToParts(latest);
+    const get = type => parts.find(p => p.type === type)?.value || '00';
+    return `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}`;
+  }, [currentDay?.dateStr, earliestStartStr]);
+
+  useEffect(() => {
+    if (isOpenPlay && maxJoinDeadlineLocal && (!openPlayDeadline || openPlayDeadline > maxJoinDeadlineLocal)) {
+      setOpenPlayDeadline(maxJoinDeadlineLocal);
+    }
+  }, [isOpenPlay, maxJoinDeadlineLocal]);
+
   const handleContinue = () => {
     if (recovery.pending || recovery.loading || recovery.error || !selectedCourt || selectedSlotsData.length === 0 || isLoadingAvail) return;
     try {
@@ -500,7 +531,51 @@ export default function UserCourtBookingPage() {
       showToast(apiError(error), 'error');
       return;
     }
-    const signature = JSON.stringify([selectedCourt.id, currentDay.dateStr, selectedSlotsData.map(slot => slot.id), totalPrice]);
+
+    let openPlayPayload = null;
+    if (isOpenPlay) {
+      const title = openPlayTitle.trim();
+      const minP = Number(openPlayMinPlayers);
+      const maxP = Number(openPlayMaxPlayers);
+      const initP = Number(openPlayInitialPlayers);
+      if (title.length < 3 || title.length > 100) {
+        showToast('Tên buổi Open Play phải từ 3 đến 100 ký tự.', 'error');
+        return;
+      }
+      if (!Number.isInteger(minP) || minP < 2 || !Number.isInteger(maxP) || maxP < minP || maxP > 100) {
+        showToast('Số người tối thiểu (≥ 2) và tối đa không hợp lệ.', 'error');
+        return;
+      }
+      if (!Number.isInteger(initP) || initP < 1 || initP > maxP) {
+        showToast('Số người có sẵn phải từ 1 đến sức chứa tối đa.', 'error');
+        return;
+      }
+      if (!openPlayDeadline) {
+        showToast('Vui lòng chọn thời hạn chốt tham gia.', 'error');
+        return;
+      }
+      const deadlineMs = Date.parse(`${openPlayDeadline}:00+07:00`);
+      const maxDeadlineMs = maxJoinDeadlineLocal ? Date.parse(`${maxJoinDeadlineLocal}:00+07:00`) : NaN;
+      if (!Number.isFinite(deadlineMs) || deadlineMs <= Date.now()) {
+        showToast('Hạn tham gia phải ở thời điểm trong tương lai.', 'error');
+        return;
+      }
+      if (Number.isFinite(maxDeadlineMs) && deadlineMs > maxDeadlineMs) {
+        showToast('Hạn tham gia phải trước giờ bắt đầu ít nhất 1 tiếng.', 'error');
+        return;
+      }
+      openPlayPayload = {
+        title,
+        level: openPlayLevel,
+        minPlayers: minP,
+        maxPlayers: maxP,
+        initialPlayers: initP,
+        joinDeadline: `${openPlayDeadline}:00`,
+        description: openPlayDescription.trim() || null,
+      };
+    }
+
+    const signature = JSON.stringify([selectedCourt.id, currentDay.dateStr, selectedSlotsData.map(slot => slot.id), totalPrice, openPlayPayload]);
     if (bookingRequest.current?.signature !== signature)
       bookingRequest.current = { signature, requestId: crypto.randomUUID() };
     navigate('/booking-confirm', {
@@ -512,6 +587,7 @@ export default function UserCourtBookingPage() {
         requestId: bookingRequest.current.requestId,
         selectedSlots: selectedSlotsData,
         totalPrice,
+        openPlay: openPlayPayload,
       },
     });
   };
@@ -932,6 +1008,121 @@ export default function UserCourtBookingPage() {
             <span>Kéo chuột hoặc bấm vào ô để chọn ca thi đấu liên tục 30p, 60p, 90p, 120p...</span>
           </div>
         </div>
+
+        {/* Tùy chọn loại đặt sân: Private Booking hoặc Tạo kèo Open Play (Q1) */}
+        <Card className="rounded-2xl border-border bg-card shadow-xs">
+          <CardContent className="space-y-4 p-4 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-bold text-foreground">Hình thức đặt sân</h2>
+                <p className="text-xs text-muted-foreground">
+                  {isOpenPlay
+                    ? 'Tạo kèo Open Play công khai sau khi thanh toán. Bạn sẽ xác nhận SĐT ở bước tiếp theo.'
+                    : 'Đặt sân riêng cho nhóm quen của bạn.'}
+                </p>
+              </div>
+              <div className="inline-flex rounded-full border border-border bg-muted p-1">
+                <button
+                  type="button"
+                  onClick={() => setIsOpenPlay(false)}
+                  className={cn(
+                    'cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-bold transition-all',
+                    !isOpenPlay ? 'bg-foreground text-background shadow-xs' : 'text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  Đặt sân riêng
+                </button>
+                <button
+                  type="button"
+                  disabled={selectedCourt?.openPlayEnabled === false}
+                  onClick={() => setIsOpenPlay(true)}
+                  className={cn(
+                    'cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-bold transition-all disabled:cursor-not-allowed disabled:opacity-50',
+                    isOpenPlay ? 'bg-foreground text-background shadow-xs' : 'text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  Tạo kèo Open Play
+                </button>
+              </div>
+            </div>
+
+            {isOpenPlay && (
+              <div className="grid gap-3 border-t border-border pt-4 sm:grid-cols-2 lg:grid-cols-3">
+                <label className="grid gap-1 text-xs font-semibold sm:col-span-2">
+                  Tên buổi Open Play <span className="text-destructive">*</span>
+                  <Input
+                    required
+                    minLength={3}
+                    maxLength={100}
+                    placeholder="Ví dụ: Giao lưu Cầu lông tối thứ 6"
+                    value={openPlayTitle}
+                    onChange={e => setOpenPlayTitle(e.target.value)}
+                  />
+                </label>
+                <label className="grid gap-1 text-xs font-semibold">
+                  Trình độ
+                  <select
+                    value={openPlayLevel}
+                    onChange={e => setOpenPlayLevel(e.target.value)}
+                    className="h-9 rounded-md border border-input bg-background px-2 text-xs"
+                  >
+                    {openPlayLevels.map(item => <option key={item} value={item}>{item}</option>)}
+                  </select>
+                </label>
+                <label className="grid gap-1 text-xs font-semibold">
+                  Số người tối thiểu (≥ 2)
+                  <Input
+                    type="number"
+                    min="2"
+                    max={openPlayMaxPlayers || '100'}
+                    value={openPlayMinPlayers}
+                    onChange={e => setOpenPlayMinPlayers(e.target.value)}
+                  />
+                </label>
+                <label className="grid gap-1 text-xs font-semibold">
+                  Sức chứa tối đa
+                  <Input
+                    type="number"
+                    min={openPlayMinPlayers || '2'}
+                    max="100"
+                    value={openPlayMaxPlayers}
+                    onChange={e => setOpenPlayMaxPlayers(e.target.value)}
+                  />
+                </label>
+                <label className="grid gap-1 text-xs font-semibold">
+                  Số người có sẵn (gồm bạn)
+                  <Input
+                    type="number"
+                    min="1"
+                    max={openPlayMaxPlayers || '100'}
+                    value={openPlayInitialPlayers}
+                    onChange={e => setOpenPlayInitialPlayers(e.target.value)}
+                  />
+                </label>
+                <label className="grid gap-1 text-xs font-semibold sm:col-span-2">
+                  Hạn chốt tham gia (trước giờ chơi ít nhất 1 tiếng · UTC+7)
+                  <Input
+                    type="datetime-local"
+                    value={openPlayDeadline}
+                    max={maxJoinDeadlineLocal || undefined}
+                    onChange={e => setOpenPlayDeadline(e.target.value)}
+                  />
+                </label>
+                <label className="grid gap-1 text-xs font-semibold sm:col-span-2 lg:col-span-3">
+                  Mô tả buổi chơi (tùy chọn)
+                  <textarea
+                    rows={2}
+                    maxLength={500}
+                    placeholder="Ghi chú về trình độ, phí chia sân thu tại sân..."
+                    value={openPlayDescription}
+                    onChange={e => setOpenPlayDescription(e.target.value)}
+                    className="rounded-md border border-input bg-background p-2 text-xs"
+                  />
+                </label>
+              </div>
+            )}
+          </CardContent>
+        </Card>
 
         {/* THANH TỔNG KẾT ĐẶT SÂN & TIẾP TỤC (STICKY BOTTOM BAR) */}
         <BookingSummaryBar recovery={recovery}

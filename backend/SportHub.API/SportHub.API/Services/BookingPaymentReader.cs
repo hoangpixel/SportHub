@@ -39,11 +39,23 @@ public sealed class BookingPaymentReader(AppDbContext context, PendingBookingPol
     public async Task<BookingPaymentReceipt> GetAsync(int userId, int bookingId)
     {
         var booking = await context.Bookings.AsNoTracking().Include(x => x.Payments).SingleOrDefaultAsync(x => x.Id == bookingId);
-        RequireOwner(booking,userId);
-        var payment=booking!.Payments.OrderByDescending(x=>x.Status==PaymentStatus.Success).ThenByDescending(x=>x.Id).FirstOrDefault();
-        var refund=await context.BookingRefunds.AsNoTracking().SingleOrDefaultAsync(x=>x.BookingId==bookingId);
-        var receipt=Receipt(booking,payment) with {Refund=refund==null?null:BookingRefundReceipt.From(refund)};
-        return receipt with {Payment=receipt.Payment==null?null:receipt.Payment with {Provider=payment!.OrderCode.HasValue?"PAYOS":"HISTORICAL",QrCode=payment.OrderCode.HasValue?receipt.Payment.QrCode:null,CheckoutUrl=payment.OrderCode.HasValue?receipt.Payment.CheckoutUrl:null}};
+        RequireOwner(booking, userId);
+        return await BuildReceiptAsync(booking!);
+    }
+
+    internal async Task<BookingPaymentReceipt> GetForAdminAsync(int bookingId)
+    {
+        var booking = await context.Bookings.AsNoTracking().Include(x => x.Payments).SingleOrDefaultAsync(x => x.Id == bookingId)
+            ?? throw new BookingRequestException(404, "Khong tim thay don.");
+        return await BuildReceiptAsync(booking);
+    }
+
+    private async Task<BookingPaymentReceipt> BuildReceiptAsync(Booking booking)
+    {
+        var payment = booking.Payments.OrderByDescending(x => x.Status == PaymentStatus.Success).ThenByDescending(x => x.Id).FirstOrDefault();
+        var refund = await context.BookingRefunds.AsNoTracking().SingleOrDefaultAsync(x => x.BookingId == booking.Id);
+        var receipt = Receipt(booking, payment) with { Refund = refund == null ? null : BookingRefundReceipt.From(refund) };
+        return receipt with { Payment = receipt.Payment == null ? null : receipt.Payment with { Provider = payment!.OrderCode.HasValue ? "PAYOS" : "HISTORICAL", QrCode = payment.OrderCode.HasValue ? receipt.Payment.QrCode : null, CheckoutUrl = payment.OrderCode.HasValue ? receipt.Payment.CheckoutUrl : null } };
     }
     private BookingPaymentReceipt Receipt(Booking booking, Payment? payment)
     {

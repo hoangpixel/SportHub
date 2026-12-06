@@ -66,7 +66,7 @@ public sealed class VoucherAdministrationTests
         Assert.Equal(200, result.StatusCode);
         var history = Assert.IsType<ResultPage<VoucherUsageReceipt>>(result.Value);
         Assert.Equal(4, history.Total);
-        Assert.Equal(new[] { 404, 3, 2, 1 }, history.Items.Select(item => item.UserId));
+        Assert.Equal(new int?[] { 404, 3, 2, 1 }, history.Items.Select(item => item.UserId));
         Assert.Equal(receivesNames ? fullName : null, history.Items.Single(item => item.UserId == 1).DisplayName);
         Assert.All(history.Items.Where(item => item.UserId != 1), item => Assert.True(string.IsNullOrWhiteSpace(item.DisplayName)));
         var json = JsonSerializer.SerializeToElement(history, JsonSerializerOptions.Web);
@@ -79,7 +79,7 @@ public sealed class VoucherAdministrationTests
         Assert.Equal(4, page.Total);
         Assert.Equal(1, page.Skip);
         Assert.Equal(2, page.Take);
-        Assert.Equal(new[] { 3, 2 }, page.Items.Select(item => item.UserId));
+        Assert.Equal(new int?[] { 3, 2 }, page.Items.Select(item => item.UserId));
     }
     [Fact]
     public async Task SearchTrimsIgnoresCaseAndFiltersBeforePagination()

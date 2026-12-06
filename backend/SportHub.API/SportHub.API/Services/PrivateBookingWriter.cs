@@ -7,11 +7,12 @@ using SportHub.API.Helpers;
 
 namespace SportHub.API.Services;
 
-public sealed class BookingRequestException(int statusCode, string message, decimal? currentTotal = null, int? pendingBookingId = null) : Exception(message)
+public sealed class BookingRequestException(int statusCode, string message, decimal? currentTotal = null, int? pendingBookingId = null, string? code = null) : Exception(message)
 {
     public int StatusCode { get; } = statusCode;
     public decimal? CurrentTotal { get; } = currentTotal;
     public int? PendingBookingId { get; } = pendingBookingId;
+    public string? Code { get; } = code;
 }
 
 public record PrivateBookingResult(CourtBookingReceipt Receipt, bool Replayed);
@@ -41,10 +42,72 @@ public class PrivateBookingWriter(AppDbContext context, CourtUsageReader usage, 
         return await BookingVoucherPricing.QuoteAsync(context, slots.Sum(slot => slot.Price), request.VoucherCode, userId);
     }
 
+    public async Task<BookingQuote> QuoteForGuestAsync(string? guestPhone, CreateBookingRequest request)
+    {
+        ValidateRequestOnly(request);
+        var normalizedPhone = ContactPhone.Normalize(guestPhone);
+        if (normalizedPhone == null)
+            throw new BookingRequestException(400, "Số điện thoại khách vãng lai không hợp lệ.");
+        var slots = await ReadSlotsAsync(request);
+        return await BookingVoucherPricing.QuoteAsync(context, slots.Sum(slot => slot.Price), request.VoucherCode, null, null, normalizedPhone);
+    }
+
+    public async Task<PrivateBookingResult> CreateForGuestAsync(string? guestName, string? guestPhone, CreateBookingRequest request, int createdByUserId)
+    {
+        ValidateRequestOnly(request);
+        if (!await context.Users.AnyAsync(user => user.Id == createdByUserId && user.Status == UserStatus.Active))
+            throw new BookingRequestException(403, "Tai khoan lap phieu khong hoat dong.");
+        var trimmedName = guestName?.Trim() ?? string.Empty;
+        if (trimmedName.Length is < 2 or > 150)
+            throw new BookingRequestException(400, "Họ tên khách vãng lai phải từ 2 đến 150 ký tự.");
+        var normalizedPhone = ContactPhone.Normalize(guestPhone);
+        if (normalizedPhone == null)
+            throw new BookingRequestException(400, "Số điện thoại khách vãng lai không hợp lệ.");
+
+        var voucherCode = BookingVoucherPricing.Normalize(request.VoucherCode);
+        var gate = context.Database.IsRelational() ? null : CourtGates[request.CourtId % CourtGates.Length];
+        if (gate != null) await gate.WaitAsync();
+        try
+        {
+            await using var transaction = await CourtWriteLock.BeginAsync(context, request.CourtId, createdByUserId);
+            var code = "SH" + request.RequestId.ToString("N");
+            var existing = await store.FindAsync(code);
+            if (existing != null)
+            {
+                if (existing.UserId != null || existing.CreatedByUserId != createdByUserId
+                    || !string.Equals(existing.GuestName, trimmedName, StringComparison.Ordinal)
+                    || !string.Equals(existing.GuestPhone, normalizedPhone, StringComparison.Ordinal)
+                    || existing.CourtId != request.CourtId || existing.Date != request.Date
+                    || existing.Note != request.Note || existing.RequestVoucherCode != voucherCode
+                    || (request.ExpectedTotal.HasValue && existing.RequestTotalAmount != request.ExpectedTotal)
+                    || !existing.Slots.Order().SequenceEqual(request.TimeSlotIds.Order())
+                    || !string.Equals(existing.BookingType, "PRIVATE", StringComparison.OrdinalIgnoreCase))
+                    throw new BookingRequestException(409, "Ma yeu cau da duoc dung cho noi dung khac.");
+                return new(existing.Receipt, true);
+            }
+
+            var slots = await ReadSlotsAsync(request);
+            var quote = await BookingVoucherPricing.QuoteAsync(context, slots.Sum(slot => slot.Price), voucherCode, null, null, normalizedPhone);
+            if (request.ExpectedTotal.HasValue && quote.TotalAmount != request.ExpectedTotal)
+                throw new BookingRequestException(409, "Gia da thay doi. Hay tai lai va xac nhan gia moi.", quote.TotalAmount);
+
+            var receipt = await store.CreateForGuestAsync(trimmedName, normalizedPhone, createdByUserId, request.CourtId,
+                request.Date, code, request.Note, slots, quote);
+            if (transaction != null) await transaction.CommitAsync();
+            return new(receipt, false);
+        }
+        finally { gate?.Release(); }
+    }
+
     private async Task ValidateAsync(int userId, CreateBookingRequest request)
     {
         if (!await context.Users.AnyAsync(user => user.Id == userId && user.Status == UserStatus.Active))
             throw new BookingRequestException(403, "Tai khoan khong hoat dong.");
+        ValidateRequestOnly(request);
+    }
+
+    private static void ValidateRequestOnly(CreateBookingRequest request)
+    {
         if (request.CourtId <= 0 || request.Date.TimeOfDay != TimeSpan.Zero || request.Date.Year >= 9999
             || request.RequestId == Guid.Empty || request.TimeSlotIds == null || request.TimeSlotIds.Count is < 1 or > 24
             || request.TimeSlotIds.Any(id => id <= 0) || request.TimeSlotIds.Distinct().Count() != request.TimeSlotIds.Count
@@ -64,7 +127,7 @@ public class PrivateBookingWriter(AppDbContext context, CourtUsageReader usage, 
         if (configuredSlots.Skip(1).Where((slot, index) => slot.StartTime < configuredSlots[index].EndTime).Any())
             throw new BookingRequestException(409, "Cac khung gio duoc chon khong duoc chong lan. Co the chon cac khung gio lien nhau.");
         var slots = baseSlots.Where(slot => request.TimeSlotIds.Contains(slot.TimeSlotId)).OrderBy(slot => slot.StartTime).ToList();
-        if (slots.Count != request.TimeSlotIds.Count || slots.Any(slot => request.Date + slot.StartTime <= CourtUsageReader.LocalNow))
+        if (slots.Count != request.TimeSlotIds.Count || slots.Any(slot => request.Date + slot.StartTime <= VenueClock.ToVenueLocal(policy.UtcNow)))
             throw new BookingRequestException(409, "Khung gio khong con hop le hoac da qua.");
         var occupancy = await usage.ReadAsync(request.CourtId, request.Date, request.Date.AddDays(1));
         if (!occupancy.IsKnown) throw new BookingRequestException(503, CourtUsageReader.UnavailableMessage);
@@ -144,16 +207,16 @@ public class PrivateBookingWriter(AppDbContext context, CourtUsageReader usage, 
                     if (!court.OpenPlayEnabled)
                         throw new BookingRequestException(409, "Sân đã tắt mở kèo mới.");
                     var firstStart = request.Date + slots.Min(slot => slot.StartTime);
-                    var now = CourtUsageReader.LocalNow;
+                    var now = VenueClock.ToVenueLocal(policy.UtcNow);
                     if (string.IsNullOrWhiteSpace(openPlay.Title) || openPlay.Title.Trim().Length is < 3 or > 100
                         || string.IsNullOrWhiteSpace(openPlay.Level) || openPlay.Level.Trim().Length > 30
                         || openPlay.Level is not ("Mới bắt đầu" or "Trung bình" or "Khá" or "Mọi trình độ")
                         || openPlay.MinPlayers < 2 || openPlay.MaxPlayers < openPlay.MinPlayers || openPlay.MaxPlayers > court.OpenPlayMaxCapacity
                         || court.Capacity is > 0 && openPlay.MaxPlayers > court.Capacity
                         || openPlay.InitialPlayers < 1 || openPlay.InitialPlayers > openPlay.MaxPlayers
-                        || openPlay.Guests!.Count > openPlay.InitialPlayers - 1
-                        || openPlay.JoinDeadline <= now || openPlay.JoinDeadline >= firstStart)
-                        throw new BookingRequestException(400, "Thông tin Open Play, sức chứa hoặc hạn tham gia không hợp lệ.");
+                        || openPlay.Guests!.Count > openPlay.InitialPlayers - 1)
+                        throw new BookingRequestException(400, "Thông tin Open Play hoặc sức chứa không hợp lệ.");
+                    OpenPlayDeadlinePolicy.Validate(openPlay.JoinDeadline, firstStart, now);
                 }
                 var receipt = (createdByUserId, openPlay) switch
                 {
