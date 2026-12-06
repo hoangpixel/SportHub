@@ -100,7 +100,7 @@ test('readiness/scheduler endpoints are GET only',async()=>{
 });
 test('readiness renders proof, empty classification and blockers',()=>{
   const html=render(admin.ReadinessView,{data:{seasonId:9,dataReadiness:'BLOCKED',activity:'B_NO_ENROLLMENT_NO_STARTED_MATCH',evidenceConsistent:false,candidateGateEligible:false,findings:[{code:'MISSING_ENROLLMENT',detail:'Missing baseline',blocksEvidence:true}],ranks:{items:[]},matches:{items:[]}}});
-  assert.ok(html.includes('Thiếu dữ liệu xếp hạng đầu mùa'));assert.ok(html.includes('Chưa có dữ liệu đầu mùa và chưa có trận bắt đầu'));assert.ok(html.includes('Việc kết thúc mùa được thực hiện tại trang chi tiết từng mùa giải'));assert.ok(html.includes('Thông tin giám sát không xác nhận quyền hoàn tất'));
+  assert.ok(html.includes('Thiếu dữ liệu xếp hạng đầu mùa'));assert.ok(html.includes('Chưa có dữ liệu đầu mùa và chưa có trận bắt đầu'));assert.ok(html.includes('Trang chi tiết cho biết điều kiện chốt mùa'));assert.ok(html.includes('Thông tin giám sát không xác nhận quyền hoàn tất'));
   assert.ok(html.includes('MISSING_ENROLLMENT'));assert.ok(html.includes('Thông tin kỹ thuật'));assert.ok(!html.includes('<details open'));
 });
 test('Vietnamese presentation covers actual diagnostics, activity, readiness, lifecycle and tick codes',()=>{
@@ -110,7 +110,9 @@ test('Vietnamese presentation covers actual diagnostics, activity, readiness, li
   }
   assert.equal(actionText('CLOSE'),'Chuyển sang đối soát');
   assert.equal(outcomeText('AlreadyClosing')[0],'Mùa đang đối soát');
-  assert.equal(Object.keys(outcomeCopy).length,7);
+  assert.equal(Object.keys(outcomeCopy).length,11);
+  assert.equal(outcomeText('Finalized')[0],'Đã chốt mùa');
+  assert.equal(outcomeText('BLOCKED_MatchCompletionBlocked')[0],'Chưa đủ điều kiện chốt mùa');
 });
 test('unknown and missing codes stay unverified, including inherited property names',()=>{
   for(const code of ['NEW_SERVER_STATE','toString','__proto__',undefined,null]) {

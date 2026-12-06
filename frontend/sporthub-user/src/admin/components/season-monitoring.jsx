@@ -1,5 +1,6 @@
 import {AdminReadState} from '@/admin/components/admin-read-state';
 import { finalizeNotice, technicalView, runtimeModeText } from '@/services/season-admin-copy';
+import { previewBlockers } from '@/admin/components/season-finalization-preview';
 import './season-admin.css';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -69,7 +70,7 @@ export function RuntimeNotice({mode}) {
 }
 
 function MonitoringHeader({ scheduler = false, children }) {
-  return <header className='space-y-4'><Link to='/admin/rank-seasons' className={`${linkClass} text-sm`}><ArrowLeft size={16} aria-hidden='true' />Quản lý mùa giải</Link><div className='flex flex-wrap items-start justify-between gap-4'><div className='subpage-heading-accent max-w-2xl space-y-2'><p className='text-sm font-semibold text-primary'>CÔNG CỤ QUẢN TRỊ NÂNG CAO</p><h1 className='text-2xl font-bold tracking-tight sm:text-3xl'>{scheduler ? 'Theo dõi lịch tự động' : 'Kiểm tra điều kiện mùa giải'}</h1><p className='text-sm leading-relaxed text-muted-foreground sm:text-base'>{scheduler ? 'Theo dõi quá trình tự động chuyển trạng thái mùa giải theo thời gian đã thiết lập.' : 'Xem tình trạng dữ liệu và các điều kiện cần đáp ứng trước khi hoàn tất mùa giải.'}</p>{scheduler && <p className='text-sm text-muted-foreground'>Lịch tự động chỉ hỗ trợ chuyển mùa từ Sắp diễn ra sang Đang diễn ra và từ Đang diễn ra sang Đang đối soát. Hệ thống không tự chốt mùa hoặc giảm điểm Elo.</p>}</div>{children}</div></header>;
+  return <header className='space-y-4'><Link to='/admin/rank-seasons' className={`${linkClass} text-sm`}><ArrowLeft size={16} aria-hidden='true' />Quản lý mùa giải</Link><div className='flex flex-wrap items-start justify-between gap-4'><div className='subpage-heading-accent max-w-2xl space-y-2'><p className='text-sm font-semibold text-primary'>CÔNG CỤ QUẢN TRỊ NÂNG CAO</p><h1 className='text-2xl font-bold tracking-tight sm:text-3xl'>{scheduler ? 'Theo dõi lịch tự động' : 'Kiểm tra điều kiện mùa giải'}</h1><p className='text-sm leading-relaxed text-muted-foreground sm:text-base'>{scheduler ? 'Theo dõi quá trình tự động chuyển trạng thái mùa giải theo thời gian đã thiết lập.' : 'Xem tình trạng dữ liệu và các điều kiện cần đáp ứng trước khi hoàn tất mùa giải.'}</p></div>{children}</div></header>;
 }
 
 export function Findings({ findings = [] }) {
@@ -190,7 +191,7 @@ export function RankReadinessPage() {
   return <div className='season-admin mx-auto max-w-6xl space-y-7'><MonitoringHeader /><ReadinessPanel /></div>;
 }
 
-const steps = [
+const lifecycleSteps = [
   ['Sắp diễn ra', 'Khi đến thời điểm bắt đầu và dữ liệu hợp lệ, hệ thống kích hoạt mùa.'],
   ['Đang diễn ra', 'Mùa tiếp nhận các trận đấu xếp hạng theo quy tắc hiện hành.'],
   ['Đang đối soát', 'Khi hết hạn mùa, hệ thống ngừng nhận trận xếp hạng mới và chờ xử lý kết quả còn tồn đọng.']
@@ -198,6 +199,7 @@ const steps = [
 
 export function SchedulerView({ data }) {
   const tick = data.lastTick;
+  const steps = data.automaticFinalizeEnabled ? [...lifecycleSteps, ['Đã hoàn tất', 'Khi dữ liệu hợp lệ, hệ thống lưu thành tích cuối mùa và áp dụng reset Elo.']] : lifecycleSteps;
   const enabled = data.enabled === true, disabled = data.enabled === false;
 
   return (
@@ -215,14 +217,14 @@ export function SchedulerView({ data }) {
           icon={Clock3}
           label='Lần kiểm tra gần nhất'
           value={tick ? localDate(tick.completedAtUtc || tick.startedAtUtc) : 'Chưa có lần kiểm tra nào được ghi nhận'} /></div>
-      <Card><CardContent className='space-y-5'><div><h2 className='text-lg font-semibold'>Lịch tự động làm gì?</h2><p className='mt-1 text-sm text-muted-foreground'>Sơ đồ mô tả quy trình, không phải trạng thái thực tế của các mùa.</p></div><ol className='grid gap-4 md:grid-cols-3'>{steps.map(([title, description], i) => <li key={title} className='relative rounded-xl border bg-muted/20 p-4'><span
+      <Card><CardContent className='space-y-5'><div><h2 className='text-lg font-semibold'>Lịch tự động làm gì?</h2><p className='mt-1 text-sm text-muted-foreground'>Sơ đồ mô tả quy trình, không phải trạng thái thực tế của các mùa.</p></div><ol className='grid gap-4 md:grid-cols-2 xl:grid-cols-4'>{steps.map(([title, description], i) => <li key={title} className='relative rounded-xl border bg-muted/20 p-4'><span
                 className='mb-3 flex size-8 items-center justify-center rounded-full bg-primary/10 font-bold text-primary'
-                aria-hidden='true'>{i + 1}</span><h3 className='font-semibold'>{title}</h3><p className='mt-2 text-sm leading-relaxed text-muted-foreground'>{description}</p></li>)}</ol><Notice title="Các thao tác ngoài lịch tự động">Lịch chỉ chuyển trạng thái Sắp diễn ra → Đang diễn ra → Đang đối soát khi được bật. Hoàn tất mùa là thao tác riêng tại trang chi tiết, không thuộc lịch tự động. Lịch không chốt mùa, giảm 50% điểm Elo hoặc hủy mùa rỗng. Quản trị viên có quyền vẫn có thể hủy mùa rỗng thủ công sau khi kiểm tra bằng chứng; thao tác được ghi nhật ký kiểm toán.</Notice></CardContent></Card>
+                aria-hidden='true'>{i + 1}</span><h3 className='font-semibold'>{title}</h3><p className='mt-2 text-sm leading-relaxed text-muted-foreground'>{description}</p></li>)}</ol><Notice title="Phạm vi tự động">{data.automaticFinalizeEnabled ? 'Lịch xử lý mùa giải hợp lệ của tất cả các môn. Hệ thống kiểm tra lại các mùa đang đối soát trong các lượt sau.' : 'Tự động chốt mùa đang tắt trên máy chủ này.'}</Notice></CardContent></Card>
       <section className='space-y-4' aria-label='Lịch sử hoạt động'><div className='space-y-1'><h2 className='text-lg font-semibold'>Hoạt động trong lần kiểm tra gần nhất</h2><p className='text-sm leading-relaxed text-muted-foreground'>Chỉ hiển thị lượt gần nhất trên máy chủ đang phản hồi, không phải lịch sử của toàn bộ hệ thống.</p></div>{!tick ? <Card><CardContent className='py-4 text-sm text-muted-foreground'>Chưa ghi nhận lần kiểm tra tự động nào.</CardContent></Card> : <><div className='flex flex-wrap gap-2'><StatusBadge>{tick.cancelled ? 'Lần kiểm tra đã dừng' : tick.completedAtUtc ? 'Đã kết thúc lượt kiểm tra' : 'Chưa ghi nhận thời gian kết thúc'}</StatusBadge><StatusBadge>{tick.items?.filter(i => i.changed).length ?? 0} lượt chuyển trạng thái</StatusBadge></div>{!tick.items?.length && <p className='rounded-xl border p-4 text-sm text-muted-foreground'>Chưa có thông tin hoạt động để hiển thị.</p>}<ul className='space-y-3'>{tick.items?.map((item, i) => {
               const [title, description] = outcomeText(item.outcome);
-              return <li key={i}><Card><CardContent className='space-y-3'><div className='flex flex-wrap items-start justify-between gap-2'><div><Link className={`${linkClass} font-semibold`} to={`/admin/rank-seasons/${item.seasonId}`}>Mùa #{item.seasonId}<ArrowUpRight size={15} aria-hidden='true' /></Link><p className='mt-1 text-xs text-muted-foreground'>{actionText(item.action)}{item.sportId != null ? ` · Môn #${item.sportId}` : ''}</p></div><p className='text-xs text-muted-foreground'>Lượt kiểm tra: {localDate(tick.startedAtUtc)}</p></div><div><h3 className='text-sm font-semibold'>{title}</h3><p className='mt-1 text-sm leading-relaxed text-muted-foreground'>{description}</p></div><Technical value={item} /></CardContent></Card></li>;
+              return <li key={i}><Card><CardContent className='space-y-3'><div className='flex flex-wrap items-start justify-between gap-2'><div><Link className={`${linkClass} font-semibold`} to={`/admin/rank-seasons/${item.seasonId}`}>Mùa #{item.seasonId}<ArrowUpRight size={15} aria-hidden='true' /></Link><p className='mt-1 text-xs text-muted-foreground'>{actionText(item.action)}{item.sportId != null ? ` · Môn #${item.sportId}` : ''}</p></div><p className='text-xs text-muted-foreground'>Lượt kiểm tra: {localDate(tick.startedAtUtc)}</p></div><div><h3 className='text-sm font-semibold'>{title}</h3><p className='mt-1 text-sm leading-relaxed text-muted-foreground'>{description}</p>{item.blockers?.length > 0 && <ul className='mt-2 list-disc space-y-1 pl-5 text-sm'>{item.blockers.map(blocker => <li key={blocker}>{previewBlockers[blocker] ?? blocker}</li>)}</ul>}</div><Technical value={item} /></CardContent></Card></li>;
             })}</ul></>}</section>
-      <Card><CardContent className='space-y-4'><h2 className='flex items-center gap-2 text-lg font-semibold'><CircleHelp size={19} aria-hidden='true' />Lưu ý khi sử dụng</h2><ul className='list-disc space-y-2 pl-5 text-sm leading-relaxed text-muted-foreground'><li>Trang chỉ xem trạng thái, không bật hoặc tắt lịch. Muốn kích hoạt lịch tự động, cần cấu hình máy chủ theo quy trình vận hành.</li><li>Khi một mùa bị chặn, xem <Link className={linkClass} to='/admin/rank-seasons/readiness'>Kiểm tra điều kiện mùa giải</Link>.</li><li>Hủy mùa rỗng vẫn là quyết định thủ công của quản trị viên. Lịch tự động không giảm điểm Elo.</li></ul><RuntimeNotice mode={data.runtimeMode}/><Technical
+      <Card><CardContent className='space-y-4'><h2 className='flex items-center gap-2 text-lg font-semibold'><CircleHelp size={19} aria-hidden='true' />Lưu ý khi sử dụng</h2><ul className='list-disc space-y-2 pl-5 text-sm leading-relaxed text-muted-foreground'><li>Trang chỉ xem trạng thái, không bật hoặc tắt lịch. Muốn kích hoạt lịch tự động, cần cấu hình máy chủ theo quy trình vận hành.</li><li>Khi một mùa bị chặn, xem <Link className={linkClass} to='/admin/rank-seasons/readiness'>Kiểm tra điều kiện mùa giải</Link>.</li><li>Quản trị viên xem xét thủ công các mùa rỗng hoặc mùa quá hạn chưa từng kích hoạt.</li></ul><RuntimeNotice mode={data.runtimeMode}/><Technical
             value={{
               instanceId: data.instanceId,
               lastTickInstanceId: tick?.instanceId,

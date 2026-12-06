@@ -16,13 +16,13 @@ public sealed record FinalizationPreview(int SeasonId,int SportId,string Name,st
     string PolicyId,string EvidenceFingerprint,DateTime CapturedAtUtc,int Total,int Page,int Size,IReadOnlyList<FinalizationPlayer> Items)
 {
     public int MatchParticipantCount { get; init; }
-    public bool ProductionFinalizeEnabled=>false;
+    public bool ProductionFinalizeEnabled { get; init; }
     public bool ControlledFinalizeEnabled { get; init; }
     public bool CanFinalize { get; init; }
     public bool HasFinalizePermission { get; init; }
     public string RuntimeMode { get; init; } = "Disabled";
     public string Notice=>"Đây là bản xem trước. Điều kiện chốt mùa sẽ được kiểm tra lại khi thực hiện.";
-    public string[] OperationalBlockers=>["PRODUCTION_GATE_UNAVAILABLE","DEPLOYMENT_AND_LEGACY_REVIEW_REQUIRED","BACKUP_RESTORE_AND_STAGING_APPROVAL_REQUIRED"];
+    public string[] OperationalBlockers { get; init; } = [];
 }
 
 public sealed class SeasonFinalizationInspector(AppDbContext context,MatchEvidenceCompletionGate candidate,TimeProvider clock,RankSeasonRuntimePolicy? runtime=null)
@@ -41,7 +41,10 @@ public sealed class SeasonFinalizationInspector(AppDbContext context,MatchEviden
         var enabled=runtime?.Allows(season.Id,season.SportId)==true;
         var authorized=await SeasonFinalizationAuthorization.HasAsync(context,actor,Permissions.FinalizeRankSeasons,token);
         return captured with {
-            ControlledFinalizeEnabled=enabled,RuntimeMode=enabled?runtime!.Mode:"Disabled",
+            ProductionFinalizeEnabled=enabled && runtime!.ProductionFinalizeEnabled,
+            ControlledFinalizeEnabled=enabled && !runtime!.ProductionFinalizeEnabled,
+            RuntimeMode=runtime?.Mode ?? "Disabled",
+            OperationalBlockers=enabled ? [] : [runtime?.ControlledEnabled==true ? "FINALIZATION_OUT_OF_SCOPE" : "FINALIZATION_DISABLED"],
             HasFinalizePermission=authorized,CanFinalize=enabled && captured.CandidateGatePassed && authorized
         };
     }

@@ -45,7 +45,7 @@ public sealed class SupportSchemaMigrationTests : IDisposable
         var position = Array.IndexOf(ids, Current);
         Assert.True(position > 0); Assert.Equal(Previous, ids[position - 1]);
         Assert.Equal(new[] { "20261127064707_AddPayOSPayments", "20261127093647_AddReviewEditTimestamp", "20261128023345_AddSupportNotificationOutbox", "20261128030000_AddOwnerContracts", "20261129150000_AddContractReceivingAccounts", "20261129160000_AddPlatformInvoiceQrRecipients", "20261130010000_AddBookingContactPhone", "20261201124648_AddBankHubSandbox", "20261202055020_AddSePayWebhooks", "20261202072246_AddSePayOwnerReceivers", "20261202124137_CompleteBankHubOwnerOnboarding", "20261202151304_AddPaymentRevenueAttribution",
-            "20261202155841_AddOpenPlayGuestParticipants", "20261204084643_RepairOpenPlayBookingColumns", "20261205013815_AddRecurringBookingAndGroupPayment", "20261205014756_AddRecurringVoucherPolicies", "20261205023633_AddVoucherReservations", "20261205093814_AddBookingAttendance", "20261205164447_AddMatchSportsmanship" }, ids.Skip(position + 1));
+            "20261202155841_AddOpenPlayGuestParticipants", "20261204084643_RepairOpenPlayBookingColumns", "20261205013815_AddRecurringBookingAndGroupPayment", "20261205014756_AddRecurringVoucherPolicies", "20261205023633_AddVoucherReservations", "20261205093814_AddBookingAttendance", "20261205164447_AddMatchSportsmanship", "20261206153804_AddRankSeasonFinalizationAuditSource" }, ids.Skip(position + 1));
         Assert.IsType<AddSupportPolicyB>(assembly.CreateMigration(assembly.Migrations[Current], db.Database.ProviderName!));
     }
 
@@ -200,6 +200,16 @@ public sealed class SupportSchemaMigrationTests : IDisposable
             if (!ReferenceEquals(model, snapshot))
             {
                 // Compare the frozen support model while accounting for separately migrated modules.
+                const string auditTable = "RankSeasonFinalizationAudits";
+                var source = Assert.Single(delta.OfType<AddColumnOperation>(), op => op.Table == auditTable && op.Name == "Source");
+                Assert.Equal("MANUAL", source.DefaultValue);
+                Assert.False(source.IsNullable);
+                var actor = Assert.Single(delta.OfType<AlterColumnOperation>(), op => op.Table == auditTable && op.Name == "ActorUserId");
+                Assert.True(actor.IsNullable);
+                var auditCheck = Assert.Single(delta.OfType<AddCheckConstraintOperation>(), op => op.Table == auditTable && op.Name == "CK_FinalizeAudit_SourceActor");
+                var approvedCheck = Assert.Single(new AddRankSeasonFinalizationAuditSource().UpOperations.OfType<AddCheckConstraintOperation>());
+                Assert.Equal(approvedCheck.Sql, auditCheck.Sql);
+                delta = delta.Where(op => op != source && op != actor && op != auditCheck).ToArray();
                 var recurringCourtColumns = new AddRecurringBookingAndGroupPayment().UpOperations
                     .OfType<AddColumnOperation>().Where(column => column.Table == "courts")
                     .ToDictionary(column => column.Name);

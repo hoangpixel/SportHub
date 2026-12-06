@@ -21,7 +21,7 @@ public sealed record SeasonLifecycleActor
 }
 public sealed record SeasonCommandResult(string Code,int SeasonId,int SportId,string Status,int Version,int? AuditId,bool Changed);
 
-public sealed class SeasonLifecycleService(AppDbContext context,SeasonEnrollmentService enrollment,TimeProvider clock,ILogger<SeasonLifecycleService> logger)
+public sealed class SeasonLifecycleService(AppDbContext context,SeasonEnrollmentService enrollment,TimeProvider clock,ILogger<SeasonLifecycleService> logger,ControlledSeasonCompletionGate? targetGate=null)
 {
     private void RequireClean()
     {
@@ -72,6 +72,8 @@ public sealed class SeasonLifecycleService(AppDbContext context,SeasonEnrollment
         await using var tx=await context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted,token);
         try
         {
+            if(actor==SeasonLifecycleActor.Scheduler && targetGate is not null)
+                await targetGate.ValidateEffectiveTargetAsync(token);
             await RankSeasonWriteLock.AcquireAsync(context,sport,token);
             var season=(await context.RankSeasons.FromSqlInterpolated($"SELECT * FROM RankSeasons WHERE Id={id} FOR UPDATE").ToListAsync(token)).Single();
             if(season.SportId!=sport)throw new ConflictException("Season routing identity changed.");

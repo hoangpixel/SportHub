@@ -1433,7 +1433,7 @@ namespace SportHub.API.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int");
 
-                    b.Property<int>("ActorUserId")
+                    b.Property<int?>("ActorUserId")
                         .HasColumnType("int");
 
                     b.Property<string>("EvidenceFingerprint")
@@ -1471,6 +1471,13 @@ namespace SportHub.API.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("varchar(64)");
 
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(12)
+                        .HasColumnType("varchar(12)")
+                        .HasDefaultValue("MANUAL");
+
                     b.Property<int>("SportId")
                         .HasColumnType("int");
 
@@ -1488,6 +1495,8 @@ namespace SportHub.API.Migrations
                             t.HasCheckConstraint("CK_FinalizeAudit_Decision", "BINARY `PolicyId`='RANK_SEASON_FINALIZATION_V1' AND BINARY `Outcome`='FINALIZED' AND `PreviousVersion`>0 AND `NewVersion`=CAST(`PreviousVersion` AS SIGNED)+1 AND `SnapshotCount`>0");
 
                             t.HasCheckConstraint("CK_FinalizeAudit_Fingerprints", "REGEXP_LIKE(`EvidenceFingerprint`,'^[0-9A-F]{64}$','c') AND REGEXP_LIKE(`SnapshotFingerprint`,'^[0-9A-F]{64}$','c')");
+
+                            t.HasCheckConstraint("CK_FinalizeAudit_SourceActor", "(BINARY `Source`='MANUAL' AND `ActorUserId` IS NOT NULL AND `ActorUserId`>0) OR (BINARY `Source`='SCHEDULER' AND `ActorUserId` IS NULL)");
                         });
                 });
 
@@ -3285,8 +3294,7 @@ namespace SportHub.API.Migrations
                     b.HasOne("SportHub.API.Entities.User", null)
                         .WithMany()
                         .HasForeignKey("ActorUserId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("SportHub.API.Entities.RankSeason", null)
                         .WithMany()

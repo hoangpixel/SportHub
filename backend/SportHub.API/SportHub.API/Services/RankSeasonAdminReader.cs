@@ -33,12 +33,13 @@ public sealed class RankSeasonAdminReader(AppDbContext context,TimeProvider cloc
         Page(page,size);if(sport is <=0)throw new ArgumentException("SportId must be positive.");
         if(season is not null){sport=await context.RankSeasons.AsNoTracking().Where(s=>s.Id==season).Select(s=>(int?)s.SportId).SingleOrDefaultAsync(token);if(sport is null)return null;}
         var report=await new RankSeasonDiagnosticsService(context,clock).InspectAsync(sport is null?null:[sport.Value],token);var now=SeasonEnrollmentService.UtcNow(clock);
-        string Lifecycle(string state,DateTime start,DateTime end)=>state switch{"UPCOMING" when now>=end=>"OVERDUE_REQUIRES_REVIEW","UPCOMING" when now>=start=>"DUE_FOR_LOCKED_ACTIVATION_RECHECK","UPCOMING"=>"WAITING_FOR_START","ACTIVE" when now>=end=>"DUE_FOR_LOCKED_CLOSING_RECHECK","ACTIVE"=>"ACTIVE","CLOSING"=>"CLOSING_REQUIRES_ADMIN_REVIEW",_=>"TERMINAL"};
+        string Lifecycle(string state,DateTime start,DateTime end)=>state switch{"UPCOMING" when now>=end=>"OVERDUE_REQUIRES_REVIEW","UPCOMING" when now>=start=>"DUE_FOR_LOCKED_ACTIVATION_RECHECK","UPCOMING"=>"WAITING_FOR_START","ACTIVE" when now>=end=>"DUE_FOR_LOCKED_CLOSING_RECHECK","ACTIVE"=>"ACTIVE","CLOSING"=>"CLOSING",_=>"TERMINAL"};
         if(season is not null)
         {
             var row=report.Sports.Single().Seasons.Single(s=>s.Id==season);var interval=await context.RankSeasons.AsNoTracking().Where(s=>s.Id==season).Select(s=>new{s.StartAt,s.EndAt}).SingleAsync(token);
             var matches=report.Sports.Single().Matches.Where(m=>m.SeasonId==season || m.IsRanked && m.SeasonId is null).OrderBy(m=>m.Id).ToArray();
-            return new{report.CapturedAtUtc,report.ReadConsistency,report.DataReadiness,report.EmptySeasonPolicyApproved,report.ProductionFinalizeEnabled,ControlledFinalizeEnabled=runtime?.Allows(season.Value,sport)==true,SeasonId=season,
+            return new{report.CapturedAtUtc,report.ReadConsistency,report.DataReadiness,report.EmptySeasonPolicyApproved,ProductionFinalizeEnabled=runtime?.ProductionFinalizeEnabled==true,
+                RuntimeMode=runtime?.Mode ?? "Disabled",ControlledFinalizeEnabled=runtime is { ProductionFinalizeEnabled:false } && runtime.Allows(season.Value,sport),SeasonId=season,
                 Lifecycle=Lifecycle(row.Status,interval.StartAt,interval.EndAt),row.Status,row.Version,row.ActivationProof,row.Activity,row.CandidateGateEligible,row.EvidenceConsistent,row.EnrollmentCount,row.BoundMatchCount,row.ObservedUnboundWalkovers,
                 PendingMatchCount=matches.Count(m=>m.Findings.Any(f=>f.Code==DiagnosticCode.PENDING_MATCH)),CompletedMatchCount=matches.Count(m=>m.SeasonId==season && m.Status=="COMPLETED"),
                 EmptyVoidReviewEligible=now>=interval.EndAt &&
@@ -46,7 +47,8 @@ public sealed class RankSeasonAdminReader(AppDbContext context,TimeProvider cloc
                      || row.Status=="CLOSING" && row.ActivationProof is not null && EmptySeasonSafety.RequiresAdministrativePolicy(row.Activity) && row.Findings.All(f=>!f.BlocksEvidence || f.Code==DiagnosticCode.EMPTY_SEASON) && row.Ranks.All(r=>r.Findings.All(f=>!f.BlocksEvidence))),
                 FindingCount=row.Findings.Count,Findings=row.Findings.Take(100),Ranks=new{Total=row.Ranks.Count,Page=page,Size=size,Items=row.Ranks.Skip((page-1)*size).Take(size)},Matches=new{Total=matches.Length,Page=page,Size=size,Items=matches.Skip((page-1)*size).Take(size)}};
         }
-        return new{report.CapturedAtUtc,report.ReadConsistency,report.EntireDatabaseScope,report.DataReadiness,report.EmptySeasonPolicyApproved,report.ProductionFinalizeEnabled,ControlledFinalizeEnabled=runtime?.ControlledEnabled==true,Total=report.Sports.Count,Page=page,Size=size,
+        return new{report.CapturedAtUtc,report.ReadConsistency,report.EntireDatabaseScope,report.DataReadiness,report.EmptySeasonPolicyApproved,ProductionFinalizeEnabled=runtime?.ProductionFinalizeEnabled==true,
+            RuntimeMode=runtime?.Mode ?? "Disabled",ControlledFinalizeEnabled=runtime is { ControlledEnabled:true, ProductionFinalizeEnabled:false },Total=report.Sports.Count,Page=page,Size=size,
             Items=report.Sports.Skip((page-1)*size).Take(size).Select(s=>new{s.Id,s.InstallationProfile,s.DataReadiness,FindingCount=s.Findings.Count,Findings=s.Findings.Take(100),SeasonCount=s.Seasons.Count,MatchCount=s.Matches.Count})};
     }
 }

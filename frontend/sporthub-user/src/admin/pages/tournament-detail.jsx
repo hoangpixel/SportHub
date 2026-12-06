@@ -8,7 +8,7 @@ import { StatusBadge, tournamentStatusMeta } from '@/components/shared';
 import { TournamentForm } from '@/admin/components/tournaments/tournament-form';
 import { Bracket } from '@/admin/components/tournaments/bracket';
 import { getTournament, getTournamentBracket, getTournamentStandings, generateTournamentBracket, scheduleMatch, getCourts, apiError, setTournamentStatus, extendTournament } from '@/services/venueService';
-import { formatTournamentFee, matchStates, tournamentStates } from '@/services/tournament-workflow';
+import { formatMatchDuration, formatTournamentFee, isMatchDuration, matchEndTime, matchScheduleInput, matchStates, tournamentStates } from '@/services/tournament-workflow';
 import { confirmDeleteAlert, showConfirmAlert, showErrorAlert, showToast } from '@/services/toast';
 import { tournamentService } from '@/services/tournamentService';
 import authService from '@/services/authService';
@@ -135,15 +135,18 @@ export default function TournamentDetailPage({ embedded = false, tournamentId: s
     const [extensionDate, setExtensionDate] = useState('');
     const [extensionBusy, setExtensionBusy] = useState(false);
     const [extensionError, setExtensionError] = useState('');
+    const [durationDraft, setDurationDraft] = useState(null);
+    const [durationBusy, setDurationBusy] = useState(false);
+    const [durationError, setDurationError] = useState('');
     const [currentPermissions, setCurrentPermissions] = useState(null);
     const deleteLock = useRef(false);
 
     // Match scheduling & score dialog state
     const [selectedMatch, setSelectedMatch] = useState(null);
     const [schedCourtId, setSchedCourtId] = useState('');
-    const [schedDate, setSchedDate] = useState(new Date().toISOString().slice(0, 10));
+    const [schedDate, setSchedDate] = useState(() => matchScheduleInput().date);
     const [schedStartTime, setSchedStartTime] = useState('08:00');
-    const [schedEndTime, setSchedEndTime] = useState('09:30');
+    const schedEndTime = matchEndTime(schedStartTime, tournament?.matchDurationMinutes);
     const [schedSaving, setSchedSaving] = useState(false);
 
     const [loadError,setLoadError] = useState(null);
@@ -176,7 +179,7 @@ export default function TournamentDetailPage({ embedded = false, tournamentId: s
         }catch(error){if(request===generation.current&&currentScope.current===tournamentId){setLoadError(error);setTournament(null);setBracketRounds([]);setSelectedMatch(null);}throw error;}
         finally{if(request===generation.current&&currentScope.current===tournamentId)setLoading(false);}
     };
-    useEffect(()=>{setLoading(true);setTournament(null);setSelectedMatch(null);loadData().catch(()=>{});return()=>{generation.current++;};},[tournamentId]);
+    useEffect(()=>{setLoading(true);setTournament(null);setSelectedMatch(null);setDurationDraft(null);loadData().catch(()=>{});return()=>{generation.current++;};},[tournamentId]);
 
     const handleGenerateBracket = async () => {
         if(generateLock.current||!canManageTournaments)return;generateLock.current=true;setGenerating(true);
@@ -235,31 +238,35 @@ export default function TournamentDetailPage({ embedded = false, tournamentId: s
         }
     };
 
+    const handleUpdateDuration = async event => {
+        event.preventDefault();
+        if (durationBusy || !canManageTournaments || !tournament?.canEditMatchDuration || !isMatchDuration(durationDraft)) return;
+        setDurationBusy(true);
+        setDurationError('');
+        try {
+            await tournamentService.updateMatchDuration(tournamentId, Number(durationDraft));
+            setDurationDraft(null);
+            showToast('Đã cập nhật thời lượng trận đấu.', 'success');
+            await loadData();
+        } catch (error) {
+            setDurationError(apiError(error));
+        } finally {
+            setDurationBusy(false);
+        }
+    };
+
     const openMatchDialog = (m) => {
         setSelectedMatch(m);
         const assignedCourt = courts.find(court => court.id === m.courtId);
         setSchedCourtId(String((assignedCourt ?? (m.courtId == null ? courts[0] : null))?.id ?? ''));
-        if (m.scheduledStartAt) {
-            const start = new Date(m.scheduledStartAt);
-            setSchedDate(start.toISOString().slice(0, 10));
-            setSchedStartTime(start.toTimeString().slice(0, 5));
-        } else {
-            setSchedDate(new Date().toISOString().slice(0, 10));
-            setSchedStartTime('08:00');
-        }
-
-        if (m.scheduledEndAt) {
-            const end = new Date(m.scheduledEndAt);
-            setSchedEndTime(end.toTimeString().slice(0, 5));
-        } else {
-            setSchedEndTime('09:30');
-        }
-
+        const start = matchScheduleInput(m.scheduledStartAt || undefined);
+        setSchedDate(start.date);
+        setSchedStartTime(m.scheduledStartAt ? start.time : '08:00');
     };
 
     const handleSaveSchedule = async (e) => {
         e.preventDefault();
-        if(scheduleLock.current||matchBusy||!canManageMatches||selectedMatch?.status!=='SCHEDULED')return;
+        if(scheduleLock.current||matchBusy||!canManageMatches||selectedMatch?.status!=='SCHEDULED'||!schedDate||!schedEndTime)return;
         if (!courts.some(court => String(court.id) === schedCourtId)) {
             await showErrorAlert('Chưa chọn sân thi đấu', 'Vui lòng chọn sân thi đấu.');
             return;
@@ -513,7 +520,15 @@ export default function TournamentDetailPage({ embedded = false, tournamentId: s
             </Card>
             <Card><CardHeader><CardTitle className="flex items-center gap-2 text-base"><Clock className="size-4"/>Cấu hình thi đấu</CardTitle></CardHeader>
               <CardContent className="grid gap-3 sm:grid-cols-2">
-                <div><p className="text-xs text-muted-foreground">Thời lượng trận đấu</p><p className="mt-1 font-semibold">{t.matchDurationMinutes} phút/trận</p></div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Thời lượng trận đấu</p>
+                  <p className="mt-1 font-semibold">{formatMatchDuration(t.matchDurationMinutes)}</p>
+                  {canManageTournaments && t.canEditMatchDuration && t.status !== 'DRAFT' &&
+                    <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => {
+                      setDurationError('');
+                      setDurationDraft(String(t.matchDurationMinutes ?? ''));
+                    }}>Đổi thời lượng</Button>}
+                </div>
                 <div><p className="text-xs text-muted-foreground">Phân loại</p><p className="mt-1 font-semibold">{t.isRanked ? 'Xếp hạng' : 'Phong trào'}</p></div>
                 <div><p className="text-xs text-muted-foreground">Thể thức</p><p className="mt-1 font-semibold">{t.bracketType === 'ROUND_ROBIN' ? 'Vòng tròn' : 'Loại trực tiếp'}</p></div>
                 <div><p className="text-xs text-muted-foreground">Lệ phí</p><p className="mt-1 font-semibold">{formatTournamentFee(t.entryFee)}</p></div>
@@ -685,11 +700,31 @@ export default function TournamentDetailPage({ embedded = false, tournamentId: s
               <legend className="font-semibold">Xếp lịch cho trận chưa bắt đầu</legend>
               <label className="block space-y-1"><span>Sân thi đấu</span><select className="h-10 w-full rounded-lg border bg-background px-3" value={schedCourtId} onChange={e=>setSchedCourtId(e.target.value)} disabled={courts.length === 0}><option value="">Chọn sân</option>{courts.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
               {courts.length === 0 && <p className="text-sm text-muted-foreground">{tournament.venueId ? 'Không có sân để chọn tại cơ sở của giải đấu.' : 'Giải đấu chưa chọn cơ sở.'}</p>}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3"><label><span>Ngày thi đấu</span><input className="h-10 w-full rounded-lg border bg-background px-2" type="date" value={schedDate} onChange={e=>setSchedDate(e.target.value)}/></label><label><span>Bắt đầu</span><input className="h-10 w-full rounded-lg border bg-background px-2" type="time" value={schedStartTime} onChange={e=>setSchedStartTime(e.target.value)}/></label><label><span>Kết thúc</span><input className="h-10 w-full rounded-lg border bg-background px-2" type="time" value={schedEndTime} onChange={e=>setSchedEndTime(e.target.value)}/></label></div>
-              <Button disabled={schedSaving||matchBusy||!courts.some(court => String(court.id) === schedCourtId)||!canManageMatches||selectedMatch.status!=='SCHEDULED'} onClick={handleSaveSchedule}>Xác nhận xếp lịch sân</Button>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3"><label><span>Ngày thi đấu</span><input className="h-10 w-full rounded-lg border bg-background px-2" type="date" value={schedDate} onChange={e=>setSchedDate(e.target.value)}/></label><label><span>Bắt đầu</span><input className="h-10 w-full rounded-lg border bg-background px-2" type="time" value={schedStartTime} onChange={e=>setSchedStartTime(e.target.value)}/></label><label><span>Kết thúc (tự tính)</span><input className="h-10 w-full rounded-lg border bg-muted px-2" type="time" value={schedEndTime} readOnly/></label></div>
+              <p className="text-sm text-muted-foreground">Thời lượng của giải: {formatMatchDuration(t.matchDurationMinutes)}.</p>
+              {isMatchDuration(t.matchDurationMinutes) && schedStartTime && !schedEndTime && <p className="text-sm text-destructive">Chọn giờ bắt đầu để trận kết thúc trong cùng ngày.</p>}
+              <Button disabled={schedSaving||matchBusy||!schedDate||!schedEndTime||!courts.some(court => String(court.id) === schedCourtId)||!canManageMatches||selectedMatch.status!=='SCHEDULED'} onClick={handleSaveSchedule}>Xác nhận xếp lịch sân</Button>
             </fieldset>
             <TournamentMatchWorkflow key={selectedMatch.id} matchId={selectedMatch.id} team1Name={selectedMatch.team1Name} team2Name={selectedMatch.team2Name} canManage={canManageMatches} externalBusy={schedSaving} onBusy={setMatchBusy} onChanged={loadData}/>
           </>}
+        </DialogContent>
+      </Dialog>
+      <Dialog open={durationDraft !== null} onOpenChange={open => { if (!open && !durationBusy) setDurationDraft(null); }}>
+        <DialogContent className="sm:max-w-md" showCloseButton={!durationBusy}>
+          <DialogTitle>Đổi thời lượng trận đấu</DialogTitle>
+          <DialogDescription>Thời lượng này được dùng để tính giờ kết thúc khi xếp lịch cho giải.</DialogDescription>
+          <form onSubmit={handleUpdateDuration} className="space-y-4">
+            <label className="grid gap-1.5 text-sm font-medium">Thời lượng (phút)
+              <input type="number" required min={1} max={1440} value={durationDraft ?? ''} disabled={durationBusy}
+                onChange={event => setDurationDraft(event.target.value)}
+                className="h-10 rounded-lg border border-input bg-background px-3"/>
+            </label>
+            {durationError && <p role="alert" className="text-sm text-destructive">{durationError}</p>}
+            <DialogFooter>
+              <Button type="button" variant="outline" disabled={durationBusy} onClick={() => setDurationDraft(null)}>Hủy</Button>
+              <Button type="submit" disabled={durationBusy || !isMatchDuration(durationDraft)}>Lưu thời lượng</Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
       <Dialog open={extensionOpen} onOpenChange={open => { if (!open && !extensionBusy) setExtensionOpen(false); }}>

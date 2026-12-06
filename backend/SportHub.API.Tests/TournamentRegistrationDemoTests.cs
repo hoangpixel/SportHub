@@ -135,13 +135,16 @@ public sealed class TournamentRegistrationDemoTests
     public async Task CreateAndUpdatePersistDemoConfiguration()
     {
         await using var fixture = await Fixture.CreateAsync();
+        var sport = (await fixture.Database.Sports.FindAsync(fixture.Sport.Id))!;
+        sport.DefaultMatchDurationMinutes = 5;
+        await fixture.Database.SaveChangesAsync();
         var request = fixture.Configure();
         request.Description = "Mô tả demo";
         request.VenueId = fixture.Venue.Id;
         request.EntryFee = 125000.25m;
         request.MatchDurationMinutes = 42;
         var id = await fixture.Service.CreateAsync(request, fixture.Manager.Id);
-        await AssertConfiguration();
+        await AssertConfiguration(5);
         Assert.Equal(fixture.Venue.Name, (await fixture.Store.GetTournamentByIdAsync(id))!.VenueName);
 
         request.Name = "Demo đã sửa";
@@ -152,9 +155,13 @@ public sealed class TournamentRegistrationDemoTests
         request.MaxTeams = 5;
         request.IsRanked = true;
         await fixture.Service.UpdateAsync(id, request, fixture.Manager.Id);
-        await AssertConfiguration();
+        await AssertConfiguration(30);
 
-        async Task AssertConfiguration()
+        request.MatchDurationMinutes = null;
+        await fixture.Service.UpdateAsync(id, request, fixture.Manager.Id);
+        await AssertConfiguration(30);
+
+        async Task AssertConfiguration(int expectedDuration)
         {
             var saved = Assert.IsType<TournamentDto>(await fixture.Store.GetTournamentByIdAsync(id));
             Assert.Equal(request.Name, saved.Name);
@@ -162,7 +169,7 @@ public sealed class TournamentRegistrationDemoTests
             Assert.Equal(request.SportId, saved.SportId);
             Assert.Equal(request.VenueId, saved.VenueId);
             Assert.Equal(request.EntryFee, saved.EntryFee);
-            Assert.Equal(request.MatchDurationMinutes!.Value, saved.MatchDurationMinutes);
+            Assert.Equal(expectedDuration, saved.MatchDurationMinutes);
             Assert.Equal(request.StartDate!.Value, saved.StartDate);
             Assert.Equal(request.EndDate!.Value, saved.EndDate);
             Assert.Equal(request.RegistrationStart, saved.RegistrationStart);

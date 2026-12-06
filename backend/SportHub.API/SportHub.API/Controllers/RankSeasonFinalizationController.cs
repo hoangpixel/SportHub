@@ -32,7 +32,7 @@ public sealed class RankSeasonFinalizationController(SeasonFinalizationInspector
     {
         if(Actor is not int actor)return Unauthorized();
         var result=await engine.FinalizeControlledAsync(seasonId,new(actor,request.ExpectedVersion,request.ExpectedEvidenceFingerprint,request.Confirmation),token);
-        var response=new {Code=result.Outcome==SeasonFinalizeOutcome.ProductionUnavailable?"PRODUCTION_FINALIZE_UNAVAILABLE":result.Outcome.ToString(),result.SeasonId,result.SportId,result.AuditId,result.SnapshotCount,result.ClosedAt,result.EvidenceFingerprint,PolicyId=Entities.RankSeasonFinalizationAudit.Policy};
+        var response=new {Code=result.Outcome==SeasonFinalizeOutcome.ProductionUnavailable?"FINALIZATION_UNAVAILABLE":result.Outcome.ToString(),result.SeasonId,result.SportId,result.AuditId,result.AuditSource,result.SnapshotCount,result.ClosedAt,result.EvidenceFingerprint,result.Blockers,PolicyId=Entities.RankSeasonFinalizationAudit.Policy};
         return result.Outcome switch {
             SeasonFinalizeOutcome.Forbidden=>Forbid(),SeasonFinalizeOutcome.NotFound=>NotFound(response),
             SeasonFinalizeOutcome.ProductionUnavailable=>StatusCode(StatusCodes.Status503ServiceUnavailable,response),
@@ -51,7 +51,7 @@ public sealed class RankSeasonFinalizationController(SeasonFinalizationInspector
     {
         if(Actor is not int actor)return Unauthorized();
         var result=await engine.CompleteControlledAsync(seasonId,new(actor,request.ExpectedVersion,request.ExpectedEvidenceFingerprint,request.Confirmation),token);
-        var response=new {Code=result.Outcome==SeasonFinalizeOutcome.ProductionUnavailable?"PRODUCTION_FINALIZE_UNAVAILABLE":result.Outcome.ToString(),result.SeasonId,result.SportId,result.AuditId,result.SnapshotCount,result.ClosedAt,result.EvidenceFingerprint};
+        var response=new {Code=result.Outcome==SeasonFinalizeOutcome.ProductionUnavailable?"FINALIZATION_UNAVAILABLE":result.Outcome.ToString(),result.SeasonId,result.SportId,result.AuditId,result.AuditSource,result.SnapshotCount,result.ClosedAt,result.EvidenceFingerprint,result.Blockers};
         return result.Outcome switch {
             SeasonFinalizeOutcome.Forbidden=>Forbid(),SeasonFinalizeOutcome.NotFound=>NotFound(response),
             SeasonFinalizeOutcome.ProductionUnavailable=>StatusCode(503,response),

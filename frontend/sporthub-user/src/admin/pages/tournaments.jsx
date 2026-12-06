@@ -8,7 +8,7 @@ import { Progress } from '@/components/ui/progress';
 import { PageHeader, StatusBadge, tournamentStatusMeta } from '@/components/shared';
 import { SeasonPager } from '@/components/shared/season-ui';
 import { getTournaments, apiError, setTournamentStatus } from '@/services/venueService';
-import { tournamentStates } from '@/services/tournament-workflow';
+import { formatMatchDuration, tournamentStates } from '@/services/tournament-workflow';
 import { cn } from '@/services/utils';
 import { hasPermission } from '@/services/authz';
 import { showConfirmAlert, showToast } from '@/services/toast';
@@ -187,7 +187,7 @@ export default function TournamentsPage() {
                 </div>
 
                 <div className="flex items-center justify-between gap-3 border-t pt-3">
-                  <div className="text-xs text-muted-foreground"><p>{t.registeredTeamsCount ?? 0} đội đăng ký</p><p>{t.matchDurationMinutes ?? '—'} phút/trận</p></div>
+                  <div className="text-xs text-muted-foreground"><p>{t.registeredTeamsCount ?? 0} đội đăng ký</p><p>{formatMatchDuration(t.matchDurationMinutes)}</p></div>
                   <div className="flex flex-wrap justify-end gap-1">
                     <Button variant="ghost" size="icon-sm" nativeButton={false} render={<Link to={`/admin/matches?tournamentId=${t.id}`}><Gamepad2 className="size-4" /></Link>} title="Điều hành trận đấu" aria-label="Điều hành trận đấu" />
                     {editable && <Button variant="ghost" size="icon-sm" onClick={() => setCreating(t)} title="Chỉnh sửa" aria-label="Chỉnh sửa"><Pencil className="size-4" /></Button>}
@@ -225,7 +225,7 @@ export default function TournamentsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>}
-      {preview && <Dialog open onOpenChange={open => { if (!open) setPreview(null); }}><DialogContent className="sm:max-w-lg"><DialogHeader><DialogTitle>Xem trước thể thức</DialogTitle><DialogDescription>{preview.name} · Dữ liệu xem trước, không ghi vào hệ thống.</DialogDescription></DialogHeader><dl className="grid gap-3 sm:grid-cols-2"><div><dt className="text-xs text-muted-foreground">Thể thức</dt><dd className="font-semibold">{formatLabels[preview.bracketType] || preview.bracketType || 'Chưa xác định'}</dd></div><div><dt className="text-xs text-muted-foreground">Đội tối đa</dt><dd className="font-semibold">{preview.maxTeams ?? '—'}</dd></div><div><dt className="text-xs text-muted-foreground">Thời lượng trận</dt><dd className="font-semibold">{preview.matchDurationMinutes ?? '—'} phút</dd></div><div><dt className="text-xs text-muted-foreground">Số trận đã tạo</dt><dd className="font-semibold">{preview.matchesCount ?? '—'}</dd></div></dl></DialogContent></Dialog>}
+      {preview && <Dialog open onOpenChange={open => { if (!open) setPreview(null); }}><DialogContent className="sm:max-w-lg"><DialogHeader><DialogTitle>Xem trước thể thức</DialogTitle><DialogDescription>{preview.name} · Dữ liệu xem trước, không ghi vào hệ thống.</DialogDescription></DialogHeader><dl className="grid gap-3 sm:grid-cols-2"><div><dt className="text-xs text-muted-foreground">Thể thức</dt><dd className="font-semibold">{formatLabels[preview.bracketType] || preview.bracketType || 'Chưa xác định'}</dd></div><div><dt className="text-xs text-muted-foreground">Đội tối đa</dt><dd className="font-semibold">{preview.maxTeams ?? '—'}</dd></div><div><dt className="text-xs text-muted-foreground">Thời lượng trận</dt><dd className="font-semibold">{formatMatchDuration(preview.matchDurationMinutes)}</dd></div><div><dt className="text-xs text-muted-foreground">Số trận đã tạo</dt><dd className="font-semibold">{preview.matchesCount ?? '—'}</dd></div></dl></DialogContent></Dialog>}
       {!loading && !error && sorted.length > pageSize && (
         <SeasonPager total={sorted.length} page={currentPage} size={pageSize} onPage={setPage}
           label="Phân trang giải đấu" noun="giải đấu" />

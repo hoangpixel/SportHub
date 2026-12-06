@@ -33,12 +33,13 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
     {
         await context.Database.OpenConnectionAsync();
         var list = new List<TournamentDto>();
-        await using var cmd = CreateCommand("""
+        await using var cmd = CreateCommand($"""
             SELECT t.id, t.name, t.description, t.sport_id, s.Name AS sport_name, t.venue_id, v.name AS venue_name,
-                   t.start_date, t.end_date, t.status, t.bracket_type, COALESCE(t.match_duration_minutes, 90),
+                   t.start_date, t.end_date, t.status, t.bracket_type, t.match_duration_minutes,
                    COALESCE(t.entry_fee, 0), COALESCE(t.max_teams, 8),
                    (SELECT COUNT(1) FROM tournament_teams tt WHERE tt.tournament_id = t.id) AS reg_teams,
-                   (SELECT COUNT(1) FROM matches m WHERE m.tournament_id = t.id) AS match_count, t.registration_start, t.registration_end, (SELECT COUNT(*) FROM tournament_teams approved WHERE approved.tournament_id=t.id AND approved.registration_status='APPROVED'),t.format_options,t.is_ranked,t.cancellation_reason
+                   (SELECT COUNT(1) FROM matches m WHERE m.tournament_id = t.id) AS match_count, t.registration_start, t.registration_end, (SELECT COUNT(*) FROM tournament_teams approved WHERE approved.tournament_id=t.id AND approved.registration_status='APPROVED'),t.format_options,t.is_ranked,t.cancellation_reason,
+                   NOT EXISTS ({string.Format(TournamentRegistrationService.MatchDurationLockedSql, "t.id")})
             FROM tournaments t
             LEFT JOIN sports s ON t.sport_id = s.Id
             LEFT JOIN venues v ON t.venue_id = v.id
@@ -61,7 +62,8 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
                 EndDate = reader.GetDateTime(8),
                 Status = reader.IsDBNull(9) ? "UPCOMING" : reader.GetString(9),
                 BracketType = reader.IsDBNull(10) ? "SINGLE_ELIMINATION" : reader.GetString(10),
-                MatchDurationMinutes = reader.GetInt32(11),
+                MatchDurationMinutes = reader.IsDBNull(11) ? null : reader.GetInt32(11),
+                CanEditMatchDuration = !reader.IsDBNull(9) && TournamentRegistrationService.MayEditMatchDuration(reader.GetString(9)) && reader.GetBoolean(22),
                 EntryFee = reader.GetDecimal(12),
                 MaxTeams = reader.GetInt32(13),
                 RegisteredTeamsCount = reader.GetInt32(14),
@@ -74,12 +76,13 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
     public async Task<TournamentDto?> GetTournamentByIdAsync(int id)
     {
         await context.Database.OpenConnectionAsync();
-        await using var cmd = CreateCommand("""
+        await using var cmd = CreateCommand($"""
             SELECT t.id, t.name, t.description, t.sport_id, s.Name AS sport_name, t.venue_id, v.name AS venue_name,
-                   t.start_date, t.end_date, t.status, t.bracket_type, COALESCE(t.match_duration_minutes, 90),
+                   t.start_date, t.end_date, t.status, t.bracket_type, t.match_duration_minutes,
                    COALESCE(t.entry_fee, 0), COALESCE(t.max_teams, 8),
                    (SELECT COUNT(1) FROM tournament_teams tt WHERE tt.tournament_id = t.id) AS reg_teams,
-                   (SELECT COUNT(1) FROM matches m WHERE m.tournament_id = t.id) AS match_count, t.registration_start, t.registration_end, (SELECT COUNT(*) FROM tournament_teams approved WHERE approved.tournament_id=t.id AND approved.registration_status='APPROVED'),t.format_options,t.is_ranked,t.cancellation_reason
+                   (SELECT COUNT(1) FROM matches m WHERE m.tournament_id = t.id) AS match_count, t.registration_start, t.registration_end, (SELECT COUNT(*) FROM tournament_teams approved WHERE approved.tournament_id=t.id AND approved.registration_status='APPROVED'),t.format_options,t.is_ranked,t.cancellation_reason,
+                   NOT EXISTS ({string.Format(TournamentRegistrationService.MatchDurationLockedSql, "t.id")})
             FROM tournaments t
             LEFT JOIN sports s ON t.sport_id = s.Id
             LEFT JOIN venues v ON t.venue_id = v.id
@@ -102,7 +105,8 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
             EndDate = reader.GetDateTime(8),
             Status = reader.IsDBNull(9) ? "UPCOMING" : reader.GetString(9),
             BracketType = reader.IsDBNull(10) ? "SINGLE_ELIMINATION" : reader.GetString(10),
-            MatchDurationMinutes = reader.GetInt32(11),
+            MatchDurationMinutes = reader.IsDBNull(11) ? null : reader.GetInt32(11),
+            CanEditMatchDuration = !reader.IsDBNull(9) && TournamentRegistrationService.MayEditMatchDuration(reader.GetString(9)) && reader.GetBoolean(22),
             EntryFee = reader.GetDecimal(12),
             MaxTeams = reader.GetInt32(13),
             RegisteredTeamsCount = reader.GetInt32(14),
@@ -428,7 +432,7 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
             return (409, "Sân thi đấu không ở trạng thái sẵn sàng.");
 
         await using var tournamentSettings = CreateCommand(
-            "SELECT venue_id, COALESCE(match_duration_minutes, 90) FROM tournaments WHERE id=@id FOR UPDATE",
+            "SELECT venue_id, match_duration_minutes FROM tournaments WHERE id=@id FOR UPDATE",
             ("@id", match.TournamentId));
         int minutes;
         await using (var settings = await tournamentSettings.ExecuteReaderAsync())
@@ -437,9 +441,9 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
                 return (409, "Giải đấu chưa chọn cơ sở thi đấu.");
             if (settings.GetInt32(0) != court.VenueId)
                 return (400, "Sân thi đấu phải thuộc cơ sở đã chọn của giải đấu.");
-            minutes = settings.GetInt32(1);
+            minutes = settings.IsDBNull(1) ? 0 : settings.GetInt32(1);
         }
-        if (minutes <= 0)
+        if (minutes is < 1 or > 1440)
             return (409, "Giải đấu chưa có thời lượng trận hợp lệ.");
         if (endAt - startAt != TimeSpan.FromMinutes(minutes))
             return (400, $"Thời lượng trận đấu phải đúng {minutes} phút theo cấu hình giải.");

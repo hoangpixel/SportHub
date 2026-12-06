@@ -7,7 +7,7 @@ import { RemoteState, selectClass, useRemote } from '@/components/shared/venue-a
 import { tournamentService as api } from '@/services/tournamentService';
 import { getTournamentBracket, apiError } from '@/services/venueService';
 import { getAuthClaims } from '@/services/authz';
-import { formatTournamentFee, registrationIsOpen, registrationStates, tournamentStates } from '@/services/tournament-workflow';
+import { formatMatchDuration, formatTournamentFee, registrationIsOpen, registrationStates, tournamentStates } from '@/services/tournament-workflow';
 import { Bracket } from '@/admin/components/tournaments/bracket';
 import { ChampionCelebration } from './ChampionCelebration';
 
@@ -351,7 +351,7 @@ function TournamentDetails({ id }) {
           <dl className="grid gap-4 rounded-2xl border bg-muted/40 p-4 text-sm sm:grid-cols-3">
             <div><dt className="font-semibold">Thể thức</dt><dd>{format || 'Chưa cấu hình'}</dd></div>
             <div><dt className="font-semibold">Địa điểm</dt><dd>{venue(t)}</dd></div>
-            <div><dt className="font-semibold">Thời lượng trận</dt><dd>{t.matchDurationMinutes} phút</dd></div>
+            <div><dt className="font-semibold">Thời lượng trận</dt><dd>{formatMatchDuration(t.matchDurationMinutes)}</dd></div>
           </dl>
         </div>
         <aside className="space-y-6 rounded-3xl border bg-card p-6 shadow-xs">

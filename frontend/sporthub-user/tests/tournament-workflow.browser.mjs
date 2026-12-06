@@ -40,9 +40,15 @@ try{
     await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});assert.equal(await page.getByRole('button',{name:'Mở trận thử',exact:true}).evaluate(e=>e===document.activeElement),true);
     await page.goto('http://localhost:5194/tests/tournament-workflow.fixture.html?screen=registration',{waitUntil:'networkidle'});
     await page.getByLabel('Mã đội',{exact:true}).fill('44');await page.getByLabel('Mã thành viên đề cử, phân cách bằng dấu phẩy',{exact:true}).fill('4,5');await page.getByRole('button',{name:'Đăng ký đội',exact:true}).click();await page.getByRole('button',{name:'Duyệt và chốt đội #44',exact:true}).waitFor();
-    await page.getByRole('button',{name:'Duyệt và chốt đội #44',exact:true}).click();await page.getByText(/Đội #44 · Đã duyệt và chốt/).waitFor();assert.equal(await page.getByRole('button',{name:'Sửa đề cử đội #44',exact:true}).count(),0);await shot('frozen-registration');
+    await page.getByRole('button',{name:'Duyệt và chốt đội #44',exact:true}).click();
+    const approved=page.getByRole('listitem').filter({has:page.getByRole('heading',{name:'Đội #44',exact:true})});
+    await approved.getByText('Đã duyệt',{exact:true}).waitFor();
+    await approved.getByText('Đề cử 2 vận động viên',{exact:true}).waitFor();
+    assert.equal(await approved.getByRole('list',{name:'Vận động viên đề cử'}).getByRole('listitem').count(),2);
+    assert.equal(await approved.getByRole('list',{name:'Vận động viên đã chốt'}).getByRole('listitem').count(),2);
+    assert.equal(await page.getByRole('button',{name:'Sửa đề cử đội #44',exact:true}).count(),0);await shot('frozen-registration');
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
-    await page.evaluate(()=>window.fixture.denied=true);await page.getByRole('button',{name:'Đọc lại danh sách đăng ký',exact:true}).click();await page.getByRole('alert').filter({hasText:'không còn quyền'}).waitFor();assert.equal(await page.getByText(/Đội #44 ·/).count(),0);await shot('revoked-403');
+    await page.evaluate(()=>window.fixture.denied=true);await page.getByRole('button',{name:'Đọc lại danh sách đăng ký',exact:true}).click();await page.getByRole('alert').filter({hasText:'không còn quyền'}).waitFor();assert.equal(await approved.count(),0);await shot('revoked-403');
     assert.deepEqual(await page.evaluate(()=>window.fixture.unknown),[]);result.checks.push(`${theme}/${width}: roster/start/double-click/result/tie-break or forfeit/stale/registration freeze/403/Escape-focus/overflow`);await context.close();
   }
   assert.deepEqual(result.apiNetworkRequests,[]);

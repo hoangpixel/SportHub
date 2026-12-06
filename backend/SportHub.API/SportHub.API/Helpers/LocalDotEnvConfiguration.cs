@@ -44,6 +44,8 @@ public static class LocalDotEnvConfiguration
                 "PasswordResetSmtp__Port" => "PasswordResetSmtp:Port",
                 "PasswordResetSmtp__Username" => "PasswordResetSmtp:Username",
                 "PasswordResetSmtp__Password" => "PasswordResetSmtp:Password",
+                "RankSeasons__LifecycleScheduler__Enabled" => "RankSeasons:LifecycleScheduler:Enabled",
+                "RankSeasons__Finalization__Mode" => "RankSeasons:Finalization:Mode",
                 _ => null
             };
             if (key is null) continue;
