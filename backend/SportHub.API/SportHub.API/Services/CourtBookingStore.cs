@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using SportHub.API.Data;
 using SportHub.API.DTOs;
+using SportHub.API.DTOs.OpenPlay;
 using SportHub.API.Entities;
 using SportHub.API.Enums;
 
@@ -28,6 +29,8 @@ public record ExistingCourtBooking(CourtBookingReceipt Receipt, int UserId, Date
     public int? MinPlayers { get; init; }
     public int? MaxPlayers { get; init; }
     public DateTime? JoinDeadline { get; init; }
+    public int? InitialPlayers { get; init; }
+    public IReadOnlyList<(string Name, string Phone)> OpenPlayGuests { get; init; } = [];
 }
 
 public class CourtBookingStore(AppDbContext context, PendingBookingPolicy? pendingPolicy = null)
@@ -43,6 +46,7 @@ public class CourtBookingStore(AppDbContext context, PendingBookingPolicy? pendi
     {
         RequireTransaction();
         var booking = await context.Bookings.AsNoTracking().Include(booking => booking.BookingDetails)
+            .Include(booking => booking.Participants)
             .SingleOrDefaultAsync(booking => booking.BookingCode == code);
         if (booking == null) return null;
         var courts = booking.BookingDetails.Select(detail => detail.CourtId).Distinct().ToList();
@@ -53,7 +57,11 @@ public class CourtBookingStore(AppDbContext context, PendingBookingPolicy? pendi
           RequestVoucherCode = booking.RequestTotalAmount.HasValue ? booking.RequestVoucherCode : booking.VoucherCode,
           RequestTotalAmount = booking.RequestTotalAmount ?? booking.TotalAmount,
           BookingType = booking.BookingType, OpenPlayTitle = booking.OpenPlayTitle, OpenPlayLevel = booking.OpenPlayLevel,
-          MinPlayers = booking.MinPlayers, MaxPlayers = booking.MaxPlayers, JoinDeadline = booking.JoinDeadline };
+          MinPlayers = booking.MinPlayers, MaxPlayers = booking.MaxPlayers, JoinDeadline = booking.JoinDeadline,
+          InitialPlayers = booking.Participants.Count(participant => participant.Status == "JOINED"),
+          OpenPlayGuests = booking.Participants.Where(participant => participant.UserId == null && participant.GuestName != null
+              && participant.GuestPhone != null && !participant.GuestName.StartsWith("Bạn đi cùng #", StringComparison.Ordinal))
+              .Select(participant => (participant.GuestName!, participant.GuestPhone!)).ToList() };
     }
 
     public virtual Task<CourtBookingReceipt> CreateAsync(int userId, int courtId, DateTime date, string code, string? note,
@@ -99,7 +107,25 @@ public class CourtBookingStore(AppDbContext context, PendingBookingPolicy? pendi
             }).ToList()
         };
         if (openPlay != null)
+        {
             booking.Participants.Add(new BookingParticipant { UserId = userId, Status = "JOINED", JoinedAt = created });
+            foreach (var guest in openPlay.Guests ?? [])
+            {
+                booking.Participants.Add(new BookingParticipant
+                {
+                    GuestName = guest.GuestName, GuestPhone = guest.GuestPhone, AddedByUserId = userId,
+                    Status = "JOINED", JoinedAt = created
+                });
+            }
+            for (var index = (openPlay.Guests?.Count ?? 0) + 1; index < openPlay.InitialPlayers; index++)
+            {
+                booking.Participants.Add(new BookingParticipant
+                {
+                    GuestName = $"Bạn đi cùng #{index}", GuestPhone = booking.ContactPhone, AddedByUserId = userId,
+                    Status = "JOINED", JoinedAt = created
+                });
+            }
+        }
         if (booking.HoldExpiresAtUtc <= policy.UtcNow) throw new BookingRequestException(409, "Da toi gio slot dau, khong the tao hold moi.");
         context.Bookings.Add(booking);
         await context.SaveChangesAsync();

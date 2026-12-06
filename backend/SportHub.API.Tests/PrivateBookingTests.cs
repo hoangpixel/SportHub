@@ -490,8 +490,9 @@ public class PrivateBookingTests
     public void OpenPlayRequestBindsTheJsonPhoneProperty()
     {
         var request = JsonSerializer.Deserialize<CreateOpenPlayRequest>(
-            """{"phone":"+84 901 234 567"}""", new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            """{"phone":"+84 901 234 567","initialPlayers":3}""", new JsonSerializerOptions(JsonSerializerDefaults.Web));
         Assert.Equal("+84 901 234 567", request!.Phone);
+        Assert.Equal(3, request.InitialPlayers);
     }
 
     [Fact]
@@ -525,6 +526,35 @@ public class PrivateBookingTests
         Assert.Equal("JOINED", host.Status);
         Assert.Equal(booking.Id, result.Receipt.Id);
         Assert.Empty(await context.Payments.ToListAsync());
+    }
+
+    [Fact]
+    public async Task OpenPlayCreationPreallocatesSlotsAndReplaysTheSameGroupRequest()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await using var context = fixture.Context();
+        var writer = new PrivateBookingWriter(context, new FakeExternalUsage(context), new(context));
+        var request = fixture.Request();
+        request.Phone = "+84 901 234 567";
+        var options = new OpenPlayBookingOptions("Cuối tuần", "Mọi trình độ", 2, 4,
+            fixture.Date.AddHours(7), InitialPlayers: 3);
+
+        var created = await writer.CreateAsync(fixture.FirstUserId, request, openPlay: options);
+        var replay = await writer.CreateAsync(fixture.FirstUserId, request, openPlay: options);
+        var booking = await context.Bookings.Include(item => item.Participants).SingleAsync();
+
+        Assert.True(replay.Replayed);
+        Assert.Equal(created.Receipt.Id, replay.Receipt.Id);
+        Assert.Equal(3, booking.Participants.Count);
+        Assert.Single(booking.Participants, participant => participant.UserId == fixture.FirstUserId);
+        var companions = booking.Participants.Where(participant => participant.UserId == null).ToList();
+        Assert.Equal(2, companions.Count);
+        Assert.All(companions, participant =>
+        {
+            Assert.Equal(fixture.FirstUserId, participant.AddedByUserId);
+            Assert.Equal("0901234567", participant.GuestPhone);
+            Assert.Equal("JOINED", participant.Status);
+        });
     }
 
     [Fact]

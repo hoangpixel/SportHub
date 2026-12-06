@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using SportHub.API.Data;
 using SportHub.API.DTOs.Booking;
+using SportHub.API.DTOs.OpenPlay;
 using SportHub.API.Enums;
 using SportHub.API.Helpers;
 
@@ -14,7 +15,8 @@ public sealed class BookingRequestException(int statusCode, string message, deci
 }
 
 public record PrivateBookingResult(CourtBookingReceipt Receipt, bool Replayed);
-public sealed record OpenPlayBookingOptions(string Title, string Level, int MinPlayers, int MaxPlayers, DateTime JoinDeadline);
+public sealed record OpenPlayBookingOptions(string Title, string Level, int MinPlayers, int MaxPlayers, DateTime JoinDeadline,
+    int InitialPlayers = 1, IReadOnlyList<AddOpenPlayGuestRequest>? Guests = null);
 
 public class PrivateBookingWriter(AppDbContext context, CourtUsageReader usage, CourtBookingStore store, PendingBookingPolicy? pendingPolicy = null)
 {
@@ -78,7 +80,8 @@ public class PrivateBookingWriter(AppDbContext context, CourtUsageReader usage, 
             openPlay = openPlay with
             {
                 Title = openPlay.Title?.Trim() ?? string.Empty,
-                Level = openPlay.Level?.Trim() ?? string.Empty
+                Level = openPlay.Level?.Trim() ?? string.Empty,
+                Guests = NormalizeOpenPlayGuests(openPlay.Guests)
             };
         await ValidateAsync(userId, request);
         if (createdByUserId.HasValue && !await context.Users.AnyAsync(user => user.Id == createdByUserId && user.Status == UserStatus.Active))
@@ -111,7 +114,9 @@ public class PrivateBookingWriter(AppDbContext context, CourtUsageReader usage, 
                         || (openPlay != null) != string.Equals(existing.BookingType, "OPEN_PLAY", StringComparison.OrdinalIgnoreCase)
                         || openPlay != null && (existing.OpenPlayTitle != openPlay.Title || existing.OpenPlayLevel != openPlay.Level
                             || existing.MinPlayers != openPlay.MinPlayers || existing.MaxPlayers != openPlay.MaxPlayers
-                            || existing.JoinDeadline != openPlay.JoinDeadline)
+                            || existing.JoinDeadline != openPlay.JoinDeadline
+                            || existing.InitialPlayers != openPlay.InitialPlayers
+                            || !SameOpenPlayGuests(existing.OpenPlayGuests, openPlay.Guests))
                         || request.Phone != null && requestedPhone != existing.Receipt.ContactPhone)
                         throw new BookingRequestException(409, "Ma yeu cau da duoc dung cho noi dung khac.");
                     return new(existing.Receipt, true);
@@ -142,6 +147,8 @@ public class PrivateBookingWriter(AppDbContext context, CourtUsageReader usage, 
                         || openPlay.Level is not ("Mới bắt đầu" or "Trung bình" or "Khá" or "Mọi trình độ")
                         || openPlay.MinPlayers < 2 || openPlay.MaxPlayers < openPlay.MinPlayers || openPlay.MaxPlayers > 100
                         || court.Capacity is > 0 && openPlay.MaxPlayers > court.Capacity
+                        || openPlay.InitialPlayers < 1 || openPlay.InitialPlayers > openPlay.MaxPlayers
+                        || openPlay.Guests!.Count > openPlay.InitialPlayers - 1
                         || openPlay.JoinDeadline <= now || openPlay.JoinDeadline >= firstStart)
                         throw new BookingRequestException(400, "Thông tin Open Play, sức chứa hoặc hạn tham gia không hợp lệ.");
                 }
@@ -165,5 +172,38 @@ public class PrivateBookingWriter(AppDbContext context, CourtUsageReader usage, 
             userGate?.Release();
         }
     }
+
+    private static IReadOnlyList<AddOpenPlayGuestRequest> NormalizeOpenPlayGuests(
+        IReadOnlyList<AddOpenPlayGuestRequest>? guests)
+    {
+        var normalized = new List<AddOpenPlayGuestRequest>();
+        foreach (var guest in guests ?? [])
+        {
+            var name = string.Join(' ', (guest.GuestName ?? string.Empty).Split(
+                (char[]?)null, StringSplitOptions.RemoveEmptyEntries)).Trim();
+            var phone = ContactPhone.Normalize(guest.GuestPhone);
+            if (name.Length is < 2 or > 150 || phone == null)
+                throw new BookingRequestException(400, "Thông tin Guest không hợp lệ.");
+            if (normalized.Any(existing => NormalizeGuestName(existing.GuestName) == NormalizeGuestName(name)
+                && existing.GuestPhone == phone))
+                throw new BookingRequestException(409, "Guest đã được thêm vào danh sách.");
+            normalized.Add(new AddOpenPlayGuestRequest { GuestName = name, GuestPhone = phone });
+        }
+        return normalized;
+    }
+
+    private static bool SameOpenPlayGuests(
+        IReadOnlyList<(string Name, string Phone)> existing,
+        IReadOnlyList<AddOpenPlayGuestRequest>? requested)
+    {
+        var actual = existing.Select(guest => (Name: NormalizeGuestName(guest.Name), guest.Phone))
+            .OrderBy(guest => guest.Name, StringComparer.Ordinal).ThenBy(guest => guest.Phone, StringComparer.Ordinal).ToList();
+        var expected = (requested ?? []).Select(guest => (Name: NormalizeGuestName(guest.GuestName), Phone: guest.GuestPhone))
+            .OrderBy(guest => guest.Name, StringComparer.Ordinal).ThenBy(guest => guest.Phone, StringComparer.Ordinal).ToList();
+        return actual.SequenceEqual(expected);
+    }
+
+    private static string NormalizeGuestName(string name) =>
+        string.Join(' ', name.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).Trim().ToUpperInvariant();
 }
 

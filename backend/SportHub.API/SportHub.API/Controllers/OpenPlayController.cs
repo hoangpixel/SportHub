@@ -45,7 +45,8 @@ public sealed class OpenPlayController(OpenPlayService openPlay, PrivateBookingW
     {
         var userId = VenueAccess.UserId(User);
         if (!userId.HasValue) return Forbid();
-        var options = new OpenPlayBookingOptions(request.Title, request.Level, request.MinPlayers, request.MaxPlayers, request.JoinDeadline);
+        var options = new OpenPlayBookingOptions(request.Title, request.Level, request.MinPlayers, request.MaxPlayers,
+            request.JoinDeadline, request.InitialPlayers ?? Math.Max(1, (request.Guests?.Count ?? 0) + 1), request.Guests);
         try
         {
             var result = await writer.CreateAsync(userId.Value, request, openPlay: options);
@@ -62,13 +63,13 @@ public sealed class OpenPlayController(OpenPlayService openPlay, PrivateBookingW
 
     [Authorize(Policy = Permissions.CreateBooking)]
     [HttpPost("{bookingId:int}/join")]
-    public async Task<IActionResult> Join(int bookingId, CancellationToken cancellationToken)
+    public async Task<IActionResult> Join(int bookingId, [FromBody] JoinOpenPlayRequest request, CancellationToken cancellationToken)
     {
         var userId = VenueAccess.UserId(User);
         if (!userId.HasValue) return Forbid();
         try
         {
-            await openPlay.JoinAsync(bookingId, userId.Value, cancellationToken);
+            await openPlay.JoinAsync(bookingId, userId.Value, request.Quantity, cancellationToken);
             return NoContent();
         }
         catch (BookingRequestException exception)
@@ -94,7 +95,7 @@ public sealed class OpenPlayController(OpenPlayService openPlay, PrivateBookingW
         }
     }
 
-    [Authorize(Policy = Permissions.ManageOpenPlayParticipants)]
+    [Authorize]
     [HttpGet("{bookingId:int}/participants")]
     public async Task<IActionResult> ManagedParticipants(int bookingId, CancellationToken cancellationToken)
     {
@@ -108,7 +109,7 @@ public sealed class OpenPlayController(OpenPlayService openPlay, PrivateBookingW
         }
     }
 
-    [Authorize(Policy = Permissions.ManageOpenPlayParticipants)]
+    [Authorize]
     [HttpPost("{bookingId:int}/participants/guests")]
     public async Task<IActionResult> AddGuest(int bookingId, [FromBody] AddOpenPlayGuestRequest request, CancellationToken cancellationToken)
     {
@@ -125,7 +126,7 @@ public sealed class OpenPlayController(OpenPlayService openPlay, PrivateBookingW
         }
     }
 
-    [Authorize(Policy = Permissions.ManageOpenPlayParticipants)]
+    [Authorize]
     [HttpPost("{bookingId:int}/participants/users")]
     public async Task<IActionResult> AddRegisteredUser(int bookingId, [FromBody] AddOpenPlayUserRequest request, CancellationToken cancellationToken)
     {
@@ -133,7 +134,7 @@ public sealed class OpenPlayController(OpenPlayService openPlay, PrivateBookingW
         if (!userId.HasValue) return Forbid();
         try
         {
-            await openPlay.AddRegisteredUserAsync(bookingId, userId.Value, request.UserId, User, cancellationToken);
+            await openPlay.AddRegisteredUserAsync(bookingId, userId.Value, request, User, cancellationToken);
             return StatusCode(StatusCodes.Status201Created);
         }
         catch (BookingRequestException exception)
@@ -142,7 +143,7 @@ public sealed class OpenPlayController(OpenPlayService openPlay, PrivateBookingW
         }
     }
 
-    [Authorize(Policy = Permissions.ManageOpenPlayParticipants)]
+    [Authorize]
     [HttpDelete("{bookingId:int}/participants/{participantId:int}")]
     public async Task<IActionResult> RemoveParticipant(int bookingId, int participantId, CancellationToken cancellationToken)
     {
@@ -150,6 +151,20 @@ public sealed class OpenPlayController(OpenPlayService openPlay, PrivateBookingW
         {
             await openPlay.RemoveParticipantAsync(bookingId, participantId, User, cancellationToken);
             return NoContent();
+        }
+        catch (BookingRequestException exception)
+        {
+            return StatusCode(exception.StatusCode, new { message = exception.Message });
+        }
+    }
+
+    [Authorize]
+    [HttpGet("{bookingId:int}/users")]
+    public async Task<IActionResult> SearchUsers(int bookingId, [FromQuery] string? username, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await openPlay.SearchUsersAsync(bookingId, username, User, cancellationToken));
         }
         catch (BookingRequestException exception)
         {

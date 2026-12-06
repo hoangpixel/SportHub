@@ -85,7 +85,7 @@ public sealed class OpenPlayService(AppDbContext context, TimeProvider timeProvi
     public async Task<IReadOnlyList<ManagedOpenPlayParticipantDto>> GetManagedParticipantsAsync(
         int bookingId, ClaimsPrincipal principal, CancellationToken cancellationToken)
     {
-        await RequireManagedBookingAsync(bookingId, principal, cancellationToken);
+        await RequireParticipantManagementAsync(bookingId, principal, cancellationToken);
         var participants = await context.BookingParticipants.AsNoTracking().Where(participant => participant.BookingId == bookingId)
             .Include(participant => participant.User).ThenInclude(user => user!.Profile)
             .Include(participant => participant.AddedByUser).ThenInclude(user => user!.Profile)
@@ -102,17 +102,47 @@ public sealed class OpenPlayService(AppDbContext context, TimeProvider timeProvi
             participant.Status, participant.JoinedAt, participant.LeftAt)).ToList();
     }
 
-    public async Task JoinAsync(int bookingId, int userId, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<OpenPlayUserOptionDto>> SearchUsersAsync(
+        int bookingId, string? username, ClaimsPrincipal principal, CancellationToken cancellationToken)
+    {
+        await RequireParticipantManagementAsync(bookingId, principal, cancellationToken);
+        var keyword = username?.Trim() ?? string.Empty;
+        if (keyword.Length is < 2 or > 50)
+            throw new BookingRequestException(400, "Username tìm kiếm phải có từ 2 đến 50 ký tự.");
+        return await context.Users.AsNoTracking()
+            .Where(user => user.Status == UserStatus.Active && user.Username.Contains(keyword))
+            .OrderBy(user => user.Username)
+            .Take(20)
+            .Select(user => new OpenPlayUserOptionDto(
+                user.Id, user.Username, user.Profile == null ? null : user.Profile.FullName,
+                user.Profile == null ? null : user.Profile.AvatarUrl))
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task JoinAsync(int bookingId, int userId, int quantity, CancellationToken cancellationToken)
     {
         await using var mutation = await BookingMutationLock.BeginAsync(context, bookingId);
         var booking = await FindOpenPlayBookingAsync(bookingId, publicOnly: false, cancellationToken);
         await RequireActiveUserAsync(userId, cancellationToken);
         await RequireJoinableAsync(booking, cancellationToken);
+        if (quantity < 1) throw new BookingRequestException(400, "Số lượng người tham gia phải từ 1 trở lên.");
         var participant = await context.BookingParticipants.SingleOrDefaultAsync(row =>
             row.BookingId == bookingId && row.UserId == userId, cancellationToken);
         if (participant?.Status == Joined) throw new BookingRequestException(409, "Bạn đã tham gia buổi chơi này.");
         var count = await JoinedCountAsync(bookingId, cancellationToken);
-        if (count >= booking.MaxPlayers) throw new BookingRequestException(409, "Buổi chơi đã đủ người.");
+        if (!booking.MaxPlayers.HasValue || quantity > booking.MaxPlayers.Value - count)
+            throw new BookingRequestException(409, "Số lượng người vượt quá số chỗ còn lại.");
+        var representative = await context.Users.AsNoTracking()
+            .Where(user => user.Id == userId)
+            .Select(user => new
+            {
+                Name = user.Profile != null && !string.IsNullOrWhiteSpace(user.Profile.FullName)
+                    ? user.Profile.FullName.Trim() : user.Username
+            })
+            .SingleAsync(cancellationToken);
+        var companionPhone = ContactPhone.Normalize(booking.ContactPhone);
+        if (quantity > 1 && companionPhone == null)
+            throw new BookingRequestException(409, "Không thể giữ chỗ cho người đi cùng vì thiếu số điện thoại liên hệ.");
         var now = LocalNow;
         if (participant == null)
         {
@@ -125,9 +155,17 @@ public sealed class OpenPlayService(AppDbContext context, TimeProvider timeProvi
         participant.GuestName = null;
         participant.GuestPhone = null;
         participant.AddedByUserId = null;
+        context.BookingParticipants.AddRange(Enumerable.Range(1, quantity - 1).Select(index => new BookingParticipant
+        {
+            BookingId = bookingId, GuestName = CompanionName(representative.Name, index), GuestPhone = companionPhone,
+            AddedByUserId = userId, Status = Joined, JoinedAt = now
+        }));
         await context.SaveChangesAsync(cancellationToken);
         await mutation.CommitAsync();
     }
+
+    public Task JoinAsync(int bookingId, int userId, CancellationToken cancellationToken) =>
+        JoinAsync(bookingId, userId, 1, cancellationToken);
 
     public async Task LeaveAsync(int bookingId, int userId, CancellationToken cancellationToken)
     {
@@ -136,60 +174,105 @@ public sealed class OpenPlayService(AppDbContext context, TimeProvider timeProvi
         var participant = await context.BookingParticipants.SingleOrDefaultAsync(row =>
             row.BookingId == bookingId && row.UserId == userId && row.Status == Joined, cancellationToken);
         if (participant == null) throw new BookingRequestException(409, "Bạn chưa tham gia buổi chơi này.");
-        if (booking.UserId == userId) throw new BookingRequestException(409, "Chủ kèo không thể rời buổi chơi; hãy hủy booking để giải phóng sân.");
         var startAt = await GetStartEndAsync(bookingId, cancellationToken);
         if (booking.Status != BookingStatus.Confirmed || startAt.Start <= LocalNow)
             throw new BookingRequestException(409, "Không thể rời buổi chơi sau khi buổi chơi đã bắt đầu hoặc đóng.");
+        var now = LocalNow;
         participant.Status = Left;
-        participant.LeftAt = LocalNow;
+        participant.LeftAt = now;
+        var companions = await context.BookingParticipants.Where(row =>
+            row.BookingId == bookingId && row.UserId == null && row.AddedByUserId == userId && row.Status == Joined)
+            .ToListAsync(cancellationToken);
+        foreach (var companion in companions)
+        {
+            companion.Status = Left;
+            companion.LeftAt = now;
+        }
         await context.SaveChangesAsync(cancellationToken);
         await mutation.CommitAsync();
     }
 
+    public Task AddRegisteredUserAsync(int bookingId, int actorId, int userId, ClaimsPrincipal principal,
+        CancellationToken cancellationToken) =>
+        AddRegisteredUserAsync(bookingId, actorId, new AddOpenPlayUserRequest { UserId = userId }, principal, cancellationToken);
+
     public async Task AddGuestAsync(int bookingId, int actorId, AddOpenPlayGuestRequest request, ClaimsPrincipal principal,
         CancellationToken cancellationToken)
     {
-        await RequireManagedBookingAsync(bookingId, principal, cancellationToken);
+        await RequireParticipantManagementAsync(bookingId, principal, cancellationToken);
         await using var mutation = await BookingMutationLock.BeginAsync(context, bookingId);
         var booking = await FindOpenPlayBookingAsync(bookingId, publicOnly: false, cancellationToken);
         await RequireJoinableAsync(booking, cancellationToken);
         await RequireActiveUserAsync(actorId, cancellationToken);
         var name = request.GuestName.Trim();
         var phone = ContactPhone.Normalize(request.GuestPhone);
-        if (name.Length is < 2 or > 150 || phone == null)
+        if (name.Length is < 2 or > 150 || phone == null || request.Quantity < 1)
             throw new BookingRequestException(400, "Họ tên hoặc số điện thoại khách không hợp lệ.");
 
+        var count = await JoinedCountAsync(bookingId, cancellationToken);
+        if (!booking.MaxPlayers.HasValue || request.Quantity > booking.MaxPlayers.Value - count)
+            throw new BookingRequestException(409, "Số lượng người vượt quá số chỗ còn lại.");
+        var names = Enumerable.Range(1, request.Quantity).Select(index =>
+            request.Quantity == 1 ? name : $"{name} ({index}/{request.Quantity})").ToArray();
         var activeGuests = await context.BookingParticipants.Where(participant =>
                 participant.BookingId == bookingId && participant.UserId == null && participant.Status == Joined)
             .Select(participant => new { participant.GuestName, participant.GuestPhone }).ToListAsync(cancellationToken);
-        if (activeGuests.Any(guest => guest.GuestPhone == phone && NormalizeName(guest.GuestName) == NormalizeName(name)))
+        if (names.Any(guestName => activeGuests.Any(guest => guest.GuestPhone == phone
+            && NormalizeName(guest.GuestName) == NormalizeName(guestName))))
             throw new BookingRequestException(409, "Khách này đã được đăng ký trong buổi chơi.");
-        if (await JoinedCountAsync(bookingId, cancellationToken) >= booking.MaxPlayers)
-            throw new BookingRequestException(409, "Buổi chơi đã đủ người.");
 
-        context.BookingParticipants.Add(new BookingParticipant
+        context.BookingParticipants.AddRange(names.Select(guestName => new BookingParticipant
         {
-            BookingId = bookingId, GuestName = name, GuestPhone = phone, AddedByUserId = actorId,
+            BookingId = bookingId, GuestName = guestName, GuestPhone = phone, AddedByUserId = actorId,
             Status = Joined, JoinedAt = LocalNow
-        });
+        }));
         await context.SaveChangesAsync(cancellationToken);
         await mutation.CommitAsync();
     }
 
-    public async Task AddRegisteredUserAsync(int bookingId, int actorId, int userId, ClaimsPrincipal principal,
+    public async Task AddRegisteredUserAsync(int bookingId, int actorId, AddOpenPlayUserRequest request, ClaimsPrincipal principal,
         CancellationToken cancellationToken)
     {
-        await RequireManagedBookingAsync(bookingId, principal, cancellationToken);
+        await RequireParticipantManagementAsync(bookingId, principal, cancellationToken);
         await using var mutation = await BookingMutationLock.BeginAsync(context, bookingId);
         var booking = await FindOpenPlayBookingAsync(bookingId, publicOnly: false, cancellationToken);
         await RequireJoinableAsync(booking, cancellationToken);
         await RequireActiveUserAsync(actorId, cancellationToken);
+        if (request.Quantity < 1 || request.UserId is <= 0
+            || request.UserId is null && string.IsNullOrWhiteSpace(request.Username)
+            || request.Username?.Trim().Length > 50)
+            throw new BookingRequestException(400, "Tài khoản hoặc số lượng người chơi không hợp lệ.");
+        var username = request.Username?.Trim();
+        var target = await context.Users.AsNoTracking()
+            .Where(user => user.Status == UserStatus.Active
+                && (request.UserId.HasValue ? user.Id == request.UserId.Value : user.Username == username))
+            .Select(user => new
+            {
+                user.Id,
+                user.Username,
+                FullName = user.Profile == null ? null : user.Profile.FullName
+            })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (target == null)
+            throw new BookingRequestException(404, "Không tìm thấy tài khoản người chơi.");
+        var userId = target.Id;
+        if (request.UserId.HasValue && username != null
+            && !string.Equals(target.Username, username, StringComparison.OrdinalIgnoreCase))
+            throw new BookingRequestException(400, "Username không khớp với tài khoản đã chọn.");
+        if (!request.UserId.HasValue && username != null
+            && !string.Equals(target.Username, username, StringComparison.OrdinalIgnoreCase))
+            throw new BookingRequestException(404, "Không tìm thấy tài khoản người chơi.");
         await RequireActiveUserAsync(userId, cancellationToken);
         var participant = await context.BookingParticipants.SingleOrDefaultAsync(row =>
             row.BookingId == bookingId && row.UserId == userId, cancellationToken);
         if (participant?.Status == Joined) throw new BookingRequestException(409, "Người dùng đã tham gia buổi chơi.");
-        if (await JoinedCountAsync(bookingId, cancellationToken) >= booking.MaxPlayers)
-            throw new BookingRequestException(409, "Buổi chơi đã đủ người.");
+        var count = await JoinedCountAsync(bookingId, cancellationToken);
+        if (!booking.MaxPlayers.HasValue || request.Quantity > booking.MaxPlayers.Value - count)
+            throw new BookingRequestException(409, "Số lượng người vượt quá số chỗ còn lại.");
+        var representativeName = string.IsNullOrWhiteSpace(target.FullName) ? target.Username : target.FullName.Trim();
+        var companionPhone = ContactPhone.Normalize(booking.ContactPhone);
+        if (request.Quantity > 1 && companionPhone == null)
+            throw new BookingRequestException(409, "Không thể giữ chỗ cho người đi cùng vì thiếu số điện thoại liên hệ.");
         if (participant == null)
         {
             participant = new BookingParticipant { BookingId = bookingId, UserId = userId };
@@ -201,6 +284,11 @@ public sealed class OpenPlayService(AppDbContext context, TimeProvider timeProvi
         participant.GuestName = null;
         participant.GuestPhone = null;
         participant.AddedByUserId = actorId;
+        context.BookingParticipants.AddRange(Enumerable.Range(1, request.Quantity - 1).Select(index => new BookingParticipant
+        {
+            BookingId = bookingId, GuestName = CompanionName(representativeName, index), GuestPhone = companionPhone,
+            AddedByUserId = userId, Status = Joined, JoinedAt = LocalNow
+        }));
         await context.SaveChangesAsync(cancellationToken);
         await mutation.CommitAsync();
     }
@@ -208,7 +296,7 @@ public sealed class OpenPlayService(AppDbContext context, TimeProvider timeProvi
     public async Task RemoveParticipantAsync(int bookingId, int participantId, ClaimsPrincipal principal,
         CancellationToken cancellationToken)
     {
-        await RequireManagedBookingAsync(bookingId, principal, cancellationToken);
+        await RequireParticipantManagementAsync(bookingId, principal, cancellationToken);
         await using var mutation = await BookingMutationLock.BeginAsync(context, bookingId);
         var booking = await FindOpenPlayBookingAsync(bookingId, publicOnly: false, cancellationToken);
         var participant = await context.BookingParticipants.SingleOrDefaultAsync(row =>
@@ -225,9 +313,12 @@ public sealed class OpenPlayService(AppDbContext context, TimeProvider timeProvi
         await mutation.CommitAsync();
     }
 
-    private async Task RequireManagedBookingAsync(int bookingId, ClaimsPrincipal principal, CancellationToken cancellationToken)
+    private async Task RequireParticipantManagementAsync(int bookingId, ClaimsPrincipal principal, CancellationToken cancellationToken)
     {
         var booking = await FindOpenPlayBookingAsync(bookingId, publicOnly: false, cancellationToken);
+        if (VenueAccess.UserId(principal) == booking.UserId) return;
+        if (!principal.HasClaim("permission", Permissions.ManageOpenPlayParticipants))
+            throw new BookingRequestException(403, "Bạn không có quyền quản lý người tham gia buổi chơi này.");
         var venueIds = VenueAccess.OperationalVenues(context, principal).Select(venue => venue.Id);
         var courtIds = await context.BookingDetails.AsNoTracking().Where(detail => detail.BookingId == booking.Id)
             .Select(detail => detail.CourtId).Distinct().ToListAsync(cancellationToken);
@@ -297,6 +388,14 @@ public sealed class OpenPlayService(AppDbContext context, TimeProvider timeProvi
                 ids.Contains(participant.BookingId) && participant.Status == Joined)
             .GroupBy(participant => participant.BookingId)
             .Select(group => new { Id = group.Key, Count = group.Count() }).ToDictionaryAsync(row => row.Id, row => row.Count, cancellationToken);
+        var currentGroupSizes = currentUserId.HasValue
+            ? await context.BookingParticipants.AsNoTracking().Where(participant =>
+                    ids.Contains(participant.BookingId) && participant.Status == Joined
+                    && (participant.UserId == currentUserId || participant.UserId == null && participant.AddedByUserId == currentUserId))
+                .GroupBy(participant => participant.BookingId)
+                .Select(group => new { Id = group.Key, Count = group.Count() })
+                .ToDictionaryAsync(row => row.Id, row => row.Count, cancellationToken)
+            : new Dictionary<int, int>();
         var current = currentUserId.HasValue
             ? await context.BookingParticipants.AsNoTracking().Where(participant =>
                     ids.Contains(participant.BookingId) && participant.UserId == currentUserId)
@@ -323,6 +422,7 @@ public sealed class OpenPlayService(AppDbContext context, TimeProvider timeProvi
                 StartsAt = startAt, EndsAt = endAt, JoinDeadline = booking.JoinDeadline.Value,
                 MinPlayers = booking.MinPlayers.Value, MaxPlayers = booking.MaxPlayers.Value,
                 ParticipantCount = count, AvailableSlots = available, MinimumReached = count >= booking.MinPlayers.Value,
+                CurrentUserGroupSize = currentGroupSizes.GetValueOrDefault(booking.Id),
                 CurrentUserParticipationStatus = current.GetValueOrDefault(booking.Id),
                 TotalAmount = booking.TotalAmount,
                 EstimatedAmountPerPlayer = decimal.Round(booking.TotalAmount / booking.MaxPlayers.Value, 2),
@@ -339,7 +439,7 @@ public sealed class OpenPlayService(AppDbContext context, TimeProvider timeProvi
             participant.UserId.HasValue
                 ? DisplayName(participant.User?.Profile?.FullName, participant.User?.Username)
                 : participant.GuestName ?? string.Empty,
-            participant.User?.Profile?.AvatarUrl, participant.Status, participant.UserId == hostId);
+            participant.User?.Profile?.AvatarUrl, participant.Status, participant.UserId == hostId, participant.UserId);
 
     private static OpenPlaySessionDto CopyWithParticipants(OpenPlaySessionDto source, IReadOnlyList<OpenPlayParticipantDto> participants) =>
         new()
@@ -348,7 +448,8 @@ public sealed class OpenPlayService(AppDbContext context, TimeProvider timeProvi
             RegistrationStatus = source.RegistrationStatus, Title = source.Title, Description = source.Description,
             Level = source.Level, StartsAt = source.StartsAt, EndsAt = source.EndsAt, JoinDeadline = source.JoinDeadline,
             MinPlayers = source.MinPlayers, MaxPlayers = source.MaxPlayers, ParticipantCount = source.ParticipantCount,
-            AvailableSlots = source.AvailableSlots, MinimumReached = source.MinimumReached,
+            AvailableSlots = source.AvailableSlots, CurrentUserGroupSize = source.CurrentUserGroupSize,
+            MinimumReached = source.MinimumReached,
             CurrentUserParticipationStatus = source.CurrentUserParticipationStatus, TotalAmount = source.TotalAmount,
             EstimatedAmountPerPlayer = source.EstimatedAmountPerPlayer, Host = source.Host, Sport = source.Sport,
             Court = source.Court, Venue = source.Venue, Participants = participants
@@ -359,6 +460,12 @@ public sealed class OpenPlayService(AppDbContext context, TimeProvider timeProvi
 
     private static string NormalizeName(string? value) =>
         string.Join(' ', (value ?? string.Empty).Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToUpperInvariant();
+
+    private static string CompanionName(string representativeName, int index)
+    {
+        var name = $"Bạn đi cùng {representativeName} #{index}";
+        return name.Length <= 150 ? name : name[..150];
+    }
 
     private sealed record SessionSlot(
         int BookingId, DateTime Date, TimeSpan Start, TimeSpan End, decimal Price,

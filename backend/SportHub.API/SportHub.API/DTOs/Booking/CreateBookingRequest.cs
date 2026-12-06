@@ -17,6 +17,9 @@ namespace SportHub.API.DTOs.Booking
 
     public sealed class CreateOpenPlayRequest : CreateBookingRequest
     {
+        [System.ComponentModel.DataAnnotations.MaxLength(99)]
+        public List<SportHub.API.DTOs.OpenPlay.AddOpenPlayGuestRequest> Guests { get; set; } = [];
+
         [System.ComponentModel.DataAnnotations.Required]
         [System.ComponentModel.DataAnnotations.StringLength(100, MinimumLength = 3)]
         public string Title { get; set; } = string.Empty;
@@ -30,6 +33,9 @@ namespace SportHub.API.DTOs.Booking
 
         [System.ComponentModel.DataAnnotations.Range(2, 100)]
         public int MaxPlayers { get; set; }
+
+        [System.ComponentModel.DataAnnotations.Range(1, 100)]
+        public int? InitialPlayers { get; set; }
 
         public DateTime JoinDeadline { get; set; }
     }
