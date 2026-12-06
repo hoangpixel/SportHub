@@ -4,7 +4,7 @@ import { BookingSummaryBar } from '@/components/shared/booking-summary-bar';
 import { buildBookingTimelineColumns, slotMinutes, pricedSelection, gridCellState, validateAvailability, venueDate, venueTime, shiftVenueDate, slotTime } from '@/services/court-contract.mjs';
 import { useParams, Link, useNavigate, useLocation } from 'react-router-dom';
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { ChevronRight, MapPin, Clock, Users, Home, AlertCircle, Check, MousePointerClick, X, Zap, Calendar, ArrowRight, ShieldCheck, Phone } from 'lucide-react';
+import { ChevronRight, MapPin, Clock, Users, Home, AlertCircle, Check, MousePointerClick, X, Zap, Calendar, Repeat2, ArrowRight, ShieldCheck, Phone } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { getCourt, getCourts, getVenue, getAvailability, getCourtBaseSlots, formatVenueTime, formatCourtType, getCourtScheduleForDate, formatScheduleRange, apiError, getDefaultCourtImage } from '@/services/venueService';
@@ -538,8 +538,23 @@ export default function UserCourtBookingPage() {
     );
   }
 
-  if (new URLSearchParams(location.search).get('mode') === 'recurring') {
-    return <div className="mx-auto w-full max-w-5xl space-y-5 px-4 py-8"><Link to={'/court-booking/' + courtId} className="text-sm font-semibold text-primary hover:underline">← Đặt sân lẻ</Link><RecurringBookingForm court={currentCourt} initialDate={currentDay.dateStr} /></div>;
+  const recurringMode = currentCourt.recurringEnabled && new URLSearchParams(location.search).get('mode') === 'recurring';
+  const bookingNavigation = <div className="flex flex-wrap items-center justify-between gap-3">
+    <nav aria-label="Đường dẫn sân" className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">
+      <Link to="/" className="hover:text-foreground">Sân thể thao</Link><ChevronRight className="size-3" aria-hidden="true" />
+      <Link to={`/venues/${venue?.id || ''}`} className="hover:text-foreground">{venue?.name || 'Cơ sở'}</Link><ChevronRight className="size-3" aria-hidden="true" />
+      <span className="font-semibold text-foreground">{currentCourt.name}</span>
+    </nav>
+    {currentCourt.recurringEnabled && <nav aria-label="Hình thức đặt sân" className="inline-grid max-w-full grid-cols-2 gap-1 rounded-xl border border-border bg-card p-1 shadow-xs">
+      <Link to={'/court-booking/' + courtId + '?date=' + currentDay.dateStr} aria-current={!recurringMode ? 'page' : undefined}
+        className={cn('inline-flex min-h-9 items-center justify-center gap-2 rounded-lg px-3 text-sm font-semibold transition-colors sm:px-4', !recurringMode ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground hover:bg-muted hover:text-foreground')}><Calendar className="size-4" aria-hidden="true" />Đặt sân lẻ</Link>
+      <Link to={'/court-booking/' + courtId + '?mode=recurring&date=' + currentDay.dateStr} aria-current={recurringMode ? 'page' : undefined}
+        className={cn('inline-flex min-h-9 items-center justify-center gap-2 rounded-lg px-3 text-sm font-semibold transition-colors sm:px-4', recurringMode ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground hover:bg-muted hover:text-foreground')}><Repeat2 className="size-4" aria-hidden="true" />Đặt sân cố định</Link>
+    </nav>}
+  </div>;
+
+  if (recurringMode) {
+    return <div className="mx-auto w-full max-w-[1440px] space-y-5 px-4 py-6 sm:px-6 lg:px-8">{bookingNavigation}<RecurringBookingForm key={currentCourt.id} court={currentCourt} venue={venue || {}} initialDate={currentDay.dateStr} /></div>;
   }
 
   return (
@@ -547,15 +562,7 @@ export default function UserCourtBookingPage() {
       {availabilityError && <p role="alert" className="p-4 text-destructive">{availabilityError} <Button onClick={() => setRevision(value => value + 1)}>Thử lại</Button></p>}
       {!isLoadingAvail && !availabilityError && masterTimelineSlots.length === 0 && <p role="status" className="p-4">Chưa có khung giờ mở bán.</p>}
       <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8 space-y-5">
-        {/* Breadcrumb */}
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <Link to="/" className="hover:text-foreground">Sân thể thao</Link>
-          <ChevronRight className="size-3" />
-          <Link to={`/venues/${venue?.id || ''}`} className="hover:text-foreground">{venue?.name || 'Cơ sở'}</Link>
-          <ChevronRight className="size-3" />
-          <span className="font-semibold text-foreground">{currentCourt.name}</span>
-        </div>
-         {currentCourt.recurringEnabled && <Link to={'/court-booking/' + courtId + '?mode=recurring&date=' + currentDay.dateStr} className="inline-flex rounded-lg border px-3 py-2 text-sm font-semibold text-primary hover:bg-muted">Đặt sân cố định</Link>}
+        {bookingNavigation}
 
         {/* Thông tin cơ sở & Sân */}
         <div className="court-booking-header bg-card border border-border p-5 rounded-2xl shadow-xs">
@@ -723,12 +730,11 @@ export default function UserCourtBookingPage() {
           })}
         </div>
 
-        {/* THÔNG BÁO LƯU Ý MÀU ĐỎ (Khớp chính xác ảnh người dùng gửi) */}
-        <div className="text-destructive text-xs font-semibold flex items-center gap-1.5 bg-destructive/10 border border-destructive/30 border-destructive/40 px-3.5 py-2 rounded-xl">
-          <span className="size-2 rounded-full bg-destructive shrink-0"></span>
-          <span>
-            <strong className="text-destructive underline font-bold">Lưu ý:</strong> Khách hàng muốn đặt sân cố định vui lòng liên hệ trực tiếp với sân.
-          </span>
+        <div className="flex items-start gap-2 rounded-xl border border-border bg-muted/40 px-3.5 py-2 text-xs text-muted-foreground">
+          <Calendar className="mt-0.5 size-3.5 shrink-0" />
+          <p>{currentCourt.recurringEnabled
+            ? 'Sân hỗ trợ lịch cố định theo tuần. Chọn “Đặt sân cố định” để gửi nhu cầu cho chủ sân.'
+            : 'Sân chưa mở đặt lịch cố định trực tuyến. Vui lòng liên hệ trực tiếp với sân để được hỗ trợ.'}</p>
         </div>
 
         {/* KHUNG GIỜ DÀI TIMELINE MATRIX (Khớp chính xác hình ảnh người dùng tải lên) */}

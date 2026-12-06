@@ -85,9 +85,14 @@ public sealed class PayOSPaymentService(AppDbContext context, PayOSPaymentOption
         return payment == null ? null : GroupReceipt(group, payment);
     }
 
-    private static GroupPaymentReceipt GroupReceipt(BookingGroup group, Payment payment) => new(group.Id, group.Status, group.TotalAmount,
+    private GroupPaymentReceipt GroupReceipt(BookingGroup group, Payment payment) => new(group.Id, group.Status, group.TotalAmount,
         payment.Status.ToString().ToUpperInvariant(), payment.OrderCode, payment.PaymentLinkId, payment.CheckoutUrl, payment.QrCode,
-        payment.PaymentExpiresAtUtc, payment.ReceivedAmount, payment.ReconciliationReason);
+        payment.PaymentExpiresAtUtc.HasValue ? DateTime.SpecifyKind(payment.PaymentExpiresAtUtc.Value, DateTimeKind.Utc) : null,
+        payment.ReceivedAmount, payment.ReconciliationReason)
+    {
+        ServerNowUtc = DateTime.SpecifyKind(policy.UtcNow, DateTimeKind.Utc),
+        HoldExpiresAtUtc = DateTime.SpecifyKind(group.ExpiresAt, DateTimeKind.Utc)
+    };
     public async Task<int> ReconcilePendingAsync(CancellationToken token = default)
     {
         if (!options.Enabled) return 0;
@@ -386,4 +391,8 @@ public sealed class PayOSPaymentService(AppDbContext context, PayOSPaymentOption
 
 public sealed record GroupPaymentReceipt(int BookingGroupId, string GroupStatus, decimal Amount, string Status,
     long? OrderCode, string? PaymentLinkId, string? CheckoutUrl, string? QrCode, DateTime? ExpiresAtUtc,
-    decimal ReceivedAmount, string? ReconciliationReason);
+    decimal ReceivedAmount, string? ReconciliationReason)
+{
+    public DateTime ServerNowUtc { get; init; }
+    public DateTime HoldExpiresAtUtc { get; init; }
+}

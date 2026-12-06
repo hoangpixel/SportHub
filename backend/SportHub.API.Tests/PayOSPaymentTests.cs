@@ -15,6 +15,35 @@ namespace SportHub.API.Tests;
 
 public sealed class PayOSPaymentTests
 {
+    [Fact]
+    public async Task GroupPaymentCreationAndReloadExposeUtcServerClockAndBothPaymentDeadlines()
+    {
+        await using var f = new Fixture(); await f.Seed();
+        await using var db = f.Db();
+        var deadline = DateTime.SpecifyKind(f.Clock.Now.AddMinutes(15).UtcDateTime, DateTimeKind.Unspecified);
+        db.BookingGroups.Add(new BookingGroup { Id = 9, UserId = 1, CourtId = 1, Status = "PENDING",
+            StartDate = CourtUsageReader.LocalNow.Date, EndDate = CourtUsageReader.LocalNow.Date.AddMonths(1),
+            Subtotal = 195000, TotalAmount = 195000, ExpiresAt = deadline, RequestId = "group-clock-test", RequestFingerprint = "test" });
+        (await db.Bookings.SingleAsync()).BookingGroupId = 9;
+        await db.SaveChangesAsync();
+        var service = f.Service(db);
+        Assert.Null(await service.GetGroupPaymentAsync(1, 9));
+        var created = await service.StartGroupAsync(1, 9);
+        Assert.Equal(DateTimeKind.Utc, created.ServerNowUtc.Kind);
+        Assert.Equal(DateTimeKind.Utc, created.HoldExpiresAtUtc.Kind);
+        Assert.Equal(DateTimeKind.Utc, created.ExpiresAtUtc!.Value.Kind);
+        Assert.Equal(f.Clock.Now.UtcDateTime, created.ServerNowUtc);
+        Assert.Equal(deadline.Ticks, created.HoldExpiresAtUtc.Ticks);
+        Assert.True(created.ExpiresAtUtc <= created.HoldExpiresAtUtc);
+        f.Clock.Now = f.Clock.Now.AddSeconds(30);
+        var loaded = Assert.IsType<GroupPaymentReceipt>(await service.GetGroupPaymentAsync(1, 9));
+        Assert.Equal(f.Clock.Now.UtcDateTime, loaded.ServerNowUtc);
+        Assert.Equal(created.ExpiresAtUtc, loaded.ExpiresAtUtc);
+        Assert.Equal(created.HoldExpiresAtUtc, loaded.HoldExpiresAtUtc);
+        Assert.Equal(created.OrderCode, loaded.OrderCode);
+        Assert.Equal(1, f.Gateway.Calls);
+    }
+
     private sealed class Clock : TimeProvider
     {
         public DateTimeOffset Now = DateTimeOffset.UtcNow;

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { CalendarClock, CheckCircle2, Hourglass, Info, RotateCw, XCircle } from 'lucide-react';
 import { PageHeader, StatCard } from '@/components/shared';
 import { Button } from '@/components/ui/button';
@@ -8,6 +8,8 @@ import { BookingsTable, formatBookingDate, formatBookingMoney } from '@/admin/co
 import { listAdminBookings } from '@/services/adminBookingsService';
 import { venueDate } from '@/services/court-contract.mjs';
 import { CreateCustomerBooking } from '@/admin/components/bookings/create-customer-booking';
+import { RecurringRequestInbox } from '@/admin/components/bookings/recurring-request-inbox';
+import { hasRole } from '@/services/authz';
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '@/components/ui/tooltip';
 
 function defaultFilters() {
@@ -43,15 +45,9 @@ function loadFailure(error) {
 export default function BookingsPage() {
   const { search, state } = useLocation();
   const createdBooking = state?.createdBooking;
-  const [RecurringInbox, setRecurringInbox] = useState(null);
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.localStorage?.getItem('accessToken')) return undefined;
-    let active = true;
-    Promise.all([import('@/services/authz'), import('@/admin/components/bookings/recurring-request-inbox')]).then(([authz, module]) => {
-      if (active && authz.hasRole(['OWNER'])) setRecurringInbox(() => module.RecurringRequestInbox);
-    }).catch(() => {});
-    return () => { active = false; };
-  }, []);
+  const isAdmin = hasRole(['ADMIN']);
+  const canViewRecurring = isAdmin || hasRole(['OWNER']);
+  const recurring = canViewRecurring && new URLSearchParams(search).get('tab') === 'recurring';
   const [initial] = useState(() => createdBooking ? {
     filters: { from: createdBooking.date, to: createdBooking.date, today: false },
     bookingId: createdBooking.id,
@@ -74,6 +70,7 @@ export default function BookingsPage() {
   const loading = settled?.filters !== filters || settled.revision !== revision;
 
   useEffect(() => {
+    if (recurring) return;
     const controller = new AbortController();
     listAdminBookings(filters, controller.signal).then(data => {
       if (!controller.signal.aborted) {
@@ -95,7 +92,7 @@ export default function BookingsPage() {
       if (!controller.signal.aborted) setSettled({ filters, revision });
     });
     return () => controller.abort();
-  }, [filters, revision]);
+  }, [filters, revision, recurring]);
 
   const refresh = () => {
     const today = venueDate();
@@ -148,9 +145,14 @@ export default function BookingsPage() {
   return (
     <>
       <PageHeader title="Quản lý đặt sân">
-        {data?.canCreateForCustomer && <CreateCustomerBooking onOpenBooking={openCreatedBooking} />}
-        <Button variant="outline" onClick={refresh} disabled={loading}><RotateCw /> Làm mới</Button>
+        {!recurring && data?.canCreateForCustomer && <CreateCustomerBooking onOpenBooking={openCreatedBooking} />}
+        {!recurring && <Button variant="outline" onClick={refresh} disabled={loading}><RotateCw /> Làm mới</Button>}
       </PageHeader>
+      {canViewRecurring && <nav aria-label="Loại đặt sân" className="inline-flex flex-wrap gap-1 rounded-xl border bg-muted/50 p-1">
+        <Link to="/admin/bookings" aria-current={!recurring ? 'page' : undefined} className={'rounded-lg px-4 py-2 text-sm font-semibold ' + (!recurring ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground')}>Đơn đặt sân</Link>
+        <Link to="/admin/bookings?tab=recurring" aria-current={recurring ? 'page' : undefined} className={'rounded-lg px-4 py-2 text-sm font-semibold ' + (recurring ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground')}>Yêu cầu cố định</Link>
+      </nav>}
+      {recurring ? <RecurringRequestInbox scope={isAdmin ? 'admin' : 'owner'} /> : <>
       <form className="flex flex-wrap items-end gap-3" onSubmit={applyFilters}>
         <label className="grid gap-1 text-sm">
           Cơ sở
@@ -205,7 +207,7 @@ export default function BookingsPage() {
           <BookingsTable key={detailId ?? 'list'} initialBookingId={detailId} bookings={items} loading={loading} onRefresh={refresh} />
         </>
       )}
-      {RecurringInbox && <RecurringInbox />}
+      </>}
     </>
   );
 }

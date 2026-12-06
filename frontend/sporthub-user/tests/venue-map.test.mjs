@@ -46,7 +46,7 @@ test('dashboard venue map uses API data, and both routed venue forms send select
   assert.match(dashboard, /await getOwnerVenues\(\)/);
   assert.match(dashboard, /await getAssignedVenues\(\)/);
   assert.doesNotMatch(dashboard, /\bgetVenues\(/);
-  assert.match(dashboard, /VenueLocationsMap venues=\{venues\}/);
+  assert.match(dashboard, /VenueLocationsMap venues=\{activeVenues\}/);
   assert.doesNotMatch(dashboard, /import[^\n]*\bvenues\b[^\n]*mock-data/);
   for (const file of ['admin/pages/venues.jsx', 'admin/pages/venue-detail.jsx']) {
     assert.match(source(file), /type: 'venue-location'/);
