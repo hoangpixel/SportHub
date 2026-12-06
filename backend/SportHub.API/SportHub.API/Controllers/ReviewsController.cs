@@ -13,6 +13,7 @@ public sealed class CreatePrivateReviewRequest
     public int Rating { get; set; }
     [MaxLength(Review.MaxCommentLength)]
     public string? Comment { get; set; }
+    public DateTime? ExpectedUpdatedAtUtc { get; set; }
 }
 
 [ApiController]
@@ -35,7 +36,7 @@ public sealed class ReviewsController(PrivateBookingReviewService reviews) : Con
     [Authorize(Policy = Permissions.CreateReview)]
     [HttpPut("bookings/{bookingId:int}/review")]
     public Task<IActionResult> Update(int bookingId, CreatePrivateReviewRequest request) => Execute(
-        async userId => await reviews.UpdateAsync(userId, bookingId, request.Rating, request.Comment));
+        async userId => await reviews.UpdateAsync(userId, bookingId, request.Rating, request.Comment, request.ExpectedUpdatedAtUtc));
 
     private async Task<IActionResult> Execute(Func<int, Task<object>> operation, int status = 200)
     {

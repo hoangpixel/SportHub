@@ -49,6 +49,20 @@ Hai lệnh dùng cùng loader và connection string trong `.env`. Nếu chỉ s�
 
 Migration cần quyền triển khai schema/trigger đã được DBA chuẩn bị; lỗi quyền hoặc binary logging phải dừng để DBA review, code không tự cấp quyền/đổi server settings. Mỗi lần `dotnet run` đọc EF migration history và dừng nếu thiếu hoặc có migration ID không thuộc chain hiện tại; ứng dụng không tự áp dụng migration. Nếu kiểm tra đạt, startup mặc định chỉ seed Role/Permission. Workflow legacy vẫn cần opt-in riêng; auto-bootstrap 23 accounts là tùy chọn riêng bên dưới. Giữ Finalization/Scheduler mặc định tắt. Production không đọc database credential từ `.env`. Các mục chi tiết bên dưới vẫn là hướng dẫn thay thế bằng User Secrets/deployment riêng, không cần thực hiện cả hai cách.
 
+### Thanh toán payOS thật khi chạy local
+
+Sau khi pull code, chạy `dotnet ef database update` trên database Development của mình. Thêm các biến sau vào `.env` của API, thay placeholder bằng thông tin từ kênh payOS .NET được phép sử dụng.
+
+```ini
+Payment__PayOS__Enabled=true
+Payment__PayOS__ClientId=<PAYOS_CLIENT_ID>
+Payment__PayOS__ApiKey=<PAYOS_API_KEY>
+Payment__PayOS__ChecksumKey=<PAYOS_CHECKSUM_KEY>
+Payment__PayOS__FrontendUrl=http://localhost:5173
+```
+
+Chạy backend ở cổng 5170 và frontend ở cổng 5173. Đăng nhập Customer, tạo booking, rồi mở VietQR hoặc Hosted Checkout. Chuyển đúng số tiền trong hạn giữ chỗ. Frontend đọc trạng thái mỗi 3 giây, còn backend đối soát payOS mỗi 8 giây kể cả khi đã đóng trang. Thành viên chạy local chỉ cần giữ backend hoạt động. Webhook là tùy chọn khi demo và kênh dùng chung chỉ lưu một URL, nên hãy giữ URL đã được nhóm cấu hình. Xem [hướng dẫn payOS](docs/PAYOS_SETUP.md).
+
 ### Tự tạo 23 demo accounts trên database đủ điều kiện
 
 Ứng dụng dùng trực tiếp `ConnectionStrings:DefaultConnection` theo precedence cấu hình hiện có. Không có OwnerApproval, ApprovalReference hoặc danh sách host/port/database/username được phép. Có thể cấu hình bất kỳ MySQL target hợp lệ; việc kết nối vẫn phụ thuộc credentials và quyền MySQL. Seed commands vẫn là thao tác Development có opt-in riêng.

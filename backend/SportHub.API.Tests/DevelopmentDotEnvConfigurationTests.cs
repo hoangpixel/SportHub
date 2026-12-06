@@ -36,6 +36,25 @@ public sealed class DevelopmentDotEnvConfigurationTests : IDisposable
     }
 
     private void WriteDotEnv(string text) => File.WriteAllText(Path.Combine(root, ".env"), text);
+
+    [Fact]
+    public void PayOSCredentialsLoadForRuntimeAndFactoryOnlyInDevelopmentWithProcessPriority()
+    {
+        WriteDotEnv("Payment__PayOS__ClientId=synthetic-client\nPayment__PayOS__ChecksumKey='synthetic=secret'\nPayment__PayOS__Enabled=true");
+        using var runtime = Runtime("Development", [], new(), new());
+        using var factory = Factory("Development", [], new(), new());
+        foreach (var config in new[] { runtime, factory })
+        {
+            Assert.Equal("synthetic-client", config["Payment:PayOS:ClientId"]);
+            Assert.Equal("synthetic=secret", config["Payment:PayOS:ChecksumKey"]);
+            Assert.Equal("true", config["Payment:PayOS:Enabled"]);
+        }
+        using var overridden = Factory("Development", [], new(), Values("Payment:PayOS:ChecksumKey", "process-secret"));
+        Assert.Equal("process-secret", overridden["Payment:PayOS:ChecksumKey"]);
+        using var production = Factory("Production", [], new(), new());
+        Assert.Null(production["Payment:PayOS:ClientId"]);
+        Assert.Null(production["Payment:PayOS:ChecksumKey"]);
+    }
     private static Dictionary<string, string?> Values(string key, string value) => new() { [key] = value };
 
     // Identical provider positions to WebApplicationBuilder, without loading actual

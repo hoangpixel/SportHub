@@ -19,7 +19,7 @@ public sealed class BookingCancellationTests
         private readonly string database = Guid.NewGuid().ToString();
         public Clock Clock { get; } = new();
         public AppDbContext Context() => new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(database).Options);
-        public BookingCancellationService Service(AppDbContext context, bool enabled = true) => new(context, new(context), new(enabled), Clock);
+        public BookingCancellationService Service(AppDbContext context, bool enabled = true) => new(context, new(context), Clock);
         public async Task SeedAsync(decimal paidAmount = 312000)
         {
             await using var context = Context();
@@ -38,41 +38,18 @@ public sealed class BookingCancellationTests
         }
     }
     [Fact]
-    public async Task RefundPreservesPaymentSnapshotsAndVoucherConsumptionAndReplays()
+    public async Task NoRefundIsInventedWithoutActualEvidence()
     {
         var fixture = new Fixture(); await fixture.SeedAsync();
         await using var context = fixture.Context(); var service = fixture.Service(context);
         var quote = await service.QuoteAsync(1, 1);
-        var requestId = Guid.NewGuid();
-        var saved = await service.CancelAsync(1, 1, requestId, quote.RefundAmount, quote.PolicyVersion);
-        Assert.Equal(saved.Id, (await service.CancelAsync(1, 1, requestId, quote.RefundAmount, quote.PolicyVersion)).Id);
-        Assert.Equal(312000, saved.Amount); Assert.True(saved.IsMock);
-        Assert.Equal(PaymentStatus.Success, (await context.Payments.FindAsync(1))!.Status);
-        Assert.Equal(312000, (await context.Payments.FindAsync(1))!.Amount);
-        Assert.Equal(BookingStatus.Cancelled, (await context.Bookings.FindAsync(1))!.Status);
-        Assert.Single(await context.BookingRefunds.ToListAsync()); Assert.Single(await context.VoucherUsages.ToListAsync());
-        Assert.Equal(390000, (await context.BookingDetails.FindAsync(1))!.Price);
-        Assert.Equal(403, (await Assert.ThrowsAsync<BookingRequestException>(() => service.CancelAsync(2, 1, requestId, 312000, quote.PolicyVersion))).StatusCode);
-    }
-    [Fact]
-    public async Task StaleQuoteRequiresNewExplicitConfirmation()
-    {
-        var fixture = new Fixture(); await fixture.SeedAsync();
-        await using var context = fixture.Context(); var service = fixture.Service(context); var quote = await service.QuoteAsync(1, 1);
-        fixture.Clock.Now = fixture.Clock.Now.AddMinutes(15).AddSeconds(1);
-        Assert.Equal(409, (await Assert.ThrowsAsync<BookingRequestException>(() => service.CancelAsync(1, 1, Guid.NewGuid(), quote.RefundAmount, quote.PolicyVersion))).StatusCode);
+        Assert.False(quote.CanRefund);
+        Assert.Equal(409, (await Assert.ThrowsAsync<BookingRequestException>(() => service.CancelAsync(1,1,Guid.NewGuid(),quote.RefundAmount,quote.PolicyVersion))).StatusCode);
+        Assert.Equal(403, (await Assert.ThrowsAsync<BookingRequestException>(() => service.CancelAsync(2,1,Guid.NewGuid(),quote.RefundAmount,quote.PolicyVersion))).StatusCode);
         Assert.Empty(await context.BookingRefunds.ToListAsync());
-        quote = await service.QuoteAsync(1, 1);
-        Assert.Equal(90, quote.Percentage);
-        Assert.Equal(280800, (await service.CancelAsync(1, 1, Guid.NewGuid(), quote.RefundAmount, quote.PolicyVersion)).Amount);
-    }
-    [Fact]
-    public async Task ConcurrentRequestsPersistOneRefund()
-    {
-        var fixture = new Fixture(); await fixture.SeedAsync();
-        async Task<BookingRefundReceipt> Cancel() { await using var context = fixture.Context(); return await fixture.Service(context).CancelAsync(1, 1, Guid.NewGuid(), 312000, BookingRefundPolicy.Version); }
-        var results = await Task.WhenAll(Cancel(), Cancel()); Assert.Equal(results[0].Id, results[1].Id);
-        await using var check = fixture.Context(); Assert.Single(await check.BookingRefunds.ToListAsync());
+        Assert.Equal(BookingStatus.Confirmed,(await context.Bookings.FindAsync(1))!.Status);
+        Assert.Equal(PaymentStatus.Success,(await context.Payments.FindAsync(1))!.Status);
+        Assert.Single(await context.VoucherUsages.ToListAsync());
     }
     [Theory]
     [InlineData(BookingStatus.Pending)]
@@ -89,7 +66,7 @@ public sealed class BookingCancellationTests
     public async Task RejectsInUseAndDisabledMockAndUnknownPaymentTime()
     {
         var fixture = new Fixture(); await fixture.SeedAsync(); await using var context = fixture.Context();
-        Assert.False((await fixture.Service(context, false).QuoteAsync(1, 1)).MockEnabled);
+        Assert.False((await fixture.Service(context, false).QuoteAsync(1, 1)).CanRefund);
         await Assert.ThrowsAsync<BookingRequestException>(() => fixture.Service(context, false).CancelAsync(1, 1, Guid.NewGuid(), 312000, BookingRefundPolicy.Version));
         var payment = (await context.Payments.FindAsync(1))!; payment.PaidAt = null; await context.SaveChangesAsync();
         await Assert.ThrowsAsync<BookingRequestException>(() => fixture.Service(context).QuoteAsync(1, 1));
@@ -100,10 +77,10 @@ public sealed class BookingCancellationTests
         Assert.Empty(await context.BookingRefunds.ToListAsync());
     }
     [Fact]
-    public async Task ZeroPaidAmountStillRecordsOneRefund()
+    public async Task ZeroPaidAmountDoesNotInventARefund()
     {
         var fixture = new Fixture(); await fixture.SeedAsync(0); await using var context = fixture.Context();
-        var result = await fixture.Service(context).CancelAsync(1, 1, Guid.NewGuid(), 0, BookingRefundPolicy.Version);
-        Assert.Equal(0, result.Amount); Assert.Single(await context.BookingRefunds.ToListAsync()); Assert.Single(await context.VoucherUsages.ToListAsync());
+        await Assert.ThrowsAsync<BookingRequestException>(() => fixture.Service(context).CancelAsync(1, 1, Guid.NewGuid(), 0, BookingRefundPolicy.Version));
+        Assert.Empty(await context.BookingRefunds.ToListAsync()); Assert.Single(await context.VoucherUsages.ToListAsync());
     }
 }

@@ -1,3 +1,4 @@
+import { RecurringBookingForm } from '@/user/components/recurring-booking-form';
 import { usePendingBooking } from '@/components/shared/use-pending-booking';
 import { BookingSummaryBar } from '@/components/shared/booking-summary-bar';
 import { buildBookingTimelineColumns, slotMinutes, pricedSelection, gridCellState, validateAvailability, venueDate, venueTime, shiftVenueDate, slotTime } from '@/services/court-contract.mjs';
@@ -537,6 +538,10 @@ export default function UserCourtBookingPage() {
     );
   }
 
+  if (new URLSearchParams(location.search).get('mode') === 'recurring') {
+    return <div className="mx-auto w-full max-w-5xl space-y-5 px-4 py-8"><Link to={'/court-booking/' + courtId} className="text-sm font-semibold text-primary hover:underline">← Đặt sân lẻ</Link><RecurringBookingForm court={currentCourt} initialDate={currentDay.dateStr} /></div>;
+  }
+
   return (
     <div className="court-booking-page py-6 bg-background select-none min-h-[85vh]">
       {availabilityError && <p role="alert" className="p-4 text-destructive">{availabilityError} <Button onClick={() => setRevision(value => value + 1)}>Thử lại</Button></p>}
@@ -550,6 +555,7 @@ export default function UserCourtBookingPage() {
           <ChevronRight className="size-3" />
           <span className="font-semibold text-foreground">{currentCourt.name}</span>
         </div>
+         {currentCourt.recurringEnabled && <Link to={'/court-booking/' + courtId + '?mode=recurring&date=' + currentDay.dateStr} className="inline-flex rounded-lg border px-3 py-2 text-sm font-semibold text-primary hover:bg-muted">Đặt sân cố định</Link>}
 
         {/* Thông tin cơ sở & Sân */}
         <div className="court-booking-header bg-card border border-border p-5 rounded-2xl shadow-xs">

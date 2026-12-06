@@ -1,19 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
 import { PayOSCheckout } from '@/components/shared/payos-checkout';
 import { Link, useLocation } from 'react-router-dom';
-import { ShieldCheck, AlertCircle, CalendarDays, MapPin, Clock3, Check, QrCode, ArrowLeft } from 'lucide-react';
+import { ShieldCheck, AlertCircle, CalendarDays, MapPin, Clock3, Check, ArrowLeft } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { loadBookingPayment, startMockPayment, completeMockPayment, startPayOSPayment, newerPaymentReceipt } from '@/services/paymentService';
+import { loadBookingPayment, startPayOSPayment, newerPaymentReceipt } from '@/services/paymentService';
 import { cancelPendingBooking } from '@/services/pendingBookingService';
 import { remainingHoldSeconds } from '@/components/shared/booking-hold';
 import { getMyBooking } from '@/services/reviewService';
-import { PaidCancellation } from '@/components/shared/paid-cancellation';
 import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { groupPaymentSlots } from '@/services/payment-slots.mjs';
 import { bookingReturnTarget } from '@/services/booking-return.mjs';
+import { recurringApi } from '@/services/recurringBookingService';
 
 export default function UserPaymentPage() {
+  const query = new URLSearchParams(useLocation().search);
+  const groupId = Number(query.get('bookingGroupId'));
+  if (Number.isSafeInteger(groupId) && groupId > 0) return <GroupPaymentPage groupId={groupId} />;
   const location = useLocation();
   const queryId = new URLSearchParams(location.search).get('bookingId');
   const bookingId = Number(queryId ?? location.state?.bookingId);
@@ -28,10 +31,13 @@ export default function UserPaymentPage() {
   const [busy, setBusy] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const inFlight = useRef(false);
-  const attemptKey = useRef(null);
+  const autoQrKey = useRef(null);
+  const requestEpoch = useRef(0);
 
   useEffect(() => {
     let active = true;
+    requestEpoch.current += 1;
+    inFlight.current = false; setBusy(false);
     setReceipt(null);
     setCancelOpen(false);
     setDetails(null); setDetailsError('');
@@ -39,21 +45,27 @@ export default function UserPaymentPage() {
       .catch(() => { if (active) setDetailsError('Chưa tải được thông tin sân và khung giờ. Vui lòng tải lại trang.'); });
     setError('');
     setLoading(validId);
-    attemptKey.current = null;
+    autoQrKey.current = null;
     if (validId) loadBookingPayment(bookingId)
       .then(data => { if (active) { setReceipt(data); } })
       .catch(exception => { if (active) setError(exception.response?.data?.message || exception.message); })
       .finally(() => { if (active) setLoading(false); });
-    let refreshing = false;
-    const refresh = typeof window === 'undefined' || !validId ? null : setInterval(() => {
+    return () => { active = false; requestEpoch.current += 1; };
+  }, [bookingId, validId]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !validId || !receipt || receipt.bookingStatus !== 'PENDING'
+      || ['SUCCESS', 'FAILED'].includes(receipt.payment?.status) || receipt.payment?.reconciliationReason || receipt.payment?.invalidationReason) return;
+    let active = true, refreshing = false;
+    const refresh = setInterval(() => {
       if (refreshing || inFlight.current) return;
       refreshing = true;
       loadBookingPayment(bookingId).then(data => { if (active && !inFlight.current) { setReceipt(current => newerPaymentReceipt(current, data)); setPollError(''); } })
         .catch(() => { if (active) setPollError('Chưa đọc được trạng thái mới. Chưa có xác nhận thanh toán; đang thử lại.'); })
         .finally(() => { refreshing = false; });
     }, 3000);
-    return () => { active = false; if (refresh) clearInterval(refresh); };
-  }, [bookingId, validId]);
+    return () => { active = false; clearInterval(refresh); };
+  }, [bookingId, validId, receipt?.bookingStatus, receipt?.payment?.id, receipt?.payment?.status, receipt?.payment?.reconciliationReason, receipt?.payment?.invalidationReason, Boolean(receipt)]);
 
   useEffect(() => {
     const at = Date.now();
@@ -62,61 +74,38 @@ export default function UserPaymentPage() {
     return () => clearInterval(timer);
   }, [receipt?.serverNowUtc, receipt?.holdExpiresAtUtc]);
 
-  const act = async (result) => {
-    if (inFlight.current || !receipt) return;
-    inFlight.current = true;
-    setBusy(true);
-    setError('');
-    try {
-      let data;
-      if (result) {
-        data = await completeMockPayment(bookingId, receipt.payment.id, result);
-      } else {
-        const storageKey = 'sporthub.mockPayment.' + bookingId;
-        if (!attemptKey.current) {
-          let saved;
-          try { saved = sessionStorage.getItem(storageKey); } catch { }
-          attemptKey.current = receipt.payment?.status === 'FAILED' ? crypto.randomUUID() : (saved || crypto.randomUUID());
-          try { sessionStorage.setItem(storageKey, attemptKey.current); } catch { }
-        }
-        data = await startMockPayment(bookingId, attemptKey.current, receipt.priceRevision, receipt.totalAmount);
-      }
-      setReceipt(data);
-      if (data.payment?.status !== 'PENDING') {
-        attemptKey.current = null;
-        try { sessionStorage.removeItem('sporthub.mockPayment.' + bookingId); } catch { }
-      }
-    } catch (exception) {
-      setError(exception.response?.data?.message || 'Chưa nhận được kết quả. Thử lại giữ nguyên giao dịch hoặc tải lại trang để đối chiếu server.');
-      if (exception.response?.status === 409) { try { setReceipt(await loadBookingPayment(bookingId)); } catch {} }
-    } finally {
-      inFlight.current = false;
-      setBusy(false);
-    }
-  };
-
   const payOS = async () => {
-    if (inFlight.current || !receipt) return;
+    if (inFlight.current || !receipt || receipt.bookingId !== bookingId) return;
+    const epoch = requestEpoch.current;
     inFlight.current = true; setBusy(true); setError('');
-    try { setReceipt(await startPayOSPayment(bookingId, receipt.priceRevision, receipt.totalAmount)); }
-    catch (failure) { setError(failure.response?.data?.message || 'Chưa nhận được link payOS. Thử lại để dùng cùng giao dịch.'); }
-    finally { inFlight.current = false; setBusy(false); }
+    try { const next = await startPayOSPayment(bookingId, receipt.priceRevision, receipt.totalAmount); if (epoch === requestEpoch.current) setReceipt(current => newerPaymentReceipt(current, next)); }
+    catch (failure) { if (epoch === requestEpoch.current) setError(failure.response?.data?.message || 'Chưa nhận được link payOS. Thử lại để dùng cùng giao dịch.'); }
+    finally { if (epoch === requestEpoch.current) { inFlight.current = false; setBusy(false); } }
   };
 
+  useEffect(() => {
+    if (!validId || receipt?.bookingId !== bookingId || !receipt?.payOSEnabled || receipt.bookingStatus !== 'PENDING' || receipt.payment || inFlight.current) return;
+    const key = `${bookingId}:${receipt.priceRevision}`;
+    if (autoQrKey.current === key) return;
+    autoQrKey.current = key;
+    payOS();
+  }, [bookingId, validId, receipt]);
   const reload = async () => {
-    try { setReceipt(await loadBookingPayment(bookingId)); }
-    catch (failure) { setError(failure.response?.data?.message || 'Không tải được trạng thái đơn.'); }
+    const epoch = requestEpoch.current;
+    try { const next = await loadBookingPayment(bookingId); if (epoch === requestEpoch.current) setReceipt(current => newerPaymentReceipt(current, next)); }
+    catch (failure) { if (epoch === requestEpoch.current) setError(failure.response?.data?.message || 'Không tải được trạng thái đơn.'); }
   };
   const pendingAction = async action => {
     if (inFlight.current) return;
+    const epoch = requestEpoch.current;
     inFlight.current = true; setBusy(true); setError('');
-    try { await action(); }
-    catch (failure) { setError(failure.response?.data?.message || failure.message); await reload(); }
-    finally { inFlight.current = false; setBusy(false); }
+    try { await action(epoch); }
+    catch (failure) { if (epoch === requestEpoch.current) { setError(failure.response?.data?.message || failure.message); await reload(); } }
+    finally { if (epoch === requestEpoch.current) { inFlight.current = false; setBusy(false); } }
   };
   const cancel = () => {
     if (!canCancel) return;
-    return pendingAction(async () => { await cancelPendingBooking(bookingId); setCancelOpen(false); await reload(); });
+    return pendingAction(async epoch => { await cancelPendingBooking(bookingId); if (epoch !== requestEpoch.current) return; setCancelOpen(false); await reload(); });
   };
 
   if (!validId) return (
@@ -134,8 +123,7 @@ export default function UserPaymentPage() {
   const closed = expired || ['CANCELLED', 'REJECTED'].includes(receipt?.bookingStatus);
   const pending = receipt?.bookingStatus === 'PENDING' && !closed;
   const canCancel = pending && details?.canCancel === true && receipt.payment?.status !== 'SUCCESS';
-  const canPay = receipt?.mockEnabled && pending && receipt.payment?.status !== 'SUCCESS' && (!receipt.payment || receipt.payment.isMock || receipt.payment.status === 'FAILED');
-  const canPayOS = receipt?.payOSEnabled && pending && receipt.payment?.status !== 'SUCCESS' && !receipt.payment?.reconciliationReason && (!receipt.payment?.isMock || receipt.payment?.status === 'FAILED');
+  const canPayOS = receipt?.payOSEnabled && pending && !receipt.payment?.reconciliationReason && (!receipt.payment || receipt.payment.provider === 'PAYOS' || receipt.payment.orderCode) && receipt.payment?.status !== 'SUCCESS';
   const activeQR = canPayOS && receipt.payment?.status === 'PENDING' && !receipt.payment.invalidationReason;
   const status = confirmed ? 'Đã thanh toán' : expired ? 'Đã hết hạn' : ({ PENDING: 'Chờ thanh toán', CANCELLED: 'Đã hủy', REJECTED: 'Đã từ chối', CONFIRMED: 'Đã xác nhận' }[receipt?.bookingStatus] || 'Đang cập nhật');
   const slots = groupPaymentSlots(details?.slots);
@@ -196,15 +184,12 @@ export default function UserPaymentPage() {
               {returnTarget ? <Button asChild className="w-full"><Link to={returnTarget.to} state={returnTarget.state}>Chọn lại khung giờ</Link></Button>
                 : <Button className="w-full" disabled>Đang tải thông tin sân…</Button>}
             </div> : <>
-              {receipt.payOSEnabled && <p className="inline-flex items-center gap-2 text-sm text-muted-foreground"><QrCode className="size-4" />Chuyển khoản QR qua payOS</p>}
-              {activeQR ? <PayOSCheckout payment={receipt.payment} serverNow={receipt.serverNowUtc} holdDeadline={receipt.holdExpiresAtUtc} onRefresh={reload} busy={busy} /> : canPayOS && <Button className="w-full" disabled={busy} onClick={payOS}>{busy ? 'Đang tạo mã QR…' : 'Chuyển khoản QR qua payOS'}</Button>}
+              {receipt.onlinePaymentUnavailableReason && <p role="alert">{receipt.onlinePaymentUnavailableReason}</p>}
+              {receipt.payment && receipt.payment.provider === 'HISTORICAL' && <p>Giao dịch lịch sử chỉ để đối soát; không thể tạo QR cho phương thức cũ.</p>}
+              <p className="text-sm text-muted-foreground">Chuyển khoản qua payOS · tài khoản nhận tiền chung cho demo SportHub.</p>
+              {activeQR ? <PayOSCheckout payment={receipt.payment} serverNow={receipt.serverNowUtc} holdDeadline={receipt.holdExpiresAtUtc} onRefresh={reload} busy={busy} /> : canPayOS && <Button className="w-full" disabled={busy} onClick={payOS}>{busy ? 'Đang tạo mã QR…' : 'Thử lại QR payOS'}</Button>}
               {pending && remaining == null && <p className="text-sm text-muted-foreground">Chưa xác minh được hạn giữ chỗ. Vui lòng tải lại đơn.</p>}
-              {receipt.mockEnabled && <div className="space-y-3 border-t border-border pt-4">
-                <p className="text-sm font-bold">Thanh toán mô phỏng</p>
-                <p className="text-xs text-muted-foreground">Dùng để thử nghiệm, không thu tiền thật.</p>
-                {canPay && (!receipt.payment || receipt.payment.status === 'FAILED') && <Button variant="outline" disabled={busy} onClick={() => act(null)}>{receipt.payment ? 'Thử lại bằng lần thanh toán mới' : 'Tạo lần thanh toán mô phỏng'}</Button>}
-                {canPay && receipt.payment?.status === 'PENDING' && receipt.payment.isMock && <div className="flex flex-wrap gap-3"><Button disabled={busy} onClick={() => act('SUCCESS')}>Mô phỏng SUCCESS</Button><Button variant="outline" disabled={busy} onClick={() => act('FAILED')}>Mô phỏng FAILED</Button></div>}
-              </div>}
+
             </>}
             {receipt.payment?.reconciliationReason && <p role="alert" className="rounded-xl bg-amber-500/10 p-4 text-sm text-amber-800 dark:text-amber-300">Giao dịch cần đối soát. Vui lòng liên hệ SportHub; không chuyển thêm tiền.</p>}
             {!closed && !activeQR && receipt.payment?.orderCode && !receipt.payment.isDemo && <div className="space-y-2 border-t border-border pt-4 text-sm">
@@ -218,7 +203,6 @@ export default function UserPaymentPage() {
           </CardContent>
         </Card>
 
-        {receipt.mockEnabled && (receipt.payment?.isMock || receipt.refund) && <div className="lg:col-start-1"><PaidCancellation key={bookingId} receipt={receipt} onChanged={reload} /></div>}
       </div>}
       {canCancel && <>
         <Dialog open={cancelOpen} onOpenChange={open => { if (!busy) setCancelOpen(open); }}>
@@ -235,4 +219,17 @@ export default function UserPaymentPage() {
       </>}
     </div>
   );
+}
+
+function GroupPaymentPage({ groupId }) {
+  const [group, setGroup] = useState(null);
+  const [payment, setPayment] = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { let active = true; Promise.all([recurringApi.group(groupId), recurringApi.groupPayment(groupId)]).then(([nextGroup, nextPayment]) => { if (active) { setGroup(nextGroup); setPayment(nextPayment); } }).catch(e => { if (active) setError(e.response?.data?.message || 'Không tải được nhóm đặt sân.'); }); const timer = setInterval(() => recurringApi.groupPayment(groupId).then(next => { if (active) setPayment(next); }).catch(() => {}), 3000); return () => { active = false; clearInterval(timer); }; }, [groupId]);
+  async function pay() { setBusy(true); setError(''); try { setPayment(await recurringApi.payGroup(groupId)); } catch (e) { setError(e.response?.data?.message || 'Chưa tạo được QR payOS.'); } finally { setBusy(false); } }
+  if (error && !group) return <div className="mx-auto max-w-xl px-4 py-12"><p role="alert" className="text-destructive">{error}</p></div>;
+  if (!group) return <p role="status" className="mx-auto max-w-xl px-4 py-12">Đang tải nhóm đặt sân…</p>;
+  const done = group.group.status === 'CONFIRMED' || payment?.status === 'SUCCESS';
+  return <div className="mx-auto max-w-3xl space-y-5 px-4 py-8"><Link to="/my-bookings" className="text-sm font-semibold text-primary">← Lịch đặt của tôi</Link><Card><CardContent className="space-y-4 p-6"><h1 className="text-2xl font-bold">Thanh toán Booking Group</h1><p className="text-sm">{group.group.courtName} · {group.group.sessionCount} buổi · {group.group.startDate?.slice(0, 10)} – {group.group.endDate?.slice(0, 10)}</p><p className="text-xl font-black">{Number(group.group.totalAmount).toLocaleString('vi-VN')} ₫</p>{error && <p role="alert" className="text-sm text-destructive">{error}</p>}{done ? <p role="status" className="rounded-lg bg-emerald-500/10 p-3 text-sm font-semibold">Đã xác nhận thanh toán cho toàn bộ nhóm.</p> : payment?.checkoutUrl ? <><PayOSCheckout payment={payment} onRefresh={() => recurringApi.groupPayment(groupId).then(setPayment)} busy={busy} /><a className="block rounded-lg bg-primary px-4 py-3 text-center font-bold text-primary-foreground" href={payment.checkoutUrl} target="_blank" rel="noreferrer">Mở Hosted Checkout payOS</a></> : <Button disabled={busy} onClick={pay}>{busy ? 'Đang tạo QR…' : 'Tạo QR payOS cho cả nhóm'}</Button>}</CardContent></Card></div>;
 }

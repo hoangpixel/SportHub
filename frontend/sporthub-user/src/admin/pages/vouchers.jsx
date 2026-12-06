@@ -15,7 +15,7 @@ const maxAmount = 9999999999.99;
 const voucherPageSize = 12;
 const vietnamOffset = '+07:00';
 const vietnamNow = () => new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 16);
-const fresh = () => ({ code: '', discountType: 'PERCENT', discountValue: '20', minAmount: '0', expiryDate: '', usageLimit: '10', isActive: true });
+const fresh = () => ({ code: '', discountType: 'PERCENT', discountValue: '20', minAmount: '0', expiryDate: '', startDate: '', maxDiscount: '', perUserLimit: '', usageLimit: '10', isActive: true });
 const statuses = {
   active: { label: 'Đang áp dụng', style: 'border-green-300 bg-green-50 text-green-800 dark:border-green-700 dark:bg-green-950 dark:text-green-200' },
   exhausted: { label: 'Hết lượt', style: 'border-orange-300 bg-orange-50 text-orange-800 dark:border-orange-700 dark:bg-orange-950 dark:text-orange-200' },
@@ -105,6 +105,16 @@ function validateVoucher(form, used, fields) {
       ? `Nhập số nguyên từ ${used.toLocaleString('vi-VN')} (số lượt đã dùng) đến 2.147.483.647.`
       : 'Nhập số nguyên từ 0 đến 2.147.483.647.';
   }
+  if (form.maxDiscount !== '' && !validVoucherNumber(form.maxDiscount, 0, maxAmount)) {
+    errors.maxDiscount = 'Nhập số tiền giảm tối đa hợp lệ.';
+  }
+  if (form.perUserLimit !== '' && !validVoucherNumber(form.perUserLimit, 1, 2147483647, true)) {
+    errors.perUserLimit = 'Nhập số nguyên từ 1 hoặc để trống nếu không giới hạn.';
+  }
+  if (form.startDate && !fields.startDate.validity.valid) errors.startDate = 'Thời điểm bắt đầu không hợp lệ.';
+  if (form.startDate && form.expiryDate && Date.parse(form.startDate + vietnamOffset) >= Date.parse(form.expiryDate + vietnamOffset)) {
+    errors.startDate = 'Thời điểm bắt đầu phải trước thời điểm hết hạn.';
+  }
   if (!form.expiryDate) {
     errors.expiryDate = 'Chọn ngày và giờ hết hiệu lực theo giờ Việt Nam.';
   } else if (!fields.expiryDate.validity.valid || Date.parse(form.expiryDate + vietnamOffset) <= Date.now()) {
@@ -176,7 +186,7 @@ export default function VouchersPage() {
   const act = async operation => { if (busy) return; setBusy(true); setError(''); try { await operation(); } catch (failure) { setError(reviewError(failure)); } finally { setBusy(false); } };
   const edit = voucher => {
     setEditingId(voucher?.id ?? null);
-    setForm(voucher ? { ...voucher, expiryDate: voucher.expiryDate.slice(0, 16) } : fresh());
+    setForm(voucher ? { ...voucher, expiryDate: voucher.expiryDate.slice(0, 16), startDate: voucher.startDate?.slice(0, 16) ?? '', maxDiscount: voucher.maxDiscount ?? '', perUserLimit: voucher.perUserLimit ?? '' } : fresh());
     setFormErrors({});
     setSuccess('');
   };
@@ -222,6 +232,10 @@ export default function VouchersPage() {
         minAmount: Number(form.minAmount),
         expiryDate: form.expiryDate,
         usageLimit: Number(form.usageLimit),
+        ...(form.startDate ? { startDate: form.startDate } : {}),
+        ...(form.maxDiscount === '' ? {} : { maxDiscount: Number(form.maxDiscount) }),
+        ...(form.perUserLimit === '' ? {} : { perUserLimit: Number(form.perUserLimit) }),
+        ...(editingId && Number.isInteger(form.revision) ? { expectedRevision: form.revision } : {}),
         isActive: form.isActive,
       });
     } catch (failure) {
@@ -295,6 +309,19 @@ export default function VouchersPage() {
             type="datetime-local" min={vietnamNow()} step={60}
             value={form.expiryDate} error={formErrors.expiryDate} onChange={updateField}
           />
+          <VoucherField
+            name="startDate" label="Bắt đầu (không bắt buộc, giờ Việt Nam)"
+            type="datetime-local" max={form.expiryDate || undefined} step={60} required={false}
+            value={form.startDate} error={formErrors.startDate} onChange={updateField}
+          />
+          <VoucherField
+            name="maxDiscount" label="Giảm tối đa (không bắt buộc)" suffix="₫" numeric required={false}
+            value={form.maxDiscount} error={formErrors.maxDiscount} onChange={updateField}
+          />
+          <VoucherField
+            name="perUserLimit" label="Số lượt tối đa mỗi người (để trống = không giới hạn)" suffix="lượt" numeric required={false}
+            value={form.perUserLimit} error={formErrors.perUserLimit} onChange={updateField}
+          />
           {editingId && <p className="sm:col-span-2 text-sm text-muted-foreground">Thay đổi chỉ áp dụng cho các lần dùng mã sau. Số lượt tối đa phải bằng hoặc lớn hơn số lượt đã dùng.</p>}
           <div className="space-y-2 sm:col-span-2">
             <div className="flex gap-2">
@@ -322,6 +349,8 @@ export default function VouchersPage() {
         </CardHeader><CardContent className="space-y-3 text-sm">
         <p>Giảm {voucher.discountType === 'PERCENT' ? voucher.discountValue + ' %' : money(voucher.discountValue)}</p>
         <p>{Number(voucher.minAmount) === 0 ? 'Áp dụng cho mọi giá trị đơn' : `Áp dụng cho đơn từ ${money(voucher.minAmount)}`}</p>
+        <p>{voucher.maxDiscount == null ? 'Giảm tối đa: Không giới hạn' : `Giảm tối đa: ${money(voucher.maxDiscount)}`}</p>
+        <p>{voucher.perUserLimit == null ? 'Mỗi khách: Không giới hạn' : `Mỗi khách: ${voucher.perUserLimit} lượt`}</p>
         <p>Đã dùng {Number(voucher.used).toLocaleString('vi-VN')}/{Number(voucher.usageLimit).toLocaleString('vi-VN')} lượt</p>
         <p>Hạn: {formatVoucherDate(voucher.expiryDate)} (giờ Việt Nam)</p>
         <div className="flex gap-2 flex-wrap">{canWrite && <><Button size="sm" variant="outline" disabled={busy} onClick={() => edit(voucher)}>Sửa</Button><Button size="sm" variant="outline" disabled={busy} onClick={() => act(async () => { await setVoucherActive(voucher.id, !voucher.isActive); await load(); })}>{voucher.isActive ? 'Ngừng áp dụng' : 'Bật lại'}</Button></>}

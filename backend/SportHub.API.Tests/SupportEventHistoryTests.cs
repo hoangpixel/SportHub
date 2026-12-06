@@ -420,7 +420,7 @@ public sealed class SupportEventHistoryTests(ITestOutputHelper output) : Support
         var methods = typeof(SupportEventHistoryController).GetMethods(); var routes = methods.SelectMany(m => m.GetCustomAttributes<HttpMethodAttribute>()).ToArray();
         Assert.Equal("api/support/conversations/{id}/events", Assert.Single(routes).Template); Assert.Equal("GET", Assert.Single(routes[0].HttpMethods));
         var all = typeof(SupportEventHistoryController).Assembly.GetTypes().Where(t => t.Namespace == "SportHub.API.Controllers")
-            .SelectMany(t => t.GetMethods()).SelectMany(m => m.GetCustomAttributes<HttpMethodAttribute>()).SelectMany(a => a.HttpMethods.Select(v => v + ":" + a.Template)).Where(r => r.Contains("/events")).ToArray();
+            .SelectMany(t => t.GetMethods()).SelectMany(m => m.GetCustomAttributes<HttpMethodAttribute>()).SelectMany(a => a.HttpMethods.Select(v => v + ":" + a.Template)).Where(r => r.Contains("api/support/") && r.Contains("/events")).ToArray();
         Assert.Single(all);
         Assert.Equal(new[] { "id", "page", "size", "token" }, typeof(SupportEventHistoryController).GetMethod("Events")!.GetParameters().Select(p => p.Name));
         var services = new ServiceCollection(); services.AddLogging(); services.AddOptions(); services.AddDbContext<AppDbContext>(o => o.UseInMemoryDatabase(Guid.NewGuid().ToString()));

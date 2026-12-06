@@ -42,6 +42,8 @@ namespace SportHub.API.Entities
         public decimal TotalAmount { get; set; }
 
         public ICollection<BookingDetail> BookingDetails { get; set; } = new List<BookingDetail>();
+        public int? BookingGroupId { get; set; }
+        public BookingGroup? BookingGroup { get; set; }
         public ICollection<BookingParticipant> Participants { get; set; } = new List<BookingParticipant>();
         public ICollection<Payment> Payments { get; set; } = new List<Payment>();
         public ICollection<VoucherUsage> VoucherUsages { get; set; } = new List<VoucherUsage>();

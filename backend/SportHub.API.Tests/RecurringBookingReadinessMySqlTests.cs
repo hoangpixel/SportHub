@@ -3,6 +3,9 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using MySql.Data.MySqlClient;
+using PayOS.Models.Webhooks;
+using System.Security.Claims;
+using System.Text.Json;
 using SportHub.API.Controllers;
 using SportHub.API.Data;
 using SportHub.API.Data.Seed;
@@ -92,5 +95,77 @@ public sealed class RecurringBookingReadinessMySqlTests
         Assert.Equal(created.Receipt.Id, replay.Receipt.Id);
         Assert.Single(await context.BookingDetails.Where(detail => detail.CourtId == courts[3].Id).ToListAsync());
         Assert.Equal(before + 1, await context.Bookings.CountAsync());
+
+        var recurring = new RecurringBookingService(context, usage, PendingBookingPolicy.Default, TimeProvider.System);
+        await recurring.SavePolicyAsync(owner.Id, courts[0].Id, new(true, 5, 10, 15, 4));
+        var seriesStart = start.AddDays(14);
+        var selection = new RecurringSelection(courts[0].Id, seriesStart, 1, [3], [slot.Id]);
+        var requestView = await recurring.SubmitAsync(customer.Id, selection, "0901234567", null);
+        var inbox = await recurring.OwnerRequestsAsync(owner.Id, 0, 1, "REQUESTED");
+        Assert.Equal(requestView.Id, Assert.Single(inbox.Items).Id);
+        Assert.Empty((await recurring.OwnerRequestsAsync(customer.Id, 0, 1, null)).Items);
+
+        var quote = await recurring.QuoteAsync(selection, 8);
+        Assert.True(quote.CanConfirm);
+        var offer = await recurring.OfferAsync(owner.Id, requestView.Id, selection, 8,
+            DateTime.UtcNow.AddHours(1), null, requestView.OfferVersion, quote.Revision);
+        Assert.Equal(8, offer.OfferedQuote?.DiscountPercent);
+        var accepted = await recurring.AcceptAsync(customer.Id, offer.Id, offer.OfferVersion);
+        var history = await recurring.CustomerRequestsAsync(customer.Id, 0, 1, "ACCEPTED");
+        Assert.Equal(accepted.BookingGroupId, Assert.Single(history.Items).BookingGroupId);
+        Assert.Empty((await recurring.CustomerRequestsAsync(customer.Id, 1, 1, null)).Items);
+        Assert.Empty((await recurring.CustomerRequestsAsync(owner.Id, 0, 1, null)).Items);
+        var detail = await recurring.GroupDetailAsync(accepted.BookingGroupId!.Value);
+        Assert.Equal(quote.Sessions.Count, detail.Sessions.Count);
+        Assert.Equal(quote.TotalAmount, detail.Group.TotalAmount);
+
+        var gateway = new FixtureGateway();
+        var options = new PayOSPaymentOptions { Enabled = true };
+        var policy = PendingBookingPolicy.Default;
+        var payments = new PayOSPaymentService(context, options, gateway, policy,
+            new BookingPaymentReader(context, policy, options), NullLogger<PayOSPaymentService>.Instance);
+        var link = await payments.StartGroupAsync(customer.Id, detail.Group.Id);
+        Assert.Equal(link.PaymentLinkId, (await payments.StartGroupAsync(customer.Id, detail.Group.Id)).PaymentLinkId);
+        Assert.Equal(1, gateway.Creates);
+        Assert.Equal(1, await payments.ReconcilePendingAsync());
+        await payments.HandleWebhookAsync(new Webhook { Data = new WebhookData
+        {
+            OrderCode = link.OrderCode!.Value, Amount = (long)link.Amount, PaymentLinkId = link.PaymentLinkId!,
+            Reference = FixtureGateway.Reference, Code = "00", Currency = "VND"
+        } });
+        var paid = (await payments.GetGroupPaymentAsync(customer.Id, detail.Group.Id))!;
+        Assert.Equal("CONFIRMED", paid.GroupStatus);
+        Assert.Equal(link.Amount, paid.ReceivedAmount);
+        Assert.Null(paid.ReconciliationReason);
+        Assert.All((await recurring.GroupDetailAsync(detail.Group.Id)).Sessions, session => Assert.Equal("CONFIRMED", session.Status));
+
+        var ownerPrincipal = new ClaimsPrincipal(new ClaimsIdentity([
+            new Claim(ClaimTypes.NameIdentifier, owner.Id.ToString()), new Claim(ClaimTypes.Role, "OWNER")], "fixture"));
+        var dashboard = await new DashboardService(context, TimeProvider.System).ReadAsync(ownerPrincipal);
+        Assert.Equal(quote.TotalAmount, dashboard.GrossRevenue);
+        Assert.Equal(quote.TotalAmount, Assert.Single(dashboard.Venues).Revenue);
+        Assert.Equal(quote.TotalAmount, Assert.Single(dashboard.Courts).Revenue);
+    }
+
+    private sealed class FixtureGateway : IPayOSGateway
+    {
+        public const string Reference = "fixture-group-transfer";
+        public int Creates { get; private set; }
+        private PayOSLink? link;
+
+        public Task<PayOSLink> CreateAsync(long orderCode, long amount, DateTime expiresAtUtc, int bookingId)
+        {
+            Creates++;
+            link = new("fixture-group-" + orderCode, orderCode, amount, "https://example.test/checkout", "QR fixture", expiresAtUtc);
+            return Task.FromResult(link);
+        }
+
+        public Task<WebhookData> VerifyAsync(Webhook webhook) => Task.FromResult(webhook.Data);
+
+        public Task<JsonElement> LookupAsync(long orderCode) => Task.FromResult(JsonSerializer.SerializeToElement(new
+        {
+            orderCode, id = link!.Id, amount = link.Amount, status = "PAID",
+            transactions = new[] { new { amount = link.Amount, reference = Reference } }
+        }));
     }
 }

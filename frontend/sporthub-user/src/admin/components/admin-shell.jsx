@@ -48,7 +48,7 @@ const operations = [
   { title: 'Quản lý trận đấu', href: '/admin/matches', icon: Gamepad2, permissions: ['VIEW_MATCHES', 'MANAGE_MATCHES'] },
   { title: 'Đội thể thao', href: '/admin/teams', icon: Users, permissions: ['VIEW_TEAMS'] },
   { title: 'Hợp đồng', href: '/admin/contracts', icon: FileSignature },
-  { title: 'Thanh toán', href: '/admin/payments', icon: CircleDollarSign, permissions: ['VIEW_PAYMENTS'] },
+  { title: 'Thanh toán', href: '/admin/payments', icon: CircleDollarSign, permissions: ['VIEW_PAYMENTS', 'VIEW_OWNER_BOOKINGS'] },
   { title: 'Mã giảm giá', href: '/admin/vouchers', icon: Ticket, permissions: ['VIEW_VOUCHERS'] },
   { title: 'Người dùng', href: '/admin/users', icon: Shield, permissions: ['VIEW_USERS'] },
   { title: 'Phân quyền', href: '/admin/permissions', icon: KeyRound, permissions: ['VIEW_ROLES', 'VIEW_PERMISSIONS'], requireAllPermissions: true },
@@ -91,6 +91,8 @@ export function AdminShell({ children }) {
   const isAdmin = roles.includes('ROLE_ADMIN') || roles.includes('ADMIN');
 
   const visibleOperations = operations.filter((item) => {
+    if (item.adminOnly) return roles.some(role => role.replace(/^ROLE_/, '') === 'ADMIN');
+    if (item.ownerOnly) return roles.some(role => role.replace(/^ROLE_/, '') === 'OWNER');
     if (item.href === '/admin/messages') {
       // Navigation hint only; exact visibility/ACTIVE status remains backend Policy B.
       const actor = getAuthClaims();

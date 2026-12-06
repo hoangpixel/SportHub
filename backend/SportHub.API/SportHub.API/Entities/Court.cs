@@ -40,6 +40,11 @@ namespace SportHub.API.Entities
         [MaxLength(30)]
         [Column("status")]
         public string Status { get; set; } = "AVAILABLE";
+        public bool RecurringEnabled { get; set; }
+        public int RecurringDiscountOne { get; set; } = 5;
+        public int RecurringDiscountTwo { get; set; } = 10;
+        public int RecurringDiscountThree { get; set; } = 15;
+        public int RecurringMinSessions { get; set; } = 4;
 
         [Column("created_at")]
         public DateTime? CreatedAt { get; set; } = DateTime.Now;

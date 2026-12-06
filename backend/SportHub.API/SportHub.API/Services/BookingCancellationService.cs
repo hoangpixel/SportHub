@@ -14,10 +14,10 @@ public sealed record BookingRefundReceipt(int Id, int BookingId, int PaymentId, 
 }
 public sealed record BookingCancellationQuote(int BookingId, int PaymentId, decimal PaidAmount, int Percentage,
     decimal RefundAmount, decimal RetainedAmount, DateTime StartsAtUtc, DateTime PaidAtUtc, DateTime FreeUntilUtc,
-    DateTime QuotedAtUtc, string PolicyVersion, bool MockEnabled, string Reason);
+    DateTime QuotedAtUtc, string PolicyVersion, bool CanRefund, string Reason);
 
 public sealed class BookingCancellationService(AppDbContext context, BookingLifecycleService lifecycle,
-    MockPaymentOptions options, TimeProvider clock)
+    TimeProvider clock)
 {
     public async Task<BookingCancellationQuote> QuoteAsync(int userId, int bookingId)
     {
@@ -37,25 +37,7 @@ public sealed class BookingCancellationService(AppDbContext context, BookingLife
         var quote = await QuoteLockedAsync(booking);
         if (policyVersion != quote.PolicyVersion || expectedRefundAmount != quote.RefundAmount)
             throw new BookingRequestException(409, "So tien/chinh sach hoan da thay doi. Hay lay bao gia moi va xac nhan lai.");
-        if (!quote.MockEnabled) throw new BookingRequestException(409, "Chi hoan mo phong khi mock dang bat va giao dich goc la mock.");
-        if (await context.BookingRefunds.AnyAsync(refund => refund.RequestId == requestId.ToString("D")))
-            throw new BookingRequestException(409, "RequestId da dung cho don khac.");
-        var refund = new BookingRefund
-        {
-            BookingId = bookingId, PaymentId = quote.PaymentId, RequestId = requestId.ToString("D"),
-            Reference = "MOCK-REFUND-" + Guid.NewGuid().ToString("N"), PolicyVersion = quote.PolicyVersion,
-            PaidAmount = quote.PaidAmount, Amount = quote.RefundAmount, Percentage = quote.Percentage,
-            RefundedAtUtc = quote.QuotedAtUtc, IsMock = true
-        };
-        booking.Status = BookingStatus.Cancelled;
-        booking.CancelledAtUtc = quote.QuotedAtUtc;
-        booking.CancellationReason = "CUSTOMER_PAID_CANCELLED";
-        var pending = await context.Payments.Where(payment => payment.BookingId == bookingId && payment.Status == PaymentStatus.Pending).ToListAsync();
-        foreach (var payment in pending) { payment.Status = PaymentStatus.Failed; payment.InvalidationReason = "CUSTOMER_PAID_CANCELLED"; }
-        context.BookingRefunds.Add(refund);
-        await context.SaveChangesAsync();
-        await scope.CommitAsync();
-        return BookingRefundReceipt.From(refund);
+        throw new BookingRequestException(409, "Thanh toán payOS không có hoàn tiền tự động. Vui lòng liên hệ quản trị để đối soát; chưa có khoản hoàn được xác nhận.");
     }
 
     private async Task<Booking> RequireOwnerAsync(int userId, int bookingId)
@@ -87,7 +69,7 @@ public sealed class BookingCancellationService(AppDbContext context, BookingLife
         var amount = BookingRefundPolicy.Amount(successful.Amount, percentage);
         return new(booking.Id, successful.Id, successful.Amount, percentage, amount, successful.Amount - amount,
             startsAt, paidAt, paidAt.AddMinutes(BookingRefundPolicy.FreeWindowMinutes(paidAt, startsAt)), now,
-            BookingRefundPolicy.Version, options.Enabled && successful.IsMock,
-            "Hoan tien mo phong theo A-20261110, tinh tren tien thuc tra sau voucher; luot voucher da dung khong duoc hoan lai.");
+            BookingRefundPolicy.Version, false,
+            "Báo giá tham khảo; yêu cầu quản trị đối soát. Chưa có bằng chứng hoàn tiền thực tế.");
     }
 }

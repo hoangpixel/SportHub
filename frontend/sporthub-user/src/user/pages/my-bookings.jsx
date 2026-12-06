@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { BookingCheckInQr } from '@/user/components/booking-check-in-qr';
 import { hasPermission } from '@/services/authz';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowUpRight, Calendar, CalendarClock, ChevronLeft, ChevronRight, CircleCheck, Clock, MapPin, Plus, Search, Star, Ticket, UsersRound, X } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -12,6 +12,7 @@ import { cancelPendingBooking } from '@/services/pendingBookingService';
 import { BookingHold } from '@/components/shared/booking-hold';
 import { cn } from '@/services/utils';
 import { groupPaymentSlots } from '@/services/payment-slots.mjs';
+import { RecurringHistory } from '@/user/components/recurring-history';
 
 const PAGE_SIZE = 10;
 const statusLabels = { PENDING: 'Chờ thanh toán', CONFIRMED: 'Đã xác nhận', PAID: 'Đã thanh toán', COMPLETED: 'Hoàn tất', CANCELLED: 'Đã hủy', EXPIRED: 'Hết hạn', REJECTED: 'Từ chối' };
@@ -37,7 +38,9 @@ function BookingDate({ value }) {
 
 export default function UserMyBookingsPage() {
   const [activeTab, setActiveTab] = useState('all');
-  const [bookingMode, setBookingMode] = useState('single');
+  const [params, setParams] = useSearchParams();
+  const bookingMode = params.get('tab') === 'recurring' || params.has('recurringRequest') ? 'recurring' : 'single';
+  const setBookingMode = mode => setParams(mode === 'recurring' ? { tab: 'recurring' } : {});
   const [searchCode, setSearchCode] = useState('');
   const [bookings, setBookings] = useState([]);
   const [selectedBooking, setSelectedBooking] = useState(null);
@@ -163,12 +166,7 @@ export default function UserMyBookingsPage() {
         {error && <p role="alert" className="rounded-xl border border-destructive/20 bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
 
         {bookingMode === 'recurring' ? (
-          <Card className="border border-dashed border-border ring-0">
-            <CardContent className="p-6 text-center">
-              <CalendarClock className="mx-auto mb-2 size-6 text-success" aria-hidden="true" />
-              <h2 className="font-bold">Chưa có lịch đặt cố định</h2>
-            </CardContent>
-          </Card>
+          <RecurringHistory />
         ) : (
           <section className="space-y-3" aria-labelledby="bookings-heading">
             <div className="flex flex-wrap items-center justify-between gap-2">

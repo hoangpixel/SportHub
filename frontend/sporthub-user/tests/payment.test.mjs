@@ -4,9 +4,11 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 
 let server, Payment, client, service, fixture, hold;
+
+
 const snapshot = { bookingId: 901, bookingCode: 'SHtest', bookingStatus: 'PENDING', bookingDate: '2026-11-25',
-  subtotal: 390000, discount: 78000, totalAmount: 312000, voucherCode: 'PAY20', mockEnabled: true, payment: null };
-const attempt = { id: 71, status: 'PENDING', amount: 312000, isMock: true };
+  subtotal: 390000, discount: 78000, totalAmount: 312000, voucherCode: 'PAY20', payOSEnabled: false, payment: null };
+const attempt = { id: 71, status: 'PENDING', amount: 312000, isMock: false, provider: 'PAYOS' };
 function nodes(node, match) {
   if (!node || typeof node !== 'object') return [];
   if (Array.isArray(node)) return node.flatMap(child => nodes(child, match));
@@ -22,6 +24,48 @@ const render = () => { fixture.index = 0; fixture.effectIndex = 0; return Paymen
 const tick = () => new Promise(resolve => setImmediate(resolve));
 async function loaded() { render(); await tick(); return render(); }
 const response = (config, data) => ({ status: 200, statusText: 'OK', data, headers: {}, config });
+
+test('a delayed payOS response cannot replace another booking after navigation', async () => {
+  let finish, pendingConfig;
+  client.defaults.adapter = config => {
+    if (config.method === 'post') { pendingConfig = config; return new Promise(resolve => { finish = resolve; }); }
+    return Promise.resolve(response(config, config.url.includes('/902/')
+      ? { ...snapshot, bookingId: 902, bookingCode: 'SHSECOND' }
+      : { ...snapshot, payOSEnabled: true }));
+  };
+  await loaded(); render(); await tick();
+  assert.equal(typeof finish, 'function');
+  fixture.location.search = '?bookingId=902'; await loaded();
+  finish(response(pendingConfig, { ...snapshot, payOSEnabled: true, payment: { ...attempt, orderCode: 123 } }));
+  await tick(); await tick();
+  assert.ok(text(render()).includes('SHSECOND'));
+  assert.ok(!text(render()).includes('SHtest'));
+});
+
+
+
+test('payment polling stops after backend confirms and cleans up on leaving the page', async () => {
+  const originalWindow = globalThis.window, originalInterval = globalThis.setInterval, originalClear = globalThis.clearInterval;
+  const active = new Map(); let next = 1, refresh;
+  globalThis.window = {};
+  globalThis.setInterval = (callback, delay) => { const id = next++; active.set(id, delay); if (delay === 3000) refresh = callback; return id; };
+  globalThis.clearInterval = id => active.delete(id);
+  try {
+    await loaded();
+    assert.ok([...active.values()].includes(3000));
+    client.defaults.adapter = async config => response(config, { ...snapshot, bookingStatus: 'CONFIRMED', payment: { ...attempt, status: 'SUCCESS' } });
+    refresh(); await tick(); await tick(); render();
+    assert.ok(![...active.values()].includes(3000));
+    assert.ok(text(render()).includes('Đã thanh toán'));
+    for (const effect of fixture.effects) effect?.cleanup?.();
+    assert.equal(active.size, 0);
+  } finally {
+    globalThis.setInterval = originalInterval; globalThis.clearInterval = originalClear;
+    if (originalWindow === undefined) delete globalThis.window; else globalThis.window = originalWindow;
+  }
+});
+
+
 
 before(async () => {
   server = await createServer({ configLoader: 'runner', cacheDir: '.qa-cache/payment.test.mjs', optimizeDeps: { noDiscovery: true, include: [] }, root: fileURLToPath(new URL('..', import.meta.url)), server: { middlewareMode: true, hmr: false }, appType: 'custom', plugins: [{
@@ -70,55 +114,20 @@ test('reload loads owned booking by URL ID and ignores fake router money', async
   assert.equal(fixture.calls[0].url, '/bookings/901/payment');
   assert.ok(text(tree).includes('#901')); assert.ok(text(tree).includes('312.000đ'));
   assert.ok(text(tree).includes('78.000đ')); assert.ok(text(tree).includes('Chờ thanh toán'));
-  assert.ok(text(tree).includes('Thanh toán mô phỏng'));
+  assert.ok(text(tree).includes('Chuyển khoản qua payOS'));
 });
 
-test('double click starts once; ambiguous failure retries the same requestId', async () => {
-  await loaded();
-  let reject;
-  client.defaults.adapter = config => { fixture.calls.push(config); return new Promise((resolve, fail) => { reject = fail; }); };
-  const first = button(render(), 'Tạo lần thanh toán mô phỏng').props.onClick();
-  await button(render(), 'Tạo lần thanh toán mô phỏng').props.onClick(); await tick();
-  assert.equal(fixture.calls.length, 2);
-  reject(new Error('timeout')); await first;
-  client.defaults.adapter = async config => { fixture.calls.push(config); return response(config, { ...snapshot, payment: attempt }); };
-  await button(render(), 'Tạo lần thanh toán mô phỏng').props.onClick();
-  assert.equal(JSON.parse(fixture.calls[1].data).requestId, JSON.parse(fixture.calls[2].data).requestId);
-  assert.equal(button(render(), 'Mô phỏng SUCCESS') != null, true);
+
+
+test('success shows backend confirmed state and disables payment actions', async () => {
+ client.defaults.adapter = async config => response(config,{...snapshot,bookingStatus:'CONFIRMED',payment:{...attempt,status:'SUCCESS'}});
+ const tree=await loaded(); assert.ok(text(tree).includes('Đã thanh toán'));
+ assert.equal(nodes(tree,n=>typeof n.props?.onClick==='function').length,0);
 });
 
-test('success shows real confirmed state and disables all payment actions', async () => {
-  client.defaults.adapter = async config => { fixture.calls.push(config); return response(config,
-    config.method === 'get' ? { ...snapshot, payment: attempt } : { ...snapshot, bookingStatus: 'CONFIRMED', payment: { ...attempt, status: 'SUCCESS' } }); };
-  await loaded(); await button(render(), 'Mô phỏng SUCCESS').props.onClick();
-  assert.equal(fixture.calls[1].url, '/bookings/901/payment/attempts/71/mock-result');
-  assert.deepEqual(JSON.parse(fixture.calls[1].data), { result: 'SUCCESS' });
-  assert.ok(text(render()).includes('Đã thanh toán'));
-  assert.equal(nodes(render(), node => typeof node.props?.onClick === 'function').length, 0);
-});
 
-test('failure permits a new attempt; quota error does not show successful booking', async () => {
-  client.defaults.adapter = async config => { fixture.calls.push(config); return response(config, { ...snapshot, payment: attempt }); };
-  await loaded();
-  client.defaults.adapter = async () => { throw Object.assign(new Error('quota'), { response: { status: 409, data: { message: 'Voucher da het luot' } } }); };
-  await button(render(), 'Mô phỏng SUCCESS').props.onClick();
-  assert.ok(text(render()).includes('Voucher da het luot')); assert.ok(text(render()).includes('Chờ thanh toán'));
-  client.defaults.adapter = async config => response(config, { ...snapshot, payment: { ...attempt, status: 'FAILED' } });
-  await button(render(), 'Mô phỏng FAILED').props.onClick();
-  assert.ok(button(render(), 'Thử lại bằng lần thanh toán mới'));
-});
 
-test('disabled mock and forbidden reads never expose completion buttons', async () => {
-  client.defaults.adapter = async config => response(config, { ...snapshot, mockEnabled: false });
-  const tree = await loaded();
-  assert.equal(button(tree, 'Mô phỏng SUCCESS'), undefined);
-  assert.equal(button(tree, 'Tạo lần thanh toán mô phỏng'), undefined);
-  assert.ok(button(tree, 'Hủy đơn đặt sân'));
-  fixture.effects.forEach(effect => effect?.cleanup?.()); fixture.effects = [];
-  client.defaults.adapter = async () => { throw Object.assign(new Error('forbidden'), { response: { status: 403, data: { message: 'Not owner' } } }); };
-  assert.ok(text(await loaded()).includes('Not owner'));
-  assert.equal(nodes(render(), node => typeof node.props?.onClick === 'function').length, 0);
-});
+
 
 test('payment service rejects malformed server totals', async () => {
   client.defaults.adapter = async config => response(config, { ...snapshot, totalAmount: -1 });
@@ -182,7 +191,7 @@ test('payOS uses backend amounts and reload restores the same QR attempt', async
     ...snapshot, subtotal: 195000, discount: 0, totalAmount: 195000, payOSEnabled: true,
     payment: config.method === 'get' ? null : payment }); };
   await loaded();
-  await button(render(), 'Chuyển khoản QR qua payOS').props.onClick();
+  render(); await tick(); render();
   const call = fixture.calls.find(c => c.url.endsWith('/payos'));
   assert.deepEqual(JSON.parse(call.data), { expectedTotal: 195000 });
   assert.ok(text(render()).includes('Giá đặt sân')); assert.ok(text(render()).includes('Demo')); assert.ok(text(render()).includes('195.000đ'));
@@ -201,7 +210,7 @@ test('return and cancel query parameters never confirm payment', async () => {
   client.defaults.adapter = async config => { fixture.calls.push(config); return response(config, { ...snapshot, payOSEnabled: true }); };
   const tree = await loaded();
   assert.ok(!text(tree).includes('Đã xác nhận thanh toán'));
-  assert.equal(fixture.calls.filter(c => c.method !== 'get').length, 0);
+  assert.equal(fixture.calls.filter(c => /mock|result/.test(c.url)).length, 0);
 });
 
 test('payOS polling confirms from backend and reports a failed refresh', async () => {
@@ -253,7 +262,7 @@ test('server deadline counts down locally and hides QR and actions at zero befor
   globalThis.setInterval = (callback, delay) => { if (delay === 1000) advance = callback; return 0; };
   const data = { ...snapshot, mockEnabled: false, payOSEnabled: true,
     serverNowUtc: '2030-01-01T00:00:33Z', holdExpiresAtUtc: '2030-01-01T00:15:00Z',
-    payment: { id: 81, status: 'PENDING', isMock: false, amount: 2000, qrCode: 'REAL-PROVIDER-QR', expiresAtUtc: '2030-01-01T00:15:00Z' } };
+    payment: { id: 81, status: 'PENDING', isMock: false, amount: 2000, provider: 'PAYOS', qrCode: 'REAL-PROVIDER-QR', expiresAtUtc: '2030-01-01T00:15:00Z' } };
   try {
     client.defaults.adapter = async config => response(config, data);
     let tree = await loaded();
@@ -337,7 +346,7 @@ test('cancellation failure keeps the confirmation open and does not claim cancel
   assert.equal(nodes(tree, n => n.props?.open === true).length, 1);
 });
 
-test('QR displays transfer amount from API for both demo and normal payments', async () => {
+test('QR displays transfer amount from API for both historical demo and normal payments', async () => {
   const { PayOSCheckout } = await server.ssrLoadModule('/src/components/shared/payos-checkout.jsx');
   const { createElement } = await import('react');
   const { renderToStaticMarkup } = await import('react-dom/server');
@@ -348,4 +357,18 @@ test('QR displays transfer amount from API for both demo and normal payments', a
   assert.ok(demo.includes('Kiểm tra số tiền trong ứng dụng trước khi xác nhận'));
   assert.ok(demo.includes('2.000đ')); assert.ok(!demo.includes('Số tiền chuyển khoản thử'));
   assert.ok(renderQR(false).includes('2.000đ'));
+});
+
+test('new full-price QR displays the backend total before and after voucher', async () => {
+  const { PayOSCheckout } = await server.ssrLoadModule('/src/components/shared/payos-checkout.jsx');
+  const { createElement } = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  for (const [amount, formatted] of [[200000, '200.000đ'], [180000, '180.000đ']]) {
+    const html = renderToStaticMarkup(createElement(PayOSCheckout, {
+      payment: { amount, isMock: false, isDemo: false, expiresAtUtc: '2030-01-01T00:15:00Z', qrCode: 'FAKE-QR' },
+      serverNow: '2030-01-01T00:00:00Z',
+    }));
+    assert.ok(html.includes(formatted));
+    assert.ok(!html.includes('2.000đ'));
+  }
 });
