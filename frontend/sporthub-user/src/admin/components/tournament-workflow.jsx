@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import * as api from '@/services/venueService';
@@ -133,6 +134,35 @@ export function TournamentMatchWorkflow({matchId,canManage,onChanged,onBusy,exte
   </section>;
 }
 
+function ApprovedRegistrationCard({ row, name }) {
+  const nominatedIds = row.nominatedUserIds ?? [];
+  const frozenIds = row.frozenRoster?.map(member => member.userId) ?? [];
+  const names = new Map(row.nominees?.map(member => [member.userId, member.name]));
+  const renderPlayers = (ids, label) => (
+    <ul aria-label={label} className="flex flex-wrap gap-2">
+      {ids.map(id => <li key={id} className="max-w-full break-words rounded-full border border-border bg-background px-3 py-1 text-sm">
+        {names.get(id) || `Người chơi #${id}`}
+      </li>)}
+    </ul>
+  );
+
+  return <li className="space-y-4 rounded-xl border bg-card p-4">
+    <div className="flex items-start justify-between gap-3">
+      <h3 className="min-w-0 break-words font-semibold">{name}</h3>
+      <Badge variant="outline" className="border-success/25 bg-success/10 text-success">Đã duyệt</Badge>
+    </div>
+    <div className="space-y-2">
+      <p className="text-sm text-muted-foreground">Đề cử {nominatedIds.length} vận động viên</p>
+      {nominatedIds.length > 0 && renderPlayers(nominatedIds, 'Vận động viên đề cử')}
+    </div>
+    <div className="space-y-2 rounded-lg border bg-muted/40 p-3">
+      <h4 className="text-sm font-semibold">Đội hình đã chốt</h4>
+      {frozenIds.length > 0 ? renderPlayers(frozenIds, 'Vận động viên đã chốt')
+        : <p className="text-sm text-muted-foreground">Chưa có vận động viên đã chốt.</p>}
+    </div>
+  </li>;
+}
+
 export function TournamentRegistrationWorkflow({ tournament, canManage, onChanged }) {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -256,12 +286,12 @@ export function TournamentRegistrationWorkflow({ tournament, canManage, onChange
       <ul className="space-y-3">
         {rows.map(row => {
           const name = row.teamName || 'Đội #' + row.teamId;
-          const rosterIds = row.status === 'APPROVED' ? row.frozenRoster?.map(member => member.userId) : row.nominatedUserIds;
+          if (row.status === 'APPROVED') return <ApprovedRegistrationCard key={row.id} row={row} name={name} />;
           const roster = row.nominees?.map(member => member.name).join(', ')
-            || rosterIds?.map(id => '#' + id).join(', ');
+            || row.nominatedUserIds?.map(id => '#' + id).join(', ');
           return <li key={row.id} className="space-y-2 rounded-lg border p-3">
             <p className="font-medium">{name} · {registrationStates[row.status] || row.status}</p>
-            <p className="text-sm">{row.status === 'APPROVED' ? 'Đội hình đã khóa' : 'Danh sách đề cử'} · {roster || 'Chưa có người chơi'}</p>
+            <p className="text-sm">Danh sách đề cử · {roster || 'Chưa có người chơi'}</p>
             {row.status === 'PENDING' && open && <div className="flex flex-wrap gap-2">
               <Button disabled={disabled || seats === 0} onClick={() => mutate(() => registrationApi.review(tournament.id, row.id, 'APPROVED'))}>Duyệt và chốt {name}</Button>
               <Button variant="outline" disabled={disabled} onClick={() => mutate(() => registrationApi.review(tournament.id, row.id, 'REJECTED'))}>Từ chối {name}</Button>

@@ -365,11 +365,41 @@ test('admin chooses a real team roster and reviews only pending registrations', 
     const approve = [...view.container.querySelectorAll('button')].find(button => button.textContent === 'Duyệt và chốt Đội Một');
     await React.act(async () => approve.click());
     assert.deepEqual(writes, [{ teamId: 41, userIds: [5] }, { approve: true }]);
-    assert.match(view.container.textContent, /Đội Một · Đã duyệt và chốt/);
+    const approved = view.container.querySelector('li');
+    assert.equal(approved.querySelector('h3').textContent, 'Đội Một');
+    assert.equal(approved.querySelector('[data-slot="badge"]').textContent, 'Đã duyệt');
+    assert.match(approved.textContent, /Đề cử 1 vận động viên/);
+    assert.match(approved.textContent, /Đội hình đã chốt/);
     assert.doesNotMatch(view.container.textContent, /Sửa đề cử Đội Một|Từ chối Đội Một/);
     assert.equal(refreshes, 2);
   } finally {
     await view?.cleanup();
     globalThis.localStorage = originalStorage;
   }
+});
+
+test('approved cards show submitted nominations and actual frozen players separately', async () => {
+  const rows = [
+    { id: 91, teamId: 41, teamName: 'GG', status: 'APPROVED', nominatedUserIds: [5, 6],
+      nominees: [{ userId: 5, name: 'Nguyễn Minh Anh' }, { userId: 6, name: 'Huy Lê' }], frozenRoster: [{ userId: 5 }] },
+    { id: 92, teamId: 42, teamName: 'Đội Hai', status: 'APPROVED', nominatedUserIds: [9],
+      nominees: [{ userId: 9, name: 'Vũ Thu Hương' }], frozenRoster: [] },
+  ];
+  client.defaults.adapter = async config => {
+    const data = config.url === '/tournaments/7/registrations' ? rows
+      : rows.find(row => config.url === `/tournaments/7/registrations/${row.id}`);
+    assert.ok(data, config.url);
+    return { status: 200, data, headers: {}, config };
+  };
+  const tournament = { id: 7, status: 'REGISTRATION_CLOSED', registeredTeamsCount: 2, approvedTeamsCount: 2, maxTeams: 3 };
+  const view = await render(ui.TournamentRegistrationWorkflow, { tournament, canManage: true });
+  try {
+    const names = list => [...list.querySelectorAll('li')].map(chip => chip.textContent.trim());
+    const cards = [...view.container.querySelectorAll('h3')].map(heading => heading.closest('li'));
+    assert.deepEqual(cards.map(card => card.querySelector('h3').textContent), ['GG', 'Đội Hai']);
+    assert.deepEqual(names(cards[0].querySelector('[aria-label="Vận động viên đề cử"]')), ['Nguyễn Minh Anh', 'Huy Lê']);
+    assert.deepEqual(names(cards[0].querySelector('[aria-label="Vận động viên đã chốt"]')), ['Nguyễn Minh Anh']);
+    assert.equal(cards[1].querySelector('[aria-label="Vận động viên đã chốt"]'), null);
+    assert.match(cards[1].textContent, /Chưa có vận động viên đã chốt/);
+  } finally { await view.cleanup(); }
 });
