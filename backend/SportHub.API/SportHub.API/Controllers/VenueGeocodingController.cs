@@ -16,7 +16,7 @@ public sealed class VenueGeocodingController(IVenueGeocoder geocoder) : Controll
     public async Task<IActionResult> Search(VenueGeocodeRequest request, CancellationToken cancellationToken)
     {
         if (!VenueAccess.UserId(User).HasValue || !VenueAccess.IsAdmin(User) && !VenueAccess.HasRole(User, "OWNER")) return Forbid();
-        try { return Ok(new VenueGeocodeResponse(await geocoder.SearchAsync(request.Query, cancellationToken))); }
+        try { return Ok(new VenueGeocodeResponse(await geocoder.SearchAsync(request.Query, cancellationToken, request.Ward))); }
         catch (VenueGeocoderBusyException)
         {
             Response.Headers.RetryAfter = "2";

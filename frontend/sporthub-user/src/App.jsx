@@ -21,6 +21,7 @@ const VenuesPage = lazy(() => import('@/admin/pages/venues'));
 const VenueDetailPage = lazy(() => import('@/admin/pages/venue-detail'));
 const VouchersPage = lazy(() => import('@/admin/pages/vouchers'));
 const SportsPage = lazy(() => import('@/admin/pages/sports'));
+const MatchesPage = lazy(() => import('@/admin/pages/matches'));
 
 // User Layout & Pages
 import { UserLayout } from '@/user/components/user-layout';
@@ -95,6 +96,7 @@ export default function App() {
       <Route path="/admin/schedule" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['VIEW_COURTS']}><AdminShell><SchedulePage /></AdminShell></AccessRoute>} />
       <Route path="/admin/teams" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['VIEW_TEAMS']}><AdminShell><TeamsPage /></AdminShell></AccessRoute>} />
       <Route path="/admin/tournaments" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['VIEW_TOURNAMENTS']}><AdminShell><TournamentsPage /></AdminShell></AccessRoute>} />
+      <Route path="/admin/matches" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['VIEW_MATCHES', 'MANAGE_MATCHES']}><AdminShell><MatchesPage /></AdminShell></AccessRoute>} />
       <Route path="/admin/tournaments/:id" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['VIEW_TOURNAMENTS']}><AdminShell><TournamentDetailPage /></AdminShell></AccessRoute>} />
       <Route path="/admin/users" element={<AccessRoute allowedPermissions={['VIEW_USERS']}><AdminShell><UsersPage /></AdminShell></AccessRoute>} />
       <Route path="/admin/sports" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['VIEW_SPORTS']}><AdminShell><SportsPage /></AdminShell></AccessRoute>} />

@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 using SportHub.API.Data;
 using SportHub.API.DTOs;
 using SportHub.API.Domain.Tournament;
+using MatchSportsmanshipConfirmation = SportHub.API.Entities.MatchSportsmanshipConfirmation;
 
 namespace SportHub.API.Services;
 
@@ -274,6 +275,11 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
     {
         var rounds = await GetBracketAsync(id);
         var format = await ReadOptionsAsync(id);
+        var matchIds = rounds.SelectMany(round => round.Matches).Select(match => match.Id).ToArray();
+        var sportsmanship = matchIds.Length == 0
+            ? new Dictionary<int, MatchSportsmanshipConfirmation>()
+            : await context.MatchSportsmanshipConfirmations.AsNoTracking()
+                .Where(row => matchIds.Contains(row.MatchId)).ToDictionaryAsync(row => row.MatchId);
         await using var legacy = CreateCommand("SELECT bracket_type FROM tournaments WHERE id=@id", ("@id", id));
         var legacyRoundRobin = Convert.ToString(await legacy.ExecuteScalarAsync()) == "ROUND_ROBIN";
         await using var lotCommand = CreateCommand("SELECT id,draw_lot FROM tournament_teams WHERE tournament_id=@id", ("@id", id));
@@ -301,7 +307,9 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
                 if (row.Status == "COMPLETED")
                     scores.Add(row.Id, new(row.Team1Score ?? (row.WinnerTeamId == home ? 1 : 0),
                         row.Team2Score ?? (row.WinnerTeamId == away ? 1 : 0),
-                        HomeCards: row.CompetitiveScore?.HomeCards, AwayCards: row.CompetitiveScore?.AwayCards));
+                        HomeCards: row.CompetitiveScore?.HomeCards, AwayCards: row.CompetitiveScore?.AwayCards,
+                        HomeSportsmanshipPenalty: sportsmanship.GetValueOrDefault(row.Id)?.Team1Penalty ?? 0,
+                        AwaySportsmanshipPenalty: sportsmanship.GetValueOrDefault(row.Id)?.Team2Penalty ?? 0));
             }
             groups.Add(new(grouping.Key, teams.Select(team => new Team(team, team, lots.GetValueOrDefault(team))).ToArray(), matches));
         }
@@ -419,10 +427,18 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
         if (court.Status != "AVAILABLE")
             return (409, "Sân thi đấu không ở trạng thái sẵn sàng.");
 
-        await using var duration = CreateCommand(
-            "SELECT COALESCE(match_duration_minutes, 90) FROM tournaments WHERE id=@id FOR UPDATE",
+        await using var tournamentSettings = CreateCommand(
+            "SELECT venue_id, COALESCE(match_duration_minutes, 90) FROM tournaments WHERE id=@id FOR UPDATE",
             ("@id", match.TournamentId));
-        var minutes = Convert.ToInt32(await duration.ExecuteScalarAsync());
+        int minutes;
+        await using (var settings = await tournamentSettings.ExecuteReaderAsync())
+        {
+            if (!await settings.ReadAsync() || settings.IsDBNull(0))
+                return (409, "Giải đấu chưa chọn cơ sở thi đấu.");
+            if (settings.GetInt32(0) != court.VenueId)
+                return (400, "Sân thi đấu phải thuộc cơ sở đã chọn của giải đấu.");
+            minutes = settings.GetInt32(1);
+        }
         if (minutes <= 0)
             return (409, "Giải đấu chưa có thời lượng trận hợp lệ.");
         if (endAt - startAt != TimeSpan.FromMinutes(minutes))
@@ -473,6 +489,10 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
 
     public Task<SportHub.API.DTOs.Rank.MatchIntegrationResult> StartMatchAsync(int matchId, IReadOnlyCollection<int> users, int actor,
         CancellationToken token = default) => MatchService.StartAsync(matchId, users, actor, token);
+
+    public Task<SportHub.API.DTOs.Rank.MatchIntegrationResult> ConfirmSportsmanshipAsync(int matchId, int team1Penalty,
+        int team2Penalty, int actor, CancellationToken token = default) =>
+        MatchService.ConfirmSportsmanshipAsync(matchId, team1Penalty, team2Penalty, actor, token);
 
     public async Task<(bool Success, string? ErrorMessage)> RecordResultAsync(int matchId, int team1Score, int team2Score, int? explicitWinnerId, int userId)
     {

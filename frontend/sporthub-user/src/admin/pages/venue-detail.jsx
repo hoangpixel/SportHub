@@ -4,7 +4,7 @@ import { getActiveManagedTimeSlots } from '@/services/timeSlotService';
 import { hasPermission, hasRole } from '@/services/authz';
 import { useState, useEffect, useRef } from 'react';
 import { useParams, Link, } from 'react-router-dom';
-import { ArrowLeft, Check, Clock, MapPin, Pencil, Plus, Trash2, Edit, CalendarDays, } from 'lucide-react';
+import { ArrowLeft, Check, Clock, MapPin, Pencil, Plus, Trash2, Edit, CalendarDays, Navigation, } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -16,7 +16,7 @@ import { Switch } from '@/components/ui/switch';
 import { StatusBadge, Stars, courtStatusMeta, venueStatusMeta, FormModal } from '@/components/shared';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { CourtConfiguration } from '@/admin/components/schedule/court-configuration';
-import { VenueStaffManager, CourtOperations } from '@/admin/components/venue-operations';
+import { VenueStaffManager, CourtOperations, CourtStatusControl } from '@/admin/components/venue-operations';
 import { apiTime, timeText, formatVND, getManagedVenue, getAssignedVenues, getAssignedCourts, getAssignedCourtPrices, getTimeSlots, deleteCourt, updateVenue, getOwnerCourts, createCourt, updateCourt, getSports, getCourtPrices, apiError, getDefaultVenueImage, getDefaultCourtImage, getAllFacilitiesCatalog, addCustomFacilityToCatalog, removeCustomFacilityFromCatalog, syncVenueFacilitiesFromDescription, packVenueDescriptionWithFacilities, cleanVenueDescription, updateVenueSafe } from '@/services/venueService';
 import { cn } from '@/services/utils';
 import { showToast, confirmDeleteAlert } from '@/services/toast';
@@ -90,6 +90,8 @@ export default function VenueDetailPage() {
     const staffOnly = hasRole(['STAFF']) && !hasRole(['OWNER', 'ADMIN']);
     const venueIdNum = Number(id);
     const canUpdateVenue = !staffOnly && hasPermission('UPDATE_OWN_VENUE');
+    const canOperateCourts = hasPermission('OPERATE_COURTS');
+    const showOperations = canOperateCourts || hasPermission('VIEW_COURTS');
     const canManageCourts = !staffOnly && hasPermission('MANAGE_OWN_COURTS');
 
     const [venue, setVenue] = useState(null);
@@ -157,7 +159,7 @@ export default function VenueDetailPage() {
     const venueFields = [
         { name: 'name', label: 'Tên cơ sở', required: true },
         { name: 'province', label: 'Tỉnh / Thành phố', type: 'province', required: true },
-        { name: 'district', label: 'Quận / Huyện', type: 'district', required: true },
+        { name: 'ward', label: 'Phường / Xã / Đặc khu', type: 'ward', required: true },
         { name: 'address', label: 'Số nhà, Tên đường', required: true },
         { name: 'location', label: 'Vị trí trên bản đồ', type: 'venue-location' },
         { name: 'phone', label: 'Số điện thoại', required: true },
@@ -224,8 +226,8 @@ export default function VenueDetailPage() {
                 name: formData.name,
                 phoneNumber: formData.phone || venue.phone,
                 city: formData.province,
-                district: formData.district,
-                ward: formData.ward || venue.ward || '',
+                district: formData.district || null,
+                ward: formData.ward,
                 address: formData.address,
                 description: packVenueDescriptionWithFacilities(formData.description ?? venue.description, activeNames),
                 imageUrl: resolvedVenueImage,
@@ -388,9 +390,26 @@ export default function VenueDetailPage() {
                             <div className="flex items-start justify-between gap-2">
                                 <div className="subpage-heading-accent flex flex-col gap-1">
                                     <h2 className="text-xl font-bold leading-tight text-balance">{venue.name}</h2>
-                                    <span className="flex items-start gap-1 text-sm text-muted-foreground">
+                                    <a
+                                        className="flex items-start gap-1 text-sm text-muted-foreground hover:text-primary hover:underline"
+                                        href={venue.latitude != null && venue.longitude != null
+                                            ? `https://www.google.com/maps/dir/?api=1&destination=${venue.latitude},${venue.longitude}`
+                                            : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([venue.address, venue.district, venue.province].filter(Boolean).join(', '))}`}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                    >
                                         <MapPin className="mt-0.5 size-4 shrink-0" /> {venue.address}, {venue.district} {venue.province ? `, ${venue.province}` : ''}
-                                    </span>
+                                    </a>
+                                    <a
+                                        className="inline-flex items-center gap-1.5 text-xs font-bold text-primary hover:underline"
+                                        href={venue.latitude != null && venue.longitude != null
+                                            ? `https://www.google.com/maps/dir/?api=1&destination=${venue.latitude},${venue.longitude}`
+                                            : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([venue.address, venue.district, venue.province].filter(Boolean).join(', '))}`}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                    >
+                                        <Navigation className="size-3.5" /> Chỉ đường
+                                    </a>
                                 </div>
                                 <StatusBadge tone={meta.tone}>{meta.label}</StatusBadge>
                             </div>
@@ -436,7 +455,7 @@ export default function VenueDetailPage() {
                         <TabsTrigger value="courts">Sân ({venueCourts.length})</TabsTrigger>
                         <TabsTrigger value="prices">Bảng giá</TabsTrigger>
                         {!staffOnly && <TabsTrigger value="staff">Nhân viên phụ trách</TabsTrigger>}
-                        <TabsTrigger value="operations">Vận hành sân và đón khách</TabsTrigger>
+                        {showOperations && <TabsTrigger value="operations">Vận hành sân &amp; Check-in</TabsTrigger>}
                         <TabsTrigger value="facilities">Tiện ích ({(venue.facilityIds || []).length})</TabsTrigger>
                         <TabsTrigger value="reviews">Đánh giá ({venue.publicReviewCount ?? 0})</TabsTrigger>
                     </TabsList>
@@ -495,6 +514,8 @@ export default function VenueDetailPage() {
                                                     <TableCell className="text-right font-mono text-xs font-semibold">{formatVND(c.peakPrice)}</TableCell>
                                                     <TableCell>
                                                         <StatusBadge tone={cMeta.tone}>{cMeta.label}</StatusBadge>
+                                                        {canOperateCourts && <CourtStatusControl key={String(c.status)} court={c}
+                                                            venueActive={venue.isActive} onSaved={() => reloadData({ background: true })} />}
                                                     </TableCell>
                                                     <TableCell className="text-right">
                                                         <div className="flex items-center justify-end gap-1">
@@ -606,9 +627,9 @@ export default function VenueDetailPage() {
                     </TabsContent>}
 
                     {/* Tab: Vận hành sân và đón khách */}
-                    <TabsContent value="operations" className="venue-detail-panel venue-detail-operations">
-                        <CourtOperations initialVenueId={String(venue.id)} />
-                    </TabsContent>
+                    {showOperations && <TabsContent value="operations" className="venue-detail-panel venue-detail-operations">
+                        <CourtOperations key={venue.id} initialVenueId={String(venue.id)} />
+                    </TabsContent>}
 
                     {/* Tab: Tiện ích */}
                     <TabsContent value="facilities" className="venue-detail-panel venue-detail-facilities">

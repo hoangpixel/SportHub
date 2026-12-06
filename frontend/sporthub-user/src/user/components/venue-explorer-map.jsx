@@ -3,7 +3,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { MapPin, Maximize2 } from 'lucide-react';
 import mapboxgl from 'mapbox-gl';
-import { MapboxMap, MapboxMarker, useMapbox, fitMap, lngLat } from '@/components/shared/mapbox-map';
+import { MapboxMap, MapboxMarker, MapboxUserMarker, useMapbox, fitMap, lngLat } from '@/components/shared/mapbox-map';
+import { VenueRating } from '@/components/shared/venue-rating';
 import { groupVenueMarkers } from '@/services/public-venue-map.mjs';
 const animateMap = () => !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -35,14 +36,16 @@ export function VenuePlaceCard({ venue }) {
     </div>
     <div className="venue-place-card__body">
       <h3>{venue.name}</h3>
+      <VenueRating averageRating={venue.averageRating} publicReviewCount={venue.publicReviewCount} />
       <p className="venue-place-card__address">{venue.address || 'Chưa cập nhật địa chỉ'}</p>
+      {venue.distanceLabel && <p className="venue-place-card__distance">Cách bạn {venue.distanceLabel}</p>}
       <p className="venue-place-card__courts">{venue.totalCourts ?? 0} sân thể thao</p>
       <Link className="venue-place-card__link" to={`/venues/${venue.id}`}>Xem chi tiết <span aria-hidden="true">↗</span></Link>
     </div>
   </article>;
 }
 
-function MapContents({ markers, venues, focused, fitRequest, onClusterZoom }) {
+function MapContents({ markers, venues, focused, fitRequest, onClusterZoom, userPosition, userAccuracy }) {
   const map = useMapbox();
   const [revision, setRevision] = useState(0);
   useEffect(() => {
@@ -56,6 +59,9 @@ function MapContents({ markers, venues, focused, fitRequest, onClusterZoom }) {
     const marker = markers.find(item => item.id === focused?.id);
     if (marker) map.flyTo({ center: lngLat(marker.position), zoom: Math.max(map.getZoom(), 16), duration: animateMap() ? 600 : 0 });
   }, [map, markers, focused]);
+  useEffect(() => {
+    if (userPosition) map.flyTo({ center: lngLat(userPosition), zoom: Math.max(map.getZoom(), 13), duration: animateMap() ? 600 : 0 });
+  }, [map, userPosition]);
   const groups = useMemo(() => {
     // Keep a result selected from search accessible even if venues share coordinates.
     const selected = markers.find(item => item.id === focused?.id);
@@ -64,7 +70,7 @@ function MapContents({ markers, venues, focused, fitRequest, onClusterZoom }) {
     return selected ? [...clusters, { key: `selected-${selected.id}`, position: selected.position, members: [selected] }] : clusters;
   }, [map, markers, revision, focused?.id]);
   const venuesById = useMemo(() => new Map(venues.map(venue => [venue.id, venue])), [venues]);
-  return groups.map(group => {
+  return <>{userPosition && <MapboxUserMarker position={userPosition} accuracy={userAccuracy} />}{groups.map(group => {
     const count = group.members.length;
     if (count > 1) {
       return <MapboxMarker key={group.key} position={group.position} count={count}
@@ -82,15 +88,15 @@ function MapContents({ markers, venues, focused, fitRequest, onClusterZoom }) {
     const [item] = group.members;
     return <MapboxMarker key={group.key} position={group.position}
       label={item.name} focused={item.id === focused?.id} focusRequest={focused?.request}>
-      <div className="venue-place-stack"><VenuePlaceCard venue={venuesById.get(item.id)} /></div>
+      <VenuePlaceCard venue={venuesById.get(item.id)} />
     </MapboxMarker>;
-  });
+  })}</>;
 }
 
-export function VenueExplorerMap({ markers, venues, focused, fitRequest, onFit, onClusterZoom }) {
+export function VenueExplorerMap({ markers, venues, focused, fitRequest, onFit, onClusterZoom, userPosition, userAccuracy }) {
   return <>
     <MapboxMap className="venue-explorer__canvas" label="Bản đồ cơ sở SportHub" scrollZoom={false}>
-      <MapContents markers={markers} venues={venues} focused={focused} fitRequest={fitRequest} onClusterZoom={onClusterZoom} />
+      <MapContents markers={markers} venues={venues} focused={focused} fitRequest={fitRequest} onClusterZoom={onClusterZoom} userPosition={userPosition} userAccuracy={userAccuracy} />
     </MapboxMap>
     <button type="button" className="venue-map-fit" aria-label="Hiển thị tất cả kết quả trên bản đồ" onClick={onFit}>
       <Maximize2 size={17} /><span>Xem toàn cảnh</span>

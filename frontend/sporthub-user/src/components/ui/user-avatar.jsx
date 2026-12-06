@@ -8,7 +8,7 @@ export default function UserAvatar({ src, name = 'Thành viên', className = '' 
       className={className} onError={() => setFailedSrc(src)} />
   ) : (
     <span role="img" aria-label={name}
-      className={`inline-flex shrink-0 items-center justify-center bg-primary/10 font-bold text-primary ${className}`}>
+      className={`inline-flex shrink-0 items-center justify-center bg-accent font-bold text-success ${className}`}>
       {initials}
     </span>
   );

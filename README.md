@@ -256,7 +256,7 @@ Có thể dùng Visual Studio → project SportHub.API → **Manage User Secrets
 
 | Nguồn | Hành vi thực tế |
 |---|---|
-| `appsettings.json`, `appsettings.Development.json` | Public/nonsecret defaults; không nội suy `${...}` từ .env |
+| `appsettings.json` | Cấu hình JSON mặc định cho API và EF Core. File JSON theo môi trường không tham gia cấu hình hiệu lực. |
 | User Secrets | Được API/EF factory đọc trong Development; fallback sau `.env`, dùng riêng cho demo opt-ins |
 | Process environment | Tên dạng `ConnectionStrings__DefaultConnection`, `Jwt__Key`; override `.env`/User Secrets/JSON. Không đặt secret thật vào command history |
 | CLI configuration | Ưu tiên cao; không truyền password/connection bằng argv |

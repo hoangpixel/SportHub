@@ -26,6 +26,11 @@ public sealed class TournamentStatusRequest
     [MaxLength(500)] public string? Reason { get; set; }
 }
 
+public sealed class ExtendTournamentRequest
+{
+    [Required] public DateTime? EndDate { get; set; }
+}
+
 public sealed class TournamentRegistrationRequest
 {
     [Range(1, int.MaxValue)] public int TeamId { get; set; }

@@ -36,7 +36,7 @@ function loadService(client) {
   const context = { axiosClient: client, validateAvailability, Intl, FormData,
     localStorage: { getItem() { throw new Error('Import must not read local data'); } } };
   vm.createContext(context);
-  vm.runInContext(code + '\n;globalThis.service = { updateVenueSafe, getAvailability, getCourtBaseSlots, deactivateVenue, deactivateCourt, getCourts, uploadImage };', context);
+  vm.runInContext(code + '\n;globalThis.service = { updateVenueSafe, getAvailability, getCourtBaseSlots, deleteVenue, deactivateCourt, getCourts, uploadImage };', context);
   // Import above must not read storage. An explicit write may inspect the current
   // session to enforce the merged in-flight identity guard.
   context.localStorage.getItem = key => key === 'accessToken' ? 'synthetic-current-session' : null;
@@ -160,19 +160,19 @@ test('court collection follows backend pagination metadata beyond the first 100 
   assert.deepEqual(calls, [1, 2]);
 });
 
-test('deactivation uses status endpoints, not incomplete update DTOs', async () => {
+test('venue deletion and court deactivation use their respective endpoints', async () => {
   const calls = [];
-  const service = loadService({ put: async (...args) => calls.push(args) });
-  await service.deactivateVenue(4);
+  const service = loadService({
+    delete: async url => calls.push(['DELETE', url]),
+    put: async (url, _body, { params }) => calls.push(['PUT', url, params.isActive]),
+  });
+  await service.deleteVenue(4);
   await service.deactivateCourt(7);
-  assert.equal(calls[0][0], '/owner/venues/4/status');
-  assert.equal(calls[1][0], '/owner/courts/7/status');
-  assert.equal(calls[0][2].params.isActive, false);
-  assert.equal(calls[1][2].params.isActive, false);
+  assert.deepEqual(calls, [['DELETE', '/owner/venues/4'], ['PUT', '/owner/courts/7/status', false]]);
 });
 
 for (const [file, handler, api, setter] of [
-  ['admin/pages/venues.jsx', 'handleDeleteClick', 'deactivateVenue', 'setVenueList'],
+  ['admin/pages/venues.jsx', 'handleDeleteClick', 'deleteVenue', 'setVenueList'],
   ['admin/pages/venue-detail.jsx', 'handleDeleteCourtClick', 'deleteCourt', 'setCourtList']
 ]) {
   for (const fails of [true, false]) {
@@ -185,7 +185,12 @@ for (const [file, handler, api, setter] of [
       const context = { canManageCourts: true, confirmDeleteAlert: async () => true, apiError: error => error.message,
         showToast: (message, type) => calls.push(type),
         [api]: async () => { calls.push('api'); if (fails) throw new Error('Forbidden'); },
-        [setter]: () => calls.push('state') };
+        setCourts: update => assert.deepEqual(update([{ venueId: 1 }, { venueId: 2 }]), [{ venueId: 2 }]),
+        [setter]: update => {
+          const rows = [{ id: 1 }, { id: 2 }];
+          assert.deepEqual(update(rows), [rows[1]]);
+          calls.push('state');
+        } };
       vm.createContext(context);
       const callback = vm.runInContext(`(${functionSource})`, context);
       await callback({ id: 1, name: 'Court' }, { stopPropagation() {} });

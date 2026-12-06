@@ -12,6 +12,24 @@ export function venuePosition(venue) {
   return latitude === null || longitude === null ? null : [latitude, longitude];
 }
 
+export function distanceInKm(from, to) {
+  if (!Array.isArray(from) || !Array.isArray(to)) return null;
+  const [lat1, lon1] = from.map(Number);
+  const [lat2, lon2] = to.map(Number);
+  if (![lat1, lon1, lat2, lon2].every(Number.isFinite)) return null;
+  const radians = value => value * Math.PI / 180;
+  const dLat = radians(lat2 - lat1);
+  const dLon = radians(lon2 - lon1);
+  const a = Math.sin(dLat / 2) ** 2
+    + Math.cos(radians(lat1)) * Math.cos(radians(lat2)) * Math.sin(dLon / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+export function formatDistance(distance) {
+  if (!Number.isFinite(distance)) return '';
+  return distance < 1 ? `${Math.round(distance * 1000)} m` : `${distance.toFixed(1)} km`;
+}
+
 export function venueCoordinatePayload(venue) {
   const empty = value => value == null || value === '';
   if (empty(venue.latitude) && empty(venue.longitude)) return { latitude: null, longitude: null };

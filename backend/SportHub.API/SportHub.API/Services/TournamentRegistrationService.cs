@@ -8,6 +8,7 @@ using SportHub.API.Exceptions;
 using SportHub.API.Helpers;
 using SportHub.API.Repositories;
 using SportHub.API.Domain.Ranking;
+using SportHub.API.Services.Interfaces;
 
 namespace SportHub.API.Services;
 
@@ -24,7 +25,8 @@ public sealed record TournamentDefinition(int Id, int SportId, string Status, Da
     DateTime? RegistrationStart, DateTime? RegistrationEnd, bool Ranked, int MaxTeams, string BracketType,
     string? CancellationReason = null);
 
-public sealed class TournamentRegistrationService(AppDbContext context, MatchIntegrationRepository sql, TimeProvider clock)
+public sealed class TournamentRegistrationService(AppDbContext context, MatchIntegrationRepository sql, TimeProvider clock,
+    IImageStorageService imageStorage)
 {
     public const string RegistrationPolicy = "REGISTER_OR_MANAGE_TOURNAMENT";
     private DateTime Now { get { var value = clock.GetUtcNow().UtcDateTime; return new(value.Ticks - value.Ticks % 10, DateTimeKind.Utc); } }
@@ -123,6 +125,54 @@ public sealed class TournamentRegistrationService(AppDbContext context, MatchInt
                 ("@description", request.Description), ("@venue", request.VenueId), ("@fee", request.EntryFee), ("@duration", request.MatchDurationMinutes),
                 ("@regStart", request.RegistrationStart!.Value.Date), ("@regEnd", request.RegistrationEnd!.Value.Date),
                 ("@max", request.MaxTeams), ("@options", System.Text.Json.JsonSerializer.Serialize(request.Options)), ("@ranked", request.IsRanked), ("@now", Now), ("@id", id));
+            return (await ReadAsync(id, token: token))!;
+        }, token);
+    }
+
+    public Task<TournamentDefinition> ExtendAsync(int id, DateTime? requestedEndDate, int actor, CancellationToken token = default)
+    {
+        if (!requestedEndDate.HasValue) throw new ArgumentException("Nhập ngày kết thúc mới.");
+        var endDate = requestedEndDate.Value.Date;
+        return WriteAsync(id, async tournament =>
+        {
+            await RequireManager(actor, token);
+            if (tournament.Status is not ("ONGOING" or "PAUSED"))
+                throw new ConflictException("Chỉ có thể gia hạn giải đang thi đấu hoặc tạm dừng.");
+            if (endDate <= tournament.End.Date || endDate < Today)
+                throw new ArgumentException("Ngày kết thúc mới phải sau ngày kết thúc hiện tại và không được ở quá khứ.");
+
+            if (tournament.Ranked)
+            {
+                await using var boundSeasonCommand = sql.Command("""
+                    SELECT rank_season_id FROM matches
+                    WHERE tournament_id=@id AND rank_season_id IS NOT NULL
+                    ORDER BY id LIMIT 1
+                    """, ("@id", id));
+                var boundSeasonId = await boundSeasonCommand.ExecuteScalarAsync(token);
+                SportHub.API.Entities.RankSeason? season = null;
+                if (boundSeasonId is not null and not DBNull)
+                {
+                    var seasonId = Convert.ToInt32(boundSeasonId);
+                    season = await context.RankSeasons.AsNoTracking()
+                        .SingleOrDefaultAsync(s => s.Id == seasonId && s.SportId == tournament.SportId, token);
+                }
+                else
+                {
+                    var currentSeasons = await context.RankSeasons.AsNoTracking()
+                        .Where(s => s.SportId == tournament.SportId && s.Status == RankSeasonStatus.ACTIVE)
+                        .ToListAsync(token);
+                    if (currentSeasons.Count == 1) season = currentSeasons[0];
+                }
+
+                if (season is null)
+                    throw new ConflictException("Không tìm thấy mùa xếp hạng duy nhất để xác định ngày gia hạn tối đa.");
+                var maxEndDate = season.EndAt.AddHours(7).Date.AddDays(-1);
+                if (endDate > maxEndDate)
+                    throw new ConflictException($"Ngày kết thúc giải không được vượt quá {maxEndDate:dd/MM/yyyy}.");
+            }
+
+            await sql.ExecuteAsync("UPDATE tournaments SET end_date=@end,updated_at=@now WHERE id=@id",
+                ("@end", endDate), ("@now", Now), ("@id", id));
             return (await ReadAsync(id, token: token))!;
         }, token);
     }
@@ -348,11 +398,28 @@ public sealed class TournamentRegistrationService(AppDbContext context, MatchInt
     {
         if (await ReadAsync(tournamentId, token: token) is null) throw new TeamException(404, "Tournament not found.");
         await using var query = sql.Command("""
-            SELECT tt.id,tt.team_id,team.Name,tt.registration_status,tt.registered_at
+            SELECT tt.id,tt.team_id,team.Name,tt.registration_status,tt.registered_at,team.LogoUrl
             FROM tournament_teams tt JOIN Teams team ON team.Id=tt.team_id
             WHERE tt.tournament_id=@id AND tt.registration_status='APPROVED' ORDER BY tt.seed_number,tt.id
             """, ("@id", tournamentId));
-        return await ReadRegistrationSummariesAsync(query, token);
+        var rows = new List<object>();
+        await using var reader = await query.ExecuteReaderAsync(token);
+        while (await reader.ReadAsync(token))
+        {
+            var teamId = reader.GetInt32(1);
+            var logoUrl = reader.IsDBNull(5) ? null : reader.GetString(5);
+            rows.Add(new
+            {
+                Id = reader.GetInt32(0),
+                TeamId = teamId,
+                TeamName = reader.GetString(2),
+                LogoDisplayUrl = imageStorage.GetReadUrl(logoUrl, $"teams/{teamId}"),
+                Status = reader.GetString(3),
+                RegistrationStatus = reader.GetString(3),
+                RegisteredAt = reader.IsDBNull(4) ? (DateTime?)null : reader.GetDateTime(4)
+            });
+        }
+        return rows;
     }
 
     private static async Task<List<object>> ReadRegistrationSummariesAsync(System.Data.Common.DbCommand query, CancellationToken token)

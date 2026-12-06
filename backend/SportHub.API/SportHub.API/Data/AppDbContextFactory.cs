@@ -47,7 +47,6 @@ public sealed class AppDbContextFactory : IDesignTimeDbContextFactory<AppDbConte
         var configuration = new ConfigurationManager();
         configuration.SetBasePath(contentRoot);
         configuration.AddJsonFile("appsettings.json", optional: true);
-        configuration.AddJsonFile($"appsettings.{environment}.json", optional: true);
         if (string.Equals(environment, Environments.Development, StringComparison.OrdinalIgnoreCase))
         {
             if (developmentSecrets is null) configuration.AddUserSecrets<AppDbContextFactory>(optional: true);

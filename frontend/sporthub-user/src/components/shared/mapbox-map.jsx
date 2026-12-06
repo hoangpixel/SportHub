@@ -144,3 +144,19 @@ export function MapboxMarker({ position, children, label, onMove, onClick, dragg
   useEffect(() => { if (focused && popup.current && !popup.current.isOpen()) marker.current?.togglePopup(); }, [focused, focusRequest]);
   return children ? createPortal(children, popupElement) : null;
 }
+
+export function MapboxUserMarker({ position, accuracy }) {
+  const map = useMapbox();
+  const marker = useRef(null);
+  useEffect(() => {
+    if (!position) return undefined;
+    const element = document.createElement('div');
+    element.className = 'sporthub-map-user-marker';
+    element.setAttribute('aria-label', 'Vị trí của bạn');
+    if (Number.isFinite(accuracy)) element.title = `Vị trí hiện tại, độ chính xác khoảng ${Math.round(accuracy)} m`;
+    marker.current = new mapboxgl.Marker({ element }).setLngLat(lngLat(position)).addTo(map);
+    return () => { marker.current?.remove(); marker.current = null; };
+  }, [map, position]);
+  useEffect(() => { if (position) marker.current?.setLngLat(lngLat(position)); }, [position]);
+  return null;
+}

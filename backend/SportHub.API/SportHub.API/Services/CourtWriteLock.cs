@@ -13,11 +13,12 @@ public static class CourtWriteLock
                 .AsNoTracking().ToListAsync();
     }
 
-    public static async Task<IDbContextTransaction?> BeginAsync(AppDbContext context, int courtId, int? personalUserId = null)
+    public static async Task<IDbContextTransaction?> BeginAsync(AppDbContext context, int courtId, int? personalUserId = null,
+        System.Data.IsolationLevel? isolation = null)
     {
         if (!context.Database.IsRelational()) return null;
-        var transaction = await context.Database.BeginTransactionAsync(personalUserId.HasValue
-            ? System.Data.IsolationLevel.ReadCommitted : System.Data.IsolationLevel.Serializable);
+        var transaction = await context.Database.BeginTransactionAsync(isolation ?? (personalUserId.HasValue
+            ? System.Data.IsolationLevel.ReadCommitted : System.Data.IsolationLevel.Serializable));
         try
         {
             if (personalUserId.HasValue)

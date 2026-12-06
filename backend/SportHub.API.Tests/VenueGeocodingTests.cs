@@ -19,6 +19,20 @@ public sealed class VenueGeocodingTests
     private const string Result = """{"features":[{"geometry":{"coordinates":[106.7012345,10.7761234]},"properties":{"name":"Venue street"}}]}""";
 
     [Fact]
+    public void WardSearchSkipsSameStreetInAnotherWard()
+    {
+        using var json = JsonDocument.Parse("""
+            {"features":[
+              {"geometry":{"coordinates":[107.0650780,10.6108380]},"properties":{"full_address":"Lã Xuân Oai, Mỹ Xuân, Phú Mỹ, Thành phố Hồ Chí Minh, Việt Nam"}},
+              {"geometry":{"coordinates":[106.78,10.84]},"properties":{"full_address":"40 Lã Xuân Oai, Tang Nhon Phu, Thành phố Hồ Chí Minh, Việt Nam"}}
+            ]}
+            """);
+
+        Assert.Equal(106.78m, VenueGeocoder.Parse(json.RootElement, "Phường Tăng Nhơn Phú")!.Longitude);
+        Assert.Null(VenueGeocoder.Parse(json.RootElement, "Phường Tân Mỹ"));
+    }
+
+    [Fact]
     public void MapboxLongitudeLatitudeIsMappedToVenueLatitudeLongitude()
     {
         using var json = JsonDocument.Parse(Result);
@@ -117,7 +131,7 @@ public sealed class VenueGeocodingTests
     };
     private sealed class Fake(Func<Task<VenueGeocodeLocation?>> search) : IVenueGeocoder
     {
-        public Task<VenueGeocodeLocation?> SearchAsync(string query, CancellationToken cancellationToken) => search();
+        public Task<VenueGeocodeLocation?> SearchAsync(string query, CancellationToken cancellationToken, string? ward = null) => search();
     }
     private sealed class Factory(HttpMessageHandler handler) : IHttpClientFactory
     {

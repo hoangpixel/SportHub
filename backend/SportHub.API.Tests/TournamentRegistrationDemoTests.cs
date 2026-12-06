@@ -290,6 +290,30 @@ public sealed class TournamentRegistrationDemoTests
         await Assert.ThrowsAsync<ConflictException>(() => fixture.Service.SetStatusAsync(id, "ONGOING", actor));
     }
 
+    [MySqlVerificationFact]
+    public async Task TournamentCanBeExtendedOnlyWhileRunningAndWithinItsRankSeason()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var db = fixture.Database;
+        var id = fixture.TournamentId;
+        var actor = fixture.Manager.Id;
+        var end = fixture.Clock.GetUtcNow().UtcDateTime.Date.AddDays(2);
+        await Assert.ThrowsAsync<ConflictException>(() => fixture.Service.ExtendAsync(id, end.AddDays(1), actor));
+
+        var now = fixture.Clock.GetUtcNow().UtcDateTime;
+        var season = new RankSeason(fixture.Sport.Id, 1, "Extension season", now.AddDays(-1), now.AddDays(14), now);
+        season.ActivateWithEnrollments(now);
+        db.RankSeasons.Add(season);
+        await db.SaveChangesAsync();
+        await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE tournaments SET status='ONGOING',is_ranked=1 WHERE id={id}");
+        await fixture.Service.SetStatusAsync(id, "PAUSED", actor);
+
+        var maximum = season.EndAt.AddHours(7).Date.AddDays(-1);
+        var extended = await fixture.Service.ExtendAsync(id, maximum, actor);
+        Assert.Equal(maximum, extended.End.Date);
+        await Assert.ThrowsAsync<ConflictException>(() => fixture.Service.ExtendAsync(id, maximum.AddDays(1), actor));
+    }
+
     private sealed class DemoClock : TimeProvider
     {
         public DateTimeOffset UtcNow { get; set; } = new(2030, 6, 6, 6, 0, 0, TimeSpan.Zero);

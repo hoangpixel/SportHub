@@ -73,7 +73,8 @@ public sealed class BookingCancellationService(AppDbContext context, BookingLife
         var state = await lifecycle.ReadAsync(booking.Id);
         if (!state.IsKnown) throw new BookingRequestException(409, "Khong xac minh duoc san va tat ca khung gio.");
         var detailIds = state.Slots.Select(slot => slot.DetailId).ToList();
-        if (await context.CourtUseSessions.AnyAsync(session => detailIds.Contains(session.BookingDetailId)))
+        if (await context.CourtUseSessions.AnyAsync(session => detailIds.Contains(session.BookingDetailId))
+            || await context.BookingAttendances.AnyAsync(row => detailIds.Contains(row.BookingDetailId) && row.CheckedInAt != null))
             throw new BookingRequestException(409, "Buoi choi da check-in/su dung, khong the huy/hoan truoc gio.");
         var payments = await context.Payments.AsNoTracking().Where(payment => payment.BookingId == booking.Id && payment.Status == PaymentStatus.Success).ToListAsync();
         if (payments.Count != 1 || !payments[0].PaidAt.HasValue)

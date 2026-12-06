@@ -17,9 +17,12 @@ async function venuePage(courtsByVenue, readReviews, { readVenue } = {}) {
     '@/components/ui/card': { Card: wrapper, CardContent: wrapper },
     '@/components/ui/button': { Button: ({ children, asChild, variant, size, ...props }) => asChild ? children : element('button', props, children) },
   };
-  const { VenueRating } = loadComponent('components/shared/venue-rating.jsx', {});
+  const { VenueRating, RatingSummary } = loadComponent('components/shared/venue-rating.jsx', {
+    'lucide-react': { Star: props => element('svg', props) },
+  });
   const { CourtReviews } = loadComponent('components/shared/court-reviews.jsx', {
     ...common,
+    './venue-rating': { RatingSummary },
     '@/services/reviewService': {
       getCourtReviews: (id, skip, take) => { calls.push({ id, skip, take }); return readReviews(id, skip, take); },
       reviewError: error => error.message,
@@ -56,7 +59,11 @@ test('single court mounts public reviews below court cards using the real return
   try {
     assert.equal(view.container.querySelector('select'), null);
     assert.deepEqual(view.calls, [{ id: 443, skip: 0, take: 5 }]);
-    assert.match(reviews(view).textContent, /4.25\/5 · 8 đánh giá công khai/);
+    assert.match(reviews(view).textContent, /4,25 trên 5 sao\(8\) đánh giá công khai/);
+    const stars = reviews(view).querySelector('span[aria-hidden="true"]');
+    assert.equal(stars.children.length, 5);
+    assert.deepEqual([...stars.querySelectorAll('[style]')].map(star => star.style.clipPath),
+      [...Array(4).fill('inset(0px 0% 0px 0px)'), 'inset(0px 75% 0px 0px)']);
     assert.match(reviews(view).textContent, /Review court 443/);
     const bookingLink = view.container.querySelector('a[href="/court-booking/443"]');
     const heading = view.container.querySelector('#venue-reviews-title');
@@ -67,11 +74,12 @@ test('single court mounts public reviews below court cards using the real return
 
 test('venue detail shows its own aggregate under the name and keeps the separate court reviews', async () => {
   const view = await venuePage({ 7: [court(33, 'Sân A'), court(88, 'Sân B')] }, id => Promise.resolve(page(id, 1, 5)), {
-    readVenue: async id => ({ id: Number(id), name: 'Cơ sở demo', averageRating: 3.5, publicReviewCount: 4 }),
+    readVenue: async id => ({ id: Number(id), name: 'Cơ sở demo', averageRating: 3.5, publicReviewCount: 1727 }),
   });
   try {
     const rating = view.container.querySelector('[aria-label="Đánh giá công khai của cơ sở"]');
-    assert.match(rating.textContent, /★3,5· 4 đánh giá/); assert.equal(rating.previousElementSibling.tagName, 'H1');
+    assert.match(rating.textContent, /3,5 trên 5 sao\(1\.727\) đánh giá công khai/); assert.equal(rating.previousElementSibling.tagName, 'H1');
+    assert.equal(rating.querySelector('span[aria-hidden=true]').children.length, 5);
     assert.ok(view.container.querySelector('#court-reviews')); assert.equal(view.calls.length, 1);
   } finally { await view.cleanup(); }
 });
@@ -82,10 +90,10 @@ test('court selection clears old content immediately and refreshes list, count a
   try {
     assert.deepEqual([...view.container.querySelectorAll('option')].map(option => [option.value, option.textContent]), [['33', 'Sân A'], ['88', 'Sân B']]);
     await choose(view, 88);
-    assert.doesNotMatch(reviews(view).textContent, /Review court 33|4.5\/5|6 đánh giá công khai/);
+    assert.doesNotMatch(reviews(view).textContent, /Review court 33|4,5 trên 5 sao|\(6\) đánh giá công khai/);
     assert.match(reviews(view).textContent, /Đang tải/);
     await act(async () => second.resolve(page(88, 2, 1.5)));
-    assert.match(reviews(view).textContent, /1.5\/5 · 2 đánh giá công khai/);
+    assert.match(reviews(view).textContent, /1,5 trên 5 sao\(2\) đánh giá công khai/);
     assert.match(reviews(view).textContent, /Review court 88/);
     assert.deepEqual(view.calls.at(-1), { id: 88, skip: 0, take: 5 });
   } finally { await view.cleanup(); }
@@ -101,7 +109,7 @@ test('switching court resets pagination and discards a late response from the pr
     assert.deepEqual(view.calls.at(-1), { id: 88, skip: 0, take: 5 });
     await act(async () => oldPage.resolve(page(33, 20, 5, 'Late old court')));
     assert.match(reviews(view).textContent, /Review court 88/);
-    assert.doesNotMatch(reviews(view).textContent, /Late old court|20 đánh giá/);
+    assert.doesNotMatch(reviews(view).textContent, /Late old court|\(20\) đánh giá/);
   } finally { await view.cleanup(); }
 });
 
@@ -114,7 +122,7 @@ test('changing venue resets the selected court and ignores an outstanding old-ve
     assert.match(reviews(view).textContent, /Review court 105/);
     assert.deepEqual(view.calls.at(-1), { id: 105, skip: 0, take: 5 });
     await act(async () => oldCourt.resolve(page(88, 99, 5, 'Old venue result')));
-    assert.doesNotMatch(view.container.textContent, /Old venue result|99 đánh giá/);
+    assert.doesNotMatch(view.container.textContent, /Old venue result|\(99\) đánh giá/);
   } finally { await view.cleanup(); }
 });
 
@@ -124,7 +132,7 @@ test('empty venues do not request reviews; empty review lists do not display a m
     assert.equal(reviews(view), null); assert.deepEqual(view.calls, []);
     assert.match(view.container.textContent, /Chưa có sân để hiển thị đánh giá/);
     await view.route(8);
-    assert.match(reviews(view).textContent, /Chưa có điểm · 0 đánh giá công khai/);
+    assert.match(reviews(view).textContent, /Chưa có điểm\(0\) đánh giá công khai/);
     assert.doesNotMatch(reviews(view).textContent, /0\/5/);
   } finally { await view.cleanup(); }
 });

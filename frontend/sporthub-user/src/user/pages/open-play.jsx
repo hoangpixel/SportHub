@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import AddressFilters from '@/components/shared/AddressFilters';
+import SearchableSelect from '@/components/shared/SearchableSelect';
 import { apiError, formatVND, getAvailability, getCourts, getDefaultSportImage, getSports } from '@/services/venueService';
 import { hasPermission, getAuthClaims } from '@/services/authz';
 import { rememberPendingBooking } from '@/services/pendingBookingRecovery';
@@ -208,34 +209,20 @@ function CreateOpenPlayDialog({ open, onOpenChange, onCreated, sports = [] }) {
             />
           </label>
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="grid gap-1 text-xs font-semibold">Môn thể thao
-              <select
-                required
-                value={sportId}
-                onChange={event => setSportId(event.target.value)}
-                disabled={!sports.length}
-                className="h-9 rounded-xl border border-border bg-background px-2 text-sm"
-              >
-                <option value="">Chọn môn thể thao</option>
-                {sports.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-              </select>
-            </label>
-            <label className="grid gap-1 text-xs font-semibold">Sân
-              <select
-                required
-                value={courtId}
-                onChange={event => setCourtId(event.target.value)}
-                disabled={loadingCourts || !filteredCourts.length}
-                className="h-9 rounded-xl border border-border bg-background px-2 text-sm"
-              >
-                {!filteredCourts.length && <option value="">Không có sân phù hợp</option>}
-                {filteredCourts.map(item => (
-                  <option key={item.id} value={item.id}>
-                    {item.venueName || item.venue?.name || 'Cơ sở'} · {item.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="grid gap-1 text-xs font-semibold">Môn thể thao
+              <SearchableSelect ariaLabel="Môn thể thao" searchLabel="Tìm môn thể thao" value={sportId}
+                options={sports.map(item => ({ value: String(item.id), label: item.name }))}
+                onChange={setSportId} disabled={!sports.length} placeholder="Chọn môn thể thao" />
+            </div>
+            <div className="grid gap-1 text-xs font-semibold">Sân
+              <SearchableSelect ariaLabel="Sân" searchLabel="Tìm sân" value={courtId}
+                options={filteredCourts.map(item => ({
+                  value: String(item.id),
+                  label: `${item.venueName || item.venue?.name || 'Cơ sở'} · ${item.name}`,
+                }))}
+                onChange={setCourtId} disabled={loadingCourts || !filteredCourts.length}
+                placeholder={filteredCourts.length ? 'Chọn sân' : 'Không có sân phù hợp'} />
+            </div>
           </div>
           <label className="grid gap-1 text-xs font-semibold">Ngày chơi
             <Input type="date" min={openPlayDate()} value={date} onChange={event => setDate(event.target.value)} required />
@@ -334,7 +321,6 @@ export default function UserOpenPlayPage() {
   const [error, setError] = useState('');
   const [sport, setSport] = useState('all');
   const [city, setCity] = useState('all');
-  const [district, setDistrict] = useState('all');
   const [ward, setWard] = useState('all');
   const [date, setDate] = useState('');
   const [level, setLevel] = useState('all');
@@ -393,7 +379,7 @@ export default function UserOpenPlayPage() {
   }, []);
 
   const resetFilters = () => {
-    setSearch(''); setSport('all'); setCity('all'); setDistrict('all'); setWard('all');
+    setSearch(''); setSport('all'); setCity('all'); setWard('all');
     setDate(''); setLevel('all'); setOnlyAvailable(false); setTab('all'); setSort('date');
   };
   const isJoined = session => session.currentUserParticipationStatus === 'JOINED';
@@ -401,7 +387,6 @@ export default function UserOpenPlayPage() {
     const venue = session.venue;
     if (!venue || expired(session)) return false;
     if (city !== 'all' && !sameLocation(venue.city, city)) return false;
-    if (district !== 'all' && !sameLocation(getDistrict(venue), district)) return false;
     if (ward !== 'all' && !sameLocation(getWard(venue), ward)) return false;
     if (level !== 'all' && session.level !== level) return false;
     if (onlyAvailable && session.availableSlots <= 0) return false;
@@ -511,13 +496,14 @@ export default function UserOpenPlayPage() {
                 <button type="button" onClick={resetFilters} className="flex cursor-pointer items-center gap-1 text-xs text-muted-foreground hover:text-foreground"><RotateCcw className="size-3" /> Xóa lọc</button>
               </div>
               <div className="space-y-1.5">
-                <label htmlFor="open-play-sport" className="text-xs font-semibold text-foreground">Môn thể thao</label>
-                <select id="open-play-sport" value={sport} onChange={event => setSport(event.target.value)} className="h-9 w-full rounded-xl border border-border bg-background px-2 text-xs">
-                  <option value="all">Tất cả môn</option>
-                  {sports.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-                </select>
+                <label className="grid gap-1.5 text-xs font-semibold text-foreground">Môn thể thao
+                  <SearchableSelect ariaLabel="Môn thể thao" searchLabel="Tìm môn thể thao" value={sport}
+                    options={[{ value: 'all', label: 'Tất cả môn' }, ...sports.map(item => ({ value: String(item.id), label: item.name }))]}
+                    onChange={setSport} selectedLabel="Tất cả môn" placeholder="Tất cả môn"
+                    className="h-9 rounded-xl border-border bg-background px-2 text-xs" />
+                </label>
               </div>
-              <AddressFilters city={city} district={district} ward={ward} onCityChange={setCity} onDistrictChange={setDistrict} onWardChange={setWard} />
+              <AddressFilters city={city} ward={ward} onCityChange={setCity} onWardChange={setWard} />
               <div className="space-y-1.5">
                 <label htmlFor="open-play-date" className="text-xs font-semibold text-foreground">Ngày chơi</label>
                 <Input id="open-play-date" type="date" min={openPlayDate()} value={date} onChange={event => setDate(event.target.value)} className="rounded-xl border-border text-xs" />

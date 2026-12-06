@@ -1,4 +1,5 @@
 import axiosClient from '@/config/axiosClient';
+import { bookingAttendance } from '@/services/bookingAttendance';
 
 export async function listAdminBookings(params, signal) {
   const { venueId, today, ...dates } = params;
@@ -21,7 +22,10 @@ export async function createCustomerBooking(request) {
 }
 
 export function runBookingOperation(booking) {
-  const { type, courtId, sessionId } = booking.action;
+  const { type, courtId, sessionId, venueId, day } = booking.action;
+  if (venueId && day && sessionId && ['CHECK_IN', 'CHECK_OUT'].includes(type)) {
+    return bookingAttendance.record(venueId, { id: sessionId, bookingId: booking.id, day, action: type });
+  }
   const base = `/operations/courts/${courtId}`;
   if (type === 'CHECK_OUT') return axiosClient.post(`${base}/sessions/${sessionId}/finish`);
   const paths = { CHECK_IN: 'check-in', COMPLETE: 'complete-booking' };

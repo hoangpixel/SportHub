@@ -28,8 +28,8 @@ try {
     }});
     const shot=async name=>{const file=`real-${config.stage}-${theme}-${width}-${name}.png`;await page.screenshot({path:path.join(config.folder,file),fullPage:true});evidence.captures.push(file);};
     await page.goto('http://localhost:5191/login',{waitUntil:'networkidle'});
-    const form=page.locator('.auth-sign-in form');await form.getByPlaceholder('Email',{exact:true}).fill(config.username);await form.getByPlaceholder('Password',{exact:true}).fill(config.password);
-    await form.getByRole('button',{name:'Sign In',exact:true}).click();
+    const form=page.locator('.auth-sign-in form');await form.getByLabel('Tên đăng nhập hoặc email',{exact:true}).fill(config.username);await form.getByLabel('Mật khẩu',{exact:true}).fill(config.password);
+    await form.getByRole('button',{name:'Đăng nhập',exact:true}).click();
     await page.waitForURL(url=>url.pathname!='/login');evidence.checks.push(`${theme}/${width}: real form login`);
     await page.goto('http://localhost:5191/leaderboard',{waitUntil:'networkidle'});
     await page.getByRole('combobox',{name:/^Môn thể thao/}).click();

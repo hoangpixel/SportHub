@@ -161,7 +161,7 @@ export function UserLayout({ children }) {
             <span className="hidden min-[360px]:contents"><img src="/cr72.png" alt="SportHub" className="size-8 object-contain dark:hidden transition-transform group-hover:scale-105" />
             <img src="/cr7-dark.png" alt="SportHub" className="size-8 object-contain hidden dark:block transition-transform group-hover:scale-105" /></span>
             <span className="text-foreground tracking-tighter text-lg font-black">
-              SPORT<span className="text-primary font-black">HUB</span>
+              SPORT<span className="text-success font-black">HUB</span>
             </span>
           </Link>
 
@@ -201,14 +201,15 @@ export function UserLayout({ children }) {
               className="flex size-9 items-center justify-center rounded-full hover:bg-muted transition-colors cursor-pointer text-muted-foreground hover:text-foreground"
               aria-label={isDark ? 'Chế độ sáng' : 'Chế độ tối'}
             >
-              {isDark ? <Sun className="size-5 text-warning-text" /> : <Moon className="size-5" />}
+              {isDark ? <Sun className="size-5" /> : <Moon className="size-5" />}
             </button>
 
             {isAuthenticated ? (
               <div className="relative">
                 <button
                   onClick={() => setUserMenuOpen((v) => !v)}
-                  className="flex items-center gap-2 rounded-full p-1 hover:bg-muted transition-colors cursor-pointer border border-border/60"
+                  aria-expanded={userMenuOpen}
+                  className="flex items-center gap-2 rounded-full border border-border bg-card p-1 text-foreground transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring cursor-pointer"
                 >
                   <UserAvatar src={avatarUrl} name={currentDisplayName}
                     className="size-7 rounded-full object-cover border border-border text-xs" />
@@ -232,39 +233,39 @@ export function UserLayout({ children }) {
                         onClick={() => navigate('/profile')}
                         className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent cursor-pointer w-full text-left"
                       >
-                        <User className="size-4 text-primary" /> Hồ sơ cá nhân
+                        <User className="size-4 text-success" /> Hồ sơ cá nhân
                       </button>
 
                       <Link
                         to="/change-password"
                         className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent cursor-pointer"
                       >
-                        <KeyRound className="size-4 text-primary" /> Đổi mật khẩu
+                        <KeyRound className="size-4 text-success" /> Đổi mật khẩu
                       </Link>
 
                       <Link
                         to="/my-bookings"
                         className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent cursor-pointer"
                       >
-                        <CalendarDays className="size-4 text-primary" /> Lịch đặt của tôi
+                        <CalendarDays className="size-4 text-success" /> Lịch đặt của tôi
                       </Link>
 
                       <Link
                         to="/my-teams"
                         className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent cursor-pointer"
                       >
-                        <Users className="size-4 text-primary" /> Đội của tôi
+                        <Users className="size-4 text-success" /> Đội của tôi
                       </Link>
 
                       <div className="my-1 border-t border-border" />
 
-                      {canAccessSeasons && <Link to="/admin/rank-seasons" className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent text-primary"><Trophy className="size-4"/> Quản lý mùa xếp hạng</Link>}
+                      {canAccessSeasons && <Link to="/admin/rank-seasons" className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent"><Trophy className="size-4 text-success"/> Quản lý mùa xếp hạng</Link>}
                       {canAccessAdmin && (
                         <Link
                           to="/admin"
-                          className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent text-warning-text cursor-pointer"
+                          className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium hover:bg-accent cursor-pointer"
                         >
-                          <Shield className="size-4" /> Trang Quản trị (Admin)
+                          <Shield className="size-4 text-success" /> Trang Quản trị (Admin)
                         </Link>
                       )}
 
@@ -323,7 +324,7 @@ export function UserLayout({ children }) {
                       className={cn(
                         'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold transition-colors',
                         active
-                          ? 'bg-primary/10 text-primary'
+                          ? 'bg-accent text-accent-foreground'
                           : 'text-muted-foreground hover:bg-muted hover:text-foreground'
                       )}
                     >
@@ -334,14 +335,14 @@ export function UserLayout({ children }) {
                 })}
               </nav>
             </div>
-            {canAccessSeasons && <Link to="/admin/rank-seasons" className="flex items-center gap-2 border-t pt-4 text-sm font-semibold text-primary"><Trophy className="size-4"/> Quản lý mùa xếp hạng</Link>}
+            {canAccessSeasons && <Link to="/admin/rank-seasons" className="flex items-center gap-2 border-t pt-4 text-sm font-semibold text-foreground"><Trophy className="size-4 text-success"/> Quản lý mùa xếp hạng</Link>}
             {canAccessAdmin && (
               <div className="border-t pt-4">
                 <Link
                   to="/admin"
-                  className="flex items-center gap-2 text-xs font-semibold text-warning-text mb-2"
+                  className="flex items-center gap-2 text-xs font-semibold text-foreground mb-2"
                 >
-                  <Shield className="size-4" /> Chuyển sang Admin Portal
+                  <Shield className="size-4 text-success" /> Chuyển sang Admin Portal
                 </Link>
               </div>
             )}

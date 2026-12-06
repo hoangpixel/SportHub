@@ -73,7 +73,7 @@ export const getManagedCourt = async (id) => {
   if (!court) throw new Error('Không tìm thấy sân thuộc quyền quản lý.');
   return court;
 };
-export const deactivateVenue = (id) => axiosClient.put(`/owner/venues/${id}/status`, null, { params: { isActive: false } });
+export const deleteVenue = (id) => axiosClient.delete(`/owner/venues/${id}`);
 export const deactivateCourt = (id) => axiosClient.put(`/owner/courts/${id}/status`, null, { params: { isActive: false } });
 export const deleteCourt = (id) => axiosClient.delete(`/owner/courts/${id}`);
 export const getCourt = async (id) => (await axiosClient.get(`/courts/${id}`)).data;
@@ -153,12 +153,14 @@ export const scheduleMatch = async (id, data) => (await axiosClient.put(`/matche
 export const recordMatchResult = async (id, data) => (await axiosClient.post(`/matches/${id}/result`, data, {timeout:30000})).data;
 export const getMatchStartRoster = async id => (await axiosClient.get(`/matches/${id}/start-roster`, {timeout:30000})).data;
 export const startMatch = async (id, data) => (await axiosClient.post(`/matches/${id}/start`, data, {timeout:30000})).data;
+export const confirmMatchSportsmanship = async (id, data) => (await axiosClient.put(`/matches/${id}/sportsmanship`, data, {timeout:30000})).data;
 export const getTournamentRegistrations = async id => (await axiosClient.get(`/tournaments/${id}/registrations`, {timeout:30000})).data;
 export const getTournamentRegistration = async (id, registration) => (await axiosClient.get(`/tournaments/${id}/registrations/${registration}`, {timeout:30000})).data;
 export const registerTournamentTeam = async (id, data) => (await axiosClient.post(`/tournaments/${id}/registrations`, data, {timeout:30000})).data;
 export const nominateTournamentRoster = async (id, registration, data) => (await axiosClient.put(`/tournaments/${id}/registrations/${registration}/roster`, data, {timeout:30000})).data;
 export const reviewTournamentRegistration = async (id, registration, approve) => (await axiosClient.post(`/tournaments/${id}/registrations/${registration}/review`, {approve}, {timeout:30000})).data;
 export const setTournamentStatus = async (id, status, reason) => (await axiosClient.post(`/tournaments/${id}/status`, {status, reason}, {timeout:30000})).data;
+export const extendTournament = async (id, endDate) => (await axiosClient.post(`/tournaments/${id}/extend`, {endDate}, {timeout:30000})).data;
 
 export function getDefaultSportImage(text = '', sportId = null) {
   const s = String(text || '').toLowerCase();

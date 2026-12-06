@@ -232,7 +232,7 @@ export default function UserProfilePage() {
                             </span>
                           )}
                         <div className="my-1 min-w-0 space-y-1"><PrivateTextPreview value={`@${profile.username}`} label="Tên đăng nhập"/><PrivateTextPreview value={profile.email} label="Email"/></div>
-                        <span className="inline-block rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-bold text-primary">
+                        <span className="inline-block rounded-full bg-accent px-2.5 py-0.5 text-[11px] font-bold text-primary">
                           {roleDisplay}
                         </span>
                       </div>
@@ -248,7 +248,7 @@ export default function UserProfilePage() {
                             id="profile-username"
                             value={profile.username}
                             disabled
-                            className="bg-muted text-sm cursor-not-allowed opacity-75"
+                            className="bg-muted text-sm"
                           />
                         </div>
 
@@ -259,7 +259,7 @@ export default function UserProfilePage() {
                             type="email"
                             value={profile.email}
                             disabled
-                            className="bg-muted text-sm cursor-not-allowed opacity-75"
+                            className="bg-muted text-sm"
                           />
                         </div>
 

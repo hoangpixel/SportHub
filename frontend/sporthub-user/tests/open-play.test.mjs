@@ -21,6 +21,10 @@ function openPlayPage({ listSessions, getSession, joinSession = async () => {}, 
       ]),
     ),
     '@/components/shared/AddressFilters': { __esModule: true, default: () => null },
+    '@/components/shared/SearchableSelect': {
+      __esModule: true,
+      default: ({ ariaLabel, selectedLabel, value }) => element('button', { 'aria-label': ariaLabel }, selectedLabel ?? value),
+    },
     '@/services/venueService': {
       apiError: error => error.message,
       formatVND: value => `${value} VND`,
@@ -76,6 +80,46 @@ function session(overrides = {}) {
 }
 
 const pageResult = items => ({ items, page: 1, totalPages: 1 });
+
+test('home Open Play preview shows only API sessions and their actual details', async () => {
+  const reads = [];
+  const venueService = {
+    apiError: error => error.message,
+    formatVND: value => value + ' VND',
+    getDefaultSportImage: () => '/sport.png',
+  };
+  const remote = loadComponent('components/shared/venue-api.jsx', {
+    '@/components/ui/input': { Input: wrapper }, '@/components/ui/button': { Button: wrapper },
+    '@/services/venueService': venueService,
+  });
+  const { OpenPlayMarquee } = loadComponent('user/components/OpenPlayMarquee.jsx', {
+    'react-router-dom': { Link: wrapper },
+    'lucide-react': icons,
+    '@/components/shared/venue-api': remote,
+    '@/components/ui/dialog': { Dialog: wrapper, DialogContent: wrapper, DialogHeader: wrapper, DialogTitle: wrapper },
+    '@/services/openPlayService': { listOpenPlaySessions: async query => {
+      reads.push(query);
+      return pageResult([session()]);
+    } },
+    '@/services/venueService': venueService,
+    './ReviewMarquee': { ReviewMarquee: wrapper },
+  });
+  const view = await render(OpenPlayMarquee);
+  try {
+    assert.deepEqual(reads, [{ page: 1, pageSize: 6, onlyAvailable: true }]);
+    assert.match(view.container.textContent, /Khám phá kèo Open Play/);
+    assert.match(view.container.textContent, /Xem tất cả kèo/);
+    const card = view.container.querySelector('button');
+    assert.match(card.textContent, /Buổi cầu lông cuối tuần/);
+    assert.match(card.textContent, /Còn 3 chỗ/);
+    assert.match(card.textContent, /Mọi trình độ/);
+    assert.match(card.textContent, /Xem kèo/);
+    assert.equal(card.querySelector('img').getAttribute('src'), '/sport.png');
+    await view.event(card, 'click');
+    assert.match(view.container.textContent, /Mô tả buổi chơi/);
+    assert.match(view.container.textContent, /Đã đăng ký 1\/4 người/);
+  } finally { await view.cleanup(); }
+});
 
 test('Open Play list shows loading, then its empty state', async () => {
   let resolveList;

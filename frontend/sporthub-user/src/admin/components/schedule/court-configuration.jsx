@@ -421,12 +421,15 @@ function ConfigurationForm({ courtId, data: [savedSchedule, savedPrices, initial
                           <td className="py-3 px-4">
                             <Input
                               type="time"
-                              value={row.closeTime}
+                              value={row.closeTime === '24:00' ? '00:00' : row.closeTime}
                               disabled={row.isClosed}
                               required
                               className="h-9 w-36 font-mono text-xs bg-background disabled:opacity-50"
-                              onChange={event => changeSchedule(index, 'closeTime', event.target.value)}
+                              onChange={event => changeSchedule(index, 'closeTime', event.target.value === '00:00' ? '24:00' : event.target.value)}
                             />
+                            {row.closeTime === '24:00' && (
+                              <p className="mt-1 text-[10px] text-muted-foreground">00:00 ngày hôm sau (24:00)</p>
+                            )}
                           </td>
                         </tr>
                       );

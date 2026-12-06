@@ -140,6 +140,24 @@ public sealed class TournamentEngineTests
         Assert.Equal(new[] { 2, 3, 1 }, standings.Select(row => row.Team.Id));
     }
 
+    [Fact]
+    public void AdditionalSportsmanshipPenaltiesReduceFairPlayAndAffectStandings()
+    {
+        var group = Assert.Single(TournamentEngine.Create(Teams(3)).Groups);
+        var scores = group.Matches.ToDictionary(match => match.Id, match => new MatchScore(0, 0,
+            HomeCards: match.HomeTeamId == 1 ? new Cards(Yellow: 1) : null,
+            AwayCards: match.AwayTeamId == 1 ? new Cards(Yellow: 1) : null,
+            HomeSportsmanshipPenalty: match.HomeTeamId == 2 ? 3 : 0,
+            AwaySportsmanshipPenalty: match.AwayTeamId == 2 ? 3 : 0));
+
+        var standings = StandingsCalculator.Rank(group, scores);
+
+        Assert.Equal(-2, standings.Single(row => row.Team.Id == 1).FairPlay);
+        Assert.Equal(-6, standings.Single(row => row.Team.Id == 2).FairPlay);
+        Assert.Equal(0, standings.Single(row => row.Team.Id == 3).FairPlay);
+        Assert.Equal(new[] { 3, 1, 2 }, standings.Select(row => row.Team.Id));
+    }
+
     private static Team[] Teams(int count) => Enumerable.Range(1, count).Select(id => new Team(id, id, id)).ToArray();
 
     private static IReadOnlyList<BracketNode> Advance(TournamentPlan plan)

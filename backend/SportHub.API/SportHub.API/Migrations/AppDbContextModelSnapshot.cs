@@ -158,6 +158,47 @@ namespace SportHub.API.Migrations
                     b.ToTable("Bookings");
                 });
 
+            modelBuilder.Entity("SportHub.API.Entities.BookingAttendance", b =>
+                {
+                    b.Property<int>("BookingDetailId")
+                        .HasColumnType("int")
+                        .HasColumnName("booking_detail_id");
+
+                    b.Property<DateTime?>("CheckedInAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("checked_in_at");
+
+                    b.Property<int?>("CheckedInBy")
+                        .HasColumnType("int")
+                        .HasColumnName("checked_in_by");
+
+                    b.Property<DateTime?>("CheckedOutAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("checked_out_at");
+
+                    b.Property<int?>("CheckedOutBy")
+                        .HasColumnType("int")
+                        .HasColumnName("checked_out_by");
+
+                    b.Property<DateTime?>("NoShowAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("no_show_at");
+
+                    b.Property<int?>("NoShowBy")
+                        .HasColumnType("int")
+                        .HasColumnName("no_show_by");
+
+                    b.HasKey("BookingDetailId");
+
+                    b.HasIndex("CheckedInBy");
+
+                    b.HasIndex("CheckedOutBy");
+
+                    b.HasIndex("NoShowBy");
+
+                    b.ToTable("booking_attendance");
+                });
+
             modelBuilder.Entity("SportHub.API.Entities.BookingDetail", b =>
                 {
                     b.Property<int>("Id")
@@ -607,6 +648,38 @@ namespace SportHub.API.Migrations
                     b.HasIndex("CourtId");
 
                     b.ToTable("court_use_sessions");
+                });
+
+            modelBuilder.Entity("SportHub.API.Entities.MatchSportsmanshipConfirmation", b =>
+                {
+                    b.Property<int>("MatchId")
+                        .HasColumnType("int")
+                        .HasColumnName("match_id");
+
+                    b.Property<DateTime>("ConfirmedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("confirmed_at");
+
+                    b.Property<int>("ConfirmedBy")
+                        .HasColumnType("int")
+                        .HasColumnName("confirmed_by");
+
+                    b.Property<int>("Team1Penalty")
+                        .HasColumnType("int")
+                        .HasColumnName("team1_penalty");
+
+                    b.Property<int>("Team2Penalty")
+                        .HasColumnType("int")
+                        .HasColumnName("team2_penalty");
+
+                    b.HasKey("MatchId");
+
+                    b.HasIndex("ConfirmedBy");
+
+                    b.ToTable("match_sportsmanship", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_match_sportsmanship_penalties", "`team1_penalty` >= 0 AND `team2_penalty` >= 0");
+                        });
                 });
 
             modelBuilder.Entity("SportHub.API.Entities.Message", b =>
@@ -2271,6 +2344,30 @@ namespace SportHub.API.Migrations
                     b.Navigation("Voucher");
                 });
 
+            modelBuilder.Entity("SportHub.API.Entities.BookingAttendance", b =>
+                {
+                    b.HasOne("SportHub.API.Entities.BookingDetail", null)
+                        .WithOne()
+                        .HasForeignKey("SportHub.API.Entities.BookingAttendance", "BookingDetailId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SportHub.API.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("CheckedInBy")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SportHub.API.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("CheckedOutBy")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SportHub.API.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("NoShowBy")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("SportHub.API.Entities.BookingDetail", b =>
                 {
                     b.HasOne("SportHub.API.Entities.Booking", "Booking")
@@ -2412,6 +2509,15 @@ namespace SportHub.API.Migrations
                         .IsRequired();
 
                     b.Navigation("Court");
+                });
+
+            modelBuilder.Entity("SportHub.API.Entities.MatchSportsmanshipConfirmation", b =>
+                {
+                    b.HasOne("SportHub.API.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("ConfirmedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("SportHub.API.Entities.Message", b =>

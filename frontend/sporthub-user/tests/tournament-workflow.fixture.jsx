@@ -13,7 +13,7 @@ if(registration){
   localStorage.setItem('accessToken','eyJhbGciOiJub25lIn0.'+claims+'.fixture');
 }
 const fixture=window.fixture={requests:[],unknown:[],failStart:false,denied:false,
-  match:{matchId:301,tournamentId:7,team1Id:10,team2Id:20,status:'SCHEDULED',tournamentStatus:'ONGOING',ranked:true,bracketType:'SINGLE_ELIMINATION',selectedUserIds:[],players:[{userId:1,tournamentTeamId:10,eligible:true},{userId:2,tournamentTeamId:20,eligible:true},{userId:3,tournamentTeamId:20,eligible:false}]},
+  match:{matchId:301,tournamentId:7,team1Id:10,team2Id:20,status:'SCHEDULED',tournamentStatus:'ONGOING',ranked:true,bracketType:'ROUND_ROBIN',groupName:'A',selectedUserIds:[],players:[{userId:1,tournamentTeamId:10,eligible:true,displayName:'Cầu thủ Một'},{userId:2,tournamentTeamId:20,eligible:true,displayName:'Cầu thủ Hai'},{userId:3,tournamentTeamId:20,eligible:false,displayName:'Cầu thủ Ba'}]},
   tournament:{id:7,status:'REGISTRATION_OPEN',registrationStart:'2000-01-01',registrationEnd:'2100-01-01',maxTeams:8,registeredTeamsCount:0,approvedTeamsCount:0},registrations:[]};
 client.defaults.adapter=async config=>{
   const body=typeof config.data==='string'?JSON.parse(config.data):config.data;
@@ -24,6 +24,8 @@ client.defaults.adapter=async config=>{
   else if(config.url==='/matches/301/start'){
     if(fixture.failStart){fixture.match.players[0].eligible=false;fail(409);}
     await new Promise(r=>setTimeout(r,250));fixture.match.status='IN_PROGRESS';fixture.match.selectedUserIds=body.userIds;data={success:true,code:'Started'};
+  }else if(config.url==='/matches/301/sportsmanship'){
+    fixture.match.sportsmanshipTeam1Penalty=body.team1Penalty;fixture.match.sportsmanshipTeam2Penalty=body.team2Penalty;fixture.match.sportsmanshipConfirmedAt=new Date().toISOString();data={matchId:301,...body,status:'Confirmed'};
   }else if(config.url==='/matches/301/result'){
     fixture.match.status='COMPLETED';fixture.match.kind=body.kind==='NORMAL'?(body.team1Score===body.team2Score?'DRAW_WITH_TIEBREAK':'NORMAL_WIN_LOSS'):body.kind;
     fixture.match.score1=body.team1Score??null;fixture.match.score2=body.team2Score??null;fixture.match.winner=body.tieBreakWinnerTeamId||(body.forfeitingTeamId===10?20:10);data={message:'MOCK ONLY'};

@@ -37,6 +37,11 @@ public sealed class TournamentRegistrationController(TournamentRegistrationServi
     public async Task<IActionResult> ChangeStatus(int id, TournamentStatusRequest request, CancellationToken token) =>
         Ok(await tournaments.SetStatusAsync(id, request.Status, Actor, token, request.Reason));
 
+    [Authorize(Policy = Permissions.ManageTournaments)]
+    [HttpPost("{id:int}/extend")]
+    public async Task<IActionResult> Extend(int id, ExtendTournamentRequest request, CancellationToken token) =>
+        Ok(await tournaments.ExtendAsync(id, request.EndDate, Actor, token));
+
     [Authorize(Policy = TournamentRegistrationService.RegistrationPolicy)]
     [HttpPost("{id:int}/registrations")]
     public async Task<IActionResult> Register(int id, TournamentRegistrationRequest request, CancellationToken token) =>

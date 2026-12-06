@@ -107,4 +107,28 @@ public class TournamentBracketController(TournamentBracketStore store) : Control
         if (result.Code == "Forbidden") return Forbid();
         return result.Success ? Ok(result) : Conflict(result);
     }
+
+    /// <summary>Confirms and saves the additional Fair Play penalties for a live group-stage match.</summary>
+    [Authorize(Policy = Permissions.ManageMatches)]
+    [HttpPut("matches/{id:int}/sportsmanship")]
+    [ProducesResponseType(typeof(MatchSportsmanshipConfirmationResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> ConfirmSportsmanship(int id, [FromBody] MatchSportsmanshipRequest request,
+        CancellationToken token)
+    {
+        var result = await store.ConfirmSportsmanshipAsync(id, request.Team1Penalty, request.Team2Penalty,
+            GetCurrentUserId(), token);
+        if (!result.Success)
+        {
+            if (result.Code == "Forbidden") return Forbid();
+            if (result.Code == "MatchNotFound") return NotFound(new { message = "Không tìm thấy trận đấu." });
+            return Conflict(new { message = result.Code });
+        }
+
+        return Ok(new MatchSportsmanshipConfirmationResponse(id, request.Team1Penalty, request.Team2Penalty,
+            result.Code));
+    }
 }

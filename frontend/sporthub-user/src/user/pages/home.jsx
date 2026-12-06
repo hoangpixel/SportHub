@@ -26,12 +26,14 @@ import {
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { sports, tournaments } from '@/services/mock-data';
-import { apiError, getVenues, getDefaultVenueImage, getVenueActiveFacilityNames } from '@/services/venueService';
+import { RemoteState, useRemote } from '@/components/shared/venue-api';
+import SearchableSelect from '@/components/shared/SearchableSelect';
+import { formatTournamentFee, registrationIsOpen, tournamentStates } from '@/services/tournament-workflow';
+import { apiError, getVenues, getSports, getTournaments, getDefaultSportImage, getDefaultVenueImage, getVenueActiveFacilityNames } from '@/services/venueService';
 import { cn } from '@/services/utils';
 import { venueReferencePrices } from '@/services/venue-reference-price.mjs';
 import { getLatestPublicReviews } from '@/services/reviewService';
+import { VenueRating } from '@/components/shared/venue-rating';
 import AddressFilters from '@/components/shared/AddressFilters';
 import {
   ScrollReveal,
@@ -52,6 +54,11 @@ const heroBanners = [
   '/images/hero-banners/banner-5.jpg',
 ];
 
+const tournamentDateRange = (start, end) => {
+  const format = value => value ? new Date(value).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
+  return [format(start), format(end)].filter(Boolean).join(' – ') || 'Chưa cập nhật lịch';
+};
+
 export default function UserHomePage() {
   const navigate = useNavigate();
   const [currentBannerIndex, setCurrentBannerIndex] = useState(0);
@@ -64,8 +71,7 @@ export default function UserHomePage() {
   }, []);
 
   const [selectedSport, setSelectedSport] = useState('all');
-  const [selectedCity, setSelectedCity] = useState('TP. Hồ Chí Minh');
-  const [selectedDistrict, setSelectedDistrict] = useState('all');
+  const [selectedCity, setSelectedCity] = useState('all');
   const [selectedWard, setSelectedWard] = useState('all');
   const [selectedDate, setSelectedDate] = useState('');
   const [activeCategory, setActiveCategory] = useState('all');
@@ -74,14 +80,30 @@ export default function UserHomePage() {
   const [realVenues, setRealVenues] = useState([]);
   const [venueLoading, setVenueLoading] = useState(true);
   const [venueError, setVenueError] = useState('');
-  const [reviewState, setReviewState] = useState({ status: 'loading', items: [] });
+  const reviews = useRemote(async () => {
+    const items = await getLatestPublicReviews(10);
+    if (!Array.isArray(items)) throw new Error('Dữ liệu đánh giá không hợp lệ.');
+    return items;
+  });
+  const sportsResource = useRemote(async () => {
+    const items = await getSports();
+    if (!Array.isArray(items)) throw new Error('Dữ liệu môn thể thao không hợp lệ.');
+    return items.filter(item => item.status === 'ACTIVE');
+  });
+  const tournaments = useRemote(async () => {
+    const items = await getTournaments();
+    if (!Array.isArray(items)) throw new Error('Dữ liệu giải đấu không hợp lệ.');
+    return items.filter(item => item.status !== 'DRAFT');
+  });
+  const sports = sportsResource.data ?? [];
+  const realTournaments = tournaments.data ?? [];
+  const [featuredTournamentIndex, setFeaturedTournamentIndex] = useState(0);
 
   useEffect(() => {
-    let active = true;
-    getLatestPublicReviews(10).then(items => { if (active) setReviewState({ status: 'success', items }); })
-      .catch(() => { if (active) setReviewState({ status: 'error', items: [] }); });
-    return () => { active = false; };
-  }, []);
+    if (realTournaments.length < 2) return undefined;
+    const timer = setInterval(() => setFeaturedTournamentIndex(index => (index + 1) % realTournaments.length), 5000);
+    return () => clearInterval(timer);
+  }, [realTournaments.length]);
 
   useEffect(() => {
     let active = true;
@@ -111,99 +133,28 @@ export default function UserHomePage() {
   }, []);
 
   const featuredVenues = realVenues.slice(0, 3);
-  const featuredTournament = tournaments[0] || null;
+  const featuredTournament = realTournaments[featuredTournamentIndex % realTournaments.length] ?? null;
 
-  const handleSearch = (overrideSport = null, overrideDistrict = null) => {
-    const sportToUse = overrideSport || selectedSport;
-    const districtToUse = overrideDistrict || selectedDistrict;
-    const params = new URLSearchParams({ sport: sportToUse });
+  const venueSearchUrl = (sport = selectedSport) => {
+    const params = new URLSearchParams({ sport });
     if (selectedCity !== 'all') params.set('city', selectedCity);
-    if (districtToUse !== 'all') params.set('district', districtToUse);
     if (selectedWard !== 'all') params.set('ward', selectedWard);
     if (selectedDate) params.set('date', selectedDate);
-    navigate('/venues?' + params.toString());
+    return '/venues?' + params.toString();
   };
+  const handleSearch = () => navigate(venueSearchUrl());
 
   const handleSportCategoryClick = (sportCode) => {
     setActiveCategory(sportCode);
     setSelectedSport(sportCode);
   };
 
-  // Danh sách môn thể thao nổi bật với 5 ảnh thật từ folder logo_sport
-  const sportHighlights = [
-    {
-      code: 'badminton',
-      name: 'Cầu lông',
-      icon: '🏸',
-      count: 'Khám phá sân',
-      image: '/images/logo_sport/badminton.jpg',
-      desc: 'Mặt thảm PVC tiêu chuẩn BWF, đèn chống lóa, trần cao thoáng mát.',
-    },
-    {
-      code: 'football',
-      name: 'Bóng đá',
-      icon: '⚽',
-      count: 'Khám phá sân',
-      image: '/images/logo_sport/football.jpg',
-      desc: 'Sân cỏ nhân tạo 5 - 7 người, hệ thống thoát nước chuẩn, có áo pitch.',
-    },
-    {
-      code: 'pickleball',
-      name: 'Pickleball',
-      icon: '🏓',
-      count: 'Khám phá sân',
-      image: '/images/logo_sport/pickleball.jpg',
-      desc: 'Bộ môn thể thao bùng nổ, mặt sân Acrylic cao cấp, có vợt & bóng sẵn.',
-    },
-    {
-      code: 'tennis',
-      name: 'Tennis',
-      icon: '🎾',
-      count: 'Khám phá sân',
-      image: '/images/logo_sport/tennis.jpg',
-      desc: 'Sân cứng Hard Court tiêu chuẩn, dàn đèn đêm thi đấu, có nhặt bóng.',
-    },
-    {
-      code: 'basketball',
-      name: 'Bóng rổ',
-      icon: '🏀',
-      count: 'Khám phá sân',
-      image: '/images/logo_sport/basketball.jpg',
-      desc: 'Sân trong nhà sàn gỗ & ngoài trời, bảng rổ kính lực tiêu chuẩn FIBA.',
-    },
-  ];
-
-  // Thống kê nền tảng ấn tượng
   const platformStats = [
-    {
-      to: 350,
-      suffix: '+',
-      label: 'Cụm sân đối tác',
-      desc: 'Cầu lông, Pickleball, Đá bóng & Tennis',
-      icon: MapPin,
-    },
-    {
-      to: 25000,
-      suffix: '+',
-      label: 'Lượt đặt thành công',
-      desc: 'Người chơi đặt sân hàng tháng',
-      icon: Activity,
-    },
-    {
-      to: 98.5,
-      decimals: 1,
-      suffix: '%',
-      label: 'Đánh giá hài lòng',
-      desc: 'Từ hơn 12.000 hội viên hoạt động',
-      icon: Star,
-    },
-    {
-      to: 100,
-      suffix: '%',
-      label: 'Giữ chỗ tức thì',
-      desc: 'Không trùng lịch, cập nhật theo thời gian thực',
-      icon: ShieldCheck,
-    },
+    { to: venueLoading || venueError ? null : realVenues.length, label: 'Cơ sở đang hoạt động', icon: MapPin },
+    { to: venueLoading || venueError || !realVenues.every(venue => Number.isInteger(venue.totalCourts))
+      ? null : realVenues.reduce((total, venue) => total + venue.totalCourts, 0), label: 'Sân tại các cơ sở', icon: Activity },
+    { to: sportsResource.data?.length, label: 'Môn thể thao', icon: Layers },
+    { to: tournaments.data?.length, label: 'Giải đấu công khai', icon: Trophy },
   ];
 
   // Quy trình 3 bước đặt sân & thi đấu
@@ -217,7 +168,7 @@ export default function UserHomePage() {
     {
       step: '02',
       title: 'Giữ chỗ & thanh toán nhanh',
-      desc: 'Thanh toán bảo mật tiện lợi qua VietQR, nhận xác nhận giữ sân tức thì trong 30 giây.',
+      desc: 'Thanh toán bảo mật tiện lợi qua VietQR, theo dõi xác nhận trong lịch đặt.',
       icon: CreditCard,
     },
     {
@@ -232,8 +183,8 @@ export default function UserHomePage() {
   const coreBenefits = [
     {
       icon: Clock,
-      title: 'Lịch trống chuẩn xác 100%',
-      desc: 'Xem trực tiếp khung giờ trống theo thời gian thực từ phần mềm quản lý của chủ sân. Đặt là có sân, không bao giờ bị trùng giờ hay quên lịch.',
+      title: 'Xem khung giờ còn trống',
+      desc: 'Xem trực tiếp khung giờ trống theo thời gian thực từ phần mềm quản lý của chủ sân. ',
     },
     {
       icon: Users,
@@ -242,8 +193,8 @@ export default function UserHomePage() {
     },
     {
       icon: ShieldCheck,
-      title: 'Hủy & Dời lịch linh hoạt',
-      desc: 'Kế hoạch thay đổi đột xuất? Bạn có thể dời lịch hoặc hủy trước 4-6 tiếng hoàn toàn miễn phí, nhận lại tiền cọc ngay trong ứng dụng.',
+      title: 'Kiểm tra điều kiện hủy lịch',
+      desc: 'Kế hoạch thay đổi đột xuất? Xem điều kiện hủy và mức hoàn dự kiến trong chi tiết lượt đặt.',
     },
     {
       icon: Trophy,
@@ -252,49 +203,20 @@ export default function UserHomePage() {
     },
   ];
 
-  // Đánh giá chân thực từ cộng đồng người chơi
-  const userTestimonials = [
-    {
-      name: 'Trần Minh Quân',
-      role: 'Chơi cầu lông 3 buổi/tuần tại Tân Bình',
-      avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-      sport: 'Cầu lông',
-      rating: 5,
-      content:
-        'Nhóm mình cố định thứ 3 - 5 - 7. Từ ngày book qua SportHub không còn cảnh nhắn tin gọi điện hỏi chủ sân lúc 5h chiều nữa. Xem slot trống bấm 1 cái là có mã check-in.',
-    },
-    {
-      name: 'Lê Hoàng Yến',
-      role: 'Người chơi Pickleball Quận 7',
-      avatar: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&auto=format&fit=crop&q=80',
-      sport: 'Pickleball',
-      rating: 5,
-      content:
-        'Sân mới, hình ảnh thực tế và giá tiền hiển thị rõ ràng từng giờ. Thích nhất là tính năng Open Play, cuối tuần rảnh lên tìm kèo đánh đôi là có bạn chơi ngay trong 10 phút.',
-    },
-    {
-      name: 'Nguyễn Thành Nam',
-      role: 'Đội trưởng FC Sài Gòn Night',
-      avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
-      sport: 'Bóng đá',
-      rating: 5,
-      content:
-        'Đá bóng khuya sau giờ làm ở công ty rất tiện. Quét mã VietQR chuyển khoản là xong, chủ sân tự nhận thông báo trên máy tính quầy lễ tân không cần đối soát phức tạp.',
-    },
-  ];
-
-  const displayedReviews = reviewState.status !== 'success' ? [] : reviewState.items.length
-    ? reviewState.items.map(review => ({ id: review.id, name: review.author || 'Người chơi SportHub',
-      avatar: review.avatarUrl || '/placeholder-user.jpg', rating: review.rating,
-      content: review.comment?.trim() || 'Người chơi chưa để lại nhận xét.',
-      role: [review.courtName, review.venueName].filter(Boolean).join(' · ') }))
-    : userTestimonials.map(review => ({ ...review, illustrative: true }));
+  const displayedReviews = (reviews.data ?? []).map(review => ({
+    id: review.id,
+    name: review.author || 'Người chơi SportHub',
+    avatar: review.avatarUrl || '/placeholder-user.jpg',
+    rating: review.rating,
+    content: review.comment?.trim() || 'Người chơi chưa để lại nhận xét.',
+    role: [review.courtName, review.venueName].filter(Boolean).join(' · '),
+  }));
 
   // Các câu hỏi người chơi thực tế quan tâm
   const faqs = [
     {
       q: 'Nếu trời mưa đối với sân ngoài trời thì được xử lý ra sao?',
-      a: 'Đối với các sân ngoài trời (bóng đá, tennis, pickleball ngoài trời), nếu thời tiết mưa to không thể thi đấu, bạn sẽ được chủ sân xác nhận dời lịch sang buổi khác hoặc hoàn trả 100% tiền cọc về tài khoản.',
+      a: 'Đối với các sân ngoài trời (bóng đá, tennis, pickleball ngoài trời), nếu thời tiết mưa to không thể thi đấu, hãy liên hệ cơ sở để được hướng dẫn. Bạn có thể kiểm tra điều kiện hủy và mức hoàn trong chi tiết lượt đặt.',
     },
     {
       q: 'Tôi muốn đặt lịch cố định hàng tuần (lịch cứng) được không?',
@@ -365,7 +287,7 @@ export default function UserHomePage() {
             <ScrollReveal animation="fade-down" delay={60} duration={600}>
               <div className="inline-flex items-center gap-2 rounded-full bg-muted/80 border border-border px-3 py-1 text-muted-foreground text-xs font-semibold shadow-2xs">
                 <span className="size-2 rounded-full bg-emerald-500 animate-pulse" />
-                TP. Hồ Chí Minh & Hà Nội · Hơn 350+ sân hoạt động
+                Tìm sân thể thao và đặt lịch trực tuyến
               </div>
             </ScrollReveal>
 
@@ -378,7 +300,7 @@ export default function UserHomePage() {
 
             <ScrollReveal animation="fade-up" delay={220} duration={650}>
               <p className="text-xs sm:text-base text-muted-foreground max-w-xl leading-relaxed">
-                Xem trực tiếp lịch trống theo thời gian thực tại hơn 350 cụm sân cầu lông, bóng đá, pickleball, tennis. Đặt trực tuyến, không lo bị trùng giờ hay chủ sân quên ghi sổ.
+                Tìm sân theo môn thể thao và khu vực, xem khung giờ còn trống rồi đặt lịch trực tuyến.
               </p>
             </ScrollReveal>
 
@@ -389,35 +311,27 @@ export default function UserHomePage() {
                   <label id="home-sport-label" className="text-[11px] leading-4 font-bold text-foreground uppercase tracking-wider block">
                     Môn thể thao
                   </label>
-                  <Select value={selectedSport} onValueChange={setSelectedSport}>
-                    <SelectTrigger aria-labelledby="home-sport-label" className="bg-background text-xs font-medium h-10 rounded-xl border-border">
-                      <SelectValue>
-                        {selectedSport === 'all'
-                          ? 'Tất cả môn'
-                          : `${sports.find((s) => s.code === selectedSport)?.icon || ''} ${
-                              sports.find((s) => s.code === selectedSport)?.name
-                            }`}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent className="rounded-xl border-border">
-                      <SelectItem value="all">Tất cả môn</SelectItem>
-                      {sports.map((sport) => (
-                        <SelectItem key={sport.id} value={sport.code}>
-                          {sport.icon} {sport.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <SearchableSelect
+                    ariaLabel="Môn thể thao"
+                    searchLabel="Tìm môn thể thao"
+                    value={selectedSport}
+                    options={[
+                      { value: 'all', label: 'Tất cả môn' },
+                      ...sports.map(sport => ({ value: String(sport.id), label: sport.name })),
+                    ]}
+                    onChange={setSelectedSport}
+                    selectedLabel={selectedSport === 'all' ? 'Tất cả môn' : undefined}
+                    placeholder="Tất cả môn"
+                    className="h-10 rounded-xl border-border text-xs font-medium"
+                  />
                 </div>
 
                 <AddressFilters
                   controlClassName="bg-background text-xs font-medium h-10 rounded-xl border-border"
                   labelClassName="text-[11px] leading-4 font-bold text-foreground uppercase tracking-wider block"
                   city={selectedCity}
-                  district={selectedDistrict}
                   ward={selectedWard}
                   onCityChange={setSelectedCity}
-                  onDistrictChange={setSelectedDistrict}
                   onWardChange={setSelectedWard}
                 />
 
@@ -443,7 +357,7 @@ export default function UserHomePage() {
 
                 <div className="sm:col-span-2 lg:col-span-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground pt-2 border-t border-border">
                   <span className="flex items-center gap-1.5">
-                    <CheckCircle2 className="size-3.5 text-primary shrink-0" /> Giữ chỗ tức thì 100%
+                    <CheckCircle2 className="size-3.5 text-primary shrink-0" /> Đặt sân trực tuyến
                   </span>
                   <span className="flex items-center gap-1.5">
                     <ShieldCheck className="size-3.5 text-foreground shrink-0" /> Bảng giá niêm yết minh bạch
@@ -474,15 +388,15 @@ export default function UserHomePage() {
                   <button
                     key={sport.id}
                     type="button"
-                    onClick={() => handleSportCategoryClick(sport.code)}
+                    onClick={() => handleSportCategoryClick(String(sport.id))}
                     className={cn(
                       'flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer hover:scale-105 active:scale-95',
-                      activeCategory === sport.code
+                      activeCategory === String(sport.id)
                         ? 'bg-foreground text-background shadow-xs'
                         : 'bg-card hover:bg-muted text-foreground border border-border'
                     )}
                   >
-                    <span>{sport.icon}</span> {sport.name}
+                    {sport.name}
                   </button>
                 ))}
               </div>
@@ -510,21 +424,12 @@ export default function UserHomePage() {
                       <Icon className="size-4 text-foreground" />
                     </div>
                     <span className="text-2xl sm:text-3xl font-black font-mono tracking-tight text-foreground">
-                      <AnimatedCounter
-                        to={stat.to}
-                        suffix={stat.suffix}
-                        decimals={stat.decimals || 0}
-                        duration={1600}
-                        delay={idx * 120}
-                      />
+                      {stat.to == null ? '—' : <AnimatedCounter to={stat.to} duration={1600} delay={idx * 120} />}
                     </span>
                   </div>
                   <h4 className="text-xs sm:text-sm font-bold text-foreground">
                     {stat.label}
                   </h4>
-                  <p className="text-[11px] text-muted-foreground leading-snug">
-                    {stat.desc}
-                  </p>
                 </ScrollReveal>
               );
             })}
@@ -588,10 +493,8 @@ export default function UserHomePage() {
                     <div className="absolute top-3 left-3 bg-black/70 backdrop-blur-md rounded-full px-2.5 py-0.5 text-[10px] font-bold text-white border border-white/20">
                       PLAY MOVE BELONG
                     </div>
-                    <div className="absolute top-3 right-3 bg-black/70 backdrop-blur-md rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white flex items-center gap-1 border border-white/20">
-                      <Star className="size-3 fill-warning text-warning-text" />
-                      <span>{venue.reviewCount > 0 && Number.isFinite(venue.rating) ? `${venue.rating.toLocaleString('vi-VN')} (${venue.reviewCount})` : 'Chưa có đánh giá'}</span>
-                    </div>
+                    <VenueRating averageRating={venue.rating} publicReviewCount={venue.reviewCount}
+                      className="absolute bottom-3 right-3 rounded-full border border-border bg-card px-2.5 py-1 text-xs font-semibold shadow-sm" />
                   </Link>
 
                   <CardContent className="p-5 space-y-3">
@@ -652,50 +555,45 @@ export default function UserHomePage() {
                 Chọn môn thể thao bạn đam mê
               </h2>
               <p className="text-xs sm:text-sm text-muted-foreground mt-1">
-                Lọc nhanh sân theo từng bộ môn với mặt sân và tiện nghi đạt chuẩn thi đấu
+                Khám phá danh sách sân theo từng môn thể thao
               </p>
             </div>
           </div>
         </ScrollReveal>
 
+        <RemoteState resource={sportsResource} />
+        {sportsResource.data && !sports.length && <p role="status">Chưa có môn thể thao đang hoạt động.</p>}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-          {sportHighlights.map((item, idx) => (
+          {sports.map((item, idx) => (
             <ScrollReveal
-              key={item.code}
+              key={item.id}
               animation="fade-up"
               delay={idx * 90}
               duration={650}
             >
-              <div
-                onClick={() => handleSearch(item.code)}
-                className="group relative rounded-2xl overflow-hidden cursor-pointer border border-border shadow-xs hover:border-foreground/40 hover:shadow-md transition-all duration-300 bg-card hover:-translate-y-1.5"
+              <Link
+                to={venueSearchUrl(String(item.id))}
+                className="group relative block w-full text-left rounded-2xl overflow-hidden cursor-pointer border border-border shadow-xs hover:border-foreground/40 hover:shadow-md transition-all duration-300 bg-card hover:-translate-y-1.5"
               >
                 <div className="aspect-[4/5] w-full overflow-hidden relative bg-muted">
                   <img
-                    src={item.image}
-                    alt={item.name}
+                    src={item.iconUrl || getDefaultSportImage(item.name)}
+                    alt=""
                     className="size-full object-cover transition-transform duration-500 group-hover:scale-110"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent" />
                   
-                  <div className="absolute top-3 left-3 size-8 rounded-full bg-black/60 backdrop-blur-md border border-white/20 flex items-center justify-center text-sm shadow-xs transition-transform duration-300 group-hover:scale-110">
-                    {item.icon}
-                  </div>
-
                   <div className="absolute bottom-4 left-4 right-4 text-white space-y-1">
-                    <span className="text-[10px] font-mono font-bold tracking-wider text-amber-300 bg-black/60 border border-white/20 px-2 py-0.5 rounded-full inline-block backdrop-blur-xs">
-                      {item.count}
-                    </span>
                     <h3 className="text-base font-extrabold tracking-tight">{item.name}</h3>
                     <p className="text-[11px] text-white/80 line-clamp-2 leading-relaxed">
-                      {item.desc}
+                      {item.description}
                     </p>
                     <div className="pt-1.5 flex items-center gap-1 text-xs font-bold text-white group-hover:underline">
                       Xem danh sách sân <ArrowUpRight className="size-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                     </div>
                   </div>
                 </div>
-              </div>
+              </Link>
             </ScrollReveal>
           ))}
         </div>
@@ -705,7 +603,16 @@ export default function UserHomePage() {
       <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <ScrollReveal animation="zoom-in" duration={750}>
           <div className="relative rounded-3xl overflow-hidden bg-slate-950 text-white p-8 sm:p-12 shadow-md border border-white/10">
-            <div className="grid md:grid-cols-2 gap-8 items-center relative z-10">
+            {!featuredTournament && <>
+              <h2 className="text-2xl font-extrabold">Giải đấu</h2>
+              {tournaments.loading && <p role="status">Đang tải giải đấu…</p>}
+              {tournaments.error && <div role="alert" className="space-y-2">
+                <p>Chưa tải được giải đấu.</p>
+                <Button type="button" onClick={tournaments.reload}>Thử lại</Button>
+              </div>}
+              {tournaments.data && <p role="status">Chưa có giải đấu công khai.</p>}
+            </>}
+            {featuredTournament && <div className="grid md:grid-cols-2 gap-8 items-center relative z-10">
               <ScrollReveal animation="fade-right" delay={120} duration={650} className="space-y-4">
                 <div className="flex flex-wrap items-center gap-2.5">
                   <span className="bg-white text-slate-950 px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider shadow-xs">
@@ -713,35 +620,33 @@ export default function UserHomePage() {
                   </span>
                   <span className="inline-flex items-center gap-1.5 bg-emerald-500/25 border border-emerald-400/60 text-emerald-300 font-bold px-3 py-1 rounded-full text-xs shadow-[0_0_12px_rgba(16,185,129,0.35)] backdrop-blur-md">
                     <span className="size-2 rounded-full bg-emerald-400 animate-pulse" />
-                    Đang mở đăng ký
+                    {tournamentStates[featuredTournament.status] || (featuredTournament.status === 'UPCOMING' ? 'Sắp diễn ra' : 'Giải đấu')}
                   </span>
                 </div>
 
                 <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight leading-tight">
-                  {featuredTournament ? featuredTournament.name : 'SportHub Open 2026'}
+                  {featuredTournament.name}
                 </h2>
 
                 <p className="text-xs sm:text-sm text-white/80 leading-relaxed max-w-md">
-                  {featuredTournament
-                    ? featuredTournament.description
-                    : 'Giải đấu phong trào quy tụ những tay vợt và đội bóng hàng đầu khu vực cùng cơ hội giao lưu cọ xát hấp dẫn.'}
+                  {featuredTournament.description}
                 </p>
 
                 <div className="flex flex-wrap gap-2 pt-2 text-xs font-mono text-white/90">
                   <span className="flex items-center gap-1.5 bg-white/10 px-3 py-1.5 rounded-full border border-white/10">
-                    <Calendar className="size-3.5" /> {featuredTournament ? featuredTournament.dateRangeText : '15 – 17 Tháng 11, 2026'}
+                    <Calendar className="size-3.5" /> {tournamentDateRange(featuredTournament.startDate, featuredTournament.endDate)}
                   </span>
                   <span className="flex items-center gap-1.5 bg-white/10 px-3 py-1.5 rounded-full border border-white/10">
-                    <MapPin className="size-3.5" /> {featuredTournament ? featuredTournament.venueName : 'Phú Thọ Sports Center'}
+                    <MapPin className="size-3.5" /> {featuredTournament.venueName || 'Chưa cập nhật địa điểm'}
                   </span>
                 </div>
 
                 <div className="pt-2">
                   <Link
-                    to={'/tournaments/' + (featuredTournament?.id || 1)}
+                    to={`/tournaments/${featuredTournament.id}`}
                     className="inline-flex items-center justify-center gap-2 h-11 px-6 rounded-full bg-white text-slate-950 font-bold hover:bg-slate-100 transition-all text-xs cursor-pointer shadow-xs hover:scale-105 active:scale-95"
                   >
-                    <span>Xem chi tiết & Đăng ký đội</span>
+                    <span>{registrationIsOpen(featuredTournament) ? 'Xem chi tiết và đăng ký đội' : 'Xem chi tiết giải đấu'}</span>
                     <ArrowRight className="size-4 shrink-0" />
                   </Link>
                 </div>
@@ -750,8 +655,8 @@ export default function UserHomePage() {
               <ScrollReveal animation="fade-left" delay={220} duration={650} className="flex justify-center md:justify-end">
                 <div className="relative group overflow-hidden rounded-2xl border border-white/20 shadow-md">
                   <img
-                    src={featuredTournament?.banner || '/images/venue-pickleball.png'}
-                    alt="SportHub Tournament"
+                    src={getDefaultSportImage(featuredTournament.sportName)}
+                    alt=""
                     className="max-h-56 sm:max-h-64 object-cover transition-transform duration-500 group-hover:scale-108"
                   />
                   {/* Badge giải thưởng nổi bật với tông vàng kim hoàng gia */}
@@ -760,12 +665,12 @@ export default function UserHomePage() {
                       <Trophy className="size-3.5 text-slate-950 fill-warning" />
                     </div>
                     <span>
-                      Giải thưởng <strong className="font-mono text-sm font-black text-slate-950">20.000.000đ</strong>
+                      Phí tham gia {formatTournamentFee(featuredTournament.entryFee)}
                     </span>
                   </div>
                 </div>
               </ScrollReveal>
-            </div>
+            </div>}
           </div>
         </ScrollReveal>
       </section>
@@ -878,9 +783,9 @@ export default function UserHomePage() {
           </div>
         </ScrollReveal>
 
-        {reviewState.status === 'loading' && <p role="status">Đang tải đánh giá…</p>}
-        {reviewState.status === 'error' && <p role="alert">Chưa tải được đánh giá. Vui lòng thử lại sau.</p>}
-        <ScrollReveal animation="fade-up" duration={600}>
+        <RemoteState resource={reviews} />
+        {reviews.data && !displayedReviews.length && <p role="status">Chưa có đánh giá công khai.</p>}
+        {displayedReviews.length > 0 && <ScrollReveal animation="fade-up" duration={600}>
         <ReviewMarquee>
           {displayedReviews.map(review => (
             <div
@@ -889,7 +794,6 @@ export default function UserHomePage() {
             >
               <Card className="rounded-2xl border-border bg-card p-6 shadow-xs hover:border-foreground/30 hover:shadow-sm transition-all h-full flex flex-col justify-between hover:-translate-y-1">
                 <div className="space-y-3">
-                  {review.illustrative && <span className="text-[11px] font-semibold text-muted-foreground">Đánh giá minh họa</span>}
                   <div className="flex items-center gap-1 text-warning-text">
                     {[...Array(review.rating)].map((_, i) => (
                       <Star key={i} className="size-4 fill-warning text-warning-text" />
@@ -916,7 +820,7 @@ export default function UserHomePage() {
             </div>
           ))}
         </ReviewMarquee>
-        </ScrollReveal>
+        </ScrollReveal>}
       </section>
 
       {/* 11. CÂU HỎI THƯỜNG GẶP (FAQ with Typewriter Text for each question) */}

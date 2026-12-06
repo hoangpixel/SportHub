@@ -1,95 +1,35 @@
 import { useState } from 'react';
+import { CalendarDays, ChevronDown, ImagePlus, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Field, RemoteState, selectClass, useRemote } from '@/components/shared/venue-api';
-import { getSports, getVenues, apiError } from '@/services/venueService';
+import { getSports, getVenues, getCourts, apiError } from '@/services/venueService';
 import { tournamentService as api } from '@/services/tournamentService';
 
 const initial = { name: '', description: '', sportId: '', venueId: '', startDate: '', endDate: '', registrationStart: '', registrationEnd: '', isRanked: false, maxTeams: 8, entryFee: 0, matchDurationMinutes: 90, options: { fourTeams: 0, twelveTeams: 0, hasFinal: false, hasThirdPlace: false, tieBreaker: 0 } };
+const formatText = { 0: 'Vòng tròn', 1: 'Loại trực tiếp' };
 
 export function TournamentForm({ tournament, onSaved, onCancel }) {
-  const [form, setForm] = useState(() => tournament ? { ...initial, ...Object.fromEntries(Object.keys(initial).filter(key => tournament[key] != null).map(key => [key, tournament[key]])), ...Object.fromEntries(["startDate", "endDate", "registrationStart", "registrationEnd"].map(key => [key, tournament[key]?.slice(0, 10) ?? ""])) } : initial);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const options = useRemote(async () => {
-    const [sports, venues] = await Promise.all([getSports(), getVenues()]);
-    return { sports, venues };
-  });
+  const [form, setForm] = useState(() => tournament ? { ...initial, ...tournament, options: { ...initial.options, ...(tournament.options || {}) }, ...Object.fromEntries(['startDate', 'endDate', 'registrationStart', 'registrationEnd'].map(key => [key, tournament[key]?.slice(0, 10) ?? ''])) } : initial);
+  const [busy, setBusy] = useState(false), [error, setError] = useState(''), [preview, setPreview] = useState(false);
+  const options = useRemote(async () => { const [sports, venues] = await Promise.all([getSports(), getVenues()]); return { sports, venues }; });
+  const courts = useRemote(async () => form.venueId && form.sportId ? getCourts({ venueId: form.venueId, sportId: form.sportId }) : [] , [form.venueId, form.sportId]);
   const set = key => value => setForm(current => ({ ...current, [key]: value }));
   const option = (key, value) => setForm(current => ({ ...current, options: { ...current.options, [key]: value } }));
-  const submit = async event => {
-    event.preventDefault(); setBusy(true); setError('');
-    try {
-      const data = {
-        ...form,
-        sportId: Number(form.sportId),
-        venueId: form.venueId ? Number(form.venueId) : null,
-        maxTeams: Number(form.maxTeams),
-        entryFee: Number(form.entryFee),
-        matchDurationMinutes: Number(form.matchDurationMinutes),
-      };
-      const saved = tournament ? await api.update(tournament.id, data) : await api.create(data);
-      onSaved(tournament?.id ?? saved.id);
-    } catch (failure) { setError(apiError(failure)); } finally { setBusy(false); }
-  };
-  return <Dialog open onOpenChange={open => { if (!open && !busy) onCancel(); }}>
-    <DialogContent className="sm:max-w-3xl" showCloseButton={!busy}>
-    <DialogHeader className="pr-10">
-      <DialogTitle>{tournament ? 'Sửa cấu hình giải' : 'Tạo giải đấu'}</DialogTitle>
-    </DialogHeader>
-    <RemoteState resource={options} />
-    <form onSubmit={submit} aria-busy={busy}>
-    <fieldset disabled={busy} className="grid min-w-0 gap-4 sm:grid-cols-2">
-      <Field label="Tên giải" value={form.name} onChange={set('name')} required maxLength={200} />
-      <Field label="Mô tả" value={form.description} onChange={set('description')} maxLength={10000} />
-      <label className="grid gap-1 text-sm">Môn thể thao<select className={selectClass} value={form.sportId} onChange={e => set('sportId')(e.target.value)} disabled={!!tournament} required><option value="">Chọn môn</option>{options.data?.sports.filter(s => s.status === 'ACTIVE' || s.id === tournament?.sportId).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-      <label className="grid gap-1 text-sm">Địa điểm
-        <select className={selectClass} value={form.venueId} onChange={event => set('venueId')(event.target.value)}>
-          <option value="">Chưa chọn địa điểm</option>
-          {tournament?.venueId && options.data && !options.data.venues.some(venue => venue.id === tournament.venueId) &&
-            <option value={tournament.venueId}>{tournament.venueName || `Địa điểm #${tournament.venueId}`}</option>}
-          {options.data?.venues.map(venue => <option key={venue.id} value={venue.id}>{venue.name}</option>)}
-        </select>
-      </label>
-      <Field label="Mở đăng ký" type="date" value={form.registrationStart} onChange={set('registrationStart')} required />
-      <Field label="Hạn đăng ký" type="date" value={form.registrationEnd} onChange={set('registrationEnd')} min={form.registrationStart} max={form.startDate} required />
-      <Field label="Ngày bắt đầu" type="date" value={form.startDate} onChange={set('startDate')} min={form.registrationEnd} required />
-      <Field label="Ngày kết thúc" type="date" value={form.endDate} onChange={set('endDate')} min={form.startDate} required />
-      <Field label="Lệ phí cấu hình (VND)" type="number" min={0} max="9999999999.99" step="0.01" value={form.entryFee} onChange={set('entryFee')} required />
-      <Field label="Thời lượng trận (phút)" type="number" min={1} max={1440} value={form.matchDurationMinutes} onChange={set('matchDurationMinutes')} required />
-      <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={form.isRanked} onChange={event => set('isRanked')(event.target.checked)} />
-        Tính điểm xếp hạng Elo
-      </label>
-      {form.isRanked && <p className="text-sm text-muted-foreground sm:col-span-2">
-        Có thể lưu giải trước khi tạo mùa. Mỗi trận Elo sẽ thuộc mùa xếp hạng đang hoạt động của môn tại thời điểm bắt đầu trận.
-      </p>}
-      <label className="grid gap-1 text-sm">Số đội tối đa
-        <select className={selectClass} value={form.maxTeams} onChange={event => set('maxTeams')(event.target.value)}>
-          {[3,4,5,6,7,8,9,10,11,12,16,24,32].map(count => <option key={count}>{count}</option>)}
-        </select>
-      </label>
-      {Number(form.maxTeams) >= 4 && <label className="grid gap-1 text-sm">Thể thức khi có 4 đội
-        <select className={selectClass} value={form.options.fourTeams} onChange={event => option('fourTeams', Number(event.target.value))}>
-          <option value={0}>Vòng tròn</option><option value={1}>Loại trực tiếp</option>
-        </select>
-      </label>}
-      {Number(form.maxTeams) >= 12 && <label className="grid gap-1 text-sm">Thể thức khi có 12 đội
-        <select className={selectClass} value={form.options.twelveTeams} onChange={event => option('twelveTeams', Number(event.target.value))}>
-          <option value={0}>3 bảng</option><option value={1}>4 bảng</option>
-        </select>
-      </label>}
-      <label className="grid gap-1 text-sm">Ưu tiên khi bằng điểm
-        <select className={selectClass} value={form.options.tieBreaker} onChange={event => option('tieBreaker', Number(event.target.value))}>
-          <option value={0}>Đối đầu</option><option value={1}>Hiệu số chung</option>
-        </select>
-      </label>
-      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.options.hasFinal} onChange={event => option('hasFinal', event.target.checked)} /> Chung kết sau vòng tròn 3 hoặc 5 đội</label>
-      {Number(form.maxTeams) >= 5 && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.options.hasThirdPlace} onChange={event => option('hasThirdPlace', event.target.checked)} /> Tranh hạng ba sau vòng tròn 5 đội</label>}
-      {error && <p role="alert" className="sm:col-span-2 text-destructive">{error}</p>}
-      <div className="flex gap-2"><Button type="submit" disabled={busy || options.loading || !!options.error}>{busy ? 'Đang lưu...' : 'Lưu giải'}</Button><Button type="button" variant="outline" disabled={busy} onClick={onCancel}>Hủy</Button></div>
-    </fieldset>
-    </form>
-    </DialogContent>
-  </Dialog>;
+  const selectedSport = options.data?.sports.find(item => String(item.id) === String(form.sportId));
+  const selectedVenue = options.data?.venues.find(item => String(item.id) === String(form.venueId));
+  const submit = async event => { event.preventDefault(); setError(''); const min = form.minPlayersPerTeam === '' ? null : Number(form.minPlayersPerTeam); const max = form.maxPlayersPerTeam === '' ? null : Number(form.maxPlayersPerTeam); const minRank = form.minRatingPoints === '' ? null : Number(form.minRatingPoints); const maxRank = form.maxRatingPoints === '' ? null : Number(form.maxRatingPoints); if (!form.name.trim()) return setError('Tên giải không được để trống.'); if (!form.sportId) return setError('Vui lòng chọn môn thể thao.'); if ([form.registrationStart, form.registrationEnd, form.startDate, form.endDate].some(value => !value)) return setError('Vui lòng nhập đầy đủ các mốc thời gian.'); if (form.registrationEnd < form.registrationStart || form.startDate < form.registrationEnd || form.endDate < form.startDate) return setError('Thứ tự ngày đăng ký và ngày thi đấu không hợp lệ.'); if ((min != null && (min < 1 || min > 100)) || (max != null && (max < 1 || max > 100)) || (min != null && max != null && max < min)) return setError('Số vận động viên mỗi đội không hợp lệ.'); if (form.isRanked && ((minRank != null && (minRank < 0 || minRank > 2147483647)) || (maxRank != null && (maxRank < 0 || maxRank > 2147483647)) || (minRank != null && maxRank != null && maxRank < minRank))) return setError('Khoảng điểm Rank không hợp lệ.'); if (form.imageUrl && !/^https?:\/\/[^\s]+$/i.test(form.imageUrl)) return setError('URL ảnh phải bắt đầu bằng http:// hoặc https://.'); setBusy(true); try { const data = { ...form, sportId: Number(form.sportId), venueId: form.venueId ? Number(form.venueId) : null, defaultCourtId: form.defaultCourtId ? Number(form.defaultCourtId) : null, minPlayersPerTeam: min, maxPlayersPerTeam: max, minRatingPoints: form.isRanked ? minRank : null, maxRatingPoints: form.isRanked ? maxRank : null, maxTeams: Number(form.maxTeams), entryFee: Number(form.entryFee), matchDurationMinutes: Number(form.matchDurationMinutes), breakDurationMinutes: Number(form.breakDurationMinutes ?? 5) }; const saved = tournament ? await api.update(tournament.id, data) : await api.create(data); onSaved(tournament?.id ?? saved.id); } catch (failure) { setError(apiError(failure)); } finally { setBusy(false); } };
+  return <><Dialog open onOpenChange={open => { if (!open && !busy) onCancel(); }}><DialogContent className="flex max-h-[92dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl" showCloseButton={!busy}>
+    <DialogHeader className="shrink-0 border-b p-5 pr-12 sm:p-6"><DialogTitle>{tournament ? 'Sửa giải đấu' : 'Tạo giải đấu'}</DialogTitle><DialogDescription>Thao tác tại đây giữ nguyên trang và bộ lọc. Máy chủ kiểm tra quyền và vòng đời.</DialogDescription></DialogHeader>
+    <form onSubmit={submit} aria-busy={busy} className="flex min-h-0 flex-1 flex-col"><div className="tournament-form-scrollbar min-h-0 max-h-[calc(92dvh-150px)] flex-1 space-y-5 overflow-y-scroll overscroll-contain p-5 pr-3 sm:p-6 sm:pr-4"><RemoteState resource={options} />
+      <fieldset disabled={busy} className="grid gap-3 sm:grid-cols-2"><Field label="Tên giải" value={form.name} onChange={set('name')} required maxLength={200} /><label className="grid gap-1.5 text-sm font-medium">Môn thể thao<select className={selectClass} value={form.sportId} onChange={event => set('sportId')(event.target.value)} disabled={!!tournament} required><option value="">Chọn môn</option>{options.data?.sports.filter(s => s.status === 'ACTIVE' || s.id === tournament?.sportId).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>{['registrationStart','registrationEnd','startDate','endDate'].map((key, index) => <label key={key} className="grid gap-1.5 text-sm font-medium">{['Mở đăng ký','Đóng đăng ký','Bắt đầu giải','Kết thúc giải'][index]}<span className="relative"><CalendarDays className="pointer-events-none absolute right-3 top-2.5 size-4 text-muted-foreground" /><input className="h-10 w-full rounded-lg border border-input bg-background px-3" type="date" value={form[key]} onChange={event => set(key)(event.target.value)} required /></span></label>)}<label className="grid gap-1.5 text-sm font-medium">Số đội tối đa<select className={selectClass} value={form.maxTeams} onChange={event => set('maxTeams')(event.target.value)}>{[3,4,5,6,7,8,12,16,24,32].map(value => <option key={value}>{value}</option>)}</select></label><Field label="Số vận động viên tối thiểu mỗi đội" type="number" min={1} placeholder="Mặc định" value={form.minPlayersPerTeam ?? ''} onChange={set('minPlayersPerTeam')} /><Field label="Số vận động viên tối đa mỗi đội" type="number" min={1} placeholder="Mặc định 100" value={form.maxPlayersPerTeam ?? ''} onChange={set('maxPlayersPerTeam')} /><Field label="Nghỉ giữa trận (phút)" type="number" min={0} value={form.breakDurationMinutes ?? 5} onChange={set('breakDurationMinutes')} /></fieldset>
+      <section className="rounded-2xl border border-primary/20 bg-accent/40 p-4" aria-live="polite"><h3 className="font-semibold">Chi tiết giải đấu</h3><dl className="mt-3 grid gap-x-4 gap-y-2 text-sm sm:grid-cols-2"><div><dt className="text-xs text-muted-foreground">Môn thể thao</dt><dd className="font-medium">{selectedSport?.name || 'Chưa chọn'}</dd></div><div><dt className="text-xs text-muted-foreground">Phân loại</dt><dd className="font-medium">{form.isRanked ? 'Giải xếp hạng' : 'Giải phong trào'}</dd></div><div><dt className="text-xs text-muted-foreground">Thời gian đăng ký</dt><dd className="font-medium">{form.registrationStart || '—'} – {form.registrationEnd || '—'}</dd></div><div><dt className="text-xs text-muted-foreground">Thời gian thi đấu</dt><dd className="font-medium">{form.startDate || '—'} – {form.endDate || '—'}</dd></div><div><dt className="text-xs text-muted-foreground">Cơ sở tổ chức</dt><dd className="font-medium">{selectedVenue?.name || 'Chưa chọn cơ sở'}</dd></div><div><dt className="text-xs text-muted-foreground">Quy mô và thời lượng</dt><dd className="font-medium">{form.maxTeams || '—'} đội · {form.matchDurationMinutes || '—'} phút/trận</dd></div></dl></section>
+      <fieldset className="space-y-3 rounded-2xl border p-4"><legend className="px-1 font-semibold">Ảnh giải đấu</legend><label className="grid gap-1.5 text-sm">Link ảnh<input className="h-10 rounded-lg border border-input bg-background px-3" placeholder="https://..." value={form.imageUrl ?? ''} onChange={event => set('imageUrl')(event.target.value)} /></label><Button type="button" variant="outline" size="sm"><Upload className="size-4" /> Tải ảnh từ máy</Button><p className="text-xs text-muted-foreground">JPG, PNG hoặc WEBP. API hiện tại chỉ lưu các trường backend hỗ trợ.</p><div className="flex items-center gap-2 rounded-xl border border-dashed p-3 text-xs text-muted-foreground"><ImagePlus className="size-4" /> Ảnh cơ sở sẽ được dùng khi chưa có ảnh giải.</div></fieldset>
+      <fieldset className="space-y-3 rounded-2xl border p-4"><legend className="px-1 font-semibold">Địa điểm tổ chức</legend><div className="grid gap-3 sm:grid-cols-2"><label className="grid gap-1.5 text-sm">Cơ sở tổ chức<select className={selectClass} value={form.venueId} onChange={event => { set('venueId')(event.target.value); set('defaultCourtId')(''); }}><option value="">Chưa chọn cơ sở</option>{options.data?.venues.map(venue => <option key={venue.id} value={venue.id}>{venue.name}</option>)}</select></label><label className="grid gap-1.5 text-sm">Sân thi đấu mặc định<select className={selectClass} disabled={!form.sportId || !form.venueId || courts.loading} value={form.defaultCourtId ?? ''} onChange={event => set('defaultCourtId')(event.target.value)}><option value="">{!form.sportId ? 'Chọn môn thể thao trước' : !form.venueId ? 'Chọn cơ sở trước' : courts.loading ? 'Đang tải sân…' : 'Chưa chọn sân'}</option>{courts.data?.filter(court => court.isActive !== false && court.status !== 'INACTIVE').map(court => <option key={court.id} value={court.id}>{court.name}</option>)}</select></label></div><p className="text-xs text-muted-foreground">{selectedVenue ? `Cơ sở ${selectedVenue.name} được dùng để kiểm tra phạm vi xếp sân.` : 'Địa điểm và sân mặc định sẽ được kiểm tra lại khi xếp lịch.'}</p></fieldset>
+      <label className="grid gap-1.5 text-sm">Mô tả<textarea className="min-h-24 rounded-lg border border-input bg-background p-3" value={form.description} onChange={event => set('description')(event.target.value)} /></label><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.isRanked} onChange={event => set('isRanked')(event.target.checked)} /> Giải xếp hạng (không tự bật Season/Rank runtime)</label>{form.isRanked && <div className="grid gap-3 sm:grid-cols-2"><Field label="Điểm Rank tối thiểu" type="number" min={0} value={form.minRatingPoints ?? ''} onChange={set('minRatingPoints')} /><Field label="Điểm Rank tối đa" type="number" min={0} value={form.maxRatingPoints ?? ''} onChange={set('maxRatingPoints')} /></div>}
+      <section className="space-y-3"><div><h3 className="font-semibold">Cấu hình thể thức theo số đội thực tế</h3><p className="text-xs text-muted-foreground">Chọn mục để xem hoặc chỉnh. Số đội thực tế quyết định thể thức.</p></div><div className="grid gap-2 sm:grid-cols-2">{[3,4,5,6,7,8,12,16,24,32].filter(count => count <= Number(form.maxTeams)).map(count => <button type="button" key={count} className="flex items-center gap-3 rounded-xl border bg-card p-3 text-left hover:border-primary" onClick={() => { if (count === 4) option('fourTeams', 1); if (count === 12) option('twelveTeams', 1); }}><span className="grid size-8 place-items-center rounded-lg bg-accent font-bold">{count}</span><span className="min-w-0 flex-1"><strong>{count} đội</strong><small className="ml-2 rounded bg-muted px-1.5 py-0.5 text-[10px]">{count === 4 ? formatText[form.options.fourTeams] : count === 12 ? (form.options.twelveTeams ? '4 bảng' : '3 bảng') : count >= 6 ? '2 bảng' : 'Vòng tròn'}</small><em className="block text-xs text-muted-foreground">{count === 3 ? '3 trận · Mỗi đội 2 trận' : count === 4 ? '2 bán kết + chung kết' : count === 5 ? '10 trận vòng bảng' : count === 12 ? '3 hoặc 4 bảng theo cấu hình' : 'Vòng bảng → bán kết, chung kết'}</em></span><ChevronDown className="size-4 text-muted-foreground" /></button>)}</div><div className="grid gap-3 rounded-xl bg-muted/40 p-3 sm:grid-cols-2"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.options.hasFinal} onChange={event => option('hasFinal', event.target.checked)} /> Chung kết sau vòng bảng</label><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.options.hasThirdPlace} onChange={event => option('hasThirdPlace', event.target.checked)} /> Tranh hạng ba</label></div><label className="grid gap-1.5 rounded-xl bg-muted/40 p-3 text-sm">Tiêu chí bảng điểm<select className={selectClass} value={form.options.tieBreaker} onChange={event => option('tieBreaker', Number(event.target.value))}><option value={0}>Đối đầu trước hiệu số</option><option value={1}>Hiệu số chung</option></select></label></section>{error && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}</div>
+      <DialogFooter className="mx-0 mb-0 shrink-0 flex-wrap border-t bg-muted/20 p-4"><Button type="button" variant="outline" disabled={busy} onClick={() => setPreview(true)}>Xem trước thể thức</Button><Button type="submit" disabled={busy || options.loading || !!options.error}>{busy ? 'Đang lưu…' : 'Lưu giải đấu'}</Button><Button type="button" variant="outline" disabled={busy} onClick={onCancel}>Đóng</Button></DialogFooter>
+    </form></DialogContent></Dialog>{preview && <FormatPreview form={form} onClose={() => setPreview(false)} />}</>;
 }
+
+function FormatPreview({ form, onClose }) { const count = Number(form.maxTeams) || 3; return <Dialog open onOpenChange={open => { if (!open) onClose(); }}><DialogContent className="sm:max-w-lg"><DialogHeader><DialogTitle>Xem trước thể thức</DialogTitle><DialogDescription>Preview giả định từ đội mẫu, không phải đội được duyệt và không lưu fixture.</DialogDescription></DialogHeader><label className="grid gap-1.5 text-sm">Số đội mẫu<select className={selectClass} value={count} readOnly><option>{count}</option></select></label><div className="rounded-xl border bg-card p-4"><strong>Cấu hình thể thức theo số đội thực tế</strong><p className="mt-1 text-xs text-muted-foreground">{count} đội · {count === 4 ? 'Loại trực tiếp' : 'Vòng tròn'} · thời lượng snapshot {form.matchDurationMinutes || '—'} phút/trận.</p></div><Button type="button" onClick={onClose}>Quay lại biểu mẫu</Button><Button type="button" variant="outline" onClick={onClose}>Đóng</Button></DialogContent></Dialog>; }

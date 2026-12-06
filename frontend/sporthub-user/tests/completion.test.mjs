@@ -98,7 +98,9 @@ test('cancelled refund receipt is displayed after reload and cannot request a se
 test('public court reviews use server statistics and pagination', async () => {
   client.defaults.adapter = async config => { fixture.calls.push(config); return response(config, { averageRating: 4.5, total: 6, items: [{ id: 1, rating: 5, comment: 'Real saved review', author: 'Player', createdAt: '2030-01-01' }] }); };
   const props = { courtId: 7 }; const tree = await loaded(Reviews, props);
-  assert.ok(text(tree).includes('4.5/5')); assert.ok(text(tree).includes('Real saved review'));
+  const summary = nodes(tree, node => node.type?.name === 'RatingSummary')[0];
+  assert.deepEqual(summary?.props, { averageRating: 4.5, reviewCount: 6 });
+  assert.ok(text(tree).includes('Real saved review'));
   button(tree, 'Sau').props.onClick(); await loaded(Reviews, props);
   assert.equal(fixture.calls.at(-1).url, '/courts/7/reviews'); assert.equal(fixture.calls.at(-1).params.skip, 5);
 });

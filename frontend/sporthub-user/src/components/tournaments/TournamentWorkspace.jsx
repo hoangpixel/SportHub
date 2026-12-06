@@ -29,6 +29,16 @@ function RegistrationCounts({ tournament }) {
   </p>;
 }
 
+function ApprovedTeamLogo({ name, logoDisplayUrl }) {
+  const [failedUrl, setFailedUrl] = useState(null);
+  return <div className="grid size-14 place-items-center overflow-hidden rounded-full bg-muted/40">
+    {logoDisplayUrl && failedUrl !== logoDisplayUrl
+      ? <img src={logoDisplayUrl} alt={`Logo ${name}`} referrerPolicy="no-referrer"
+        className="size-full object-cover" onError={() => setFailedUrl(logoDisplayUrl)} />
+      : <span className="font-bold text-primary">{name.slice(0, 2).toUpperCase()}</span>}
+  </div>;
+}
+
 function MyRegistrations({ tournament, refresh }) {
   const id = tournament.id;
   const resource = useRemote(async () => {
@@ -379,8 +389,13 @@ function TournamentDetails({ id }) {
             : registrationOpen && <p>Tài khoản của bạn chưa có quyền đăng ký giải đấu.</p>)}
         </div>
         <section id="doi-da-duyet" className="scroll-mt-24 rounded-3xl border bg-card p-6">
-          <h3 className="font-semibold">Đội đã được duyệt</h3>
-          {data.approved.length ? <ul className="mt-3 space-y-2 text-sm">{data.approved.map(row => <li key={row.id}>{row.teamName}</li>)}</ul> : <p className="mt-3 text-sm text-muted-foreground">Chưa có đội được duyệt.</p>}
+          <h3 className="font-semibold">Đội thể thao</h3>
+          {data.approved.length ? <ul className="mt-5 grid grid-cols-3 gap-x-3 gap-y-5">
+            {data.approved.map(row => <li key={row.id} className="flex min-w-0 flex-col items-center gap-2 text-center">
+              <ApprovedTeamLogo name={row.teamName} logoDisplayUrl={row.logoDisplayUrl} />
+              <span className="w-full break-words text-xs">{row.teamName}</span>
+            </li>)}
+          </ul> : <p className="mt-5 text-sm text-muted-foreground">Chưa có đội được duyệt.</p>}
         </section>
       </div>
     </div>

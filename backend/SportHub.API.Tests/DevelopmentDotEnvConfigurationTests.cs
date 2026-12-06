@@ -166,13 +166,27 @@ public sealed class DevelopmentDotEnvConfigurationTests : IDisposable
     }
 
     [Fact]
-    public void DotEnvAllowsImplementedGoogleAuthButNotDemoSeederOrPlannedMail()
+    public void DevelopmentLoadsAdditionalKeysAndMapsLegacyPasswordResetSettings()
     {
-        WriteDotEnv("DemoAccounts__Enabled=true\nDemoSeed2026__AutoSeedOnStartup=true\nGoogleAuth__Enabled=true\nMail__AppPassword=synthetic-only");
+        WriteDotEnv("""
+            Custom__Feature__Enabled=true
+            PASSWORD_RESET_ENABLED=true
+            PASSWORD_RESET_HMAC_SECRET=synthetic-legacy-key
+            PasswordReset__HmacSecret=synthetic-current-key
+            Mail__Host=smtp.example.invalid
+            Mail__Port=587
+            Mail__Username=synthetic@example.invalid
+            Mail__AppPassword=synthetic-only
+            """);
         using var config = Factory("Development", [], new(), new());
-        Assert.Equal("true", config["GoogleAuth:Enabled"]);
-        foreach (var key in new[] { "DemoAccounts:Enabled", "DemoSeed2026:AutoSeedOnStartup", "Mail:AppPassword" })
-            Assert.Null(config[key]);
+        Assert.True(config.GetValue<bool>("Custom:Feature:Enabled"));
+        Assert.True(config.GetValue<bool>("PasswordReset:Enabled"));
+        Assert.Equal("synthetic-current-key", config["PasswordReset:HmacSecret"]);
+        Assert.True(config.GetValue<bool>("PasswordResetSmtp:Enabled"));
+        Assert.Equal("smtp.example.invalid", config["PasswordResetSmtp:Host"]);
+        Assert.Equal("587", config["PasswordResetSmtp:Port"]);
+        Assert.Equal("synthetic@example.invalid", config["PasswordResetSmtp:Username"]);
+        Assert.Equal("synthetic-only", config["PasswordResetSmtp:Password"]);
     }
 
     [Theory]
@@ -184,7 +198,7 @@ public sealed class DevelopmentDotEnvConfigurationTests : IDisposable
         using var config = Factory(environment, [], new(), new());
         Assert.Equal(expected, config.GetValue<bool>("DemoAccounts:AutoSeedOnFreshDatabase"));
         Assert.Equal(expected ? "synthetic-demo-only" : null, config["DemoAccounts:SharedPassword"]);
-        Assert.Null(config["DemoAccounts:Enabled"]); // Legacy command admission is not enabled by .env.
+        Assert.Equal(expected ? "true" : null, config["DemoAccounts:Enabled"]);
     }
 
     [Fact]

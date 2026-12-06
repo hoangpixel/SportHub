@@ -127,3 +127,17 @@ public sealed class StartMatchRequest
     [System.ComponentModel.DataAnnotations.MinLength(2)]
     public List<int> UserIds { get; set; } = [];
 }
+
+/// <summary>Confirms the additional Fair Play penalties for both teams in a group-stage match.</summary>
+public sealed record MatchSportsmanshipRequest
+{
+    [System.ComponentModel.DataAnnotations.Range(0, int.MaxValue)]
+    public required int Team1Penalty { get; init; }
+
+    [System.ComponentModel.DataAnnotations.Range(0, int.MaxValue)]
+    public required int Team2Penalty { get; init; }
+}
+
+/// <summary>Reports the immutable Fair Play confirmation saved for a match.</summary>
+public sealed record MatchSportsmanshipConfirmationResponse(
+    int MatchId, int Team1Penalty, int Team2Penalty, string Status);

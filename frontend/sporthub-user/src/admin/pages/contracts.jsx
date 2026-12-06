@@ -2,8 +2,9 @@ import { PlanEditor, PlatformSubscription, ContractChoice, useContractList, limi
 import { useOwnerOperations } from '@/components/shared/owner-operations';
 import SweetNotice from '@/components/shared/sweet-notice';
 import CrudFormDialog from '@/components/shared/crud-form-dialog';
-import { useEffect, useState } from 'react';
-import { Wallet } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Building2, Clock3, CreditCard, Layers, Search, Settings2, Wallet } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger } from '@/components/ui/dialog';
 import { showConfirmAlert } from '@/services/toast';
 import { payrollDraft, payrollLocalTime } from '@/admin/components/payroll-draft.mjs';
@@ -12,10 +13,47 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PageHeader, StatusBadge, paymentStatusMeta } from '@/components/shared';
 import api from '@/config/axiosClient';
 import { hasRole } from '@/services/authz';
+import { Input as UiInput } from '@/components/ui/input';
+import { formatVND } from '@/services/venueService';
 
 const field = 'block w-full rounded border bg-background p-2';
 const instant = (value) => new Date(value + '+07:00').toISOString();
 const valueOf = (event) => Object.fromEntries(new FormData(event.currentTarget));
+const receivingBanks = [
+  ['970405', 'Agribank'],
+  ['970418', 'BIDV'],
+  ['970422', 'MB Bank'],
+  ['970423', 'TPBank'],
+  ['970424', 'Shinhan Bank'],
+  ['970425', 'ABBank'],
+  ['970426', 'MSB'],
+  ['970427', 'VietABank'],
+  ['970431', 'Eximbank'],
+  ['970432', 'VPBank'],
+  ['970433', 'VietBank'],
+  ['970434', 'BVBank'],
+  ['970436', 'Vietcombank'],
+  ['970437', 'HDBank'],
+  ['970438', 'BaoViet Bank'],
+  ['970440', 'SeABank'],
+  ['970441', 'VIB'],
+  ['970443', 'SHB'],
+  ['970448', 'OCB'],
+  ['970449', 'LPBank'],
+  ['970403', 'Sacombank'],
+  ['970407', 'Techcombank'],
+  ['970415', 'VietinBank'],
+  ['970416', 'ACB'],
+  ['970428', 'Nam A Bank'],
+].sort(([, first], [, second]) => first.localeCompare(second, 'vi'));
+const receivingBankAliases = {
+  '970405': 'VBA VBARD',
+  '970422': 'MB MBBank',
+  '970423': 'TPB',
+  '970407': 'TCB',
+  '970415': 'CTG',
+  '970436': 'VCB',
+};
 const defaultStaffTerms = `1. Nhân viên chỉ vận hành cơ sở và sân được phân công trong thời hạn hợp đồng, theo quyền được cấp. Quyền truy cập không được chuyển giao.
 2. Nhân viên chỉ liên hệ khách đã đặt sân tại cơ sở được phân công và dùng dữ liệu khách hàng cho công việc.
 3. Lương, tiền tệ và thời hạn theo hợp đồng. Hai bên thống nhất ca làm, lịch trả lương và điều chỉnh trước khi ký.
@@ -35,6 +73,185 @@ function Section({ title, action, children }) {
     </div>
     {children}
   </section>;
+}
+
+function ReceivingAccountPanel({ staff = false }) {
+  const url = '/contracts/receiving-account';
+  const [account, setAccount] = useState(null);
+  const [draft, setDraft] = useState({ bankBin: '', accountNumber: '', accountHolder: '' });
+  const [bankSearch, setBankSearch] = useState('');
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+
+  const loadAccount = useCallback((signal) => api.get(url, signal ? { signal } : undefined).then(({ data }) => {
+    const saved = data || null;
+    setAccount(saved);
+    setDraft({
+      bankBin: saved?.bankBin || '',
+      accountNumber: saved?.accountNumber || '',
+      accountHolder: saved?.accountHolder || '',
+    });
+    setLoadFailed(false);
+  }), []);
+
+  useEffect(() => {
+    const request = new AbortController();
+    loadAccount(request.signal).catch(() => {
+      if (!request.signal.aborted) setLoadFailed(true);
+    });
+    return () => request.abort();
+  }, [loadAccount]);
+
+  const matchingBanks = receivingBanks.filter(([bin, name]) =>
+    `${name} ${bin} ${receivingBankAliases[bin] || ''}`
+      .toLocaleLowerCase('vi').includes(bankSearch.trim().toLocaleLowerCase('vi')));
+  const knownBank = receivingBanks.find(([bin]) => bin === draft.bankBin);
+  const savedBank = receivingBanks.find(([bin]) => bin === account?.bankBin);
+
+  function openForm() {
+    setDraft({
+      bankBin: account?.bankBin || '',
+      accountNumber: account?.accountNumber || '',
+      accountHolder: account?.accountHolder || '',
+    });
+    setBankSearch('');
+    setError('');
+    setOpen(true);
+  }
+
+  async function save(event) {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setMessage('');
+    setError('');
+    try {
+      await api.put(url, draft);
+      setAccount(previous => ({ ...previous, ...draft }));
+      setOpen(false);
+      setMessage(staff ? 'Đã lưu tài khoản nhận lương.' : 'Đã lưu tài khoản nhận phí nền tảng.');
+      try {
+        await loadAccount();
+      } catch {
+        setMessage('Đã lưu tài khoản. Không tải lại được trạng thái; hãy tải lại trang để kiểm tra.');
+      }
+    } catch (failure) {
+      setError(failure.response?.data?.message || 'Không lưu được tài khoản nhận tiền.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <>
+    <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-dashed bg-card px-4 py-4 sm:px-5">
+      <div className="flex min-w-0 items-center gap-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+          <CreditCard className="size-5" aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+          <h2 className="text-sm font-semibold">{staff ? 'Tài khoản nhận lương' : 'Tài khoản nhận chuyển khoản'}</h2>
+          {account
+            ? <p className="mt-1 truncate text-xs text-muted-foreground">
+              {savedBank?.[1] || account.bankBin} · {account.accountNumber} · {account.accountHolder}
+            </p>
+            : <p className="mt-1 text-xs text-muted-foreground">
+              {loadFailed ? 'Không tải được thông tin tài khoản nhận tiền.' : 'Chưa cấu hình tài khoản nhận tiền'}
+            </p>}
+          {!staff && account?.bankBin && <p className="mt-1 text-xs text-muted-foreground">
+            Đối soát SePay: {account.sePayConfigured ? 'Đã cấu hình' : 'Đang đối soát thủ công'}
+          </p>}
+        </div>
+      </div>
+      <Button type="button" variant="outline" className="shrink-0" onClick={openForm}>
+        <Settings2 className="size-4" aria-hidden="true" />
+        {staff ? 'Cấu hình tài khoản nhận lương' : 'Cấu hình tài khoản nhận'}
+      </Button>
+      {message && <p role="status" className="w-full text-sm text-success">{message}</p>}
+      {loadFailed && <Button type="button" variant="link" className="h-auto p-0" onClick={() => loadAccount().catch(() => setLoadFailed(true))}>Thử tải lại</Button>}
+    </section>
+
+    <Dialog open={open} onOpenChange={next => { if (!busy) setOpen(next); }}>
+      <DialogContent className="max-h-[90dvh] gap-0 overflow-y-auto p-0 sm:max-w-xl">
+        <DialogHeader className="border-b bg-muted/30 px-6 py-5 pr-14">
+          <div className="flex items-center gap-3">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+              <Building2 className="size-5" aria-hidden="true" />
+            </span>
+            <div className="space-y-1">
+              <DialogTitle>{staff ? 'Cấu hình tài khoản nhận lương' : 'Cấu hình tài khoản nhận'}</DialogTitle>
+              <DialogDescription>
+                {staff
+                  ? 'Nhập tài khoản ngân hàng của bạn để Owner chuyển lương. Kiểm tra kỹ thông tin trước khi lưu.'
+                  : 'Chọn ngân hàng và kiểm tra đúng số tài khoản, tên chủ tài khoản trước khi lưu.'}
+              </DialogDescription>
+            </div>
+          </div>
+        </DialogHeader>
+        <form onSubmit={save} className="grid gap-5 p-6">
+          <section className="grid gap-3">
+            <div className="border-b pb-2">
+              <h3 className="text-sm font-semibold">Ngân hàng nhận {staff ? 'lương' : 'tiền'}</h3>
+              <p className="mt-1 text-xs text-muted-foreground">Chọn ngân hàng để hệ thống tự điền đúng mã BIN.</p>
+            </div>
+            <label className="grid gap-1.5 text-sm font-medium">
+              Tìm ngân hàng
+              <span className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                <UiInput value={bankSearch} onChange={event => setBankSearch(event.target.value)}
+                  placeholder="Tên ngân hàng, tên viết tắt hoặc BIN..." className="pl-9" autoComplete="off" />
+              </span>
+            </label>
+            <label className="grid gap-1.5 text-sm font-medium">
+              Ngân hàng
+              <select required value={draft.bankBin} onChange={event => setDraft(value => ({ ...value, bankBin: event.target.value }))}
+                className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm">
+                <option value="" disabled>Chọn ngân hàng nhận tiền</option>
+                {draft.bankBin && !matchingBanks.some(([bin]) => bin === draft.bankBin) &&
+                  <option value={draft.bankBin}>{knownBank?.[1] || `Ngân hàng đã lưu (${draft.bankBin})`}</option>}
+                {matchingBanks.map(([bin, name]) => <option key={bin} value={bin}>{name}</option>)}
+              </select>
+              {!matchingBanks.length && <span role="status" className="text-xs text-muted-foreground">Không tìm thấy ngân hàng phù hợp trong danh sách.</span>}
+            </label>
+            <label className="grid gap-1.5 text-sm font-medium">
+              Mã BIN ngân hàng
+              <UiInput value={draft.bankBin} placeholder="Tự điền khi chọn ngân hàng" readOnly aria-readonly="true" />
+            </label>
+          </section>
+
+          <section className="grid gap-3">
+            <div className="border-b pb-2">
+              <h3 className="text-sm font-semibold">Thông tin tài khoản</h3>
+              <p className="mt-1 text-xs text-muted-foreground">Nhập đúng tài khoản thuộc ngân hàng đã chọn.</p>
+            </div>
+            <label className="grid gap-1.5 text-sm font-medium">
+              Số tài khoản
+              <UiInput required inputMode="numeric" autoComplete="off" pattern="[0-9]{1,34}" maxLength={34}
+                value={draft.accountNumber} onChange={event => setDraft(value => ({ ...value, accountNumber: event.target.value }))}
+              />
+            </label>
+            <label className="grid gap-1.5 text-sm font-medium">
+              Tên chủ tài khoản
+              <UiInput required maxLength={150} placeholder="Ví dụ: LE MINH HUY (in hoa, không dấu)"
+                value={draft.accountHolder} onChange={event => setDraft(value => ({ ...value, accountHolder: event.target.value }))}
+              />
+            </label>
+            <p className="text-xs text-muted-foreground">
+              {staff
+                ? 'Owner sử dụng thông tin này để chuyển lương và ghi nhận thanh toán trong kỳ lương.'
+                : 'Hóa đơn đã cấp QR giữ nguyên thông tin nhận tiền ban đầu.'}
+            </p>
+          </section>
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          <Button type="submit" className="w-full" disabled={busy || !draft.bankBin}>
+            {busy ? 'Đang lưu…' : staff ? 'Lưu tài khoản nhận lương' : 'Lưu tài khoản'}
+          </Button>
+        </form>
+      </DialogContent>
+    </Dialog>
+  </>;
 }
 
 function PayrollForm({ contract, periods, busy, error, onSubmit }) {
@@ -77,10 +294,126 @@ function PayrollForm({ contract, periods, busy, error, onSubmit }) {
   </CrudFormDialog>;
 }
 
+function PayrollPaymentDialog({ period, remaining, onPaid }) {
+  const [open, setOpen] = useState(false);
+  const [payment, setPayment] = useState(null);
+  const [qrLoading, setQrLoading] = useState(false);
+  const [qrError, setQrError] = useState('');
+  const [paymentError, setPaymentError] = useState('');
+  const [amount, setAmount] = useState('');
+  const [reference, setReference] = useState('');
+  const [saving, setSaving] = useState(false);
+  const defaultAmount = period.currency === 'VND' ? Math.round(remaining) : remaining;
+
+  function handleOpenChange(next) {
+    setOpen(next);
+    if (next) {
+      setPayment(null);
+      setQrError('');
+      setPaymentError('');
+      setAmount(String(defaultAmount));
+      setReference('');
+    }
+  }
+
+  useEffect(() => {
+    if (!open || period.currency !== 'VND') return undefined;
+    const request = new AbortController();
+    setPayment(null);
+    setQrError('');
+    setQrLoading(true);
+    api.get(`/owner/payroll/${period.id}/vietqr`, { signal: request.signal })
+      .then(({ data }) => {
+        if (!request.signal.aborted) setPayment(data);
+      })
+      .catch(failure => {
+        if (!request.signal.aborted) {
+          const status = failure.response?.status;
+          const message = failure.response?.data?.message || failure.response?.data?.detail
+            || (status === 404
+              ? 'API chưa nhận diện chức năng VietQR. Hãy khởi động lại backend rồi thử lại.'
+              : status === 401 || status === 403
+                ? 'Phiên đăng nhập không còn quyền tạo mã QR. Hãy đăng nhập lại bằng tài khoản Owner.'
+                : 'Không tạo được mã QR nhận lương.');
+          setQrError(message);
+        }
+      })
+      .finally(() => {
+        if (!request.signal.aborted) setQrLoading(false);
+      });
+    return () => request.abort();
+  }, [open, period.currency, period.id]);
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    setSaving(true);
+    setPaymentError('');
+    try {
+      await api.post(`/owner/payroll/${period.id}/payments`, {
+        amount: Number(amount),
+        currency: period.currency,
+        reference,
+      });
+      onPaid();
+      setOpen(false);
+    } catch (failure) {
+      setPaymentError(failure.response?.data?.message || 'Không ghi nhận được khoản thanh toán.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const bankName = receivingBanks.find(([bin]) => bin === payment?.bankBin)?.[1];
+  return <Dialog open={open} onOpenChange={handleOpenChange}>
+    <DialogTrigger render={<Button type="button" className="justify-self-start" />}>
+      <Wallet aria-hidden="true" /> Thanh toán lương
+    </DialogTrigger>
+    <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
+      <DialogHeader>
+        <DialogTitle>Thanh toán lương kỳ #{period.id}</DialogTitle>
+        <DialogDescription>
+          {period.currency === 'VND'
+            ? 'Quét mã bằng ứng dụng ngân hàng, sau đó nhập mã giao dịch để ghi nhận khoản đã chuyển.'
+            : 'Nhập số tiền và mã giao dịch sau khi chuyển khoản.'}
+        </DialogDescription>
+      </DialogHeader>
+      {period.currency === 'VND' && (qrLoading ? <p role="status">Đang tạo mã VietQR…</p>
+        : qrError ? <p role="alert" className="text-destructive">{qrError} Bạn vẫn có thể ghi nhận khoản đã chuyển bên dưới.</p>
+          : payment && <>
+            <div className="mx-auto max-w-full rounded-xl border bg-white p-3">
+              <QRCodeSVG value={payment.qrPayload} size={240} marginSize={4} className="h-auto max-w-full" title="VietQR thanh toán lương nhân viên" />
+            </div>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+              <dt>Ngân hàng</dt><dd>{bankName || payment.bankBin}</dd>
+              <dt>Số tài khoản</dt><dd className="break-all font-mono">{payment.accountNumber}</dd>
+              <dt>Chủ tài khoản</dt><dd className="break-words">{payment.accountHolder}</dd>
+              <dt>Số tiền</dt><dd className="font-semibold">{money(payment.amount)}</dd>
+              <dt>Nội dung</dt><dd className="break-all font-mono">{payment.transferContent}</dd>
+            </dl>
+          </>)}
+      <form className="space-y-3 border-t pt-4" onSubmit={handleSubmit}>
+        <p className="text-sm text-muted-foreground">
+          {payment ? 'Sau khi chuyển khoản thành công, nhập mã giao dịch ngân hàng để cập nhật phiếu lương.' : 'Nhập số tiền thực tế đã chuyển và mã giao dịch ngân hàng.'}
+        </p>
+        <Input name="amount" label="Số tiền đã chuyển" type="number" min={period.currency === 'VND' ? '1' : '0.01'}
+          max={remaining} step={period.currency === 'VND' ? '1' : '0.01'}
+          value={amount} onChange={event => setAmount(event.target.value)} />
+        <Input name="reference" label="Mã giao dịch ngân hàng" maxLength={100}
+          value={reference} onChange={event => setReference(event.target.value)} />
+        {paymentError && <p role="alert" className="text-sm text-destructive">{paymentError}</p>}
+        <Button type="submit" className="w-full" disabled={saving || !amount || !reference.trim()}>
+          {saving ? 'Đang ghi nhận…' : 'Ghi nhận thanh toán'}
+        </Button>
+      </form>
+    </DialogContent>
+  </Dialog>;
+}
+
 export default function ContractsPage() {
   const { allowed } = useOwnerOperations();
   const admin = hasRole(['ROLE_ADMIN']);
   const owner = !admin && hasRole(['ROLE_OWNER']);
+  const canConfigureReceivingAccount = admin || hasRole(['ROLE_STAFF']);
   const [data, setData] = useState({ plans: [], billing: [], staff: [], payroll: [] });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -126,6 +459,11 @@ export default function ContractsPage() {
     }
   }
 
+  const refreshAfterPayment = useCallback(() => {
+    setRevision(previous => previous + 1);
+    window.dispatchEvent(new Event('owner-entitlement-changed'));
+  }, []);
+
   const submit = (handler) => (event) => {
     event.preventDefault();
     handler(valueOf(event));
@@ -134,9 +472,43 @@ export default function ContractsPage() {
   const staffList=useContractList(data.staff,c=>[c.id,c.staff_username,c.owner_username].join(' '), undefined,
     contract => ['OFFERED', 'SCHEDULED', 'ACTIVE'].includes(contract.status));
   const payrollList=useContractList(data.payroll,p=>[p.id,p.staff_username,p.owner_username].join(' '),p=>Number(p.paid_amount)>=Number(p.net_amount)?'PAID':Number(p.paid_amount)>0?'PARTIAL':'UNPAID');
+  const pendingApprovalCount = new Set(data.billing
+    .filter(row => row.status === 'PENDING_APPROVAL')
+    .map(row => row.id)).size;
+  const unpaidInvoiceCount = new Set(data.billing
+    .filter(row => row.invoice_id != null && row.invoice_status === 'UNPAID')
+    .map(row => row.invoice_id)).size;
+  const activeStaffContracts = data.staff.filter(contract => ['ACTIVE', 'SCHEDULED'].includes(contract.status)).length;
+  const awaitingStaffContracts = data.staff.filter(contract => contract.status === 'OFFERED').length;
+  const unpaidPayrollPeriods = data.payroll.filter(period => Number(period.paid_amount) < Number(period.net_amount)).length;
 
   return <div className="space-y-4">
     <PageHeader title="Hợp đồng" />
+    <div className="grid gap-3 sm:grid-cols-3">
+        {admin ? <>
+          <ContractMetric icon={Layers} label="Gói đang mở" value={data.plans.length} loading={loading} tone="success" />
+          <ContractMetric icon={Clock3} label="Yêu cầu chờ duyệt" value={pendingApprovalCount} loading={loading} tone="warning" />
+          <ContractMetric icon={CreditCard} label="Hóa đơn chưa thanh toán" value={unpaidInvoiceCount} loading={loading} tone="info" />
+        </> : owner ? <>
+          <ContractMetric icon={Layers} label="Hợp đồng nhân viên đang quản lý" value={activeStaffContracts} loading={loading} tone="success" />
+          <ContractMetric icon={Clock3} label="Lời mời chờ nhân viên phản hồi" value={awaitingStaffContracts} loading={loading} tone="warning" />
+          <ContractMetric icon={CreditCard} label="Kỳ lương còn cần thanh toán" value={unpaidPayrollPeriods} loading={loading} tone="info" />
+        </> : <>
+          <ContractMetric icon={Layers} label="Hợp đồng đang hiệu lực" value={data.staff.filter(contract => contract.status === 'ACTIVE').length} loading={loading} tone="success" />
+          <ContractMetric icon={Clock3} label="Hợp đồng chờ xác nhận" value={awaitingStaffContracts} loading={loading} tone="warning" />
+          <ContractMetric icon={CreditCard} label="Phiếu lương chưa thanh toán đủ" value={unpaidPayrollPeriods} loading={loading} tone="info" />
+        </>}
+    </div>
+    {canConfigureReceivingAccount && <ReceivingAccountPanel staff={!admin} />}
+    {owner && <section className="flex items-start gap-3 rounded-xl border border-dashed bg-card px-4 py-3.5">
+        <Wallet className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
+        <div>
+          <h2 className="text-sm font-semibold">Thanh toán lương nhân viên</h2>
+          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+            Nhân viên tự cấu hình tài khoản nhận lương trong trang Hợp đồng. Owner ghi nhận khoản đã chuyển tại tab Kỳ lương.
+          </p>
+        </div>
+    </section>}
     {error && <SweetNotice>{error}</SweetNotice>}
     <Tabs defaultValue={admin ? 'plans' : owner ? 'platform' : 'staff'} className="space-y-2" onValueChange={() => setError('')}>
       <TabsList aria-label="Danh mục hợp đồng" className="h-auto max-w-full flex-wrap justify-start gap-1">
@@ -160,7 +532,7 @@ export default function ContractsPage() {
       {(admin || owner) && <TabsContent value="platform"><Section title="Hợp đồng và kỳ phí nền tảng"
         action={owner && <PlatformSubscription plans={data.plans} busy={busy} error={error} onSave={v=>run('/owner/platform-contracts',v)}/>}>
         {loading ? <p role="status">Đang tải hợp đồng…</p> : data.billing.length === 0 && <p>Chưa có hợp đồng.</p>}
-        {data.billing.length > 0 && <PlatformContractList rows={data.billing} admin={admin} busy={busy} error={error} run={run} submit={submit} />}
+        {data.billing.length > 0 && <PlatformContractList rows={data.billing} admin={admin} busy={busy} error={error} run={run} submit={submit} onPaymentConfirmed={refreshAfterPayment} />}
       </Section></TabsContent>}
       {!admin && <TabsContent value="staff"><Section title={owner ? 'Hợp đồng nhân viên' : 'Hợp đồng của tôi'} action={owner &&
         <CrudFormDialog title="Mời nhân viên ký hợp đồng" triggerVariant="default" disabled={!allowed} busy={busy} error={error} contentClassName="overflow-y-clip sm:max-w-3xl" className="grid gap-x-3 gap-y-2 sm:grid-cols-2" onSubmit={submit((v) => run('/owner/staff-contracts', {
@@ -241,22 +613,30 @@ export default function ContractsPage() {
                 <dd className="text-base font-semibold tabular-nums text-primary [overflow-wrap:anywhere]">{money(period.paid_amount, period.currency)}</dd>
               </div>
             </dl>
-          {owner && Number(period.paid_amount) < Number(period.net_amount) && <CrudFormDialog title="Ghi nhận trả lương" triggerVariant="default"
-            triggerClassName="justify-self-start bg-primary text-primary-foreground hover:bg-primary/90"
-            triggerContent={<><Wallet aria-hidden="true" />Ghi nhận trả lương</>}
-            busy={busy} error={error} className="flex flex-wrap items-end gap-2"
-            onSubmit={submit((v) => run('/owner/payroll/' + period.id + '/payments', {
-              amount: Number(v.amount), currency: period.currency, reference: v.reference,
-            }))}>
-            <Input name="amount" label="Số tiền đã trả" type="number" min="0.01" step="0.01" />
-            <Input name="reference" label="Mã đối soát" maxLength={100} />
-            <div className="col-span-full flex w-full justify-center pt-2"><Button type="submit" className="min-w-40" disabled={busy}>Ghi nhận trả lương</Button></div>
-          </CrudFormDialog>}
+          {owner && Number(period.paid_amount) < Number(period.net_amount) &&
+            <PayrollPaymentDialog period={period} remaining={Number(period.net_amount) - Number(period.paid_amount)} onPaid={refreshAfterPayment} />}
         </article>)}
         {payrollList.pagination}
       </Section></TabsContent>}
     </Tabs>
   </div>;
+}
+
+function ContractMetric({ icon: Icon, label, value, loading, tone }) {
+  const toneClass = {
+    success: 'bg-success/10 text-success',
+    warning: 'bg-warning/10 text-warning',
+    info: 'bg-info/10 text-info',
+  }[tone];
+  return <section className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3.5">
+    <span className={`grid size-10 shrink-0 place-items-center rounded-xl ${toneClass}`}>
+      <Icon className="size-5" aria-hidden="true" />
+    </span>
+    <div className="min-w-0">
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className="mt-0.5 text-2xl font-bold leading-none tabular-nums">{loading ? '—' : value}</p>
+    </div>
+  </section>;
 }
 
 const contractLabels = { PAST_DUE: 'Kỳ phí chưa có hiệu lực', ACTIVE: 'Đang hoạt động', PENDING_APPROVAL: 'Chờ duyệt', PENDING_PAYMENT: 'Chờ thanh toán', REJECTED: 'Đã từ chối', TERMINATED: 'Đã kết thúc', ENDED: 'Đã hết hạn', EXPIRED: 'Đã hết hạn', OFFERED: 'Chờ nhân viên ký', SCHEDULED: 'Chờ bắt đầu', DECLINED: 'Đã từ chối', WITHDRAWN: 'Đã thu hồi lời mời' };
@@ -283,11 +663,100 @@ function InvoiceStatus({ status }) {
   return <StatusBadge tone={meta.tone}>{meta.label}</StatusBadge>;
 }
 const money = (amount, currency = 'VND') => {
+  if (!currency || currency === 'VND') return formatVND(Number(amount ?? 0));
   const value = Number(amount ?? 0).toLocaleString('vi-VN', { maximumFractionDigits: 2 });
-  return value + ' ' + (!currency || currency === 'VND' ? '₫' : currency);
+  return value + ' ' + currency;
 };
 
-function PlatformContractList({ rows, admin, busy, error, run, submit }) {
+function PlatformInvoiceQr({ invoiceId, canPay, paid, onPaymentConfirmed }) {
+  const [open, setOpen] = useState(false);
+  const [payment, setPayment] = useState(null);
+  const [error, setError] = useState('');
+  const [confirmed, setConfirmed] = useState(false);
+  const [statusError, setStatusError] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const request = new AbortController();
+    api.post('/owner/platform-invoices/' + invoiceId + '/vietqr', undefined, { signal: request.signal })
+      .then(({ data }) => {
+        if (!request.signal.aborted) setPayment(data);
+      }).catch(failure => {
+        if (!request.signal.aborted) setError(failure.response?.data?.message || 'Không tải được mã VietQR.');
+      });
+    return () => request.abort();
+  }, [invoiceId, open]);
+
+  useEffect(() => {
+    if (!open || !payment || paid || confirmed) return;
+    const request = new AbortController();
+    let timer;
+    async function checkStatus() {
+      try {
+        const { data } = await api.get('/owner/platform-invoices/' + invoiceId + '/status', { signal: request.signal });
+        if (request.signal.aborted) return;
+        setStatusError(false);
+        if (data.status === 'PAID') {
+          setConfirmed(true);
+          return;
+        }
+      } catch {
+        if (request.signal.aborted) return;
+        setStatusError(true);
+      }
+      timer = setTimeout(checkStatus, 3000);
+    }
+    timer = setTimeout(checkStatus, 3000);
+    return () => {
+      request.abort();
+      clearTimeout(timer);
+    };
+  }, [invoiceId, open, payment, paid, confirmed]);
+
+  useEffect(() => {
+    if (confirmed) onPaymentConfirmed();
+  }, [confirmed, onPaymentConfirmed]);
+
+  const bankName = receivingBanks.find(([bin]) => bin === payment?.bankBin)?.[1];
+  return <Dialog open={open} onOpenChange={next => {
+    setPayment(null);
+    setError('');
+    setConfirmed(false);
+    setStatusError(false);
+    setOpen(next);
+  }}>
+    {canPay && !confirmed && <DialogTrigger render={<Button size="sm" />}>Thanh toán bằng VietQR</DialogTrigger>}
+    <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
+      <DialogHeader>
+        <DialogTitle>Thanh toán phí nền tảng</DialogTitle>
+        <DialogDescription>Hóa đơn #{invoiceId} · Quét mã bằng ứng dụng ngân hàng.</DialogDescription>
+      </DialogHeader>
+      {confirmed || paid ? <div role="status" className="rounded-lg bg-primary/10 p-4 text-primary">
+        <p className="font-semibold">Thanh toán thành công</p>
+        <p className="text-sm">SportHub đã xác nhận khoản phí của hóa đơn #{invoiceId}.</p>
+      </div> : error ? <p role="alert" className="text-destructive">{error}</p>
+        : !payment ? <p role="status">Đang tải mã VietQR…</p>
+        : <>
+          <div className="mx-auto max-w-full rounded-lg bg-white p-2">
+            <QRCodeSVG value={payment.qrPayload} size={224} marginSize={4} className="h-auto max-w-full" title="VietQR thanh toán phí nền tảng" />
+          </div>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+            <dt>Ngân hàng</dt><dd>{bankName || payment.bankBin}</dd>
+            <dt>Số tài khoản</dt><dd className="break-all font-mono">{payment.accountNumber}</dd>
+            <dt>Chủ tài khoản</dt><dd className="break-words">{payment.accountHolder}</dd>
+            <dt>Số tiền</dt><dd className="font-semibold">{money(payment.amount)}</dd>
+            <dt>Nội dung</dt><dd className="break-all font-mono">{payment.transferContent}</dd>
+          </dl>
+          <p className="text-sm text-muted-foreground">Kiểm tra người nhận, số tiền và giữ nguyên nội dung chuyển khoản.</p>
+          <p role="status" className="text-sm font-medium">
+            {statusError ? 'Tạm thời chưa kiểm tra được trạng thái. SportHub sẽ thử lại.' : 'Đang chờ xác nhận đã nhận tiền…'}
+          </p>
+        </>}
+    </DialogContent>
+  </Dialog>;
+}
+
+function PlatformContractList({ rows, admin, busy, error, run, submit, onPaymentConfirmed }) {
   const [expanded, setExpanded] = useState(null);
   const grouped = new Map();
   rows.forEach(row => {
@@ -344,6 +813,11 @@ function PlatformContractList({ rows, admin, busy, error, run, submit }) {
           {!contract.invoices.length ? <p className="text-muted-foreground">Chưa có kỳ phí.</p> : <div className="divide-y rounded-lg border bg-background">{contract.invoices.map(invoice => <div key={invoice.invoice_id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
             <div className="space-y-1"><div><span className="font-medium">Hóa đơn #{invoice.invoice_id}</span><span className="ml-3">{money(invoice.amount_due, invoice.currency)}</span></div><p className="text-xs text-muted-foreground">Kỳ: {contractDate(invoice.period_start_at)} – {contractDate(invoice.period_end_at)}</p>{invoice.verified_at&&<p className="text-xs text-muted-foreground">Xác nhận: {contractDate(invoice.verified_at)} · {invoice.verified_by_username || 'Admin'} · Mã đối soát: {invoice.provider_ref}</p>}</div>
             <div className="flex flex-wrap items-center gap-3"><InvoiceStatus status={invoice.invoice_status} />
+              {!admin && <PlatformInvoiceQr invoiceId={invoice.invoice_id} paid={invoice.invoice_status === 'PAID'}
+                onPaymentConfirmed={onPaymentConfirmed} canPay={invoice.invoice_status === 'UNPAID'
+                && ['PENDING_PAYMENT', 'ACTIVE', 'SCHEDULED', 'PAST_DUE'].includes(contract.status)
+                && invoice.currency === 'VND' && Number(invoice.amount_due) > 0
+                && Number.isInteger(Number(invoice.amount_due))} />}
               {admin && invoice.invoice_status === 'UNPAID' && <CrudFormDialog title="Đối soát phí nền tảng" triggerVariant="default" busy={busy} error={error} className="grid gap-3" onSubmit={submit(v => run('/admin/platform-invoices/' + invoice.invoice_id + '/verify', { amount: v.amount, currency: invoice.currency, reference: v.reference }))}>
                 <Input name="amount" label="Số tiền đã nhận" type="number" min={0} step="0.01" defaultValue={invoice.amount_due} />
                 <Input name="reference" label="Mã đối soát" maxLength={100} />

@@ -469,6 +469,32 @@ public sealed class Module2Tests : IDisposable
     }
 
     [Fact]
+    public async Task OwnerCanDeleteInactiveVenueAndItsUnusedCourts()
+    {
+        var venue = await context.Venues.SingleAsync(item => item.Id == 1);
+        venue.Status = "INACTIVE";
+        await context.SaveChangesAsync();
+
+        Assert.IsType<NoContentResult>(await venues.DeleteVenue(1));
+        Assert.False(await context.Venues.AnyAsync(item => item.Id == 1));
+        Assert.False(await context.Courts.AnyAsync(item => item.VenueId == 1));
+        Assert.False(await context.CourtSchedules.AnyAsync(item => item.CourtId == 1));
+        Assert.False(await context.CourtPrices.AnyAsync(item => item.CourtId == 1));
+        Assert.IsType<NotFoundResult>(await venues.DeleteVenue(1));
+    }
+
+    [Fact]
+    public async Task DeleteVenueRejectsOtherOwnersAndPreservesVenueWithCourtHistory()
+    {
+        Assert.IsType<ForbidResult>(await venues.DeleteVenue(2));
+        usage.CourtHistory = true;
+
+        Assert.IsType<ConflictObjectResult>(await venues.DeleteVenue(1));
+        Assert.Equal("ACTIVE", await context.Venues.Where(item => item.Id == 1).Select(item => item.Status).SingleAsync());
+        Assert.True(await context.Courts.AnyAsync(item => item.VenueId == 1));
+    }
+
+    [Fact]
     public async Task ScheduleValidationDoesNotEraseExistingRows()
     {
         var rows = new List<SetCourtScheduleDto>
@@ -788,9 +814,11 @@ public sealed class Module2Tests : IDisposable
     private sealed class FakeUsage(AppDbContext context) : CourtUsageReader(context, NullLogger<CourtUsageReader>.Instance)
     {
         public bool Known { get; set; } = true;
+        public bool? CourtHistory { get; set; } = false;
         public bool? SlotHistory { get; set; } = false;
         public IReadOnlyList<CourtReservation> Reservations { get; set; } = [];
         public override Task<CourtUsageResult> ReadAsync(int courtId, DateTime from, DateTime? until = null) => Task.FromResult(new CourtUsageResult(Known, Reservations));
         public override Task<bool?> HasSlotHistoryAsync(int slotId) => Task.FromResult(SlotHistory);
+        public override Task<bool?> HasCourtHistoryAsync(int courtId) => Task.FromResult(CourtHistory);
     }
 }

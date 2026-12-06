@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { PageHeader, StatusBadge, venueStatusMeta, FormModal } from '@/components/shared';
 import { VenueRating } from '@/components/shared/venue-rating';
 
-import { apiTime, timeText, getOwnerVenues, getOwnerCourts, getAssignedVenues, getAssignedCourts, getSports, deactivateVenue, createVenue, updateVenue, findVenuePeople, apiError, getDefaultVenueImage, cleanVenueDescription, packVenueDescriptionWithFacilities, getVenueActiveFacilityNames, syncVenueFacilitiesFromDescription } from '@/services/venueService';
+import { apiTime, timeText, getOwnerVenues, getOwnerCourts, getAssignedVenues, getAssignedCourts, getSports, deleteVenue, createVenue, updateVenue, findVenuePeople, apiError, getDefaultVenueImage, cleanVenueDescription, packVenueDescriptionWithFacilities, getVenueActiveFacilityNames, syncVenueFacilitiesFromDescription } from '@/services/venueService';
 import { showToast, confirmDeleteAlert } from '@/services/toast';
 
 export default function VenuesPage() {
@@ -83,17 +83,16 @@ export default function VenuesPage() {
     }, []);
 
     const venueFields = [
-        { name: 'name', label: 'Tên cơ sở', required: true, placeholder: 'Nhập tên cơ sở...' },
-        { name: 'phone', label: 'Số điện thoại', required: true, placeholder: 'Nhập hotline cơ sở...' },
-        { name: 'description', label: 'Mô tả chi tiết', type: 'textarea', placeholder: 'Nhập giới thiệu, mô tả về cơ sở vật chất...' },
-        { name: 'province', label: 'Tỉnh / Thành phố', type: 'province', required: true, defaultValue: 'Thành phố Hồ Chí Minh' },
-        { name: 'district', label: 'Quận / Huyện', type: 'district', required: true, defaultValue: 'Quận 1' },
-        { name: 'ward', label: 'Phường / Xã', type: 'ward' },
-        { name: 'address', label: 'Số nhà, Tên đường', required: true, placeholder: 'VD: 123 Nguyễn Huệ' },
+        { name: 'name', label: 'Tên cơ sở', required: true, autoComplete: 'organization', placeholder: 'Nhập tên cơ sở...' },
+        { name: 'phone', label: 'Số điện thoại', type: 'tel', required: true, autoComplete: 'tel', placeholder: 'Nhập hotline cơ sở...' },
+        { name: 'description', label: 'Mô tả chi tiết', type: 'textarea', autoComplete: 'off', placeholder: 'Nhập giới thiệu, mô tả về cơ sở vật chất...' },
+        { name: 'province', label: 'Tỉnh / Thành phố', type: 'province', required: true, autoComplete: 'address-level1', defaultValue: 'Thành phố Hồ Chí Minh' },
+        { name: 'ward', label: 'Phường / Xã / Đặc khu', type: 'ward', required: true, autoComplete: 'off' },
+        { name: 'address', label: 'Số nhà, Tên đường', required: true, autoComplete: 'street-address', placeholder: 'VD: 123 Nguyễn Huệ' },
         { name: 'location', label: 'Vị trí trên bản đồ', type: 'venue-location' },
         { name: 'image', label: 'Hình ảnh cơ sở', type: 'image', folder: 'venues', placeholder: 'Nhập đường dẫn ảnh cơ sở hoặc tải lên (để trống dùng ảnh mặc định)...', defaultImage: getDefaultVenueImage },
-        { name: 'openTime', label: 'Giờ mở cửa', required: true, placeholder: 'VD: 06:00' },
-        { name: 'closeTime', label: 'Giờ đóng cửa', required: true, placeholder: 'VD: 23:00' },
+        { name: 'openTime', label: 'Giờ mở cửa', required: true, autoComplete: 'off', placeholder: 'VD: 06:00' },
+        { name: 'closeTime', label: 'Giờ đóng cửa', required: true, autoComplete: 'off', placeholder: 'VD: 23:00' },
         {
             name: 'ownerId',
             label: 'Chủ sở hữu',
@@ -131,12 +130,13 @@ export default function VenuesPage() {
 
     const handleDeleteClick = async (v, e) => {
         e.stopPropagation();
-        const isConfirmed = await confirmDeleteAlert('Cơ sở thể thao', v.name);
+        const isConfirmed = await confirmDeleteAlert('cơ sở và các sân trực thuộc', v.name);
         if (isConfirmed) {
             try {
-                await deactivateVenue(v.id);
-                setVenueList(prev => prev.map(item => item.id === v.id ? { ...item, status: 'inactive' } : item));
-                showToast(`Đã ngừng hoạt động cơ sở "${v.name}".`, 'success');
+                await deleteVenue(v.id);
+                setVenueList(prev => prev.filter(item => item.id !== v.id));
+                setCourts(prev => prev.filter(court => court.venueId !== v.id));
+                showToast(`Đã xóa cơ sở "${v.name}".`, 'success');
             } catch (error) {
                 showToast(apiError(error), 'error');
             }
@@ -154,7 +154,7 @@ export default function VenuesPage() {
                 phoneNumber: formData.phone,
                 description: packVenueDescriptionWithFacilities(formData.description || '', activeFacilityNames),
                 city: formData.province,
-                district: formData.district,
+                district: formData.district || null,
                 ward: formData.ward || '',
                 address: formData.address,
                 imageUrl: (formData.image || '').trim() || getDefaultVenueImage(),
@@ -263,7 +263,18 @@ export default function VenuesPage() {
                                             onError={(e) => { e.currentTarget.src = getDefaultVenueImage(); }}
                                         />
                                         <div className="absolute top-2 right-2">
-                                            <StatusBadge tone={meta.tone}>{meta.label}</StatusBadge>
+                                            <StatusBadge
+                                                tone={meta.tone}
+                                                className={`rounded-full px-3 py-1 text-[11px] font-extrabold shadow-lg ring-1 ring-black/10 ${
+                                                    v.status === 'active'
+                                                        ? 'border-[#3F604A] bg-[#D9F36A] text-[#18221D]'
+                                                        : v.status === 'inactive'
+                                                            ? 'border-[#18221D] bg-[#18221D] text-white'
+                                                            : 'border-[#B45309] bg-[#F59E0B] text-[#18221D]'
+                                                }`}
+                                            >
+                                                {meta.label}
+                                            </StatusBadge>
                                         </div>
                                     </Link>
                                     <CardContent className="flex flex-col gap-2 p-4">

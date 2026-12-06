@@ -9,7 +9,8 @@ public static class StandingsCalculator
         foreach (var match in played)
         {
             var score = scores[match.Id];
-            if (score.Home < 0 || score.Away < 0 || score.HomeCards?.IsValid == false || score.AwayCards?.IsValid == false
+            if (score.Home < 0 || score.Away < 0 || score.HomeSportsmanshipPenalty < 0 || score.AwaySportsmanshipPenalty < 0
+                || score.HomeCards?.IsValid == false || score.AwayCards?.IsValid == false
                 || score.PenaltiesHome.HasValue || score.PenaltiesAway.HasValue)
                 throw new ArgumentException("Invalid group match score.", nameof(scores));
         }
@@ -40,15 +41,15 @@ public static class StandingsCalculator
             var atHome = match.HomeTeamId == team.Id;
             if (!atHome && match.AwayTeamId != team.Id) continue;
             var score = scores[match.Id];
-            var (scored, conceded, cards) = atHome
-                ? (score.Home, score.Away, score.HomeCards)
-                : (score.Away, score.Home, score.AwayCards);
+            var (scored, conceded, cards, sportsmanshipPenalty) = atHome
+                ? (score.Home, score.Away, score.HomeCards, score.HomeSportsmanshipPenalty)
+                : (score.Away, score.Home, score.AwayCards, score.AwaySportsmanshipPenalty);
             if (scored > conceded) wins++;
             else if (scored == conceded) draws++;
             else losses++;
             goalsFor += scored;
             goalsAgainst += conceded;
-            fairPlay += cards?.FairPlay ?? 0;
+            fairPlay += (cards?.FairPlay ?? 0) - sportsmanshipPenalty;
         }
 
         return new(team, wins + draws + losses, wins, draws, losses, goalsFor, goalsAgainst, fairPlay);

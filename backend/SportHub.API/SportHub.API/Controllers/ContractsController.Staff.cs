@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SportHub.API.Enums;
@@ -6,6 +7,12 @@ namespace SportHub.API.Controllers;
 
 public sealed partial class ContractsController
 {
+    private static bool IsVndCurrency(object? currency) =>
+        string.Equals(Convert.ToString(currency, CultureInfo.InvariantCulture)?.Trim(), "VND", StringComparison.OrdinalIgnoreCase);
+
+    private static decimal PayrollAmount(decimal amount, object? currency) =>
+        IsVndCurrency(currency) ? decimal.Round(amount, 0, MidpointRounding.AwayFromZero) : amount;
+
     public sealed record StaffOffer(int StaffId, DateTimeOffset StartAt, int DurationMonths, decimal Rate,
         string Currency, string Terms);
     public sealed record PayrollPeriod(DateTimeOffset StartAt, DateTimeOffset EndAt,
@@ -152,13 +159,23 @@ public sealed partial class ContractsController
     [HttpGet("staff/payslips")]
     public Task<IActionResult> Payslips() => PayrollList(false);
 
-    private Task<IActionResult> PayrollList(bool owner) => Run(owner ? "OWNER" : "STAFF", async () => Ok(await Rows("""
-        SELECT p.*,c.owner_user_id,c.staff_user_id,c.currency,o.Username AS owner_username,s.Username AS staff_username,
-               COALESCE((SELECT SUM(y.amount) FROM staff_salary_payments y WHERE y.payroll_period_id=p.id),0) AS paid_amount
-        FROM staff_payroll_periods p JOIN owner_staff_contracts c ON c.id=p.staff_contract_id
-        JOIN Users o ON o.Id=c.owner_user_id JOIN Users s ON s.Id=c.staff_user_id
-        WHERE CASE WHEN @p0 THEN c.owner_user_id ELSE c.staff_user_id END=@p1 ORDER BY p.period_start_at DESC,p.id DESC
-        """, owner, Actor)));
+    private Task<IActionResult> PayrollList(bool owner) => Run(owner ? "OWNER" : "STAFF", async () =>
+    {
+        var periods = await Rows("""
+            SELECT p.*,c.owner_user_id,c.staff_user_id,c.currency,o.Username AS owner_username,s.Username AS staff_username,
+                   COALESCE((SELECT SUM(y.amount) FROM staff_salary_payments y WHERE y.payroll_period_id=p.id),0) AS paid_amount
+            FROM staff_payroll_periods p JOIN owner_staff_contracts c ON c.id=p.staff_contract_id
+            JOIN Users o ON o.Id=c.owner_user_id JOIN Users s ON s.Id=c.staff_user_id
+            WHERE CASE WHEN @p0 THEN c.owner_user_id ELSE c.staff_user_id END=@p1 ORDER BY p.period_start_at DESC,p.id DESC
+            """, owner, Actor);
+        foreach (var period in periods)
+        {
+            if (IsVndCurrency(period["currency"])) period["currency"] = "VND";
+            period["net_amount"] = PayrollAmount(Money(period, "net_amount"), period["currency"]);
+            period["paid_amount"] = PayrollAmount(Money(period, "paid_amount"), period["currency"]);
+        }
+        return Ok(periods);
+    });
 
     [HttpPost("owner/staff-contracts/{id:long}/payroll")]
     public Task<IActionResult> FinalizePayroll(long id, PayrollPeriod request) => Run("OWNER", async () =>
@@ -176,7 +193,7 @@ public sealed partial class ContractsController
             """, id, end, start), "Kỳ lương đã chốt hoặc trùng kỳ đã chốt.");
         Check(ValidAmount(request.Gross) && request.Gross >= 0 && ValidAmount(request.Adjustment),
             "Số tiền không hợp lệ.", 400);
-        var net = request.Gross + request.Adjustment;
+        var net = PayrollAmount(request.Gross + request.Adjustment, contract["currency"]);
         Check(ValidAmount(net) && net >= 0, "Tiền lương thực nhận không hợp lệ.", 400);
         await Write("""
             INSERT INTO staff_payroll_periods(staff_contract_id,period_start_at,period_end_at,gross_amount,adjustment_amount,
@@ -189,11 +206,17 @@ public sealed partial class ContractsController
     public Task<IActionResult> Salary(long id, Receipt request) => Run("OWNER", async () =>
     {
         var payroll = await RequireRow("""
-            SELECT p.net_amount,c.currency FROM staff_payroll_periods p JOIN owner_staff_contracts c ON c.id=p.staff_contract_id
+            SELECT p.net_amount,c.currency,
+                   COALESCE((SELECT SUM(payment.amount) FROM staff_salary_payments payment
+                             WHERE payment.payroll_period_id=p.id),0) AS paid_amount
+            FROM staff_payroll_periods p JOIN owner_staff_contracts c ON c.id=p.staff_contract_id
             WHERE p.id=@p0 AND c.owner_user_id=@p1 FOR UPDATE
             """, id, Actor);
         Check(ValidText(request.Reference, 100) && ValidAmount(request.Amount) && request.Amount > 0
-            && Equals(payroll["currency"], request.Currency), "Thông tin thanh toán không hợp lệ.", 400);
+            && string.Equals(Convert.ToString(payroll["currency"], CultureInfo.InvariantCulture)?.Trim(),
+                request.Currency?.Trim(), StringComparison.OrdinalIgnoreCase)
+            && (!IsVndCurrency(payroll["currency"]) || decimal.Truncate(request.Amount) == request.Amount),
+            "Thông tin thanh toán không hợp lệ.", 400);
         var reference = request.Reference.Trim();
         var existing = (await Rows("SELECT payroll_period_id,amount FROM staff_salary_payments WHERE external_ref=@p0", reference)).SingleOrDefault();
         if (existing is not null)
@@ -202,12 +225,50 @@ public sealed partial class ContractsController
                 "Mã đối soát đã được sử dụng.");
             return NoContent();
         }
-        var paid = await RequireRow("SELECT COALESCE(SUM(amount),0) AS paid FROM staff_salary_payments WHERE payroll_period_id=@p0", id);
-        Check(Money(paid, "paid") + request.Amount <= Money(payroll, "net_amount"), "Số tiền vượt phần lương còn lại.");
+        var paid = PayrollAmount(Money(payroll, "paid_amount"), payroll["currency"]);
+        var payable = PayrollAmount(Money(payroll, "net_amount"), payroll["currency"]);
+        Check(paid + request.Amount <= payable, "Số tiền vượt phần lương còn lại.");
         await Write("""
             INSERT INTO staff_salary_payments(payroll_period_id,amount,external_ref,verified_by,verified_at)
             VALUES(@p0,@p1,@p2,@p3,@p4)
             """, id, request.Amount, reference, Actor, Now);
         return NoContent();
+    });
+
+    [HttpGet("owner/payroll/{id:long}/vietqr")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public Task<IActionResult> PayrollVietQr(long id) => Run("OWNER", async () =>
+    {
+        var payroll = await RequireRow("""
+            SELECT p.net_amount,c.currency,a.bank_bin,a.account_number,a.account_holder,
+                   COALESCE((SELECT SUM(payment.amount) FROM staff_salary_payments payment
+                             WHERE payment.payroll_period_id=p.id),0) AS paid_amount
+            FROM staff_payroll_periods p
+            JOIN owner_staff_contracts c ON c.id=p.staff_contract_id
+            LEFT JOIN contract_receiving_accounts a ON a.user_id=c.staff_user_id
+            WHERE p.id=@p0 AND c.owner_user_id=@p1
+            """, id, Actor);
+        var amount = PayrollAmount(Money(payroll, "net_amount"), payroll["currency"])
+            - PayrollAmount(Money(payroll, "paid_amount"), payroll["currency"]);
+        Check(IsVndCurrency(payroll["currency"]) && amount > 0,
+            "VietQR chỉ tạo được khi kỳ lương VND còn số dư phải trả.");
+        var bankBin = payroll["bank_bin"] as string;
+        var accountNumber = payroll["account_number"] as string;
+        var accountHolder = payroll["account_holder"] as string;
+        Check(bankBin is { Length: 6 } && bankBin.All(char.IsAsciiDigit)
+            && accountNumber is { Length: >= 1 and <= 34 } && accountNumber.All(char.IsAsciiDigit)
+            && accountHolder is { Length: >= 1 and <= 150 } && !accountHolder.Any(char.IsControl),
+            "Nhân viên chưa cấu hình tài khoản nhận lương hợp lệ.");
+
+        var transferContent = $"SHLUONG{id.ToString(CultureInfo.InvariantCulture)}";
+        return Ok(new
+        {
+            bankBin = bankBin!,
+            accountNumber = accountNumber!,
+            accountHolder = accountHolder!,
+            amount,
+            transferContent,
+            qrPayload = BuildInvoiceVietQr(bankBin!, accountNumber!, amount, transferContent)
+        });
     });
 }

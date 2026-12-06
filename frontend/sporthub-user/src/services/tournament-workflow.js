@@ -31,6 +31,15 @@ export function startCommand(state,users,canManage=true){
     ![state.team1Id,state.team2Id].every(t=>state.players.some(p=>p.tournamentTeamId===t&&selected.has(p.userId))))throw new Error('Chọn người chơi đủ điều kiện từ danh sách đã chốt ở cả hai đội.');
   return {userIds:[...users]};
 }
+export function sportsmanshipCommand(state,draft,canManage=true){
+  if(!canManage||state?.status!=='IN_PROGRESS'||(!state.groupName&&state.bracketType!=='ROUND_ROBIN'))
+    throw new Error('Chỉ xác nhận tinh thần thể thao cho trận vòng bảng đang thi đấu.');
+  const wholeNumber=value=>/^\d+$/.test(String(value??''))&&Number(value)<=2147483647;
+  if(!wholeNumber(draft.team1Penalty)||!wholeNumber(draft.team2Penalty))
+    throw new Error('Nhập điểm trừ là số nguyên không âm cho cả hai đội.');
+  if(!draft.accepted)throw new Error('Xác nhận đây là tổng điểm trừ cuối cùng cho cả hai đội.');
+  return {team1Penalty:Number(draft.team1Penalty),team2Penalty:Number(draft.team2Penalty)};
+}
 export function resultCommand(state,draft,canManage=true){
   const allowed=matchCapabilities(state,canManage),kind=draft.kind||'NORMAL';
   if(kind==='WALKOVER'||kind==='FORFEIT'){
@@ -66,9 +75,12 @@ export function resultCommand(state,draft,canManage=true){
 }
 export function tournamentError(error){
   const code = error.response?.data?.code;
+  const message = error.response?.data?.message;
   if (code === 'ActiveSeasonRequired') return 'Môn này cần mùa xếp hạng đang hoạt động và trong thời hạn để bắt đầu trận Elo.';
   if (code === 'ValidEnrollmentRequired') return 'Có người chơi chưa có đăng ký hợp lệ trong mùa xếp hạng đang hoạt động.';
   if (code === 'RegisteredRanksRequired') return 'Có người chơi chưa có Rank của môn thi đấu.';
+  if (message === 'SportsmanshipRequired') return 'Cần xác nhận điểm tinh thần thể thao cho cả hai đội trước khi ghi kết quả.';
+  if (message === 'SportsmanshipImmutable') return 'Điểm tinh thần thể thao đã xác nhận và không thể thay đổi.';
   const labels={400:'Dữ liệu không hợp lệ.',401:'Phiên đăng nhập đã hết hạn.',403:'Bạn không còn quyền thực hiện thao tác này.',404:'Không tìm thấy trận hoặc giải đấu.',409:'Dữ liệu hoặc điều kiện đã thay đổi. Hãy đọc lại trạng thái máy chủ.'};
   return labels[error.response?.status]||(!error.response?'Chưa xác nhận được kết quả gửi. Đọc lại trạng thái trước khi tiếp tục.':'Máy chủ chưa xử lý được yêu cầu. Hãy thử đọc lại trạng thái.');
 }

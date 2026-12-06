@@ -5,7 +5,7 @@
 .venue-operations-panel { min-width: 0; padding: 24px; display: grid; gap: 18px; }
 .venue-operations-panel .venue-section-heading { margin-bottom: 0; flex-wrap: wrap; }
 .venue-operations-panel h2 { display: flex; align-items: center; gap: 8px; }
-.venue-operations-panel h2 svg { color: var(--primary); flex-shrink: 0; }
+.venue-operations-panel h2 svg { color: var(--primary-text); flex-shrink: 0; }
 .venue-operations-panel form, .venue-operations-panel fieldset { min-width: 0; }
 .venue-operations-panel label { display: grid; gap: 7px; min-width: 0; font-size: 12px; font-weight: 500; }
 .venue-operations-panel input, .venue-operations-panel select { width: 100%; min-width: 0; height: 38px; border: 1px solid var(--border); border-radius: 9px; background: var(--card); padding: 7px 10px; color: var(--foreground); font-size: 13px; }

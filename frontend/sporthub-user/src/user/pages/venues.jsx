@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { apiError, getVenues, getCourts, getSports, formatVND, formatVenueTime, formatCourtType, getDefaultVenueImage, getDefaultCourtImage, getVenueActiveFacilityNames, cleanVenueDescription } from '@/services/venueService';
 import { cn } from '@/services/utils';
 import AddressFilters from '@/components/shared/AddressFilters';
-import { getDistrict, getWard, sameLocation } from '@/services/venue-location';
+import { getWard, sameLocation } from '@/services/venue-location';
 import { ScrollReveal } from '@/components/shared/ScrollReveal';
 import { VenueAreaMap } from '../components/venue-area-map';
 import { VenueRating } from '@/components/shared/venue-rating';
@@ -29,10 +29,10 @@ export default function UserVenuesPage() {
   const [search, setSearch] = useState('');
   const [selectedSport, setSelectedSport] = useState(initialSport);
   const [selectedCity, setSelectedCity] = useState(() => searchParams.get('city') || 'all');
-  const [selectedDistrict, setSelectedDistrict] = useState(() => searchParams.get('district') || 'all');
   const [selectedWard, setSelectedWard] = useState(() => searchParams.get('ward') || 'all');
   const [sortBy, setSortBy] = useState('name');
   const [viewMode, setViewMode] = useState('venue'); // 'venue' | 'court'
+  const [nearby, setNearby] = useState(false);
 
   // Sử dụng dữ liệu thực từ Backend API
   const [venuesList, setVenuesList] = useState([]);
@@ -126,7 +126,6 @@ export default function UserVenuesPage() {
   const matchesLocation = (venue) =>
     venue &&
     (selectedCity === 'all' || sameLocation(venue.city || venue.province, selectedCity)) &&
-    (selectedDistrict === 'all' || sameLocation(getDistrict(venue), selectedDistrict)) &&
     (selectedWard === 'all' || sameLocation(getWard(venue), selectedWard));
 
   const matchesSearch = (venue, courtName = '') =>
@@ -180,14 +179,14 @@ export default function UserVenuesPage() {
   filteredCourts.sort(compare);
   const totalPages = Math.max(1, Math.ceil((viewMode === 'venue' ? filteredVenues.length : filteredCourts.length) / 12));
   const currentPage = Math.min(page, totalPages);
-  useEffect(() => setPage(1), [search, selectedSport, selectedCity, selectedDistrict, selectedWard, sortBy, viewMode]);
+  useEffect(() => setPage(1), [search, selectedSport, selectedCity, selectedWard, sortBy, viewMode, nearby]);
 
   const resetFilters = () => {
     setSearch('');
     setSelectedSport('all');
     setSelectedCity('all');
-    setSelectedDistrict('all');
     setSelectedWard('all');
+    setNearby(false);
   };
 
   return (
@@ -272,14 +271,12 @@ export default function UserVenuesPage() {
 
                   <AddressFilters
                     city={selectedCity}
-                    district={selectedDistrict}
                     ward={selectedWard}
                     onCityChange={setSelectedCity}
-                    onDistrictChange={setSelectedDistrict}
                     onWardChange={setSelectedWard}
                   />
                   <p className="text-[11px] text-muted-foreground">
-                    Địa chỉ toàn quốc · Dữ liệu 3 cấp hành chính.
+                    Địa chỉ toàn quốc · Tỉnh/thành và phường/xã theo địa giới hiện hành.
                   </p>
 
                   {/* Môn thể thao (Radio list) */}
@@ -310,6 +307,27 @@ export default function UserVenuesPage() {
                       ))}
                     </div>
                   </div>
+
+                  <div className="space-y-2 border-t border-border pt-4">
+                    <label className="text-xs font-bold text-foreground block">Sắp xếp</label>
+                    <Select value={sortBy} onValueChange={setSortBy}>
+                      <SelectTrigger className="w-full bg-background text-xs rounded-xl border-border">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent className="rounded-xl border-border">
+                        <SelectItem value="name">Tên A - Z</SelectItem>
+                        <SelectItem value="name_desc">Tên Z - A</SelectItem>
+                        <SelectItem value="price">Giá tăng dần</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="border-t border-border pt-4">
+                    <label className="flex items-center gap-2 rounded-xl border border-border bg-background px-3 py-3 text-xs font-semibold cursor-pointer hover:border-primary/40">
+                      <input type="checkbox" checked={nearby} onChange={(event) => setNearby(event.target.checked)} className="size-4 accent-primary" />
+                      Gần bạn
+                    </label>
+                  </div>
                 </CardContent>
               </Card>
             </ScrollReveal>
@@ -318,25 +336,13 @@ export default function UserVenuesPage() {
           {/* Right Content */}
           <div className="lg:col-span-3 space-y-6">
             <VenueAreaMap venues={venuesList} loading={isLoading} error={loadError}
-              area={{ city: selectedCity, district: selectedDistrict, ward: selectedWard }} />
+              nearby={nearby} onNearbyChange={setNearby}
+              area={{ city: selectedCity, ward: selectedWard }} />
             <ScrollReveal animation="fade-up" duration={500}>
               <div className="flex items-center justify-between text-xs text-muted-foreground">
                 <span className="font-semibold text-foreground">
                   {viewMode === 'venue' ? `${filteredVenues.length} cơ sở phù hợp` : `${filteredCourts.length} sân phù hợp`}
                 </span>
-                <div className="flex items-center gap-2">
-                  <span>Sắp xếp:</span>
-                  <Select value={sortBy} onValueChange={setSortBy}>
-                    <SelectTrigger className="w-36 bg-card text-xs rounded-full border-border">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent className="rounded-xl border-border">
-                      <SelectItem value="name">Tên A - Z</SelectItem>
-                      <SelectItem value="name_desc">Tên Z - A</SelectItem>
-                      <SelectItem value="price">Giá tăng dần</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
               </div>
             </ScrollReveal>
 

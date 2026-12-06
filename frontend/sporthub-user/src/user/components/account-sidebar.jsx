@@ -16,21 +16,21 @@ export default function ProfileSidebar({ activeTab }) {
         className={cn(
           'flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors',
           activeTab === 'profile'
-            ? 'bg-primary/10 text-primary'
+            ? 'bg-accent text-primary'
             : 'text-muted-foreground hover:bg-muted hover:text-foreground'
         )}
       >
         <User className="size-4" />
         Hồ sơ cá nhân
       </Link>
-      {[['matches','/profile/matches','Lịch sử thi đấu',Swords],['seasons','/profile/seasons','Lịch sử mùa giải',Trophy]].map(([key,to,label,Icon])=><Link key={key} to={to} aria-current={activeTab===key?'page':undefined} className={cn('flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-ring',activeTab===key?'bg-primary/10 text-primary':'text-muted-foreground hover:bg-muted hover:text-foreground')}><Icon className="size-4" aria-hidden="true"/>{label}</Link>)}
+      {[['matches','/profile/matches','Lịch sử thi đấu',Swords],['seasons','/profile/seasons','Lịch sử mùa giải',Trophy]].map(([key,to,label,Icon])=><Link key={key} to={to} aria-current={activeTab===key?'page':undefined} className={cn('flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-ring',activeTab===key?'bg-accent text-primary':'text-muted-foreground hover:bg-muted hover:text-foreground')}><Icon className="size-4" aria-hidden="true"/>{label}</Link>)}
       <Link
         to="/change-password"
         aria-current={activeTab === 'password' ? 'page' : undefined}
         className={cn(
           'flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors',
           activeTab === 'password'
-            ? 'bg-primary/10 text-primary'
+            ? 'bg-accent text-primary'
             : 'text-muted-foreground hover:bg-muted hover:text-foreground'
         )}
       >
@@ -43,7 +43,7 @@ export default function ProfileSidebar({ activeTab }) {
         className={cn(
           'flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors',
           activeTab === 'bookings'
-            ? 'bg-primary/10 text-primary'
+            ? 'bg-accent text-primary'
             : 'text-muted-foreground hover:bg-muted hover:text-foreground'
         )}
       >
@@ -56,7 +56,7 @@ export default function ProfileSidebar({ activeTab }) {
         className={cn(
           'flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors',
           activeTab === 'teams'
-            ? 'bg-primary/10 text-primary'
+            ? 'bg-accent text-primary'
             : 'text-muted-foreground hover:bg-muted hover:text-foreground'
         )}
       >

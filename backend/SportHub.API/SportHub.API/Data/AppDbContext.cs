@@ -61,6 +61,8 @@ namespace SportHub.API.Data
         public DbSet<Venue> Venues { get; set; }
         public DbSet<VenueStaffAssignment> VenueStaffAssignments { get; set; }
         public DbSet<CourtUseSession> CourtUseSessions { get; set; }
+        public DbSet<BookingAttendance> BookingAttendances { get; set; }
+        public DbSet<MatchSportsmanshipConfirmation> MatchSportsmanshipConfirmations { get; set; }
         public DbSet<Court> Courts { get; set; }
         public DbSet<CourtSchedule> CourtSchedules { get; set; }
         public DbSet<TimeSlot> TimeSlots { get; set; }
@@ -74,6 +76,8 @@ namespace SportHub.API.Data
                 throw new InvalidOperationException("Lifecycle decisions are append-only.");
             if (ChangeTracker.Entries<RankSeasonVoidAudit>().Any(entry => entry.State is EntityState.Modified or EntityState.Deleted))
                 throw new InvalidOperationException("VOID decisions are immutable; no update or delete/reinsert.");
+            if (ChangeTracker.Entries<MatchSportsmanshipConfirmation>().Any(entry => entry.State is EntityState.Modified or EntityState.Deleted))
+                throw new InvalidOperationException("Confirmed match sportsmanship scores are immutable.");
             if (ChangeTracker.Entries<UserSeasonRankResult>().Any(entry => entry.State == EntityState.Modified))
                 throw new InvalidOperationException("Season snapshots are immutable; insert once and never overwrite.");
             if (ChangeTracker.Entries<UserSeasonEnrollment>().Any(entry => entry.State == EntityState.Modified))
@@ -134,6 +138,16 @@ namespace SportHub.API.Data
             modelBuilder.Entity<CourtUseSession>().HasIndex(session => session.BookingDetailId).IsUnique();
             modelBuilder.Entity<CourtUseSession>().HasOne(session => session.Court).WithMany()
                 .HasForeignKey(session => session.CourtId).OnDelete(DeleteBehavior.Restrict);
+            var attendance = modelBuilder.Entity<BookingAttendance>();
+            attendance.HasOne<BookingDetail>().WithOne()
+                .HasForeignKey<BookingAttendance>(row => row.BookingDetailId).OnDelete(DeleteBehavior.Restrict);
+            attendance.HasOne<User>().WithMany().HasForeignKey(row => row.CheckedInBy).OnDelete(DeleteBehavior.Restrict);
+            attendance.HasOne<User>().WithMany().HasForeignKey(row => row.CheckedOutBy).OnDelete(DeleteBehavior.Restrict);
+            attendance.HasOne<User>().WithMany().HasForeignKey(row => row.NoShowBy).OnDelete(DeleteBehavior.Restrict);
+            var sportsmanship = modelBuilder.Entity<MatchSportsmanshipConfirmation>();
+            sportsmanship.HasOne<User>().WithMany().HasForeignKey(row => row.ConfirmedBy).OnDelete(DeleteBehavior.Restrict);
+            sportsmanship.ToTable("match_sportsmanship", table =>
+                table.HasCheckConstraint("CK_match_sportsmanship_penalties", "`team1_penalty` >= 0 AND `team2_penalty` >= 0"));
             modelBuilder.Entity<VenueStaffAssignment>().HasKey(assignment => new { assignment.VenueId, assignment.UserId });
             modelBuilder.Entity<VenueStaffAssignment>().HasOne(assignment => assignment.Venue).WithMany()
                 .HasForeignKey(assignment => assignment.VenueId).OnDelete(DeleteBehavior.Restrict);

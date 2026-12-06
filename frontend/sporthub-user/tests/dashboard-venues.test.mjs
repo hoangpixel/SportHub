@@ -5,7 +5,7 @@ import { loadComponent, render, element, wrapper, icons } from './helpers/render
 const venues = [{ id: 1, name: 'Cơ sở thật', totalCourts: 0, imageUrl: '/real-venue.png', isActive: true },
   { id: 2, name: 'Cơ sở ngừng hoạt động', totalCourts: 99, isActive: false }];
 
-async function dashboard(role, result = venues) {
+async function dashboard(role, result = venues, bookingItems = null) {
   const reads = [];
   const service = { apiError: error => error.message, timeText: value => value,
     getOwnerVenues: async () => { reads.push('owner'); if (result instanceof Error) throw result; return result; },
@@ -18,11 +18,21 @@ async function dashboard(role, result = venues) {
     '@/components/shared/venue-api': remote,
     '@/components/shared/venue-map': { VenueLocationsMap: ({ venues }) => element('div', { 'data-map-count': venues.length }) },
     '@/services/venueService': service,
-    '@/services/authz': { hasRole: roles => roles.includes(role) },
+    '@/services/authz': {
+      hasRole: roles => roles.includes(role),
+      hasPermission: permissions => bookingItems !== null && permissions.includes('MANAGE_BOOKINGS'),
+    },
     'react-router-dom': { Link: ({ to, children, ...props }) => element('a', { href: to, ...props }, children) },
     'lucide-react': icons,
-    '@/services/mock-data': { bookings: [], bookingsBySport: [], courts: [], findTeam: () => null,
-      matches: [], teams: [], tournaments: [], sports: [] },
+    '@/services/adminBookingsService': { listAdminBookings: async query => {
+      reads.push(query);
+      return { items: bookingItems };
+    } },
+    '@/services/court-contract.mjs': { venueDate: () => '2026-12-05' },
+    '@/services/tournamentService': {},
+    '@/services/tournament-workflow': {},
+    '@/services/teamService': {},
+    '@/services/support-chat/staffChatService': {},
     '@/services/utils': { cn: (...values) => values.filter(Boolean).join(' ') },
     '@/admin/components/dashboard/analytics-view': { AnalyticsView: wrapper },
   });
@@ -55,3 +65,18 @@ for (const result of [[], new Error('Forbidden')]) {
     } finally { await view.cleanup(); }
   });
 }
+
+test('Dashboard reads bookings for today and shows only playing bookings on the live tab', async () => {
+  const view = await dashboard('OWNER', venues, [
+    { id: 1, status: 'CONFIRMED', usage: 'PLAYING', slots: [{ courtName: 'Sân đang chơi', startsAt: '2026-12-05T09:00:00' }] },
+    { id: 2, status: 'PENDING', usage: 'AVAILABLE', slots: [{ courtName: 'Sân chờ thanh toán' }] },
+  ]);
+  try {
+    assert.ok(view.reads.some(read => read.from === '2026-12-05' && read.to === read.from));
+    assert.match(view.container.textContent, /Sân chờ thanh toán/);
+    const tab = [...view.container.querySelectorAll('button')].find(button => button.textContent === 'Đang sử dụng');
+    await view.event(tab, 'click');
+    assert.match(view.container.textContent, /Sân đang chơi/);
+    assert.doesNotMatch(view.container.textContent, /Sân chờ thanh toán/);
+  } finally { await view.cleanup(); }
+});

@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration.Json;
 using Microsoft.IdentityModel.Tokens;
 using Scalar.AspNetCore;
 using SportHub.API.Data;
@@ -15,6 +16,12 @@ using System.Text;
 
 // Strip the standalone command before ASP.NET command-line configuration parsing.
 var builder = WebApplication.CreateBuilder(args.Where(a => a != DevelopmentDemo2026Command.Flag && a != DevelopmentDemoAccountsCommand.Flag).ToArray());
+var environmentSettings = $"appsettings.{builder.Environment.EnvironmentName}.json";
+foreach (var source in builder.Configuration.Sources.OfType<JsonConfigurationSource>()
+    .Where(source => string.Equals(source.Path, environmentSettings, StringComparison.OrdinalIgnoreCase)).ToArray())
+{
+    builder.Configuration.Sources.Remove(source);
+}
 LocalDotEnvConfiguration.AddDefaults(builder.Configuration, builder.Environment.ContentRootPath,
     builder.Environment.EnvironmentName);
 // Pure validation before either legacy command or any startup database work.
@@ -39,6 +46,8 @@ builder.Services.AddScoped<CourtBookingStore>();
 builder.Services.AddScoped<PrivateBookingWriter>();
 builder.Services.AddScoped<OpenPlayService>();
 builder.Services.AddScoped<MockPaymentService>();
+builder.Services.AddScoped<BookingAttendanceService>();
+builder.Services.AddScoped<BookingCheckInCode>();
 builder.Services.AddSingleton(PayOSPaymentOptions.Load(builder.Configuration, builder.Environment));
 builder.Services.AddScoped<IPayOSGateway, PayOSGateway>();
 builder.Services.AddScoped<PayOSPaymentService>();

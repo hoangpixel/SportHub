@@ -2,21 +2,26 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { act, useState } from 'react';
 import { courtStatusOptions } from '../src/services/court-contract.mjs';
+import { normalizeLocation } from '../src/services/venue-location.js';
 import { loadComponent, render, element, wrapper } from './helpers/render-component.mjs';
 
 const fields = [{ name: 'province', type: 'province', label: 'Tỉnh', required: true },
-  { name: 'district', type: 'district', label: 'Quận', required: true },
-  { name: 'ward', type: 'text', label: 'Phường', required: true },
+  { name: 'ward', type: 'ward', label: 'Phường', required: true },
   { name: 'address', type: 'text', label: 'Đường', required: true }];
 const values = { id: 1, province: 'Hà Nội', district: 'Ba Đình', ward: 'Kim Mã', address: '12 Phố' };
-const catalogue = [{ name: 'Hà Nội', districts: [{ name: 'Ba Đình' }, { name: 'Đống Đa' }] },
-  { name: 'Hồ Chí Minh', districts: [{ name: 'Thủ Đức' }] }];
+const catalogue = [{ name: 'Hà Nội', code: 1 }, { name: 'Hồ Chí Minh', code: 79 }];
+const wards = { 1: [{ name: 'Phường Ba Đình' }], 79: [{ name: 'Phường Tân Mỹ' }] };
 
 async function addressForm(load, initialValues = values, formFields = fields, failSubmission = false) {
   const submissions = [];
+  const { WardSearch } = loadComponent('components/shared/ward-search.jsx', {
+    '@/components/ui/input': { Input: props => element('input', props) },
+    '@/services/venue-location': { normalizeLocation },
+  });
   const { FormModal } = loadComponent('components/shared/FormModal.jsx', {
+    '@/components/shared/ward-search': { WardSearch },
     '@/components/shared/venue-location-panel': { VenueLocationPanel: () => null },
-    '@/components/shared/AddressFilters': { useAddressData: () => ({ data: [], loading: false, error: false, retry() {} }) },
+    '@/components/shared/AddressFilters': { useAddressData: (_load, code) => ({ data: wards[code] || [], loading: false, error: false, retry() {} }) },
     '@/services/toast': { showToast: () => {} },
     '@/components/ui/dialog': { Dialog: wrapper, DialogContent: wrapper, DialogHeader: wrapper,
       DialogTitle: wrapper, DialogFooter: wrapper },
@@ -32,7 +37,7 @@ async function addressForm(load, initialValues = values, formFields = fields, fa
       SelectTrigger: () => null, SelectValue: () => null,
       SelectItem: ({ value, children }) => element('option', { value }, children),
     },
-    '@/services/vietnam-address': { getVietnamProvinces: load },
+    '@/services/vietnam-address': { getCurrentVietnamProvinces: load },
     '@/services/venueService': { apiError: error => error.message, getDefaultSportImage: () => '',
       uploadImage: async () => { throw new Error('Unexpected upload during address loading'); } },
   });
@@ -47,6 +52,21 @@ async function addressForm(load, initialValues = values, formFields = fields, fa
   const view = await render(FormFixture);
   return { ...view, submissions };
 }
+
+test('venue image label targets the URL input and venue fields retain autocomplete metadata', async () => {
+  const view = await addressForm(async () => [], null, [
+    { name: 'image', label: 'Hình ảnh cơ sở', type: 'image', defaultImage: '/venue.png' },
+    { name: 'phone', label: 'Số điện thoại', type: 'tel', autoComplete: 'tel' },
+    { name: 'address', label: 'Số nhà, Tên đường', autoComplete: 'street-address' },
+  ]);
+  try {
+    const label = view.container.querySelector('label[for="image"]');
+    assert.equal(label.control, view.container.querySelector('#image'));
+    assert.equal(label.control.getAttribute('autocomplete'), 'off');
+    assert.equal(view.container.querySelector('#phone').getAttribute('autocomplete'), 'tel');
+    assert.equal(view.container.querySelector('#address').getAttribute('autocomplete'), 'street-address');
+  } finally { await view.cleanup(); }
+});
 
 test('court status selection and edited information remain in the open form after a rejected save', async () => {
   const view = await addressForm(async () => catalogue, { id: 1, name: 'Sân 1', status: 'AVAILABLE' }, [
@@ -73,8 +93,7 @@ test('actual FormModal shows pending address request and preserves saved edit fi
   const view = await addressForm(() => new Promise(done => { resolve = done; }));
   try {
     assert.match(view.container.textContent, /Đang tải danh mục địa chỉ/);
-    assert.deepEqual([...view.container.querySelectorAll('select')].map(input => input.value), ['Hà Nội', 'Ba Đình']);
-    assert.equal(view.container.querySelector('#ward').value, 'Kim Mã');
+    assert.deepEqual([...view.container.querySelectorAll('select')].map(input => input.value), ['Hà Nội', 'Kim Mã']);
     await view.event(view.container.querySelector('form'), 'submit');
     assert.equal(view.submissions.length, 0);
     await act(async () => resolve(catalogue));
@@ -100,19 +119,26 @@ test('actual FormModal exposes retry/manual-entry after failure and never silent
   } finally { await view.cleanup(); }
 });
 
-test('actual FormModal resets ward on district change and district/ward on city change', async () => {
+test('actual FormModal offers wards directly by province and clears the legacy district on address changes', async () => {
   const view = await addressForm(async () => catalogue);
   try {
-    const [province, district] = view.container.querySelectorAll('select');
-    district.value = 'Đống Đa';
-    await view.event(district, 'change');
-    assert.equal(view.container.querySelector('#ward').value, '');
-    await view.event(view.container.querySelector('form'), 'submit');
-    assert.equal(view.submissions.length, 0);
+    const [province, ward] = view.container.querySelectorAll('select');
+    assert.match(ward.textContent, /Phường Ba Đình/);
     province.value = 'Hồ Chí Minh';
     await view.event(province, 'change');
-    assert.equal(district.value, '');
-    assert.equal(view.container.querySelector('#ward').value, '');
+    assert.equal(ward.value, '');
+    assert.doesNotMatch(ward.textContent, /Phường Ba Đình/);
+    const search = view.container.querySelector('input[type="search"]');
+    const setInput = Object.getOwnPropertyDescriptor(view.window.HTMLInputElement.prototype, 'value').set;
+    setInput.call(search, 'tan my');
+    await view.event(search, 'input');
+    const result = view.container.querySelector('ul button');
+    assert.equal(result?.textContent, 'Phường Tân Mỹ');
+    await view.event(result, 'click');
+    assert.equal(search.value, '');
+    assert.equal(ward.value, 'Phường Tân Mỹ');
+    await view.event(view.container.querySelector('form'), 'submit');
+    assert.deepEqual(view.submissions, [{ ...values, province: 'Hồ Chí Minh', ward: 'Phường Tân Mỹ', district: '' }]);
   } finally { await view.cleanup(); }
 });
 

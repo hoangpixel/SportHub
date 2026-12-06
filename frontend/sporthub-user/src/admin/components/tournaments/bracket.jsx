@@ -180,6 +180,9 @@ function MatchCard({ match, isFinal, onSelect }) {
 
 function TeamRow({ name, logoUrl, score, isWinner }) {
     const [failedUrl, setFailedUrl] = useState(null);
+    const [loadedUrl, setLoadedUrl] = useState(null);
+    const imageUrl = typeof logoUrl === 'string' ? logoUrl.trim() : '';
+    const imageLoaded = imageUrl && loadedUrl === imageUrl && failedUrl !== imageUrl;
     return (
         <div className={cn(
             "flex items-center justify-between px-3 py-2 transition-colors",
@@ -187,12 +190,13 @@ function TeamRow({ name, logoUrl, score, isWinner }) {
         )}>
             <div className="flex items-center gap-2 overflow-hidden">
                 <div className={cn(
-                    "size-5 rounded-md overflow-hidden flex items-center justify-center text-[10px] font-bold shrink-0",
+                    "relative size-5 rounded-md overflow-hidden flex items-center justify-center text-[10px] font-bold shrink-0",
                     isWinner ? "bg-warning text-warning-foreground" : "bg-muted text-muted-foreground"
                 )}>
-                    {logoUrl && failedUrl !== logoUrl
-                        ? <img src={logoUrl} alt={`Logo ${name}`} className="size-full object-contain" onError={() => setFailedUrl(logoUrl)} />
-                        : <Shield className="size-3.5" aria-hidden="true" />}
+                    {imageUrl && failedUrl !== imageUrl && <img src={imageUrl} alt={`Logo ${name}`}
+                        className={cn("absolute inset-0 size-full object-contain", !imageLoaded && "invisible")}
+                        onLoad={() => setLoadedUrl(imageUrl)} onError={() => setFailedUrl(imageUrl)} />}
+                    {!imageLoaded && <Shield className="size-3.5" aria-hidden="true" />}
                 </div>
                 <span className={cn(
                     "text-xs truncate min-w-0",

@@ -29,10 +29,13 @@ public class CourtReservationDecision : CourtCheckIn
 }
 
 [ApiController]
-[Authorize(Policy = Permissions.ViewCourts)]
+[Authorize]
 [Route("api/operations/courts")]
-public class CourtOperationsController(AppDbContext context, CourtUsageReader usage, IContractVenueScope contractScope) : ControllerBase
+public class CourtOperationsController(AppDbContext context, CourtUsageReader usage, IContractVenueScope contractScope,
+    TimeProvider? clock = null) : ControllerBase
 {
+    private DateTime Now => (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime;
+
     private IQueryable<Court> ScopedCourts()
     {
         var userId = VenueAccess.UserId(User);
@@ -40,39 +43,61 @@ public class CourtOperationsController(AppDbContext context, CourtUsageReader us
         if (VenueAccess.IsAdmin(User)) return query;
         if (VenueAccess.HasRole(User, "OWNER")) return query.Where(court => court.Venue!.OwnerId == userId);
         if (!VenueAccess.HasRole(User, "STAFF")) return query.Where(court => false);
-        var venues = contractScope.StaffAssignments(DateTime.UtcNow).Where(scope => scope.StaffId == userId).Select(scope => scope.VenueId);
+        var venues = contractScope.StaffAssignments(Now).Where(scope => scope.StaffId == userId).Select(scope => scope.VenueId);
         return query.Where(court => venues.Contains(court.VenueId));
     }
 
     [HttpGet]
+    [Authorize(Policy = Permissions.ViewCourts)]
     public async Task<IActionResult> List([FromQuery] int? venueId = null, [FromQuery] int? sportId = null,
         [FromQuery] string? keyword = null, [FromQuery] string? status = null)
     {
-        if (!VenueAccess.IsAdmin(User) && !VenueAccess.HasRole(User, "OWNER") && !VenueAccess.HasRole(User, "STAFF")) return Forbid();
+        if (!VenueAccess.UserId(User).HasValue ||
+            (!VenueAccess.IsAdmin(User) && !VenueAccess.HasRole(User, "OWNER") && !VenueAccess.HasRole(User, "STAFF"))) return Forbid();
         var query = ScopedCourts();
         if (venueId.HasValue) query = query.Where(court => court.VenueId == venueId);
         if (sportId.HasValue) query = query.Where(court => court.SportId == sportId);
-        if (!string.IsNullOrWhiteSpace(keyword)) query = query.Where(court => court.Name.Contains(keyword));
+        if (!string.IsNullOrWhiteSpace(keyword))
+        {
+            var search = keyword.Trim();
+            query = query.Where(court => court.Name.Contains(search));
+        }
         var courts = await query.OrderBy(court => court.Name).ToListAsync();
         var courtIds = courts.Select(court => court.Id).ToList();
         var sessions = await context.CourtUseSessions.Where(session => courtIds.Contains(session.CourtId) && session.ActiveCourtId != null).ToListAsync();
+        var activeAttendance = await (from row in context.BookingAttendances
+                                      join detail in context.BookingDetails on row.BookingDetailId equals detail.Id
+                                      where courtIds.Contains(detail.CourtId) && row.CheckedInAt != null && row.CheckedOutAt == null
+                                      select detail.CourtId).Distinct().ToListAsync();
         var result = new List<object>();
+        var now = Now;
+        var local = now.AddHours(7);
         foreach (var court in courts)
         {
             var session = sessions.FirstOrDefault(item => item.CourtId == court.Id);
-            var occupancy = await usage.ReadAsync(court.Id, CourtUsageReader.LocalNow, CourtUsageReader.LocalNow.AddSeconds(1));
-            var effectiveStatus = session != null ? "IN_USE" : court.Status != "AVAILABLE" ? court.Status
-                : court.Venue!.Status != "ACTIVE" ? "INACTIVE" : !occupancy.IsKnown ? "UNKNOWN"
-                : occupancy.Reservations.Any(reservation => reservation.Start <= CourtUsageReader.LocalNow && reservation.End > CourtUsageReader.LocalNow) ? "RESERVED" : "AVAILABLE";
-            if (!string.IsNullOrWhiteSpace(status) && effectiveStatus != status) continue;
+            var effectiveStatus = court.Venue!.Status != "ACTIVE" ? "INACTIVE" : court.Status;
+            if (effectiveStatus == "AVAILABLE")
+            {
+                if (session != null || activeAttendance.Contains(court.Id)) effectiveStatus = "IN_USE";
+                else
+                {
+                    var occupancy = await usage.ReadAsync(court.Id, local, local.AddSeconds(1));
+                    effectiveStatus = !occupancy.IsKnown ? "UNKNOWN"
+                        : occupancy.Reservations.Any(reservation => reservation.Start <= local && reservation.End > local) ? "RESERVED" : "AVAILABLE";
+                }
+            }
+            if (!string.IsNullOrWhiteSpace(status) && !string.Equals(effectiveStatus, status.Trim(), StringComparison.OrdinalIgnoreCase)
+                && !(status.Trim().Equals("AVAILABLE", StringComparison.OrdinalIgnoreCase)
+                    && court.Status == "AVAILABLE" && court.Venue.Status == "ACTIVE")) continue;
             result.Add(new { court.Id, court.Name, court.VenueId, VenueName = court.Venue!.Name, court.SportId,
                 ConfiguredStatus = court.Status, Status = effectiveStatus, SessionId = session?.Id,
-                StartedAt = session?.StartedAt, ScheduledEndAt = session?.ScheduledEndAt, IsOverdue = session != null && session.ScheduledEndAt <= DateTime.UtcNow });
+                StartedAt = session?.StartedAt, ScheduledEndAt = session?.ScheduledEndAt, IsOverdue = session != null && session.ScheduledEndAt <= now });
         }
         return Ok(result);
     }
 
     [Authorize(Policy = Permissions.OperateCourts)]
+    [Authorize(Policy = Permissions.ViewCourts)]
     [RequireOwnerEntitlement]
     [HttpPost("{id:int}/reservation-decision")]
     public async Task<IActionResult> DecideReservation(int id, CourtReservationDecision dto, [FromServices] CourtBookingStore store)
@@ -99,6 +124,7 @@ public class CourtOperationsController(AppDbContext context, CourtUsageReader us
     }
 
     [Authorize(Policy = Permissions.OperateCourts)]
+    [Authorize(Policy = Permissions.ViewCourts)]
     [RequireOwnerEntitlement]
     [HttpPost("{id:int}/complete-booking")]
     public async Task<IActionResult> CompleteBooking(int id, CourtCheckIn dto)
@@ -118,29 +144,33 @@ public class CourtOperationsController(AppDbContext context, CourtUsageReader us
     }
 
     [Authorize(Policy = Permissions.OperateCourts)]
-    [RequireOwnerEntitlement]
     [HttpPut("{id:int}/status")]
     public async Task<IActionResult> ChangeStatus(int id, CourtStatusUpdate dto)
     {
-        await using var transaction = await CourtWriteLock.BeginAsync(context, id);
+        if (dto.Status is not ("AVAILABLE" or "UNAVAILABLE" or "MAINTENANCE")) return BadRequest();
+        await using var transaction = await CourtWriteLock.BeginAsync(context, id, isolation: System.Data.IsolationLevel.ReadCommitted);
         var court = await ScopedCourts().SingleOrDefaultAsync(court => court.Id == id);
         if (court == null) return NotFound();
+        if (court.Venue == null || !await VenueAccess.MayOperateVenue(User, contractScope, court.VenueId, court.Venue.OwnerId, Now))
+            return StatusCode(403, new { message = "Bạn không có quyền đổi trạng thái sân tại cơ sở này." });
         if (court.Status == "INACTIVE" || court.Venue!.Status != "ACTIVE") return Conflict(new { message = "Co so/san da ngung hoat dong." });
-        if (await context.CourtUseSessions.AnyAsync(session => session.ActiveCourtId == id)) return Conflict(new { message = "Phai ket thuc su dung truoc khi doi trang thai." });
+        if (await context.CourtUseSessions.AnyAsync(session => session.ActiveCourtId == id))
+            return Conflict(new { message = "Phai ket thuc su dung truoc khi doi trang thai." });
         if (dto.Status != "AVAILABLE" && dto.Status != court.Status)
         {
-            var occupancy = await usage.ReadAsync(id, CourtUsageReader.LocalNow);
+            var occupancy = await usage.ReadAsync(id, Now.AddHours(7));
             if (!occupancy.IsKnown) return StatusCode(503, new { message = CourtUsageReader.UnavailableMessage });
             if (occupancy.Reservations.Count != 0) return Conflict(new { message = "San co Booking/Match, khong the ngung khai thac." });
         }
         court.Status = dto.Status;
-        court.UpdatedAt = DateTime.UtcNow;
+        court.UpdatedAt = Now;
         await context.SaveChangesAsync();
         if (transaction != null) await transaction.CommitAsync();
         return NoContent();
     }
 
     [Authorize(Policy = Permissions.OperateCourts)]
+    [Authorize(Policy = Permissions.ViewCourts)]
     [RequireOwnerEntitlement]
     [HttpPost("{id:int}/check-in")]
     public async Task<IActionResult> CheckIn(int id, CourtCheckIn dto)
@@ -150,6 +180,12 @@ public class CourtOperationsController(AppDbContext context, CourtUsageReader us
         if (court == null) return NotFound();
         if (court.Status != "AVAILABLE" || court.Venue!.Status != "ACTIVE") return Conflict(new { message = "San khong san sang." });
         if (await context.CourtUseSessions.AnyAsync(session => session.ActiveCourtId == id)) return Conflict(new { message = "San dang su dung." });
+        if (await (from row in context.BookingAttendances
+                   join detail in context.BookingDetails on row.BookingDetailId equals detail.Id
+                   where detail.CourtId == id && (row.CheckedInAt != null && row.CheckedOutAt == null
+                       || detail.Booking.BookingCode == dto.BookingCode.Trim())
+                   select row.BookingDetailId).AnyAsync())
+            return Conflict(new { message = "Lượt đặt đã có điểm danh. Hãy mở màn hình Check-in của cơ sở." });
         var result = await usage.FindCurrentBookingAsync(id, dto.BookingCode.Trim());
         if (!result.IsKnown) return StatusCode(503, new { message = CourtUsageReader.UnavailableMessage });
         if (result.Booking == null) return Conflict(new { message = "Can booking CONFIRMED dung san va dang trong khung gio su dung." });
@@ -166,6 +202,7 @@ public class CourtOperationsController(AppDbContext context, CourtUsageReader us
     }
 
     [Authorize(Policy = Permissions.OperateCourts)]
+    [Authorize(Policy = Permissions.ViewCourts)]
     [RequireOwnerEntitlement]
     [HttpPost("{id:int}/sessions/{sessionId:int}/finish")]
     public async Task<IActionResult> Finish(int id, int sessionId)
@@ -180,9 +217,6 @@ public class CourtOperationsController(AppDbContext context, CourtUsageReader us
         session.EndedByUserId = userId;
         session.ActiveCourtId = null;
         await context.SaveChangesAsync();
-        var bookingId = await context.BookingDetails.Where(detail => detail.Id == session.BookingDetailId)
-            .Select(detail => (int?)detail.BookingId).SingleOrDefaultAsync();
-        if (bookingId.HasValue) await new BookingLifecycleService(context).CompleteAsync(id, bookingId.Value, false);
         if (transaction != null) await transaction.CommitAsync();
         return NoContent();
     }

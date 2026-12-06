@@ -20,7 +20,7 @@ public sealed record Cards(int Yellow = 0, int IndirectRed = 0, int DirectRed = 
 }
 
 public sealed record MatchScore(int Home, int Away, int? PenaltiesHome = null, int? PenaltiesAway = null,
-    Cards? HomeCards = null, Cards? AwayCards = null);
+    Cards? HomeCards = null, Cards? AwayCards = null, int HomeSportsmanshipPenalty = 0, int AwaySportsmanshipPenalty = 0);
 
 public sealed record Match(int Id, MatchStage Stage, int Round, int HomeTeamId, int AwayTeamId, string? Group = null);
 public sealed record TournamentGroup(string Name, IReadOnlyList<Team> Teams, IReadOnlyList<Match> Matches);

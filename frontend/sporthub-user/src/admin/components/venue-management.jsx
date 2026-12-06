@@ -25,8 +25,10 @@ import {
   getDefaultVenueImage,
   getDefaultCourtImage
 } from '@/services/venueService';
-import { getVietnamProvinces, getVietnamWards } from '@/services/vietnam-address';
+import { getCurrentVietnamProvinces, getCurrentVietnamWards } from '@/services/vietnam-address';
+import { useAddressData } from '@/components/shared/AddressFilters';
 import { sameLocation } from '@/services/venue-location';
+import { WardSearch } from '@/components/shared/ward-search';
 import { CourtConfiguration } from '@/admin/components/schedule/court-configuration';
 import { PeoplePicker, VenueStaffManager, CourtOperations } from '@/admin/components/venue-operations';
 import { Upload, MapPin, RefreshCw, X, Plus, Edit2, CalendarDays } from 'lucide-react';
@@ -314,18 +316,16 @@ function ImageUploadField({ label = 'Đường dẫn ảnh', value, onChange, fo
 /**
  * Cascading Address Selector for Province/City, District, Ward
  */
-function VenueAddressSelector({ city, district, ward, onChange }) {
+function VenueAddressSelector({ city, ward, onChange }) {
   const [provinces, setProvinces] = useState([]);
-  const [wards, setWards] = useState([]);
   const [loadingProvinces, setLoadingProvinces] = useState(false);
-  const [loadingWards, setLoadingWards] = useState(false);
   const [addressError, setAddressError] = useState('');
   const [manualMode, setManualMode] = useState(false);
 
   useEffect(() => {
     let active = true;
     setLoadingProvinces(true);
-    getVietnamProvinces()
+    getCurrentVietnamProvinces()
       .then(data => {
         if (active) {
           setProvinces(data || []);
@@ -344,28 +344,8 @@ function VenueAddressSelector({ city, district, ward, onChange }) {
   }, []);
 
   const selectedProvince = provinces.find(p => sameLocation(p.name, city));
-  const districts = selectedProvince?.districts || [];
-  const selectedDistrict = districts.find(d => sameLocation(d.name, district));
-
-  useEffect(() => {
-    let active = true;
-    if (selectedDistrict?.code) {
-      setLoadingWards(true);
-      getVietnamWards(selectedDistrict.code)
-        .then(data => {
-          if (active) setWards(data || []);
-        })
-        .catch(() => {
-          if (active) setWards([]);
-        })
-        .finally(() => {
-          if (active) setLoadingWards(false);
-        });
-    } else {
-      setWards([]);
-    }
-    return () => { active = false; };
-  }, [selectedDistrict?.code]);
+  const { data: wards, loading: loadingWards, error: wardsError, retry: retryWards } =
+    useAddressData(getCurrentVietnamWards, manualMode ? null : selectedProvince?.code ?? null);
 
   const handleCityChange = (newCity) => {
     onChange('city', newCity);
@@ -373,9 +353,9 @@ function VenueAddressSelector({ city, district, ward, onChange }) {
     onChange('ward', '');
   };
 
-  const handleDistrictChange = (newDistrict) => {
-    onChange('district', newDistrict);
-    onChange('ward', '');
+  const handleWardChange = (newWard) => {
+    onChange('ward', newWard);
+    onChange('district', '');
   };
 
   if (manualMode) {
@@ -393,10 +373,9 @@ function VenueAddressSelector({ city, district, ward, onChange }) {
             Chọn từ danh mục hành chính
           </button>
         </div>
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Tỉnh / thành phố" value={city} onChange={val => onChange('city', val)} maxLength={100} />
-          <Field label="Quận / huyện" value={district} onChange={val => onChange('district', val)} maxLength={100} />
-          <Field label="Phường / xã" value={ward} onChange={val => onChange('ward', val)} maxLength={100} />
+          <Field label="Phường / xã / đặc khu" value={ward} onChange={val => handleWardChange(val)} maxLength={100} />
         </div>
       </div>
     );
@@ -417,7 +396,7 @@ function VenueAddressSelector({ city, district, ward, onChange }) {
         </button>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         {/* Tỉnh / Thành phố */}
         <label className="grid gap-1 text-sm font-medium">
           <span>Tỉnh / thành phố</span>
@@ -435,47 +414,34 @@ function VenueAddressSelector({ city, district, ward, onChange }) {
           </select>
         </label>
 
-        {/* Quận / Huyện */}
-        <label className="grid gap-1 text-sm font-medium">
-          <span>Quận / huyện</span>
+        {/* Phường / Xã / Đặc khu */}
+        <div className="grid gap-1 text-sm font-medium">
+          <label htmlFor="venue-management-ward">Phường / xã / đặc khu</label>
+          <WardSearch key={city} wards={wards} disabled={!selectedProvince}
+            loading={loadingWards} error={wardsError} onSelect={handleWardChange} />
           <select
-            className={selectClass}
-            value={selectedDistrict ? selectedDistrict.name : (district || '')}
-            onChange={e => handleDistrictChange(e.target.value)}
-            disabled={!selectedProvince}
-          >
-            <option value="">
-              {!selectedProvince ? 'Chọn Tỉnh/TP trước' : '-- Chọn Quận / Huyện --'}
-            </option>
-            {district && !selectedDistrict && <option value={district}>{district} (hiện tại)</option>}
-            {districts.map(d => (
-              <option key={d.code} value={d.name}>{d.name}</option>
-            ))}
-          </select>
-        </label>
-
-        {/* Phường / Xã */}
-        <label className="grid gap-1 text-sm font-medium">
-          <span>Phường / xã</span>
-          <select
+            id="venue-management-ward"
             className={selectClass}
             value={ward || ''}
-            onChange={e => onChange('ward', e.target.value)}
-            disabled={!selectedDistrict || loadingWards}
+            onChange={e => handleWardChange(e.target.value)}
+            disabled={!selectedProvince || loadingWards || wardsError}
           >
             <option value="">
-              {loadingWards ? 'Đang tải phường/xã...' : !selectedDistrict ? 'Chọn Quận/Huyện trước' : '-- Chọn Phường / Xã --'}
+              {loadingWards ? 'Đang tải phường/xã...' : !selectedProvince ? 'Chọn Tỉnh/TP trước' : '-- Chọn Phường / Xã / Đặc khu --'}
             </option>
-            {ward && !wards.some(w => sameLocation(w.name, ward)) && (
+            {ward && !wards.some(w => w.name === ward) && (
               <option value={ward}>{ward} (hiện tại)</option>
             )}
             {wards.map(w => (
               <option key={w.code} value={w.name}>{w.name}</option>
             ))}
           </select>
-        </label>
+        </div>
       </div>
 
+      {wardsError && <p role="alert" className="text-xs text-destructive">
+        Không tải được phường/xã. <button type="button" onClick={retryWards} className="underline">Thử lại</button>
+      </p>}
       {addressError && (
         <p className="text-xs text-destructive">
           {addressError} <button type="button" onClick={() => setManualMode(true)} className="underline ml-1">Nhập tay</button>
@@ -553,7 +519,6 @@ function VenueEditor({ initial, onCancel, onSaved }) {
         {/* Cascading Vietnam Address Selector */}
         <VenueAddressSelector
           city={form.city}
-          district={form.district}
           ward={form.ward}
           onChange={change}
         />

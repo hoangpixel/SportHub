@@ -45,6 +45,7 @@ const operations = [
   { title: 'Môn thể thao', href: '/admin/sports', icon: Volleyball, permissions: ['VIEW_SPORTS'] },
   { title: 'Tin nhắn', href: '/admin/messages', icon: MessageCircle, permissions: ['VIEW_SUPPORT', 'MANAGE_SUPPORT'] },
   { title: 'Giải đấu', href: '/admin/tournaments', icon: Trophy, permissions: ['VIEW_TOURNAMENTS'] },
+  { title: 'Quản lý trận đấu', href: '/admin/matches', icon: Gamepad2, permissions: ['VIEW_MATCHES', 'MANAGE_MATCHES'] },
   { title: 'Đội thể thao', href: '/admin/teams', icon: Users, permissions: ['VIEW_TEAMS'] },
   { title: 'Hợp đồng', href: '/admin/contracts', icon: FileSignature },
   { title: 'Thanh toán', href: '/admin/payments', icon: CircleDollarSign, permissions: ['VIEW_PAYMENTS'] },
@@ -143,7 +144,7 @@ export function AdminShell({ children }) {
   }, [pathname]);
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className="admin-shell min-h-screen bg-background text-foreground">
       {/* Mobile Drawer Backdrop */}
       {mobileOpen && (
         <div
@@ -248,6 +249,13 @@ export function AdminShell({ children }) {
           <Link to="/admin" className="sports-wordmark lg:hidden" aria-label="SportHub">
             Sport<span>Hub</span>
           </Link>
+          <div className="hidden min-w-0 items-center gap-2 text-sm md:flex" aria-label="Vị trí hiện tại">
+            <span className="font-semibold text-muted-foreground">Quản trị</span>
+            <span className="text-border" aria-hidden="true">/</span>
+            <span className="truncate font-bold text-foreground">
+              {visibleOperations.find(item => activePath(pathname, item.href))?.title || 'Tổng quan'}
+            </span>
+          </div>
 
           <div className="ml-auto flex items-center gap-2">
             {/* Link xem trang người dùng */}

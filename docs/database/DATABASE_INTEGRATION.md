@@ -123,7 +123,15 @@ drop tables, or alter EF migration history. It targets the local Windows MySQL
 setup (`lower_case_table_names=1`); check Users/Sports table-name casing before
 adapting it for Linux.
 
-## Recreate on a fresh local database
+## Current EF setup
+
+On the current branch, `dotnet ef database update` includes
+`20261121120000_AddCourtBookingSchema`, which creates `vouchers`, `bookings`,
+and `booking_details` if absent. The earlier ranked-schema migration already
+creates `matches`. Use the [current setup in README](../../README.md#development-dotenv)
+for new databases and apply pending migrations to update existing EF databases.
+
+## Recreate the historical integrated database
 
 1. Back up any existing database. Create a NEW empty MySQL database using utf8mb4.
 2. Configure `ConnectionStrings:DefaultConnection` securely for that database

@@ -1,6 +1,27 @@
 @SportHub.API_HostAddress = http://localhost:5170
+@matchId = 301
+@accessToken = replace-with-admin-access-token
+@payrollId = 1
+@ownerAccessToken = replace-with-owner-access-token
 
 GET {{SportHub.API_HostAddress}}/weatherforecast/
 Accept: application/json
 
 ###
+
+### Confirm additional Fair Play penalties for both teams in a live group-stage match
+PUT {{SportHub.API_HostAddress}}/api/matches/{{matchId}}/sportsmanship
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "team1Penalty": 0,
+  "team2Penalty": 0
+}
+
+###
+
+### Generate a VietQR for the remaining salary payment for an Owner's payroll period
+GET {{SportHub.API_HostAddress}}/api/contracts/owner/payroll/{{payrollId}}/vietqr
+Authorization: Bearer {{ownerAccessToken}}
+Accept: application/json

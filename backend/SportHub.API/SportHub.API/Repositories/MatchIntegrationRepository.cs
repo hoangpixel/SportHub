@@ -15,7 +15,8 @@ public sealed record MatchRecord(int Id, int TournamentId, int SportId, bool Ran
     string? Kind = null, string? Outcome = null, DateTime? AuditedAt = null, int? ForfeitingTeam = null,
     string? Reason = null, string? TieBreakType = null, int? TieBreakWinner = null, int? TieBreakActor = null,
     DateTime? TieBreakAt = null, string BracketType = "SINGLE_ELIMINATION", long? ResultSequence = null, string? GroupName = null, int? LoserNext = null, string? LoserSlot = null, SportHub.API.DTOs.CompetitiveMatchScore? CompetitiveScore = null, bool UsesTournamentEngine = false);
-public sealed record MatchRosterPlayer(int UserId, int TournamentTeamId, int SnapshotRating, string SnapshotTier, bool Eligible = true);
+public sealed record MatchRosterPlayer(int UserId, int TournamentTeamId, int SnapshotRating, string SnapshotTier,
+    bool Eligible = true, string? DisplayName = null);
 public sealed record MatchHistory(int Id, int UserId, int TeamId, string Result, int? Before, int Delta,
     int? After, string? BeforeTier, string? AfterTier);
 
@@ -110,9 +111,11 @@ public class MatchIntegrationRepository(AppDbContext context)
             SELECT r.user_id,r.tournament_team_id,r.rating_points_snapshot,r.rank_tier_snapshot,
               tt.roster_count,tt.roster_hash,tt.roster_frozen_at,tt.reviewed_by,tt.reviewed_at,
               (team.SportId=@sport AND team.Status='ACTIVE' AND u.Status=0 AND EXISTS(
-                SELECT 1 FROM TeamMembers tm WHERE tm.TeamId=tt.team_id AND tm.UserId=r.user_id AND tm.Status='ACTIVE')) eligible
+                SELECT 1 FROM TeamMembers tm WHERE tm.TeamId=tt.team_id AND tm.UserId=r.user_id AND tm.Status='ACTIVE')) eligible,
+              COALESCE(NULLIF(TRIM(profile.FullName),''),NULLIF(TRIM(u.Username),''),'Cầu thủ') display_name
             FROM tournament_team_members r JOIN tournament_teams tt ON tt.id=r.tournament_team_id
             JOIN teams team ON team.Id=tt.team_id JOIN Users u ON u.Id=r.user_id
+            LEFT JOIN UserProfiles profile ON profile.UserId=u.Id
             JOIN tournaments t ON t.id=tt.tournament_id
             WHERE tt.tournament_id=@tournament AND tt.id IN (@team1,@team2)
               AND r.tournament_id=tt.tournament_id AND tt.registration_status='APPROVED'
@@ -132,7 +135,8 @@ public class MatchIntegrationRepository(AppDbContext context)
                 (provenanceTime is not null && reader.GetDateTime(6) > provenanceTime)) return [];
             var team = reader.GetInt32(1);
             freezes[team] = (reader.GetInt32(4), reader.GetString(5));
-            result.Add(new(reader.GetInt32(0), team, reader.GetInt32(2), reader.GetString(3), reader.GetBoolean(9)));
+            result.Add(new(reader.GetInt32(0), team, reader.GetInt32(2), reader.GetString(3), reader.GetBoolean(9),
+                reader.IsDBNull(10) ? null : reader.GetString(10)));
         }
         if (freezes.Count != 2 || result.Select(p => p.UserId).Distinct().Count() != result.Count) return [];
         foreach (var (team, freeze) in freezes)

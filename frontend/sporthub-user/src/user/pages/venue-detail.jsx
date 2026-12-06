@@ -1,6 +1,6 @@
 import { useParams, Link } from 'react-router-dom';
 import { useState, useEffect } from 'react';
-import { MapPin, Clock, Phone, ChevronRight, AlertCircle } from 'lucide-react';
+import { MapPin, Clock, Phone, ChevronRight, AlertCircle, Navigation } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { CourtReviews } from '@/components/shared/court-reviews';
@@ -17,6 +17,7 @@ export default function UserVenueDetailPage() {
   const [sportsList, setSportsList] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [addressCopied, setAddressCopied] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -120,6 +121,8 @@ export default function UserVenueDetailPage() {
             description: cleanDesc,
             rawDescription: latestVenue.description || '',
             address: [latestVenue.address, latestVenue.ward, latestVenue.district, latestVenue.city].filter(Boolean).join(', ') || prev.address,
+            latitude: latestVenue.latitude ?? prev.latitude,
+            longitude: latestVenue.longitude ?? prev.longitude,
             openTime: latestVenue.openTime ? formatVenueTime(latestVenue.openTime) : prev.openTime,
             closeTime: latestVenue.closeTime ? formatVenueTime(latestVenue.closeTime) : prev.closeTime,
             phone: latestVenue.phoneNumber || prev.phone,
@@ -168,6 +171,17 @@ export default function UserVenueDetailPage() {
     );
   }
 
+  const directionsUrl = venue.latitude != null && venue.longitude != null
+    ? `https://www.google.com/maps/dir/?api=1&destination=${venue.latitude},${venue.longitude}`
+    : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(venue.address)}`;
+  const copyAddress = async () => {
+    try {
+      await navigator.clipboard.writeText(venue.address);
+      setAddressCopied(true);
+      window.setTimeout(() => setAddressCopied(false), 1800);
+    } catch { setAddressCopied(false); }
+  };
+
   return (
     <div className="py-8 bg-background">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-6">
@@ -206,11 +220,26 @@ export default function UserVenueDetailPage() {
             <Card className="rounded-2xl border-border bg-card shadow-xs">
               <CardContent className="p-6 space-y-4 text-xs">
                 <div className="space-y-1.5">
-                  <span className="font-bold text-muted-foreground uppercase tracking-wider block text-[10px]">Địa chỉ</span>
-                  <p className="font-medium text-foreground flex items-start gap-2">
-                    <MapPin className="size-4 text-muted-foreground shrink-0 mt-0.5" />
-                    {venue.address}
-                  </p>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-muted-foreground uppercase tracking-wider block text-[10px]">Hẹn bạn tại đây</span>
+                    <span className="size-2 rounded-full bg-emerald-500 shadow-[0_0_0_4px_rgba(16,185,129,0.12)]" aria-hidden="true" />
+                  </div>
+                  <h2 className="flex items-center gap-2 text-base font-extrabold text-foreground"><MapPin className="size-4 text-primary" /> Vị trí &amp; chỉ đường</h2>
+                  <div className="rounded-xl border border-primary/30 bg-primary/5 p-3">
+                    <span className="font-bold text-muted-foreground uppercase tracking-wider block text-[9px]">Địa chỉ cơ sở</span>
+                    <a className="mt-1 block font-semibold leading-5 text-foreground hover:text-primary hover:underline" href={directionsUrl} target="_blank" rel="noreferrer">
+                      {venue.address}
+                    </a>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <a className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-950 px-3 py-2.5 text-xs font-bold text-white hover:bg-emerald-900" href={directionsUrl} target="_blank" rel="noreferrer">
+                      <Navigation className="size-3.5" /> Chỉ đường
+                    </a>
+                    <button type="button" className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-border px-3 py-2.5 text-xs font-bold text-foreground hover:bg-muted" onClick={copyAddress}>
+                      {addressCopied ? 'Đã sao chép' : 'Sao chép địa chỉ'}
+                    </button>
+                  </div>
+                  <p className="text-center text-[10px] text-muted-foreground">Chọn phương tiện và lộ trình trên Google Maps.</p>
                 </div>
 
                 <div className="space-y-1.5 border-t border-border pt-3">
@@ -305,7 +334,7 @@ export default function UserVenueDetailPage() {
           )}
         </div>
 
-        <section aria-labelledby="venue-reviews-title" className="space-y-4 pt-6 border-t border-border">
+        <section aria-labelledby="venue-reviews-title" className="space-y-4 rounded-2xl border border-border bg-card p-5 sm:p-6">
           <h2 id="venue-reviews-title" className="text-xl font-bold tracking-tight text-foreground">Đánh giá theo sân</h2>
           {reviewCourt ? <>
             {venueCourts.length > 1 ? (

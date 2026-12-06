@@ -26,10 +26,26 @@ public sealed class RankedMatchService(AppDbContext context, MatchIntegrationRep
         if (!await ContractVenueScope.CanOperateMatch(context, actor, id, UtcNow(), token))
             throw new SeasonAdminForbiddenException();
         var roster=await store.RosterAsync(match,token,lockEligibility:false);var selected=await store.HistoryAsync(id,token);
+        var playerIds=roster.Select(player=>player.UserId).Distinct().ToArray();
+        var identities=await context.Users.AsNoTracking().Where(user=>playerIds.Contains(user.Id))
+            .Select(user=>new{user.Id,user.Username,FullName=user.Profile==null?null:user.Profile.FullName})
+            .ToDictionaryAsync(user=>user.Id,token);
+        var players=roster.Select(player=>
+        {
+            identities.TryGetValue(player.UserId,out var identity);
+            var displayName=!string.IsNullOrWhiteSpace(player.DisplayName)?player.DisplayName:
+                !string.IsNullOrWhiteSpace(identity?.FullName)?identity.FullName.Trim():
+                !string.IsNullOrWhiteSpace(identity?.Username)?identity.Username.Trim():"Cầu thủ";
+            return new{player.UserId,player.TournamentTeamId,player.Eligible,DisplayName=displayName};
+        }).ToArray();
+        var sportsmanship=await context.MatchSportsmanshipConfirmations.AsNoTracking()
+            .SingleOrDefaultAsync(row=>row.MatchId==id,token);
         return new{MatchId=match.Id,match.TournamentId,match.Status,match.TournamentStatus,match.Ranked,match.BracketType,match.GroupName,match.UsesTournamentEngine,
             Team1Id=match.Team1,Team2Id=match.Team2,match.Kind,match.Outcome,match.Score1,match.Score2,match.Winner,
+            SportsmanshipTeam1Penalty=sportsmanship?.Team1Penalty,SportsmanshipTeam2Penalty=sportsmanship?.Team2Penalty,
+            SportsmanshipConfirmedAt=sportsmanship?.ConfirmedAt,
             SelectedUserIds=selected.Select(p=>p.UserId).ToArray(),
-            Players=roster.Select(p=>new{p.UserId,p.TournamentTeamId,p.Eligible}).ToArray()};
+            Players=players};
     }
 
     public Task<MatchIntegrationResult> StartAsync(int id, IReadOnlyCollection<int> users, int actor, CancellationToken token = default) =>
@@ -78,6 +94,34 @@ public sealed class RankedMatchService(AppDbContext context, MatchIntegrationRep
                 """, ("@now", now), ("@season", season?.Id), ("@version", season?.Version), ("@count", users.Count), ("@actor", actor), ("@id", id));
             return new(true, "Started", season?.Id);
         }, token);
+
+    public Task<MatchIntegrationResult> ConfirmSportsmanshipAsync(int id, int team1Penalty, int team2Penalty, int actor,
+        CancellationToken token = default) => RunAsync(id, actor, false, async (match, _) =>
+    {
+        var isGroup = match.GroupName is not null || match.BracketType == "ROUND_ROBIN";
+        if (!isGroup) return Fail("SportsmanshipRequiresGroupMatch");
+        if (match.Status != "IN_PROGRESS" || match.TournamentStatus is not ("ONGOING" or "PAUSED"))
+            return Fail("SportsmanshipRequiresInProgressMatch");
+        if (team1Penalty < 0 || team2Penalty < 0) return Fail("InvalidSportsmanshipPenalty");
+
+        var existing = await context.MatchSportsmanshipConfirmations
+            .SingleOrDefaultAsync(row => row.MatchId == id, token);
+        if (existing is not null)
+            return existing.Team1Penalty == team1Penalty && existing.Team2Penalty == team2Penalty
+                ? new(true, "SportsmanshipAlreadyConfirmed", match.SeasonId)
+                : Fail("SportsmanshipImmutable");
+
+        context.MatchSportsmanshipConfirmations.Add(new()
+        {
+            MatchId = id,
+            Team1Penalty = team1Penalty,
+            Team2Penalty = team2Penalty,
+            ConfirmedAt = UtcNow(),
+            ConfirmedBy = actor
+        });
+        await context.SaveChangesAsync(token);
+        return new(true, "SportsmanshipConfirmed", match.SeasonId);
+    }, token);
 
     public Task<MatchIntegrationResult> RecordResultAsync(int id, int score1, int score2, int? winner, int actor, CancellationToken token = default) =>
         RecordResultAsync(id, new MatchResultCommand(score1, score2, winner), actor, token);
@@ -135,6 +179,8 @@ public sealed class RankedMatchService(AppDbContext context, MatchIntegrationRep
                 if (!m.Ranked && m.SeasonId is not null) return Fail("InvalidProvenance");
                 if (!ValidRoster(m, history, await store.RosterAsync(m, token)) || history.Any(p => p.Result != "PENDING" || p.Before is not null ||
                     p.After is not null || p.Delta != 0 || p.BeforeTier is not null || p.AfterTier is not null)) return Fail("HistoryConflict");
+                if (isGroup && !await context.MatchSportsmanshipConfirmations.AsNoTracking()
+                    .AnyAsync(row => row.MatchId == id, token)) return Fail("SportsmanshipRequired");
             }
             var ranks = new List<UserSportRank>();
             if (m.Ranked && !walkover)

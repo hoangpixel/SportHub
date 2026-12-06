@@ -1,32 +1,35 @@
 export { VenueStaffManager } from './venue-staff-manager';
 import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
-import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { Field, RemoteState, selectClass, useRemote } from '@/components/shared/venue-api';
 import { hasRole, hasPermission } from '@/services/authz';
-import { decideCourtReservation } from '@/services/venueService';
+import { VenueCheckIn } from './venue-check-in';
 import {
   apiError,
   findVenuePeople,
   getAssignedVenues,
   getOwnerVenues,
-  getSports,
   getOperationalCourts,
-  checkInCourt,
-  finishCourtUse,
-  completeCourtBooking
+  setOperationalStatus
 } from '@/services/venueService';
-import { Search, RefreshCw, Key, LogIn, LogOut } from 'lucide-react';
 
 const courtStatusLabels = {
-  AVAILABLE: 'Còn trống',
+  AVAILABLE: 'Hoạt động',
   RESERVED: 'Đã đặt',
   IN_USE: 'Đang sử dụng',
-  MAINTENANCE: 'Đang bảo trì',
+  MAINTENANCE: 'Bảo trì',
   UNAVAILABLE: 'Không khả dụng',
   INACTIVE: 'Ngừng hoạt động',
   UNKNOWN: 'Chưa xác định',
+};
+const courtStatusTones = {
+  AVAILABLE: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+  RESERVED: 'border-amber-200 bg-amber-50 text-amber-800',
+  IN_USE: 'border-blue-200 bg-blue-50 text-blue-800',
+  MAINTENANCE: 'border-orange-200 bg-orange-50 text-orange-800',
+  UNAVAILABLE: 'border-red-200 bg-red-50 text-red-800',
+  INACTIVE: 'border-slate-200 bg-slate-100 text-slate-700',
+  UNKNOWN: 'border-slate-200 bg-slate-100 text-slate-700',
 };
 
 export function PeoplePicker({ role, value, onChange, label }) {
@@ -150,25 +153,33 @@ export function PeoplePicker({ role, value, onChange, label }) {
 }
 
 export function CourtOperations({ initialVenueId = '' }) {
+  const canView = hasPermission('VIEW_COURTS');
+  const canOperate = hasPermission('OPERATE_COURTS');
   const staffOnly = hasRole(['STAFF']) && !hasRole(['OWNER', 'ADMIN']);
-  const venues = useRemote(staffOnly ? getAssignedVenues : getOwnerVenues);
-  const sports = useRemote(getSports);
-  const [filters, setFilters] = useState({ venueId: initialVenueId, sportId: '', keyword: '', status: '' });
-  const courts = useRemote(() => getOperationalCourts(Object.fromEntries(Object.entries(filters).filter(([, value]) => value !== ''))), [filters]);
+  const venues = useRemote(() => initialVenueId ? null : (staffOnly ? getAssignedVenues() : getOwnerVenues()), [initialVenueId, staffOnly]);
+  const [filters, setFilters] = useState({ venueId: initialVenueId, keyword: '', status: '' });
+  const venueId = initialVenueId || filters.venueId;
+  const courts = useRemote(() => canView ? getOperationalCourts(Object.fromEntries(
+    Object.entries({ ...filters, venueId }).filter(([, value]) => value !== ''))) : null, [filters, venueId, canView]);
   const change = (key, value) => setFilters(current => ({ ...current, [key]: value }));
+  const venueName = courts.data?.[0]?.venueName || (initialVenueId ? 'cơ sở này' : 'cơ sở được quản lý');
 
   return (
-    <section className="space-y-4">
+    <div className="space-y-4">
+      {canOperate && venueId && <VenueCheckIn key={venueId} venueId={venueId} />}
+      {canOperate && !venueId && <p className="text-sm text-muted-foreground">Chọn cơ sở để mở màn hình check-in.</p>}
+
+    <section className="space-y-4 rounded-2xl border border-border bg-card p-5">
       <div>
-        <h2 className="text-xl font-bold tracking-tight text-foreground">Vận hành sân {staffOnly ? '(Cơ sở được giao)' : ''}</h2>
-        <p className="text-xs text-muted-foreground">
-          Theo dõi trạng thái thời gian thực của từng sân: Sân có thể đã được đặt hoặc đang có khách sử dụng.
+        <h2 className="text-base font-semibold tracking-tight text-foreground">Vận hành sân</h2>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Xem trạng thái cấu hình sân tại {venueName}. Có thể chỉnh sửa trạng thái trong tab Sân.
         </p>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 p-4 rounded-xl bg-muted/40 border border-border text-xs">
+      {canView && <div className="grid gap-3 rounded-xl border border-border bg-muted/40 p-4 text-xs sm:grid-cols-2">
         <Field label="Tìm sân" value={filters.keyword} onChange={value => change('keyword', value)} placeholder="Tên sân..." />
-        <label className="space-y-1">
+        {!initialVenueId && <label className="space-y-1">
           <span className="font-semibold block">Cơ sở</span>
           <select className={selectClass} value={filters.venueId} onChange={event => change('venueId', event.target.value)}>
             <option value="">Tất cả trong phạm vi</option>
@@ -176,16 +187,7 @@ export function CourtOperations({ initialVenueId = '' }) {
               <option key={venue.id} value={venue.id}>{venue.name}</option>
             ))}
           </select>
-        </label>
-        <label className="space-y-1">
-          <span className="font-semibold block">Môn thể thao</span>
-          <select className={selectClass} value={filters.sportId} onChange={event => change('sportId', event.target.value)}>
-            <option value="">Tất cả môn</option>
-            {sports.data?.map(sport => (
-              <option key={sport.id} value={sport.id}>{sport.name}</option>
-            ))}
-          </select>
-        </label>
+        </label>}
         <label className="space-y-1">
           <span className="font-semibold block">Trạng thái sân</span>
           <select className={selectClass} value={filters.status} onChange={event => change('status', event.target.value)}>
@@ -195,130 +197,69 @@ export function CourtOperations({ initialVenueId = '' }) {
             ))}
           </select>
         </label>
-      </div>
+      </div>}
 
       <RemoteState resource={venues} />
-      <RemoteState resource={sports} />
       <RemoteState resource={courts} />
 
-      <div className="flex justify-between items-center">
-        <Button variant="outline" size="sm" onClick={() => { venues.reload(); courts.reload(); }} className="text-xs cursor-pointer">
-          <RefreshCw className="size-3.5 mr-1.5" /> Làm mới dữ liệu
-        </Button>
-      </div>
-
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-3 md:grid-cols-2">
         {courts.data?.map(court => (
-          <CourtOperationCard key={court.id} court={court} reload={courts.reload} />
+          <CourtOperationCard key={court.id} court={court} />
         ))}
       </div>
 
       {courts.data && !courts.data.length && (
-        <p className="text-xs text-muted-foreground text-center py-8 border border-dashed rounded-xl">
+        <p className="rounded-xl border border-dashed py-8 text-center text-xs text-muted-foreground">
           Không tìm thấy sân nào trong phạm vi được phân công.
         </p>
       )}
     </section>
+    </div>
   );
 }
 
-function CourtOperationCard({ court, reload }) {
-  const [bookingCode, setBookingCode] = useState('');
+function CourtOperationCard({ court }) {
+  return (
+    <article className="flex min-w-0 items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3">
+      <h3 className="min-w-0 break-words text-sm font-medium">{court.name}</h3>
+      <span className={`shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium ${courtStatusTones[court.status] ?? courtStatusTones.UNKNOWN}`}>
+        <span aria-hidden="true">●</span> {courtStatusLabels[court.status] ?? 'Chưa xác định'}
+      </span>
+    </article>
+  );
+}
+
+export function CourtStatusControl({ court, venueActive, onSaved }) {
+  const current = String(court.status).toUpperCase();
+  const [selection, setSelection] = useState(current);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const unavailable = busy || !venueActive || current === 'INACTIVE';
 
-  const run = async (action) => {
+  async function save(event) {
+    event.preventDefault();
+    if (unavailable || selection === current) return;
     setBusy(true);
     setError('');
     try {
-      await action();
-      reload();
+      await setOperationalStatus(court.id, selection);
+      await onSaved();
     } catch (failure) {
       setError(apiError(failure));
     } finally {
       setBusy(false);
     }
-  };
+  }
 
-  const canOperate = hasPermission(['OPERATE_COURTS']);
-
-  return (
-    <Card className="border-border shadow-xs">
-      <CardHeader className="pb-2">
-        <div className="flex items-center justify-between">
-          <CardTitle className="text-base">{court.name}</CardTitle>
-          <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-muted">
-            {courtStatusLabels[court.status] ?? 'Chưa xác định'}
-          </span>
-        </div>
-        <CardDescription className="text-xs">
-          {court.venueName} · Trạng thái cài đặt: {courtStatusLabels[court.configuredStatus] ?? 'Chưa xác định'}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        {court.isOverdue && (
-          <p role="alert" className="text-xs text-destructive font-semibold">
-            Đã quá giờ kết thúc dự kiến. Vui lòng xác minh khách đã rời sân trước khi kết thúc phiên.
-          </p>
-        )}
-
-        {!canOperate ? (
-          <p className="text-xs text-muted-foreground">Bạn cần quyền vận hành sân để xác nhận khách đến tại quầy.</p>
-        ) : (
-          <fieldset disabled={busy} className="space-y-3">
-            {court.sessionId ? (
-              <Button size="sm" variant="destructive" onClick={() => run(() => finishCourtUse(court.id, court.sessionId))} className="cursor-pointer">
-                <LogOut className="size-4 mr-1.5" /> Kết thúc sử dụng sân
-              </Button>
-            ) : (
-              <form onSubmit={event => { event.preventDefault(); run(() => checkInCourt(court.id, bookingCode)); }} className="space-y-2">
-                <div className="flex gap-2 items-center">
-                  <Input
-                    placeholder="Nhập mã đặt sân (ví dụ SH...)"
-                    required
-                    maxLength={50}
-                    value={bookingCode}
-                    onChange={e => setBookingCode(e.target.value)}
-                    className="text-xs font-mono h-8"
-                  />
-                  <Button
-                    type="submit"
-                    size="sm"
-                    disabled={court.configuredStatus !== 'AVAILABLE' || court.status === 'UNKNOWN' || court.status === 'INACTIVE'}
-                    className="bg-primary hover:bg-primary/90 text-primary-foreground font-bold cursor-pointer whitespace-nowrap h-8"
-                  >
-                    <LogIn className="size-3.5 mr-1" /> Xác nhận khách đến
-                  </Button>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <p className="text-xs text-muted-foreground">Booking PRIVATE được xác nhận tự động khi thanh toán SUCCESS; không xác nhận đơn chưa thanh toán tại quầy.</p>
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="outline"
-                    disabled={!bookingCode.trim()}
-                    onClick={() => run(() => decideCourtReservation(court.id, bookingCode, 'REJECTED'))}
-                  >
-                    Từ chối lượt đặt sân đang chờ
-                  </Button>
-                </div>
-              </form>
-            )}
-
-            {!court.sessionId && <div className="space-y-2">
-              <Button size="sm" variant="outline" disabled={!bookingCode.trim()} onClick={() => run(() => completeCourtBooking(court.id, bookingCode.trim()))}>
-                Hoàn tất booking đã checkout
-              </Button>
-              <p className="text-xs text-muted-foreground">Dùng mã booking ở trên. Chỉ hoàn tất sau giờ kết thúc cuối cùng và khi mọi slot đã checkout.</p>
-            </div>}
-
-          </fieldset>
-        )}
-
-        {error && (
-          <p role="alert" className="text-xs text-destructive font-semibold">{error}</p>
-        )}
-      </CardContent>
-    </Card>
-  );
+  if (current === 'INACTIVE' || !venueActive) return null;
+  return <form onSubmit={save} className="mt-2 grid gap-1.5">
+    <select aria-label={'Trạng thái vận hành của ' + court.name} className={selectClass}
+      disabled={unavailable} value={selection} onChange={event => { setSelection(event.target.value); setError(''); }}>
+      {['AVAILABLE', 'UNAVAILABLE', 'MAINTENANCE'].map(status => (
+        <option key={status} value={status}>{courtStatusLabels[status]}</option>
+      ))}
+    </select>
+    <Button type="submit" variant="outline" size="xs" disabled={unavailable || selection === current}>Lưu trạng thái</Button>
+    {error && <p role="alert" className="max-w-48 whitespace-normal text-xs text-destructive">{error}</p>}
+  </form>;
 }

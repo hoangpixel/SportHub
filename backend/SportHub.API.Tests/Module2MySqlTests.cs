@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -73,14 +74,25 @@ public sealed class Module2MySqlTests
 
         Login(api, owner.Id, "OWNER");
         Assert.IsType<NoContentResult>(await api.FinalizePayroll(staffContracts[0],
-            new(start.AddHours(1), start.AddDays(1), start.AddDays(2), 50, 0)));
+            new(start.AddHours(1), start.AddDays(1), start.AddDays(2), 50.6m, 0)));
         var payrollId = await db.Database.SqlQuery<long>(
             $"SELECT id AS Value FROM staff_payroll_periods WHERE staff_contract_id={staffContracts[0]}").SingleAsync();
+        Assert.Equal(409, Assert.IsType<ObjectResult>(await api.PayrollVietQr(payrollId)).StatusCode);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO contract_receiving_accounts(user_id,bank_bin,account_number,account_holder)
+            VALUES({staff.Id},'970436','0123456789','STAFF TEST')
+            """);
+        var initialQr = Assert.IsType<OkObjectResult>(await api.PayrollVietQr(payrollId));
+        var initialQrData = JsonSerializer.SerializeToElement(initialQr.Value);
+        Assert.Equal(51, initialQrData.GetProperty("amount").GetDecimal());
+        Assert.Equal("0123456789", initialQrData.GetProperty("accountNumber").GetString());
         var salary = new ContractsController.Receipt(30, "VND", $"salary_{suffix}");
         Assert.IsType<NoContentResult>(await api.Salary(payrollId, salary));
         Assert.IsType<NoContentResult>(await api.Salary(payrollId, salary));
+        var remainingQr = Assert.IsType<OkObjectResult>(await api.PayrollVietQr(payrollId));
+        Assert.Equal(21, JsonSerializer.SerializeToElement(remainingQr.Value).GetProperty("amount").GetDecimal());
         Assert.Equal(409, Assert.IsType<ObjectResult>(await api.Salary(payrollId,
-            new(21, "VND", $"salary_other_{suffix}"))).StatusCode);
+            new(22, "VND", $"salary_other_{suffix}"))).StatusCode);
     }
 
     [MySqlVerificationFact]

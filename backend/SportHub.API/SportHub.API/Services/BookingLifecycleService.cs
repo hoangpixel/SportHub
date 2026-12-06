@@ -35,8 +35,14 @@ public sealed class BookingLifecycleService(AppDbContext context)
         }
         var detailIds = details.Select(detail => detail.Id).ToList();
         var sessions = await context.CourtUseSessions.AsNoTracking().Where(session => detailIds.Contains(session.BookingDetailId)).ToListAsync();
-        var checkedOut = details.All(detail => sessions.Any(session => session.BookingDetailId == detail.Id && session.CourtId == detail.CourtId
-            && session.ActiveCourtId == null && session.EndedAt.HasValue && session.EndedAt >= session.StartedAt));
+        var attendance = await context.BookingAttendances.AsNoTracking()
+            .Where(row => detailIds.Contains(row.BookingDetailId) && row.CheckedInAt != null && row.CheckedOutAt >= row.CheckedInAt)
+            .Select(row => row.BookingDetailId).ToListAsync();
+        var checkedOut = result.GroupBy(slot => (slot.CourtId, slot.Date.Date))
+            .SelectMany(group => BookingAttendanceService.Partition(group, slot => new(slot.StartsAt, slot.EndsAt), slot => slot.DetailId))
+            .All(group => attendance.Contains(group[0].DetailId) ||
+                group.All(slot => sessions.Any(session => session.BookingDetailId == slot.DetailId && session.CourtId == slot.CourtId
+                    && session.ActiveCourtId == null && session.EndedAt.HasValue && session.EndedAt >= session.StartedAt)));
         return new(true, result, result.Max(slot => slot.EndsAt), checkedOut);
     }
 

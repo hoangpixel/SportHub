@@ -214,7 +214,8 @@ public static class TournamentEngine
 
     private static void ValidateKnockoutScore(MatchScore score)
     {
-        if (score.Home < 0 || score.Away < 0 || score.HomeCards?.IsValid == false || score.AwayCards?.IsValid == false)
+        if (score.Home < 0 || score.Away < 0 || score.HomeSportsmanshipPenalty < 0 || score.AwaySportsmanshipPenalty < 0
+            || score.HomeCards?.IsValid == false || score.AwayCards?.IsValid == false)
             throw new ArgumentException("Scores and card counts must be nonnegative.", nameof(score));
         if (score.Home == score.Away)
         {

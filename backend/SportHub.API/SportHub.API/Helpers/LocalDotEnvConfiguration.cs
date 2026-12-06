@@ -4,7 +4,7 @@ using Microsoft.Extensions.Configuration.EnvironmentVariables;
 
 namespace SportHub.API.Helpers;
 
-/// <summary>Allowlisted local settings; Development places .env below process/CLI overrides.</summary>
+/// <summary>Development loads .env below process/CLI overrides. Other environments use allowlisted defaults.</summary>
 public static class LocalDotEnvConfiguration
 {
     public static void AddDefaults(ConfigurationManager configuration, string contentRoot,
@@ -14,7 +14,7 @@ public static class LocalDotEnvConfiguration
         var path = Path.Combine(contentRoot, ".env");
         if (!File.Exists(path)) return;
 
-        var values = new Dictionary<string, string?>();
+        var values = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         var lineNumber = 0;
         foreach (var line in File.ReadLines(path))
         {
@@ -24,16 +24,9 @@ public static class LocalDotEnvConfiguration
             var separator = text.IndexOf('=');
             if (separator < 0) continue;
             var name = text[..separator].Trim();
-            var key = name switch
+            if (name.Length == 0) continue;
+            var key = development ? name.Replace("__", ":") : name switch
             {
-                "ConnectionStrings__DefaultConnection" when development => "ConnectionStrings:DefaultConnection",
-                "DemoAccounts__AutoSeedOnFreshDatabase" when development => "DemoAccounts:AutoSeedOnFreshDatabase",
-                "DemoAccounts__SharedPassword" when development => "DemoAccounts:SharedPassword",
-                "RankSeasons__Finalization__Mode" when development => "RankSeasons:Finalization:Mode",
-                "RankSeasons__Finalization__SportId" when development => "RankSeasons:Finalization:SportId",
-                _ when development && name.StartsWith("RankSeasons__Finalization__SeasonIds__", StringComparison.Ordinal)
-                    && int.TryParse(name["RankSeasons__Finalization__SeasonIds__".Length..], out var seasonIndex) && seasonIndex >= 0
-                    => $"RankSeasons:Finalization:SeasonIds:{seasonIndex}",
                 "Mapbox__AccessToken" => "Mapbox:AccessToken",
                 "AzureStorage__ConnectionString" => "AzureStorage:ConnectionString",
                 "AzureStorage__ContainerName" => "AzureStorage:ContainerName",
@@ -42,15 +35,6 @@ public static class LocalDotEnvConfiguration
                 "Jwt__Audience" => "Jwt:Audience",
                 "GoogleAuth__Enabled" => "GoogleAuth:Enabled",
                 "GoogleAuth__ClientId" => "GoogleAuth:ClientId",
-                "SupportRealtime__Enabled" when development => "SupportRealtime:Enabled",
-                "SupportNotifications__Enabled" when development => "SupportNotifications:Enabled",
-                "SupportEmail__Enabled" when development => "SupportEmail:Enabled",
-                "SupportEmail__FrontendBaseUrl" when development => "SupportEmail:FrontendBaseUrl",
-                "MailTransport__Host" when development => "MailTransport:Host",
-                "MailTransport__Port" when development => "MailTransport:Port",
-                "MailTransport__Username" when development => "MailTransport:Username",
-                "MailTransport__Password" when development => "MailTransport:Password",
-                "MailTransport__FromAddress" when development => "MailTransport:FromAddress",
                 "PasswordReset__Enabled" => "PasswordReset:Enabled",
                 "PasswordReset__HmacSecret" => "PasswordReset:HmacSecret",
                 "PasswordResetSmtp__Enabled" => "PasswordResetSmtp:Enabled",
@@ -69,6 +53,27 @@ public static class LocalDotEnvConfiguration
                 value = value[1..^1];
             }
             values[key] = value;
+        }
+
+        if (development)
+        {
+            var legacyKeys = new Dictionary<string, string>
+            {
+                ["PASSWORD_RESET_ENABLED"] = "PasswordReset:Enabled",
+                ["PASSWORD_RESET_HMAC_SECRET"] = "PasswordReset:HmacSecret",
+                ["Mail:Host"] = "PasswordResetSmtp:Host",
+                ["Mail:Port"] = "PasswordResetSmtp:Port",
+                ["Mail:Username"] = "PasswordResetSmtp:Username",
+                ["Mail:AppPassword"] = "PasswordResetSmtp:Password"
+            };
+            foreach (var (legacyKey, key) in legacyKeys)
+                if (values.TryGetValue(legacyKey, out var value))
+                    values.TryAdd(key, value);
+
+            if (bool.TryParse(values.GetValueOrDefault("PasswordReset:Enabled"), out var resetEnabled) && resetEnabled
+                && legacyKeys.Keys.Where(key => key.StartsWith("Mail:", StringComparison.Ordinal))
+                    .All(key => !string.IsNullOrWhiteSpace(values.GetValueOrDefault(key))))
+                values.TryAdd("PasswordResetSmtp:Enabled", configuration["PasswordResetSmtp:Enabled"] ?? "true");
         }
 
         // WebApplicationBuilder and the EF factory add appsettings/secrets before the

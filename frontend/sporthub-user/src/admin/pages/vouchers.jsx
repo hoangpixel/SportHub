@@ -263,7 +263,7 @@ export default function VouchersPage() {
     </PageHeader>
     {error && <p role="alert" className="text-destructive mb-4">{error}</p>}
     {success && <p role="status" className="mb-4 text-sm font-medium">{success}</p>}
-    {form && <Card className="mb-6"><CardHeader><CardTitle>{editingId ? 'Sửa mã giảm giá #' + editingId : 'Tạo mã giảm giá'}</CardTitle></CardHeader><CardContent>
+    {form && <Dialog open onOpenChange={open => { if (!open && !busy) setForm(null); }}><DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl"><DialogHeader><DialogTitle>{editingId ? 'Sửa mã giảm giá #' + editingId : 'Tạo mã giảm giá'}</DialogTitle></DialogHeader>
       <form onSubmit={save} noValidate aria-busy={saving}>
         <fieldset disabled={busy} className="grid gap-4 sm:grid-cols-2">
           <VoucherField name="code" label="Mã (3–50 ký tự)" maxLength={50} value={form.code} error={formErrors.code} onChange={updateField} />
@@ -305,7 +305,7 @@ export default function VouchersPage() {
           </div>
         </fieldset>
       </form>
-    </CardContent></Card>}
+    </DialogContent></Dialog>}
     <div className="mb-4 space-y-1">
       <label htmlFor="voucher-search" className="text-sm">Tìm theo mã giảm giá</label>
       <div className="flex gap-2">

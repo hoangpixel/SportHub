@@ -4,7 +4,7 @@ import {createServer} from 'vite';
 import {createRequire} from 'node:module';
 import { loadComponent, render, element, wrapper, icons } from './helpers/render-component.mjs';
 const require=createRequire(import.meta.url),React=require('react'),{renderToStaticMarkup}=require('react-dom/server');
-let server,logic,api,client,ui,bracket,mock;
+let server,logic,api,client,ui,bracket;
 const state={status:'SCHEDULED',tournamentStatus:'ONGOING',bracketType:'SINGLE_ELIMINATION',ranked:true,team1Id:10,team2Id:20,
   players:[{userId:1,tournamentTeamId:10,eligible:true},{userId:2,tournamentTeamId:20,eligible:true},{userId:3,tournamentTeamId:20,eligible:false}],selectedUserIds:[]};
 before(async()=>{
@@ -12,8 +12,9 @@ before(async()=>{
   server=await createServer({configLoader:'native',resolve:{preserveSymlinks:true},server:{middlewareMode:true,ws:false},appType:'custom'});
   logic=await server.ssrLoadModule('/src/services/tournament-workflow.js');api=await server.ssrLoadModule('/src/services/venueService.js');({default:client}=await server.ssrLoadModule('/src/config/axiosClient.js'));
   ui=await server.ssrLoadModule('/src/admin/components/tournament-workflow.jsx');
-  bracket=await server.ssrLoadModule('/src/admin/components/tournaments/bracket.jsx');mock=await server.ssrLoadModule('/src/services/mock-data.js');
+  bracket=await server.ssrLoadModule('/src/admin/components/tournaments/bracket.jsx');
   await server.ssrLoadModule('/src/admin/pages/tournament-detail.jsx');
+  await server.ssrLoadModule('/src/admin/pages/tournaments.jsx');
 });
 after(async()=>{await server?.close();});
 test('start only uses the selected eligible frozen players from both sides',()=>{
@@ -27,6 +28,19 @@ test('ranked and unranked use the same valid Start DTO without client Elo',()=>{
   for(const status of ['COMPLETED','UNKNOWN','IN_PROGRESS'])assert.equal(logic.matchCapabilities({...state,status},true).start,false);
   assert.equal(logic.matchCapabilities({...state,tournamentStatus:'REGISTRATION_CLOSED'},true).start,false);
   assert.equal(logic.matchCapabilities({...state,players:[]},true).start,false);
+});
+test('group-match sportsmanship requires explicit confirmation and non-negative whole-number penalties',()=>{
+  const group={...state,status:'IN_PROGRESS',bracketType:'ROUND_ROBIN',groupName:'A'};
+  assert.deepEqual(logic.sportsmanshipCommand(group,{team1Penalty:'0',team2Penalty:'3',accepted:true}),
+    {team1Penalty:0,team2Penalty:3});
+  for(const draft of [
+    {team1Penalty:'0',team2Penalty:'0'},
+    {team1Penalty:'-1',team2Penalty:'0',accepted:true},
+    {team1Penalty:'1.5',team2Penalty:'0',accepted:true},
+    {team1Penalty:'2147483648',team2Penalty:'0',accepted:true}
+  ])assert.throws(()=>logic.sportsmanshipCommand(group,draft));
+  assert.throws(()=>logic.sportsmanshipCommand({...group,bracketType:'SINGLE_ELIMINATION',groupName:null},{team1Penalty:'0',team2Penalty:'0',accepted:true}));
+  assert.throws(()=>logic.sportsmanshipCommand(group,{team1Penalty:'0',team2Penalty:'0',accepted:true},false));
 });
 test('registration nominations are explicit unique positive existing-member IDs',()=>{
   assert.deepEqual(logic.nominatedUsers('1, 2; 3'),[1,2,3]);
@@ -96,10 +110,10 @@ test('lost response retains caller intent and only reads again; refresh denial i
 });
 test('client methods use actual endpoints and exact Start/registration/result DTOs',async()=>{
   const requests=[];client.defaults.adapter=async config=>{requests.push(config);return {data:{ok:true},status:200,headers:{},config};};
-  await api.getMatchStartRoster(9);await api.startMatch(9,{userIds:[1,2]});await api.recordMatchResult(9,{kind:'NORMAL',team1Score:1,team2Score:1,tieBreakWinnerTeamId:20,tieBreakType:'Luân lưu'});
+  await api.getMatchStartRoster(9);await api.startMatch(9,{userIds:[1,2]});await api.confirmMatchSportsmanship(9,{team1Penalty:0,team2Penalty:2});await api.recordMatchResult(9,{kind:'NORMAL',team1Score:1,team2Score:1,tieBreakWinnerTeamId:20,tieBreakType:'Luân lưu'});
   await api.getTournamentRegistrations(7);await api.getTournamentRegistration(7,8);await api.registerTournamentTeam(7,{teamId:4,userIds:[1,2]});await api.nominateTournamentRoster(7,8,{userIds:[1]});await api.reviewTournamentRegistration(7,8,true);await api.setTournamentStatus(7,'ONGOING');
-  assert.deepEqual(requests.map(r=>[r.method,r.url]),[['get','/matches/9/start-roster'],['post','/matches/9/start'],['post','/matches/9/result'],['get','/tournaments/7/registrations'],['get','/tournaments/7/registrations/8'],['post','/tournaments/7/registrations'],['put','/tournaments/7/registrations/8/roster'],['post','/tournaments/7/registrations/8/review'],['post','/tournaments/7/status']]);
-  assert.deepEqual(JSON.parse(requests[1].data),{userIds:[1,2]});assert.equal(JSON.parse(requests[2].data).tieBreakWinnerTeamId,20);assert.deepEqual(JSON.parse(requests[7].data),{approve:true});
+  assert.deepEqual(requests.map(r=>[r.method,r.url]),[['get','/matches/9/start-roster'],['post','/matches/9/start'],['put','/matches/9/sportsmanship'],['post','/matches/9/result'],['get','/tournaments/7/registrations'],['get','/tournaments/7/registrations/8'],['post','/tournaments/7/registrations'],['put','/tournaments/7/registrations/8/roster'],['post','/tournaments/7/registrations/8/review'],['post','/tournaments/7/status']]);
+  assert.deepEqual(JSON.parse(requests[1].data),{userIds:[1,2]});assert.deepEqual(JSON.parse(requests[2].data),{team1Penalty:0,team2Penalty:2});assert.equal(JSON.parse(requests[3].data).tieBreakWinnerTeamId,20);assert.deepEqual(JSON.parse(requests[8].data),{approve:true});
   for(const request of requests)assert.equal(request.timeout,30000);
 });
 test('denied match/registration views hide mutations and private roster data',()=>{
@@ -107,12 +121,10 @@ test('denied match/registration views hide mutations and private roster data',()
     const html=renderToStaticMarkup(element);assert.ok(html.includes('quyền'));assert.ok(!html.includes('Xác nhận bắt đầu'));assert.ok(!html.includes('Ghi kết quả'));assert.ok(!html.includes('type="checkbox"'));
   }
 });
-test('authoritative empty bracket cannot display teams from a colliding mock round ID',()=>{
-  const round=mock.tournamentRounds.find(r=>{const m=mock.matches.find(m=>m.roundId===r.id);return m&&mock.findTeam(m.homeTeamId);});assert.ok(round);
-  const first=mock.matches.find(m=>m.roundId===round.id),team=mock.findTeam(first.homeTeamId),name=team.shortName||team.name;
-  const props={bracketRounds:[{id:round.id,roundNumber:1,name:'Server empty',matches:[]}]};
-  const authoritative=renderToStaticMarkup(React.createElement(bracket.Bracket,props));
-  assert.ok(!authoritative.includes(name));
+test('authoritative empty bracket does not synthesize matches for a known round ID', () => {
+  const props = { bracketRounds: [{ id: 1, roundNumber: 1, name: 'Server empty', matches: [] }] };
+  const html = renderToStaticMarkup(React.createElement(bracket.Bracket, props));
+  assert.doesNotMatch(html, /data-bracket-match/);
 });
 
 test('the bracket mounts and measures connectors after its frame is attached', async () => {
@@ -125,6 +137,29 @@ test('the bracket mounts and measures connectors after its frame is attached', a
   try {
     assert.equal(view.container.querySelectorAll('[data-bracket-match]').length, 2);
     assert.match(view.container.textContent, /Đội Một/);
+  } finally { await view.cleanup(); }
+});
+
+test('bracket team logos keep the shield visible until an image loads and on failure', async () => {
+  const view = await render(bracket.Bracket, { bracketRounds: [
+    { id: 1, roundNumber: 1, name: 'Chung kết', matches: [
+      { id: 1, matchNumber: 1, team1Name: 'Đội Một', team1LogoUrl: '/team-one.png', team2Name: 'Đội Hai' },
+    ] },
+  ] });
+  try {
+    const image = view.container.querySelector('img[alt="Logo Đội Một"]');
+    const logoBox = image.parentElement;
+    assert.ok(image.classList.contains('invisible'));
+    assert.ok(logoBox.querySelector('svg'));
+    assert.ok(view.container.querySelectorAll('svg').length >= 2);
+
+    await view.event(image, 'load');
+    assert.ok(!image.classList.contains('invisible'));
+    assert.equal(logoBox.querySelector('svg'), null);
+
+    await view.event(image, 'error');
+    assert.equal(view.container.querySelector('img[alt="Logo Đội Một"]'), null);
+    assert.ok(logoBox.querySelector('svg'));
   } finally { await view.cleanup(); }
 });
 

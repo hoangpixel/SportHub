@@ -32,7 +32,7 @@ export async function runRealNegativeFlows({browser,config,evidence}) {
   }
   async function login(){
     await page.goto(origin+'/login',{waitUntil:'networkidle'});const form=page.locator('.auth-sign-in form');
-    await form.getByPlaceholder('Email',{exact:true}).fill(config.username);await form.getByPlaceholder('Password',{exact:true}).fill(config.password);await form.getByRole('button',{name:'Sign In',exact:true}).click();await page.waitForURL(u=>u.pathname!='/login');
+    await form.getByLabel('Tên đăng nhập hoặc email',{exact:true}).fill(config.username);await form.getByLabel('Mật khẩu',{exact:true}).fill(config.password);await form.getByRole('button',{name:'Đăng nhập',exact:true}).click();await page.waitForURL(u=>u.pathname!='/login');
   }
   async function alertCheck(){
     const alert=page.getByRole('alert').first();await alert.waitFor();assert.ok((await alert.innerText()).trim().length>10);

@@ -6,38 +6,62 @@ import * as api from '@/services/venueService';
 import { tournamentService as registrationApi } from '@/services/tournamentService';
 import { teamService } from '@/services/teamService';
 import { hasPermission } from '@/services/authz';
+import { showConfirmAlert } from '@/services/toast';
 import { RemoteState, useRemote } from '@/components/shared/venue-api';
-import { canCancelTournament, commandGate, matchCapabilities, matchStates, nextTournamentStatus, nominatedUsers, registrationIsOpen, registrationStates, resultCommand, startCommand, tournamentError, tournamentStates } from '@/services/tournament-workflow';
+import { canCancelTournament, commandGate, matchCapabilities, matchStates, nextTournamentStatus, nominatedUsers, registrationIsOpen, registrationStates, resultCommand, sportsmanshipCommand, startCommand, tournamentError, tournamentStates } from '@/services/tournament-workflow';
 
 const selectClass='h-10 w-full rounded-lg border bg-background px-3 text-foreground';
-export function TournamentMatchWorkflow({matchId,canManage,onChanged,onBusy,externalBusy=false}) {
+function WorkflowStep({number,title,description,children,tone='success'}){
+  return <section className="space-y-3 rounded-xl border bg-card p-4">
+    <div className="flex items-center gap-3">
+      <span className={`grid size-8 shrink-0 place-items-center rounded-lg text-xs font-bold ${tone==='info'?'bg-info/10 text-info':'bg-success/10 text-success'}`}>{number}</span>
+      <h3 className="font-semibold">{title}</h3>
+    </div>
+    {description&&<p className="text-xs text-muted-foreground">{description}</p>}
+    {children}
+  </section>;
+}
+export function TournamentMatchWorkflow({matchId,canManage,onChanged,onBusy,externalBusy=false,team1Name,team2Name}) {
   const [state,setState]=useState(null),[loading,setLoading]=useState(true),[error,setError]=useState(null),[busy,setBusy]=useState(false),[intent,setIntent]=useState(null);
   const [users,setUsers]=useState([]),[draft,setDraft]=useState({kind:'NORMAL',team1Score:0,team2Score:0,tieBreakType:'',tieBreakWinnerTeamId:'',reason:'',forfeitingTeamId:''});
+  const [sportsmanship,setSportsmanship]=useState({team1Penalty:'',team2Penalty:'',accepted:false});
   const gate=useRef(commandGate()),generation=useRef(0);
   async function read(){
     const request=++generation.current;setLoading(true);setState(null);
-    try{const next=await api.getMatchStartRoster(matchId);if(request===generation.current){setState(next);setError(null);setUsers([]);if(next.status==='COMPLETED')setIntent(null);}return next;}
+    try{const next=await api.getMatchStartRoster(matchId);if(request===generation.current){setState(next);setError(null);setUsers([]);setSportsmanship({team1Penalty:next.sportsmanshipTeam1Penalty==null?'':String(next.sportsmanshipTeam1Penalty),team2Penalty:next.sportsmanshipTeam2Penalty==null?'':String(next.sportsmanshipTeam2Penalty),accepted:false});if(next.status==='COMPLETED')setIntent(null);}return next;}
     catch(e){if(request===generation.current){setState(null);setError(e);}throw e;}
     finally{if(request===generation.current)setLoading(false);}
   }
   useEffect(()=>{if(canManage)read().catch(()=>{});else setLoading(false);return()=>{generation.current++;};},[matchId,canManage]);
   const available=matchCapabilities(state,canManage),disabled=busy||externalBusy||loading||!!intent;
+  const isGroup=!!state?.groupName||state?.bracketType==='ROUND_ROBIN';
+  const sportsmanshipConfirmed=!!state?.sportsmanshipConfirmedAt;
+  const wholeNumber=value=>/^\d+$/.test(String(value??''))&&Number(value)<=2147483647;
+  const sportsmanshipValid=wholeNumber(sportsmanship.team1Penalty)&&wholeNumber(sportsmanship.team2Penalty);
   const change=(key,value)=>setDraft(d=>({...d,[key]:value}));
   async function submit(original){
     if(gate.current.running||externalBusy)return;
     try{
       await gate.current.run(async()=>{
         setBusy(true);onBusy?.(true);setError(null);
-        try{return await (original.action==='start'?api.startMatch(matchId,original.body):api.recordMatchResult(matchId,original.body));}
+        try{if(original.action==='start')return await api.startMatch(matchId,original.body);if(original.action==='sportsmanship')return await api.confirmMatchSportsmanship(matchId,original.body);return await api.recordMatchResult(matchId,original.body);}
         catch(e){if(!e.response)setIntent(original);throw e;}
-      },async()=>{await read();await onChanged?.();});
+      },async()=>{const refreshed=await read();await onChanged?.(refreshed);});
       setIntent(null);
     }catch(e){setError(e);if(e.response)setIntent(null);if(e.response?.status===403||e.response?.status===404)setState(null);}
     finally{setBusy(false);onBusy?.(false);}
   }
   function start(){try{submit({action:'start',body:startCommand(state,users,canManage)});}catch(e){setError(e);}}
+  function confirmSportsmanship(){try{submit({action:'sportsmanship',body:sportsmanshipCommand(state,sportsmanship,canManage)});}catch(e){setError(e);}}
   function result(){try{submit({action:'result',body:resultCommand(state,draft,canManage)});}catch(e){setError(e);}}
   if(!canManage)return <p role="status">Bạn cần quyền quản lý trận đấu để xem đội hình và thực hiện thao tác.</p>;
+  const teamIds=[state?.team1Id,state?.team2Id];
+  const teamNames=[team1Name||state?.team1Name,team2Name||state?.team2Name];
+  const teamLabel=index=>teamNames[index]||`Đội ${index+1}`;
+  const teamLabelById=id=>{const index=teamIds.indexOf(id);return index<0?'Đội':teamLabel(index);};
+  const playerLabel=player=>player.displayName?.trim()||player.fullName?.trim()||player.username?.trim()||'Cầu thủ';
+  const selectedNames=(state?.players||[]).filter(player=>state.selectedUserIds?.includes(player.userId))
+    .map(playerLabel);
   return <section aria-label="Quy trình trận đấu" className="space-y-4">
     {loading&&<p role="status">Đang đọc trạng thái và đội hình đã chốt…</p>}
     {error&&<div role="alert" className="rounded-lg border border-destructive/40 p-3">{error.response||error.isAxiosError?tournamentError(error):error.message}</div>}
@@ -46,21 +70,48 @@ export function TournamentMatchWorkflow({matchId,canManage,onChanged,onBusy,exte
     {state&&<>
       <p role="status" className="font-semibold">Trận: {matchStates[state.status]||'Trạng thái chưa hỗ trợ'} · Giải: {tournamentStates[state.tournamentStatus]||state.tournamentStatus}</p>
       <p className="text-sm text-muted-foreground">{state.ranked?'Trận xếp hạng: máy chủ kiểm tra mùa, dữ liệu đầu mùa và Elo.':'Trận không xếp hạng: vẫn cần đội hình hợp lệ; không thay đổi Elo.'}</p>
-      {available.completed?<p>Kết quả đã được ghi nhận bất biến: {state.score1??'—'} : {state.score2??'—'} · {state.kind==='DRAW_WITH_TIEBREAK'?'Hòa, có phân định thắng nhánh':state.kind==='FORFEIT'?'Bỏ cuộc sau khi bắt đầu':state.kind==='WALKOVER'?'Thắng không thi đấu':'Thắng / thua'}. Đội thắng nhánh #{state.winner}.</p>:<>
-        {state.status==='SCHEDULED'&&<fieldset disabled={disabled} className="space-y-3 rounded-lg border p-3"><legend className="px-1 font-semibold">Bắt đầu trận và chọn người thi đấu</legend>
-          <p className="text-sm">Chỉ chọn từ đội hình đăng ký đã được duyệt và chốt. Mỗi bên cần ít nhất một người; máy chủ xác minh lại điều kiện khi bắt đầu.</p>
-          {[state.team1Id,state.team2Id].filter(Boolean).map(team=><fieldset key={team} className="space-y-2"><legend className="font-medium">Đội #{team}</legend>{state.players.filter(p=>p.tournamentTeamId===team).map(p=><label key={p.userId} className="flex items-center gap-2"><input type="checkbox" checked={users.includes(p.userId)} disabled={!p.eligible||disabled} onChange={e=>setUsers(u=>e.target.checked?[...u,p.userId]:u.filter(id=>id!==p.userId))}/><span>Người chơi #{p.userId}{!p.eligible?' — hiện không đủ điều kiện':''}</span></label>)}</fieldset>)}
+      {available.completed?<>
+        <WorkflowStep number="01" title="Chọn cầu thủ thi đấu"><p className="rounded-lg bg-muted/40 p-3 text-sm">Người thi đấu thực tế: {selectedNames.join(', ')||'Không có dữ liệu'}.</p></WorkflowStep>
+        {isGroup&&<WorkflowStep number="02" title="Xác nhận tinh thần thể thao">
+          {sportsmanshipConfirmed?<p className="rounded-lg bg-muted/40 p-3 text-sm">Đã xác nhận điểm trừ: {teamLabel(0)} {state.sportsmanshipTeam1Penalty} · {teamLabel(1)} {state.sportsmanshipTeam2Penalty}.</p>
+            :<p className="rounded-lg bg-muted/40 p-3 text-sm">Trận đã hoàn tất nhưng không có dữ liệu xác nhận tinh thần thể thao.</p>}
+        </WorkflowStep>}
+        <WorkflowStep number="03" title="Ghi nhận kết quả trận đấu" tone="info"><p role="status">Kết quả đã được ghi nhận bất biến: {state.score1??'—'} : {state.score2??'—'} · {state.kind==='DRAW_WITH_TIEBREAK'?'Hòa, có phân định thắng nhánh':state.kind==='FORFEIT'?'Bỏ cuộc sau khi bắt đầu':state.kind==='WALKOVER'?'Thắng không thi đấu':'Thắng / thua'}. {state.winner?`Đội thắng nhánh: ${teamLabelById(state.winner)}.`:''}</p></WorkflowStep>
+      </>:<>
+        {state.status==='SCHEDULED'&&<WorkflowStep number="01" title="Chọn cầu thủ thi đấu" description="Chỉ chọn cầu thủ từ đội hình đăng ký đã được duyệt và chốt.">
+          <fieldset disabled={disabled} className="space-y-3">
+          <div className="grid gap-3 md:grid-cols-2">
+          {[state.team1Id,state.team2Id].filter(Boolean).map((team,index)=><fieldset key={team} className="min-w-0 space-y-2 rounded-xl border p-3"><legend className="px-1 text-xs font-semibold">Đội {index+1} người chơi thực tế · {teamLabel(index)}</legend>{state.players.filter(p=>p.tournamentTeamId===team).map(p=><label key={p.userId} className="flex min-w-0 items-center gap-2 rounded-lg border bg-background p-3 text-sm"><input type="checkbox" aria-label={playerLabel(p)} checked={users.includes(p.userId)} disabled={!p.eligible||disabled} onChange={e=>setUsers(u=>e.target.checked?[...u,p.userId]:u.filter(id=>id!==p.userId))}/><span className="min-w-0 truncate">{playerLabel(p)}{!p.eligible?' — hiện không đủ điều kiện':''}</span></label>)}</fieldset>)}
+          </div>
           {!state.players.length&&<p role="status">Chưa có đội hình hợp lệ đã chốt cho cả hai đội. Hoàn tất đăng ký và duyệt đội hình trước.</p>}
           <Button disabled={disabled||!available.start} onClick={start}>Xác nhận bắt đầu trận</Button>
-        </fieldset>}
-        {state.status==='IN_PROGRESS'&&<p className="text-sm">Người thi đấu đã ghi nhận: {state.selectedUserIds.map(id=>'#'+id).join(', ')||'Không có dữ liệu'}. Không chỉnh đội hình sau khi bắt đầu.</p>}
-        {(available.result||available.walkover)&&<fieldset disabled={disabled} className="space-y-3 rounded-lg border p-3"><legend className="px-1 font-semibold">Ghi kết quả</legend>
+          </fieldset>
+        </WorkflowStep>}
+        {state.status==='IN_PROGRESS'&&<WorkflowStep number="01" title="Chọn cầu thủ thi đấu"><p className="rounded-lg bg-muted/40 p-3 text-sm">Người thi đấu thực tế: {selectedNames.join(', ')||'Không có dữ liệu người thi đấu'}. Đội hình đã khóa sau khi trận bắt đầu.</p></WorkflowStep>}
+        {isGroup&&state.status==='IN_PROGRESS'&&<WorkflowStep number="02" title="Xác nhận tinh thần thể thao" description="Nhập điểm trừ cộng thêm vào Fair Play từ thẻ phạt. Nhập 0 nếu không có điểm trừ bổ sung.">
+          {sportsmanshipConfirmed?<p role="status" className="rounded-lg bg-muted/40 p-3 text-sm">Đã xác nhận điểm trừ: {teamLabel(0)} {state.sportsmanshipTeam1Penalty} · {teamLabel(1)} {state.sportsmanshipTeam2Penalty}.</p>
+            :<fieldset disabled={disabled} className="space-y-3">
+              <div className="grid gap-3 sm:grid-cols-2">{teamIds.map((team,index)=><label key={team||index} className="min-w-0 space-y-1.5 text-sm font-medium">
+                <span>Tinh thần thể thao · {teamLabel(index)}</span>
+                <Input type="number" min="0" max="2147483647" step="1" placeholder="0" value={sportsmanship[`team${index+1}Penalty`]}
+                  onChange={event=>setSportsmanship(current=>({...current,[`team${index+1}Penalty`]:event.target.value,accepted:false}))}/>
+              </label>)}</div>
+              <label className="flex items-start gap-2 rounded-lg bg-muted/50 p-3 text-xs">
+                <input type="checkbox" className="mt-0.5" checked={sportsmanship.accepted} onChange={event=>setSportsmanship(current=>({...current,accepted:event.target.checked}))}/>
+                <span>Tôi xác nhận đây là tổng điểm trừ cuối cùng của cả hai đội, bao gồm cả giá trị 0 được nhập có chủ đích.</span>
+              </label>
+              <Button disabled={disabled||!sportsmanship.accepted||!sportsmanshipValid} onClick={confirmSportsmanship}>Xác nhận tinh thần thể thao</Button>
+            </fieldset>}
+        </WorkflowStep>}
+        {(available.result||available.walkover)&&<WorkflowStep number="03" title="Ghi nhận kết quả trận đấu" tone="info">
+          {isGroup&&state.status==='IN_PROGRESS'&&!sportsmanshipConfirmed&&<p role="status" className="rounded-lg border border-warning/40 bg-warning/5 p-3 text-xs">Vui lòng xác nhận tinh thần thể thao trước khi ghi kết quả trận vòng bảng.</p>}
+          <fieldset disabled={disabled||(isGroup&&state.status==='IN_PROGRESS'&&!sportsmanshipConfirmed)} className="space-y-3">
           <label className="block space-y-1"><span>Loại kết quả</span><select aria-label="Loại kết quả" className={selectClass} value={available.result?draft.kind:'WALKOVER'} onChange={e=>change('kind',e.target.value)}>{available.result?<><option value="NORMAL">Tỉ số (thắng, thua hoặc hòa)</option><option value="FORFEIT">Bỏ cuộc sau khi bắt đầu</option></>:<option value="WALKOVER">Thắng không thi đấu (trận chưa bắt đầu)</option>}</select></label>
           {available.result&&draft.kind==='NORMAL'?<>
-            <div className="grid grid-cols-2 gap-3">{['team1Score','team2Score'].map((key,i)=><label key={key} className="space-y-1"><span>Tỉ số đội #{i===0?state.team1Id:state.team2Id}</span><Input type="number" min="0" max="2147483647" step="1" value={draft[key]} onChange={e=>change(key,e.target.value)}/></label>)}</div>
+            <div className="grid grid-cols-2 gap-3">{['team1Score','team2Score'].map((key,i)=><label key={key} className="space-y-1"><span>Tỉ số · {teamLabel(i)}</span><Input type="number" min="0" max="2147483647" step="1" value={draft[key]} onChange={e=>change(key,e.target.value)}/></label>)}</div>
                         {(state.groupName || state.bracketType === 'ROUND_ROBIN') && ['home', 'away'].map((side, index) => (
               <fieldset key={side} className="grid gap-2 sm:grid-cols-3">
-                <legend>Thẻ phạt đội {index + 1}</legend>
+                <legend>Thẻ phạt · {teamLabel(index)}</legend>
                 {Object.entries({ yellow: 'Thẻ vàng', indirectRed: 'Thẻ đỏ gián tiếp', directRed: 'Thẻ đỏ trực tiếp' }).map(([field, label]) => (
                   <label key={field}>{label}<Input type="number" min={0} step={1} value={draft[side + 'Cards']?.[field] ?? 0}
                     onChange={event => change(side + 'Cards', { ...draft[side + 'Cards'], [field]: event.target.value })} /></label>
@@ -72,10 +123,11 @@ export function TournamentMatchWorkflow({matchId,canManage,onChanged,onBusy,exte
                 <label>Luân lưu đội 1<Input type="number" min={0} step={1} value={draft.penaltiesHome ?? ''} onChange={event => change('penaltiesHome', event.target.value)} /></label>
                 <label>Luân lưu đội 2<Input type="number" min={0} step={1} value={draft.penaltiesAway ?? ''} onChange={event => change('penaltiesAway', event.target.value)} /></label>
               </div>}
-            {!state.groupName&&!state.usesTournamentEngine&&state.bracketType!=='ROUND_ROBIN'&&Number(draft.team1Score)===Number(draft.team2Score)&&<div className="space-y-3"><p>Trận hòa vẫn tính Elo HÒA. Cần phân định đội đi tiếp/thắng chung kết.</p><label className="block space-y-1"><span>Đội thắng phân định</span><select aria-label="Đội thắng phân định" className={selectClass} value={draft.tieBreakWinnerTeamId} onChange={e=>change('tieBreakWinnerTeamId',e.target.value)}><option value="">Chọn đội</option>{[state.team1Id,state.team2Id].map(id=><option key={id} value={id}>Đội #{id}</option>)}</select></label><label className="block space-y-1"><span>Hình thức phân định</span><Input maxLength={50} value={draft.tieBreakType} onChange={e=>change('tieBreakType',e.target.value)}/></label></div>}
-          </>:<><p>Không tạo điểm Elo hoặc bộ đếm trận xếp hạng từ kết quả hành chính này.</p><label className="block space-y-1"><span>Đội bỏ cuộc</span><select aria-label="Đội bỏ cuộc" className={selectClass} value={draft.forfeitingTeamId} onChange={e=>change('forfeitingTeamId',e.target.value)}><option value="">Chọn đội</option>{[state.team1Id,state.team2Id].map(id=><option key={id} value={id}>Đội #{id}</option>)}</select></label><label className="block space-y-1"><span>Lý do (1–500 ký tự)</span><textarea className={selectClass+' h-20 py-2'} maxLength={500} value={draft.reason} onChange={e=>change('reason',e.target.value)}/></label></>}
+            {!state.groupName&&!state.usesTournamentEngine&&state.bracketType!=='ROUND_ROBIN'&&Number(draft.team1Score)===Number(draft.team2Score)&&<div className="space-y-3"><p>Trận hòa vẫn tính Elo HÒA. Cần phân định đội đi tiếp/thắng chung kết.</p><label className="block space-y-1"><span>Đội thắng phân định</span><select aria-label="Đội thắng phân định" className={selectClass} value={draft.tieBreakWinnerTeamId} onChange={e=>change('tieBreakWinnerTeamId',e.target.value)}><option value="">Chọn đội</option>{[state.team1Id,state.team2Id].map((id,index)=><option key={id} value={id}>{teamLabel(index)}</option>)}</select></label><label className="block space-y-1"><span>Hình thức phân định</span><Input maxLength={50} value={draft.tieBreakType} onChange={e=>change('tieBreakType',e.target.value)}/></label></div>}
+          </>:<><p>Không tạo điểm Elo hoặc bộ đếm trận xếp hạng từ kết quả hành chính này.</p><label className="block space-y-1"><span>Đội bỏ cuộc</span><select aria-label="Đội bỏ cuộc" className={selectClass} value={draft.forfeitingTeamId} onChange={e=>change('forfeitingTeamId',e.target.value)}><option value="">Chọn đội</option>{[state.team1Id,state.team2Id].map((id,index)=><option key={id} value={id}>{teamLabel(index)}</option>)}</select></label><label className="block space-y-1"><span>Lý do (1–500 ký tự)</span><textarea className={selectClass+' h-20 py-2'} maxLength={500} value={draft.reason} onChange={e=>change('reason',e.target.value)}/></label></>}
           <Button disabled={disabled} onClick={()=>{if(!available.result){try{submit({action:'result',body:resultCommand(state,{...draft,kind:'WALKOVER'},canManage)});}catch(e){setError(e);}}else result();}}>Xác nhận ghi kết quả</Button>
-        </fieldset>}
+          </fieldset>
+        </WorkflowStep>}
       </>}
     </>}
   </section>;
@@ -259,13 +311,13 @@ export function TournamentRegistrationWorkflow({ tournament, canManage, onChange
           {editing && <Button type="button" variant="outline" onClick={resetDraft}>Hủy sửa đề cử</Button>}
         </fieldset>
       </form>}
-      {nextTournamentStatus[tournament.status] && <Button disabled={disabled} variant="outline" onClick={() => {
-        if (window.confirm('Xác nhận chuyển giải sang ' + tournamentStates[nextTournamentStatus[tournament.status]] + '?'))
+      {nextTournamentStatus[tournament.status] && <Button disabled={disabled} variant="outline" onClick={async () => {
+        if (await showConfirmAlert('Xác nhận chuyển trạng thái giải?', 'Chuyển giải sang ' + tournamentStates[nextTournamentStatus[tournament.status]] + '?'))
           mutate(() => api.setTournamentStatus(tournament.id, nextTournamentStatus[tournament.status]));
       }}>Chuyển sang {tournamentStates[nextTournamentStatus[tournament.status]]}</Button>}
-      {['ONGOING', 'PAUSED'].includes(tournament.status) && <Button disabled={disabled} variant="outline" onClick={() => {
+      {['ONGOING', 'PAUSED'].includes(tournament.status) && <Button disabled={disabled} variant="outline" onClick={async () => {
         const resume = tournament.status === 'PAUSED';
-        if (window.confirm(resume ? 'Tiếp tục giải đấu?' : 'Tạm dừng giải và chặn bắt đầu trận mới?'))
+        if (await showConfirmAlert(resume ? 'Tiếp tục giải đấu?' : 'Tạm dừng giải đấu?', resume ? 'Các thao tác thi đấu sẽ được mở lại.' : 'Các trận mới sẽ không thể bắt đầu trong thời gian tạm dừng.'))
           mutate(() => api.setTournamentStatus(tournament.id, resume ? 'ONGOING' : 'PAUSED'));
       }}>{tournament.status === 'PAUSED' ? 'Tiếp tục giải' : 'Tạm dừng giải'}</Button>}
       {canCancelTournament(tournament.status) && (cancelling ? <form className="space-y-2" onSubmit={event => {
