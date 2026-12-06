@@ -137,15 +137,18 @@ public class PrivateBookingWriter(AppDbContext context, CourtUsageReader usage, 
                 if (openPlay != null)
                 {
                     var court = await context.Courts.AsNoTracking().Where(item => item.Id == request.CourtId)
-                        .Select(item => new { item.Status, item.Capacity, SportStatus = item.Sport!.Status }).SingleOrDefaultAsync();
+                        .Select(item => new { item.Status, item.Capacity, item.OpenPlayEnabled, item.OpenPlayMaxCapacity,
+                            SportStatus = item.Sport!.Status }).SingleOrDefaultAsync();
                     if (court == null || court.Status != "AVAILABLE" || court.SportStatus != "ACTIVE")
                         throw new BookingRequestException(409, "Sân hoặc môn thể thao hiện không hoạt động.");
+                    if (!court.OpenPlayEnabled)
+                        throw new BookingRequestException(409, "Sân đã tắt mở kèo mới.");
                     var firstStart = request.Date + slots.Min(slot => slot.StartTime);
                     var now = CourtUsageReader.LocalNow;
                     if (string.IsNullOrWhiteSpace(openPlay.Title) || openPlay.Title.Trim().Length is < 3 or > 100
                         || string.IsNullOrWhiteSpace(openPlay.Level) || openPlay.Level.Trim().Length > 30
                         || openPlay.Level is not ("Mới bắt đầu" or "Trung bình" or "Khá" or "Mọi trình độ")
-                        || openPlay.MinPlayers < 2 || openPlay.MaxPlayers < openPlay.MinPlayers || openPlay.MaxPlayers > 100
+                        || openPlay.MinPlayers < 2 || openPlay.MaxPlayers < openPlay.MinPlayers || openPlay.MaxPlayers > court.OpenPlayMaxCapacity
                         || court.Capacity is > 0 && openPlay.MaxPlayers > court.Capacity
                         || openPlay.InitialPlayers < 1 || openPlay.InitialPlayers > openPlay.MaxPlayers
                         || openPlay.Guests!.Count > openPlay.InitialPlayers - 1

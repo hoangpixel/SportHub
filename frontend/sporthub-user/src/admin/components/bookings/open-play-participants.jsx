@@ -1,3 +1,4 @@
+import OpenPlayUserCombobox from '@/components/shared/OpenPlayUserCombobox';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -8,12 +9,14 @@ import {
 
 const errorMessage = error => error.response?.data?.message || error.message || 'Không thể cập nhật participant.';
 
-export function OpenPlayParticipants({ bookingId }) {
+export function OpenPlayParticipants({ bookingId, hostId, onChanged, canAdd = true, canRemove = true }) {
   const allowed = hasPermission(['MANAGE_OPEN_PLAY_PARTICIPANTS']);
   const [participants, setParticipants] = useState([]);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
-  const [userId, setUserId] = useState('');
+  const [user, setUser] = useState(null);
+  const [removing, setRemoving] = useState(null);
+  const [reason, setReason] = useState('');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -47,6 +50,7 @@ export function OpenPlayParticipants({ bookingId }) {
       setPhone('');
       setNotice('Đã thêm participant.');
       setRevision(value => value + 1);
+      onChanged?.();
     } catch (failure) {
       setError(errorMessage(failure));
     } finally {
@@ -54,14 +58,19 @@ export function OpenPlayParticipants({ bookingId }) {
     }
   }
 
-  async function remove(participantId) {
+  async function remove(event) {
+    event.preventDefault();
+    if (busy || removing == null || !reason.trim()) return;
     setBusy(true);
     setError('');
     setNotice('');
     try {
-      await removeOpenPlayParticipant(bookingId, participantId);
+      await removeOpenPlayParticipant(bookingId, removing, reason.trim());
+      setRemoving(null);
+      setReason('');
       setNotice('Đã hủy participant.');
       setRevision(value => value + 1);
+      onChanged?.();
     } catch (failure) {
       setError(errorMessage(failure));
     } finally {
@@ -72,16 +81,17 @@ export function OpenPlayParticipants({ bookingId }) {
   async function submitRegisteredUser(event) {
     event.preventDefault();
     if (busy) return;
-    const parsedUserId = Number(userId);
+    const parsedUserId = Number(user?.id);
     if (!Number.isSafeInteger(parsedUserId) || parsedUserId <= 0) return;
     setBusy(true);
     setError('');
     setNotice('');
     try {
-      await addOpenPlayRegisteredUser(bookingId, parsedUserId);
-      setUserId('');
+      await addOpenPlayRegisteredUser(bookingId, { userId: parsedUserId });
+      setUser(null);
       setNotice('Đã thêm participant.');
       setRevision(value => value + 1);
+      onChanged?.();
     } catch (failure) {
       setError(errorMessage(failure));
     } finally {
@@ -103,17 +113,23 @@ export function OpenPlayParticipants({ bookingId }) {
             <div className="min-w-0">
               <p className="truncate font-medium">{participant.name} <span className="text-xs text-muted-foreground">{participant.type === 'GUEST' ? 'Guest' : 'Tài khoản'}</span></p>
               {participant.type === 'GUEST' && participant.phone && <p className="text-xs text-muted-foreground">{participant.phone}</p>}
+              {participant.removalReason && <p className="break-words text-xs">Lý do gỡ: {participant.removalReason}</p>}
               <p className="text-xs text-muted-foreground">{participant.status === 'JOINED' ? 'Đang tham gia' : 'Đã rời/hủy'}</p>
             </div>
-            {participant.status === 'JOINED' && (
-              <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => remove(participant.id)}>
+            {canRemove && participant.status === 'JOINED' && (!hostId || participant.userId !== hostId) && (
+              <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => { setRemoving(participant.id); setReason(''); }}>
                 Hủy
               </Button>
             )}
           </li>
         ))}
       </ul>
-      <form className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]" onSubmit={submitGuest}>
+      {removing != null && canRemove && <form className="grid gap-2" onSubmit={remove}>
+        <Input aria-label="Lý do gỡ người" required maxLength={500} value={reason} onChange={event => setReason(event.target.value)} />
+        <div className="flex gap-2"><Button type="button" variant="outline" disabled={busy} onClick={() => setRemoving(null)}>Quay lại</Button>
+          <Button type="submit" disabled={busy || !reason.trim()}>Xác nhận gỡ</Button></div>
+      </form>}
+      {canAdd && <><form className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]" onSubmit={submitGuest}>
         <Input aria-label="Tên Guest" placeholder="Họ tên Guest" value={name} onChange={event => setName(event.target.value)}
           required minLength={2} maxLength={150} disabled={busy} />
         <Input aria-label="Số điện thoại Guest" placeholder="Số điện thoại" value={phone} onChange={event => setPhone(event.target.value)}
@@ -121,12 +137,13 @@ export function OpenPlayParticipants({ bookingId }) {
         <Button type="submit" disabled={busy || !name.trim() || !phone.trim()}>Thêm Guest</Button>
       </form>
       <form className="grid gap-2 sm:grid-cols-[1fr_auto]" onSubmit={submitRegisteredUser}>
-        <Input aria-label="User ID đăng ký Open Play" placeholder="ID tài khoản" type="number" min="1"
-          value={userId} onChange={event => setUserId(event.target.value)} required disabled={busy} />
-        <Button type="submit" disabled={busy || !Number.isSafeInteger(Number(userId)) || Number(userId) <= 0}>
+        <OpenPlayUserCombobox bookingId={bookingId} value={user} onChange={setUser} disabled={busy}
+          excludeUserIds={participants.filter(row => row.status === 'JOINED' && row.userId != null).map(row => row.userId)} />
+        <Button type="submit" disabled={busy || !user?.id}>
           Thêm tài khoản
         </Button>
       </form>
+      </>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {notice && <p role="status" className="text-sm text-emerald-700">{notice}</p>}
     </section>

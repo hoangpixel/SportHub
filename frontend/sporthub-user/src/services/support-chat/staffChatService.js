@@ -32,6 +32,21 @@ const staffChatService = {
     return supportRequest(config => axiosClient.get(base, { ...config, params }),
       { decode: data => supportPage(data, supportConversation, params), requestOptions: options });
   },
+  async getOpenCount(signal) {
+    return (await this.getConversations({ page: 0, size: 1, status: 'OPEN', signal })).totalElements;
+  },
+  getEvents(id, options = {}) {
+    const conversationId = supportId(id), params = supportPagination(options);
+    return supportRequest(config => axiosClient.get(`/support/conversations/${conversationId}/events`, { ...config, params }), {
+      requestOptions: options,
+      decode: data => supportPage(data, event => {
+        supportId(event.id);
+        if (event.conversationId !== conversationId || !Number.isFinite(Date.parse(event.createdAt)) ||
+          typeof event.eventType !== 'string' || (event.note != null && typeof event.note !== 'string') ||
+          (event.actorDisplayName != null && typeof event.actorDisplayName !== 'string')) throw new Error();
+      }, params),
+    });
+  },
   async searchCustomers(options = {}) {
     const params = supportPagination(options), keyword = supportKeyword(options.keyword);
     if (keyword !== undefined) params.keyword = keyword;

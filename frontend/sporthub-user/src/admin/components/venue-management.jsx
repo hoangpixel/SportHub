@@ -800,6 +800,9 @@ function CourtEditor({ initial, venueId, sports, onCancel, onSaved, onSavingChan
     name: '',
     courtType: '',
     capacity: '',
+    openPlayEnabled: true,
+    openPlayMaxCapacity: 100,
+    openPlayCloseBeforeMinutes: 0,
     imageUrl: '',
     description: '',
     ...initial,
@@ -826,6 +829,8 @@ function CourtEditor({ initial, venueId, sports, onCancel, onSaved, onSavingChan
         venueId,
         sportId: Number(form.sportId),
         capacity: form.capacity ? Number(form.capacity) : null,
+        openPlayMaxCapacity: Number(form.openPlayMaxCapacity),
+        openPlayCloseBeforeMinutes: Number(form.openPlayCloseBeforeMinutes),
         status: editableCourtStatus(form.status)
       };
       if (initial.id) await updateCourt(initial.id, payload);
@@ -858,6 +863,14 @@ function CourtEditor({ initial, venueId, sports, onCancel, onSaved, onSavingChan
         </label>
         <Field label="Loại sân" value={form.courtType} onChange={value => change('courtType', value)} maxLength="100" placeholder="VD: Sân cỏ nhân tạo, Sân đất nện" />
         <Field label="Sức chứa" type="number" min="1" max="10000" value={form.capacity} onChange={value => change('capacity', value)} placeholder="VD: 10" />
+
+        <fieldset className="grid gap-3 rounded-lg border border-border p-3 sm:col-span-2 sm:grid-cols-2">
+          <legend className="px-1 text-sm font-semibold">Open Play · Tìm thêm người</legend>
+          <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={form.openPlayEnabled}
+            onChange={event => change('openPlayEnabled', event.target.checked)} /> Cho phép mở kèo mới</label>
+          <Field label="Sức chứa Open Play" type="number" min={2} max={100} required value={form.openPlayMaxCapacity} onChange={value => change('openPlayMaxCapacity', value)} />
+          <Field label="Đóng đăng ký trước giờ chơi (phút)" type="number" min={0} max={10080} required value={form.openPlayCloseBeforeMinutes} onChange={value => change('openPlayCloseBeforeMinutes', value)} />
+        </fieldset>
 
         {/* Image upload field for Court */}
         <ImageUploadField

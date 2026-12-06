@@ -15,6 +15,20 @@ function defaultFilters() {
   return { from: today, to: today, today: true };
 }
 
+function dashboardSelection(search) {
+  const params = new URLSearchParams(search);
+  const id = params.get('bookingId');
+  const venueId = params.get('venueId');
+  const date = params.get('date');
+  const validId = value => /^\d{1,10}$/.test(value ?? '') && Number(value) > 0 && Number(value) <= 2147483647;
+  const parsedDate = Date.parse(date);
+  const validDate = /^\d{4}-\d{2}-\d{2}$/.test(date ?? '') &&
+    !Number.isNaN(parsedDate) && new Date(parsedDate).toISOString().slice(0, 10) === date;
+  const filters = validDate ? { from: date, to: date, today: false } : defaultFilters();
+  if (validId(venueId)) filters.venueId = venueId;
+  return { filters, bookingId: validId(id) ? Number(id) : null };
+}
+
 function loadFailure(error) {
   const status = error.response?.status;
   if (status === 401) return { message: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.', login: true };
@@ -27,7 +41,8 @@ function loadFailure(error) {
 }
 
 export default function BookingsPage() {
-  const createdBooking = useLocation().state?.createdBooking;
+  const { search, state } = useLocation();
+  const createdBooking = state?.createdBooking;
   const [RecurringInbox, setRecurringInbox] = useState(null);
   useEffect(() => {
     if (typeof window === 'undefined' || !window.localStorage?.getItem('accessToken')) return undefined;
@@ -37,10 +52,17 @@ export default function BookingsPage() {
     }).catch(() => {});
     return () => { active = false; };
   }, []);
-  const [filters, setFilters] = useState(() => createdBooking
-    ? { from: createdBooking.date, to: createdBooking.date, today: false } : defaultFilters());
-  const [draft, setDraft] = useState({ from: '', to: '', venueId: '' });
-  const [detailId, setDetailId] = useState(createdBooking?.id ?? null);
+  const [initial] = useState(() => createdBooking ? {
+    filters: { from: createdBooking.date, to: createdBooking.date, today: false },
+    bookingId: createdBooking.id,
+  } : dashboardSelection(search));
+  const [filters, setFilters] = useState(initial.filters);
+  const [draft, setDraft] = useState({
+    from: initial.filters.today ? '' : initial.filters.from,
+    to: initial.filters.today ? '' : initial.filters.to,
+    venueId: initial.filters.venueId ?? '',
+  });
+  const [detailId, setDetailId] = useState(initial.bookingId);
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState(null);
   const [venues, setVenues] = useState([]);

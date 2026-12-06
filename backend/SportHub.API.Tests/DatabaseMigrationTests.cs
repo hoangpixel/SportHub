@@ -71,9 +71,10 @@ public sealed class DatabaseMigrationTests
             "20261205093814_AddBookingAttendance",
             "20261205164447_AddMatchSportsmanship",
             "20261206120000_ConsolidateBookingDetails",
-            "20261206153804_AddRankSeasonFinalizationAuditSource"
+            "20261206153804_AddRankSeasonFinalizationAuditSource",
+            "20261206162858_PublishOpenPlayFromBooking"
         }, context.Database.GetMigrations().Where(name => !name.EndsWith("_AddRankSeasonsAndSeasonResults") && !name.EndsWith("_AddSeasonEnrollmentsAndResultSequence") && !name.EndsWith("_AddSeasonEnrollmentActivationProof") && !name.EndsWith("_AddRankSeasonVoidLifecycle") && !name.EndsWith("_AddRankSeasonLifecycleAudits") && !name.EndsWith("_AddRankSeasonFinalizationAudit") && !name.EndsWith("_ManageSupplementalRankedSchema")));
-        Assert.Equal("20261206153804_AddRankSeasonFinalizationAuditSource", context.Database.GetMigrations().Last());
+        Assert.Equal("20261206162858_PublishOpenPlayFromBooking", context.Database.GetMigrations().Last());
     }
 
     [Fact]

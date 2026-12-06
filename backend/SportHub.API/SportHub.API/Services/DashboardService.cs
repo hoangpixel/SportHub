@@ -10,7 +10,10 @@ public sealed record DashboardVenue(int Id, string Name, decimal Revenue, int Bo
 public sealed record DashboardCourt(int Id, string Name, string VenueName, int Bookings, decimal Revenue);
 public sealed record DashboardSnapshot(string Scope, DateTime From, DateTime To, int TotalBookings, int CompletedBookings,
     decimal GrossRevenue, decimal Refunds, decimal NetRevenue, decimal AverageBookingValue, decimal OccupancyRate,
-    IReadOnlyList<DashboardMonth> Monthly, IReadOnlyList<DashboardVenue> Venues, IReadOnlyList<DashboardCourt> Courts);
+    IReadOnlyList<DashboardMonth> Monthly, IReadOnlyList<DashboardVenue> Venues, IReadOnlyList<DashboardCourt> Courts)
+{
+    public DashboardBookingAnalytics? BookingAnalytics { get; init; }
+}
 
 public sealed class DashboardService(AppDbContext db, TimeProvider clock)
 {
@@ -26,9 +29,10 @@ public sealed class DashboardService(AppDbContext db, TimeProvider clock)
         var paidUntilUtc = today.AddDays(1).AddHours(-7);
         var venues = VenueAccess.OperationalVenues(db, actor).AsNoTracking();
         var courtIds = venues.SelectMany(v => v.Courts).Select(c => c.Id);
-        var detailRows = await db.BookingDetails.AsNoTracking().Include(x => x.Booking)
-            .Where(x => x.Date >= from && x.Date <= today && courtIds.Contains(x.CourtId)).ToListAsync(token);
-        var slotIds = detailRows.Select(x => x.TimeSlotId).Distinct().ToArray();
+        var bookingRows = await db.BookingDetails.AsNoTracking().Include(x => x.Booking).ThenInclude(x => x.Payments)
+            .Where(x => x.Date >= from.AddDays(-1) && x.Date < today.AddDays(1) && courtIds.Contains(x.CourtId)).ToListAsync(token);
+        var detailRows = bookingRows.Where(x => x.Date >= from).ToArray();
+        var slotIds = bookingRows.Select(x => x.TimeSlotId).Distinct().ToArray();
         var slots = await db.TimeSlots.AsNoTracking().Where(x => slotIds.Contains(x.Id))
             .ToDictionaryAsync(x => x.Id, token);
         var schedules = await db.CourtSchedules.AsNoTracking().Where(x => courtIds.Contains(x.CourtId) && x.IsActive)
@@ -67,7 +71,13 @@ public sealed class DashboardService(AppDbContext db, TimeProvider clock)
             .Sum(x => (decimal)(slots[x.TimeSlotId].EndTime - slots[x.TimeSlotId].StartTime).TotalMinutes);
         var occupancy = availableMinutes <= 0 ? 0 : decimal.Round(Math.Min(100, bookedMinutes * 100 / availableMinutes), 2);
         var average = totalBookings == 0 ? 0 : decimal.Round((gross - refunds) / totalBookings, 2);
+        var analyticsCourts = await db.Courts.AsNoTracking().Where(x => courtIds.Contains(x.Id))
+            .Include(x => x.Venue).Include(x => x.Sport).Include(x => x.CourtSchedules)
+            .Include(x => x.CourtPrices).ThenInclude(x => x.TimeSlot).AsSplitQuery().ToListAsync(token);
         return new(VenueAccess.IsAdmin(actor) ? "admin" : VenueAccess.HasRole(actor, "OWNER") ? "owner" : "staff", from, today, totalBookings, completed,
-            gross, refunds, gross - refunds, average, occupancy, monthly, venueRows, courtRows);
+            gross, refunds, gross - refunds, average, occupancy, monthly, venueRows, courtRows)
+        {
+            BookingAnalytics = DashboardBookingAnalytics.Calculate(from, today, bookingRows, slots, analyticsCourts)
+        };
     }
 }

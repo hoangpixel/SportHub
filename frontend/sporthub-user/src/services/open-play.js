@@ -1,4 +1,5 @@
-export const openPlayLevels = ['Mới bắt đầu', 'Trung bình', 'Khá', 'Mọi trình độ'];
+export const openPlayLevelLabels = { ANY: 'Mọi trình độ', BEGINNER: 'Mới bắt đầu', INTERMEDIATE: 'Trung bình', ADVANCED: 'Khá' };
+export const openPlayLevels = [openPlayLevelLabels.BEGINNER, openPlayLevelLabels.INTERMEDIATE, openPlayLevelLabels.ADVANCED, openPlayLevelLabels.ANY];
 
 export function openPlayDate(offset = 0) {
   const date = new Date(Date.now() + offset * 86400000);

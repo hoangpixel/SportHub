@@ -15,10 +15,10 @@ namespace SportHub.API.Services;
 // Final authorization is a pre-save boundary, not a lock against concurrent permission revocation.
 public sealed class SupportCreationService(AppDbContext db, ISupportActorContext actors, ISupportAccessPolicy policy,
     ISupportResourceOwnershipReader ownership, ISupportWorkflowStore store, SupportEventWriter events,
-    SupportTransaction transaction, TimeProvider clock) : ISupportCreationService
+    SupportTransaction transaction, TimeProvider clock, SupportConversationHints? hints = null) : ISupportCreationService
 {
     private sealed record Authority(SupportScope Scope, SupportUserSummary Customer);
-    private sealed record Created(Conversation Conversation, SupportUserSummary Customer, SupportUserSummary? AssignedStaff);
+    private sealed record Created(Conversation Conversation, Message Message, SupportUserSummary Customer, SupportUserSummary? AssignedStaff);
 
     public Task<SupportConversationResponse> CreateCustomerAsync(CreateSupportConversationRequest request, CancellationToken token = default)
     {
@@ -137,11 +137,12 @@ public sealed class SupportCreationService(AppDbContext db, ISupportActorContext
                 await SameActor(actor, attemptToken); customerSummary = await Summary(actor, false, attemptToken);
             }
             VerifyAggregate(conversation, message, actor, targetId ?? actor, authority.Scope, assigned.HasValue, content);
-            return new Created(conversation, customerSummary, assigned.HasValue ? actorSummary : null);
+            return new Created(conversation, message, customerSummary, assigned.HasValue ? actorSummary : null);
         }, token);
         // RunAsync returns only after SaveChanges and confirmed commit, so generated IDs are now usable.
         var c = saved.Conversation;
         if (c.Id <= 0) throw new SupportTransactionUnavailableException(new InvalidOperationException("Missing generated Support identity."));
+        if (hints is not null) await hints.ChangedAsync(c.Id, c.Version, saved.Message.Id);
         return new(c.Id, saved.Customer, saved.AssignedStaff, c.Subject, SupportStatusContract.ToApi(c.Status),
             c.VenueId, c.TournamentId, c.InitiatedByUserId, c.CreatedAt, c.UpdatedAt, c.LastMessageAt,
             c.AssignedAt, c.ResolvedAt, c.ClosedAt, c.Version);

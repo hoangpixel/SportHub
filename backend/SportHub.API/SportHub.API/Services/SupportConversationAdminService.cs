@@ -19,7 +19,8 @@ public sealed class SupportConversationAdminService(AppDbContext db, ISupportAct
     private sealed record Before(ConversationStatus Status, int? Assignee, DateTime? AssignedAt,
         DateTime? ResolvedAt, DateTime? ClosedAt, DateTime UpdatedAt, DateTime? LastMessageAt, long Version,
         int Customer, int? Venue, int? Tournament, int? Initiator, DateTime CreatedAt, string? Subject);
-    private sealed record Saved(Conversation Conversation, SupportUserSummary Customer, SupportUserSummary? Assignee);
+    private sealed record Saved(Conversation Conversation, SupportUserSummary Customer, SupportUserSummary? Assignee,
+        bool Changed, int? PreviousAssigneeId);
 
     public Task<SupportConversationResponse> AssignAsync(int conversationId, AssignSupportConversationRequest request, CancellationToken token = default)
     {
@@ -153,11 +154,12 @@ public sealed class SupportConversationAdminService(AppDbContext db, ISupportAct
                 await AssignmentAccess(actor, c, target, before.Assignee, reason, true, attemptToken);
             else await StatusAccess(actor, c, before.Assignee, oldStatus, next, reason, attemptToken);
             Verify(c, before, actor, target, next, changed, eventType, note);
-            return new Saved(c, customer, assignee);
+            return new Saved(c, customer, assignee, changed, next is null ? before.Assignee : null);
         }, token);
         // Only confirmed commit crosses this boundary. Never automatically replay an ambiguous outcome.
         var row = saved.Conversation;
-        if (hints is not null) await hints.ChangedAsync(row.Id, row.Version);
+        if (saved.Changed && hints is not null)
+            await hints.ChangedAsync(row.Id, row.Version, previousAssigneeId: saved.PreviousAssigneeId);
         return new(row.Id, saved.Customer, saved.Assignee, row.Subject, SupportStatusContract.ToApi(row.Status),
             row.VenueId, row.TournamentId, row.InitiatedByUserId, row.CreatedAt, row.UpdatedAt, row.LastMessageAt,
             row.AssignedAt, row.ResolvedAt, row.ClosedAt, row.Version);

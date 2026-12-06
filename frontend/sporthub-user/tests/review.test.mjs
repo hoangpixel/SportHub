@@ -32,7 +32,7 @@ before(async () => {
     resolveId(id) { if (id.startsWith('review-test-')) return '\0' + id; },
     load(id) {
       if (id === '\0review-test-hooks') return 'export const useState=initial=>globalThis.__reviewTest.useState(initial); export const useRef=initial=>globalThis.__reviewTest.useRef(initial); export const useEffect=(callback,deps)=>globalThis.__reviewTest.useEffect(callback,deps);';
-      if (id === '\0review-test-router') return 'export const useLocation=()=>globalThis.__reviewTest.location; export const useSearchParams=()=>[new URLSearchParams(globalThis.__reviewTest.location.search),()=>{}]; export const Link=()=>null;';
+      if (id === '\0review-test-router') return 'export const useLocation=()=>globalThis.__reviewTest.location; export const useSearchParams=()=>[new URLSearchParams(globalThis.__reviewTest.location.search),()=>{}]; export const useNavigate=()=>()=>{}; export const Link=()=>null;';
     },
   }] });
   ({ default: Review } = await server.ssrLoadModule('/src/user/pages/reviews.jsx'));
@@ -42,11 +42,15 @@ before(async () => {
 after(async () => { await server?.close(); delete globalThis.__reviewTest; });
 beforeEach(() => {
   fixture = { index: 0, slots: [], effects: new Map(), calls: [], location: { search: '?bookingId=921' }, booking: structuredClone(booking), reviews: [] };
-  fixture.useState = initial => { const index = fixture.index++; if (!(index in fixture.slots)) fixture.slots[index] = initial; return [fixture.slots[index], value => { fixture.slots[index] = typeof value === 'function' ? value(fixture.slots[index]) : value; }]; };
+  fixture.useState = initial => { const index = fixture.index++; const slots = fixture.slots; if (!(index in slots)) slots[index] = initial; return [slots[index], value => { slots[index] = typeof value === 'function' ? value(slots[index]) : value; }]; };
   fixture.useRef = initial => { const index = fixture.index++; return fixture.slots[index] ??= { current: initial }; };
   fixture.useEffect = (callback, deps) => { const index = fixture.index++; if (JSON.stringify(deps) !== fixture.effects.get(index)) { fixture.effects.set(index, JSON.stringify(deps)); callback(); } };
   globalThis.__reviewTest = fixture; globalThis.localStorage = { getItem: () => null };
-  client.defaults.adapter = async config => { fixture.calls.push(config); return response(config, config.url === '/reviews/mine' ? fixture.reviews : config.url === '/bookings/mine' ? [fixture.booking] : fixture.booking); };
+  const testFixture = fixture;
+  client.defaults.adapter = async config => {
+    testFixture.calls.push(config);
+    return response(config, config.url === '/reviews/mine' ? testFixture.reviews : config.url === '/bookings/mine' ? [testFixture.booking] : config.url === '/open-play/my-bookings' ? [] : testFixture.booking);
+  };
 });
 
 test('review reload reads owned server booking and saved review without mock data', async () => {

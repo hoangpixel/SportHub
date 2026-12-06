@@ -186,7 +186,8 @@ test('export changes explicit; no removed list emulation or UI/Auth imports in p
   for (const file of ['customerChatService.js', 'staffChatService.js', 'support-contract.js']) {
     const source = readFileSync(new URL('../src/services/support-chat/' + file, import.meta.url), 'utf8');
     assert.doesNotMatch(source, /Date\.now|setTimeout|localStorage|from ['"].*(?:react|authz|\.jsx)/);
-    assert.doesNotMatch(source, /contact-grants|\/events|\/customer\/conversations/);
+    assert.doesNotMatch(source, /contact-grants|\/customer\/conversations/);
+    if (file !== 'staffChatService.js') assert.doesNotMatch(source, /\/events/);
   }
 });
 

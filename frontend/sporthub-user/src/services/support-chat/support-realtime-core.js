@@ -19,6 +19,12 @@ export function createSupportRealtime(makeConnection, currentSession, schedule =
         const valid = () => !entry.stopped && currentSession() === session;
         const notify = event => { for (const callback of entry.listeners) { if (!valid()) break; callback(event); } };
         entry.connection = makeConnection(() => valid() ? session : Promise.reject(new Error('Session changed')));
+        const messageChanged = ({ messageId, conversationId }) => {
+          if (entry.seen.has(messageId)) return;
+          entry.seen.add(messageId);
+          if (entry.seen.size > 2048) entry.seen.delete(entry.seen.values().next().value);
+          notify({ type: 'message', conversationId, messageId });
+        };
         entry.connection.on('SupportMessageCreated', event => {
           if (!valid() || !event || !/^[a-f0-9]{32}$/.test(event.eventId) ||
               !Number.isSafeInteger(event.conversationId) || event.conversationId <= 0 ||
@@ -26,17 +32,17 @@ export function createSupportRealtime(makeConnection, currentSession, schedule =
               typeof event.timestamp !== 'string' || !Number.isFinite(Date.parse(event.timestamp))) return;
           // ACK duplicates too; a lost ACK must not cause duplicate UI records.
           void entry.connection.invoke('Acknowledge', event.eventId).catch(() => {});
-          if (entry.seen.has(event.messageId)) return;
-          entry.seen.add(event.messageId);
-          if (entry.seen.size > 2048) entry.seen.delete(entry.seen.values().next().value);
-          notify({ type: 'message', conversationId: event.conversationId, messageId: event.messageId });
+          messageChanged(event);
         });
         entry.connection.onreconnected(() => notify({ type: 'resync' }));
         entry.connection.on('SupportConversationChanged', event => {
           if (valid() && event && Number.isSafeInteger(event.conversationId) && event.conversationId > 0 &&
-              Number.isSafeInteger(event.version) && event.version >= 0)
-            notify({ type: 'resync' });
+              Number.isSafeInteger(event.version) && event.version >= 0) {
+            if (Number.isSafeInteger(event.messageId) && event.messageId > 0) messageChanged(event);
+            else notify({ type: 'changed', conversationId: event.conversationId });
+          }
         });
+        entry.connection.on('SupportInboxChanged', () => notify({ type: 'resync' }));
         let failures = 0;
         const queueStart = delay => {
           if (!valid() || entry.timer !== null || entry.starting) return;
@@ -58,12 +64,14 @@ export function createSupportRealtime(makeConnection, currentSession, schedule =
           if (failed && valid() && failures++ < 5) queueStart(Math.min(30000, 1000 * 2 ** failures));
         };
         entry.connection.onclose(() => { if (valid() && !entry.starting) queueStart(3000); });
+        entry.wake = () => { if (entry.connection.state === 'Disconnected') { failures = 0; queueStart(0); } };
         active = entry;
         // Defer start until the first listener is installed.
         queueStart(0);
       }
       const entry = active; entry.listeners.add(listener);
       return () => { entry.listeners.delete(listener); if (!entry.listeners.size) { stop(entry); if (active === entry) active = null; } };
-    }
+    },
+    online() { active?.wake(); }
   };
 }

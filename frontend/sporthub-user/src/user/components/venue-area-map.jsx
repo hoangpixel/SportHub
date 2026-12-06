@@ -13,7 +13,7 @@ class PublicMapBoundary extends Component {
   }
 }
 
-export function VenueAreaMap({ venues, loading = false, error = '', area, nearby = false, onNearbyChange }) {
+export function VenueAreaMap({ venues, loading = false, error = '', area, nearby = false, onNearbyChange, onUserPositionChange }) {
   const sourceKey = JSON.stringify([area?.city, area?.district, area?.ward]);
   const [override, setOverride] = useState(null);
   const selected = override?.sourceKey === sourceKey ? override.area : area || {};
@@ -25,6 +25,7 @@ export function VenueAreaMap({ venues, loading = false, error = '', area, nearby
   const [userAccuracy, setUserAccuracy] = useState(null);
   const [locationStatus, setLocationStatus] = useState('idle');
   const request = useRef(0);
+  const locationRequest = useRef(0);
   const input = useRef(null);
   const areas = useMemo(() => publicVenueAreas(venues), [venues]);
   const areaData = useMemo(() => publicVenueMapData(venues, selected), [venues, selected.city, selected.district, selected.ward]);
@@ -54,28 +55,34 @@ export function VenueAreaMap({ venues, loading = false, error = '', area, nearby
       setLocationStatus('unsupported');
       return;
     }
+    const current = ++locationRequest.current;
     setLocationStatus('loading');
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
-        setUserPosition([coords.latitude, coords.longitude]);
+        if (current !== locationRequest.current) return;
+        const position = [coords.latitude, coords.longitude];
+        setUserPosition(position);
         setUserAccuracy(Number.isFinite(coords.accuracy) ? coords.accuracy : null);
         setLocationStatus('ready');
         onNearbyChange?.(true);
+        onUserPositionChange?.(position);
+        setFocused(null);
         setPanel(null);
-        setFitRequest(value => value + 1);
       },
-      () => setLocationStatus('denied'),
+      () => { if (current === locationRequest.current) setLocationStatus('denied'); },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 300000 },
     );
   };
   useEffect(() => {
     if (nearby && !userPosition && locationStatus === 'idle') locateUser();
-    if (!nearby && userPosition) {
+    if (!nearby) {
+      locationRequest.current++;
       setUserPosition(null);
       setUserAccuracy(null);
       setLocationStatus('idle');
     }
   }, [nearby]);
+  useEffect(() => () => { locationRequest.current++; }, []);
   const nearestDistance = useMemo(() => data.venues.reduce((nearest, venue) => {
     if (!Number.isFinite(venue.distanceKm)) return nearest;
     return nearest == null || venue.distanceKm < nearest ? venue.distanceKm : nearest;

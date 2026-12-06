@@ -282,6 +282,26 @@ namespace SportHub.API.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("varchar(500)");
 
+                    b.Property<DateTime?>("OpenPlayClosedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int?>("OpenPlayClosedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("OpenPlayClosedReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<string>("OpenPlayDescription")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<int?>("OpenPlayExistingGroupSize")
+                        .HasColumnType("int");
+
+                    b.Property<long?>("OpenPlayFeePerPersonVnd")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("OpenPlayLevel")
                         .HasMaxLength(30)
                         .HasColumnType("varchar(30)")
@@ -530,6 +550,16 @@ namespace SportHub.API.Migrations
                         .HasColumnType("datetime(6)")
                         .HasColumnName("left_at");
 
+                    b.Property<int?>("OpenPlayGroupLeaderId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("RemovalReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<int?>("RemovedByUserId")
+                        .HasColumnType("int");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -734,6 +764,21 @@ namespace SportHub.API.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("varchar(150)")
                         .HasColumnName("name");
+
+                    b.Property<int>("OpenPlayCloseBeforeMinutes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<bool>("OpenPlayEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(true);
+
+                    b.Property<int>("OpenPlayMaxCapacity")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(100);
 
                     b.Property<int>("RecurringDiscountOne")
                         .HasColumnType("int");

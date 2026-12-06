@@ -40,6 +40,7 @@ const UserMyTeamsPage = lazy(() => import('@/user/pages/my-teams'));
 const UserTournamentsPage = lazy(() => import('@/user/pages/tournaments'));
 const UserLoginPage = lazy(() => import('@/user/pages/login'));
 const UserRegisterPage = lazy(() => import('@/user/pages/register'));
+const AdminOpenPlayPage = lazy(() => import('@/admin/pages/open-play'));
 const UserOpenPlayPage = lazy(() => import('@/user/pages/open-play'));
 
 // Auth
@@ -79,6 +80,7 @@ export default function App() {
       <Route path="/tournaments" element={<UserLayout><UserTournamentsPage /></UserLayout>} />
       <Route path="/tournaments/:id" element={<UserLayout><UserTournamentsPage /></UserLayout>} />
       <Route path="/open-play" element={<UserLayout><UserOpenPlayPage /></UserLayout>} />
+      <Route path="/open-play/:id" element={<UserLayout><UserOpenPlayPage /></UserLayout>} />
       <Route path="/match-history" element={<ProtectedRoute><Navigate to="/profile/matches" replace /></ProtectedRoute>} />
 
       {/* ===== Admin Routes ===== */}
@@ -88,6 +90,7 @@ export default function App() {
       <Route path="/admin/rank-seasons/:id" element={<SeasonAdminRoute><AdminShell><RankSeasonDetailPage /></AdminShell></SeasonAdminRoute>} />
       <Route path="/admin/contracts" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']}><AdminShell><OwnerOperationsProvider><ContractsPage /></OwnerOperationsProvider></AdminShell></AccessRoute>} />
       <Route path="/admin" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']}><AdminShell><DashboardPage /></AdminShell></AccessRoute>} />
+      <Route path="/admin/open-play" element={<AccessRoute allowedPermissions={['MANAGE_OPEN_PLAY_PARTICIPANTS']}><AdminShell><AdminOpenPlayPage /></AdminShell></AccessRoute>} />
       <Route path="/admin/bookings" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']} allowedPermissions={['MANAGE_BOOKINGS', 'VIEW_OWNER_BOOKINGS', 'MANAGE_OPEN_PLAY_PARTICIPANTS']}><AdminShell><BookingsPage /></AdminShell></AccessRoute>} />
       <Route path="/admin/messages" element={<AccessRoute allowedRoles={['ROLE_ADMIN', 'ROLE_OWNER', 'ROLE_STAFF']}><AdminShell><MessagesPage /></AdminShell></AccessRoute>} />
       <Route path="/admin/permissions" element={<AccessRoute allowedPermissions={['VIEW_ROLES', 'VIEW_PERMISSIONS']} requireAllPermissions><AdminShell><PermissionsPage /></AdminShell></AccessRoute>} />

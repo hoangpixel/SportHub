@@ -1372,3 +1372,154 @@ html.dark input[type="time"] {
 
 .review-marquee:hover .marquee-track,
 .review-marquee:focus-within .marquee-track { animation-play-state: paused; }
+
+.dashboard-overview {
+  background: var(--background);
+}
+.overview-hero {
+  display: grid;
+  gap: 20px;
+  padding: clamp(16px, 2.5vw, 32px);
+  border-bottom: 1px solid var(--border);
+  background: linear-gradient(115deg, color-mix(in oklch, var(--primary) 15%, var(--card)), var(--card) 75%);
+}
+.overview-hero-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  gap: 12px;
+}
+.overview-hero-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+  padding: 9px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card);
+}
+a.overview-hero-card:hover, a.overview-list-link:hover, .overview-booking-row:hover {
+  border-color: color-mix(in oklch, var(--primary-text) 38%, var(--border));
+  background: color-mix(in oklch, var(--accent) 40%, var(--card));
+}
+.overview-workspace { display: grid; min-width: 0; background: var(--card); border-bottom: 1px solid var(--border); }
+.overview-teams { min-width: 0; padding: 22px; border-top: 1px solid var(--border); }
+.overview-tabs { display: flex; gap: 6px; overflow-x: auto; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+.overview-tabs button {
+  display: flex;
+  min-height: 67px;
+  flex: 1 0 75px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 5px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--muted-foreground);
+}
+.overview-tabs button:hover, .overview-filter:hover { background: var(--muted); }
+.overview-tabs button[aria-pressed="true"], .overview-filter[aria-pressed="true"] {
+  color: var(--primary-text);
+  background: color-mix(in oklch, var(--primary-text) 10%, var(--card));
+  border-color: color-mix(in oklch, var(--primary-text) 40%, var(--border));
+}
+.overview-tabs button:focus-visible, .overview-filter:focus-visible, .overview-booking-row:focus-visible, .overview-hero-card:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.overview-live-icon {
+  width: 29px;
+  height: 29px;
+  border: 1px solid color-mix(in oklch, #e85765 45%, transparent);
+  border-radius: 50%;
+  color: #d14453;
+}
+.overview-live-icon::after {
+  content: '';
+  position: absolute;
+  right: -2px;
+  top: -2px;
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--card);
+  border-radius: 50%;
+  background: #e85765;
+}
+.overview-unread {
+  position: absolute;
+  top: -7px;
+  left: 11px;
+  padding-inline: 4px;
+  border-radius: 8px;
+  background: #f59e0b;
+  color: #1c1300;
+  font-size: 9px;
+}
+.overview-content { display: grid; gap: 16px; min-width: 0; padding: clamp(14px, 2vw, 26px); }
+.overview-filter {
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+.overview-link { display: inline-flex; align-items: center; gap: 5px; color: var(--primary-text); font-size: 0.8125rem; font-weight: 650; }
+.overview-link:hover { text-decoration: underline; }
+.overview-booking-head, .overview-booking-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "time status" "court court" "sport sport";
+  gap: 9px 12px;
+  align-items: start;
+  padding: 11px 12px;
+  overflow-wrap: anywhere;
+}
+.overview-booking-head { display: none; }
+.overview-booking-row, .overview-list-link { border: 1px solid var(--border); border-radius: 12px; background: var(--card); font-size: 0.875rem; }
+.overview-booking-time { grid-area: time; font-variant-numeric: tabular-nums; min-width: 0; }
+.overview-booking-court { grid-area: court; min-width: 0; }
+.overview-booking-sport { grid-area: sport; min-width: 0; }
+.overview-status, .overview-live-badge {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 7px;
+  border-radius: 7px;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  color: var(--status-color, var(--muted-foreground));
+  background: color-mix(in oklch, var(--status-color, var(--muted-foreground)) 12%, var(--card));
+}
+.overview-status { grid-area: status; justify-self: start; }
+.overview-status-pending { --status-color: #925600; }
+.overview-status-confirmed { --status-color: #1e6a47; }
+.overview-status-paid { --status-color: #2667ad; }
+.overview-status-completed { --status-color: #6642a7; }
+.overview-status-cancelled, .overview-live-badge { --status-color: #a32f3d; }
+.dark .overview-status-pending { --status-color: #f7c876; }
+.dark .overview-status-confirmed { --status-color: #77d8a8; }
+.dark .overview-status-paid { --status-color: #94c8ff; }
+.dark .overview-status-completed { --status-color: #cbb4ff; }
+.dark .overview-status-cancelled, .dark .overview-live-badge { --status-color: #ff9da6; }
+.overview-list-link { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 12px; }
+.overview-featured { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid var(--border); padding: 12px 16px; }
+.overview-metrics { display: flex; flex-wrap: wrap; overflow: hidden; gap: 1px; margin: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--border); }
+.overview-metrics > div { flex: 1 1 calc(50% - 1px); display: flex; flex-direction: column-reverse; gap: 5px; padding: 14px; background: var(--card); }
+@media (min-width: 760px) {
+  .overview-hero { grid-template-columns: 210px minmax(0, 1fr); }
+  .overview-booking-head, .overview-booking-row {
+    grid-template-columns: minmax(66px, .7fr) minmax(0, 1.65fr) minmax(76px, .9fr) minmax(102px, .85fr);
+    grid-template-areas: "time court sport status";
+  }
+  .overview-booking-head { display: grid; font-size: 0.75rem; font-weight: 650; color: var(--muted-foreground); }
+  .overview-metrics > div { flex: 1 1 0; }
+}
+@media (min-width: 1200px) {
+  .overview-workspace-with-teams { grid-template-columns: minmax(0, 1fr) 244px; }
+  .overview-teams { border-top: 0; border-left: 1px solid var(--border); }
+}

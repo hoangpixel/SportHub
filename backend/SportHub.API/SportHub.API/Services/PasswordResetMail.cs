@@ -11,7 +11,7 @@ public interface IPasswordResetMail
     Task SendAsync(string recipient, string otp, CancellationToken token);
 }
 
-public sealed class SmtpPasswordResetMail(IConfiguration config) : IPasswordResetMail
+public sealed class SmtpPasswordResetMail(IConfiguration config, ILogger<SmtpPasswordResetMail>? logger = null) : IPasswordResetMail
 {
     public void RequireReady()
     {
@@ -45,7 +45,21 @@ public sealed class SmtpPasswordResetMail(IConfiguration config) : IPasswordRese
             timeout.CancelAfter(TimeSpan.FromSeconds(15));
             await client.SendMailAsync(message, timeout.Token);
         }
-        catch { throw new PasswordResetFault(503); } // Never expose provider/configuration/recipient details.
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        {
+            logger?.LogWarning("Password reset email delivery timed out.");
+            throw new PasswordResetFault(503);
+        }
+        catch (SmtpException exception)
+        {
+            logger?.LogWarning("Password reset email delivery failed with SMTP status {SmtpStatus}.", exception.StatusCode);
+            throw new PasswordResetFault(503);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            logger?.LogWarning("Password reset email delivery failed with error type {ErrorType}.", exception.GetType().Name);
+            throw new PasswordResetFault(503);
+        }
     }
 }
 
@@ -65,7 +79,8 @@ public sealed class PasswordResetQueue : IPasswordResetQueue
         new BoundedChannelOptions(100) { FullMode = BoundedChannelFullMode.Wait, SingleReader = true });
     public bool Enqueue(PasswordResetDelivery delivery) => Channel.Writer.TryWrite(delivery);
 }
-public sealed class PasswordResetMailWorker(PasswordResetQueue queue, IServiceScopeFactory scopes) : BackgroundService
+public sealed class PasswordResetMailWorker(PasswordResetQueue queue, IServiceScopeFactory scopes,
+    ILogger<PasswordResetMailWorker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -76,7 +91,11 @@ public sealed class PasswordResetMailWorker(PasswordResetQueue queue, IServiceSc
                 using var scope = scopes.CreateScope();
                 await scope.ServiceProvider.GetRequiredService<PasswordResetService>().DeliverAsync(delivery, stoppingToken);
             }
-            catch { /* No logging or retry of ambiguous mail delivery; pending challenges cannot verify. */ }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
+            catch (Exception exception)
+            {
+                logger.LogError("Password reset email worker failed with error type {ErrorType}.", exception.GetType().Name);
+            }
         }
     }
 }

@@ -206,6 +206,9 @@ export default function VenueDetailPage() {
         },
         { name: 'basePrice', label: 'Giá tạo ban đầu (VNĐ/khung giờ)', type: 'number', required: true, placeholder: '150000' },
         { name: 'peakPrice', label: 'Giá cao điểm (VNĐ/khung giờ)', type: 'number', required: true, placeholder: '200000' },
+        { name: 'openPlayEnabled', label: 'Open Play · Tìm thêm người', type: 'select', defaultValue: 'true', options: [{ value: 'true', label: 'Cho phép mở kèo mới' }, { value: 'false', label: 'Tắt mở kèo mới' }] },
+        { name: 'openPlayMaxCapacity', label: 'Sức chứa Open Play (2–100)', type: 'number', defaultValue: 100 },
+        { name: 'openPlayCloseBeforeMinutes', label: 'Đóng đăng ký trước giờ chơi (phút)', type: 'number', defaultValue: 0 },
         { name: 'capacity', label: 'Sức chứa tối đa (người)', type: 'number', placeholder: '10' },
         {
             name: 'status',
@@ -306,6 +309,9 @@ export default function VenueDetailPage() {
         setCourtSaveError('');
         setEditingCourt({
             ...c,
+            openPlayEnabled: String(c.openPlayEnabled ?? true),
+            openPlayMaxCapacity: c.openPlayMaxCapacity ?? 100,
+            openPlayCloseBeforeMinutes: c.openPlayCloseBeforeMinutes ?? 0,
             status: editableCourtStatus(c.status),
             sportId: String(c.sportId),
             image: c.imageUrl || c.image || ''
@@ -345,11 +351,19 @@ export default function VenueDetailPage() {
                 imageUrl: resolvedCourtImage,
                 basePrice: inputBasePrice,
                 peakPrice: inputPeakPrice,
+                openPlayEnabled: formData.openPlayEnabled == null ? undefined : formData.openPlayEnabled === true || formData.openPlayEnabled === 'true',
+                openPlayMaxCapacity: Number(formData.openPlayMaxCapacity ?? 100),
+                openPlayCloseBeforeMinutes: Number(formData.openPlayCloseBeforeMinutes ?? 0),
                 capacity: formData.capacity === '' || formData.capacity == null ? null : Number(formData.capacity),
                 courtType: formData.courtType || null,
                 status: editableCourtStatus(formData.status)
             };
 
+
+            if (formData.openPlayCloseBeforeMinutes === '' ||
+                !Number.isInteger(payload.openPlayMaxCapacity) || payload.openPlayMaxCapacity < 2 || payload.openPlayMaxCapacity > 100 ||
+                !Number.isInteger(payload.openPlayCloseBeforeMinutes) || payload.openPlayCloseBeforeMinutes < 0 || payload.openPlayCloseBeforeMinutes > 10080)
+                throw new Error('Sức chứa Open Play phải từ 2 đến 100, số phút đóng đăng ký từ 0 đến 10.080.');
 
             if (isEditMode) {
                 await updateCourt(editingCourt.id, payload);

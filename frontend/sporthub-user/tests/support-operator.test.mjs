@@ -70,9 +70,9 @@ test('A2 loading and authorized empty inbox contain no mock fallback', async () 
 test('A2 inbox is bounded and canonical zero-based paging uses server totals', async () => {
   overrides.getConversations = ({ page: number }) => page([conversation(number ? 11 : 10)], number, 10, 12);
   await mount(); assert.equal(sent('getConversations')[0].args[0].size, 10); assert.equal(sent('getConversations')[0].args[0].page, 0);
-  assert.ok(sent('getConversations')[0].args[0].signal instanceof AbortSignal); await click('Trang sau');
-  assert.equal(sent('getConversations')[1].args[0].page, 1); assert.equal(ui.container.querySelector('[data-conversation-id="10"]'), null);
-  assert.match(text(), /12 yêu cầu/); await click('Trang trước'); assert.ok(ui.container.querySelector('[data-conversation-id="10"]'));
+  assert.ok(sent('getConversations')[0].args[0].signal instanceof AbortSignal); await click('Tải thêm hội thoại');
+  assert.equal(sent('getConversations')[1].args[0].page, 1); assert.ok(ui.container.querySelector('[data-conversation-id="10"]'));
+  assert.ok(ui.container.querySelector('[data-conversation-id="11"]')); assert.doesNotMatch(text(), /Tải thêm hội thoại/);
 });
 test('A2 status filter is server query, never local assignment filtering', async () => {
   await mount(); await fill('Trạng thái inbox', 'RESOLVED'); assert.equal(sent('getConversations').at(-1).args[0].status, 'RESOLVED');
@@ -83,10 +83,10 @@ test('A2 selecting a conversation reads detail then its bounded message page', a
   assert.equal(sent('getMessages')[0].args[0], 10); assert.equal(sent('getMessages')[0].args[1].size, 30);
   assert.match(text(), /private customer text|Chưa phân công/);
 });
-test('A2 bounded DESC pages reverse for display and historical pages replace', async () => {
+test('A2 bounded DESC pages reverse for display and historical pages prepend', async () => {
   overrides.getMessages = (id, { page: number }) => page(number ? [message(18, id, 'older')] : [message(22, id, 'newest'), message(21, id, 'earlier')], number, 30, 31);
   await mount(); await select(); assert.deepEqual([...ui.container.querySelectorAll('[data-message-id]')].map(node => node.dataset.messageId), ['21', '22']);
-  await click('Tin cũ hơn'); assert.match(text(), /older/); assert.doesNotMatch(text(), /newest/); assert.equal(sent('getMessages')[1].args[1].page, 1);
+  await click('Tin nhắn cũ hơn'); assert.match(text(), /older/); assert.match(text(), /newest/); assert.equal(sent('getMessages')[1].args[1].page, 1);
 });
 test('A2 message content and names remain text, never HTML', async () => {
   overrides.getMessages = id => page([{ ...message(20, id, '<img src=x onerror=alert(1)>'), sender: { ...customer, fullName: '<script>name</script>' } }], 0, 30);
@@ -161,8 +161,8 @@ test('A2 ADMIN reopen CLOSED requires reason; reply remains forbidden until serv
 for (const kind of ['reply', 'claim', 'status']) test('A2 synchronous duplicate mutation guard: ' + kind, async () => {
   const gate = deferred(); const name = { reply: 'sendMessage', claim: 'assignConversation', status: 'updateConversationStatus' }[kind]; overrides[name] = () => gate.promise;
   claims.roles = ['ADMIN']; await mount(); await select(); if (kind === 'reply') await fill('Nội dung trả lời', 'reply');
-  const node = kind === 'reply' ? ui.container.querySelector('section form') : kind === 'status' ? ui.container.querySelector('aside form') : [...ui.container.querySelectorAll('button')].find(node => node.textContent === 'Nhận xử lý');
-  await act(async () => { for (let i = 0; i < 2; i++) node.dispatchEvent(new ui.window.Event(kind !== 'claim' ? 'submit' : 'click', { bubbles: true, cancelable: true })); });
+  const node = kind === 'reply' ? ui.container.querySelector('section form') : kind === 'status' ? [...ui.container.querySelectorAll('button')].find(node => node.textContent === 'Cập nhật trạng thái') : [...ui.container.querySelectorAll('button')].find(node => node.textContent === 'Nhận xử lý');
+  await act(async () => { for (let i = 0; i < 2; i++) node.dispatchEvent(new ui.window.Event(kind === 'reply' ? 'submit' : 'click', { bubbles: true, cancelable: true })); });
   assert.equal(sent(name).length, 1);
   await act(async () => gate.resolve(kind === 'reply' ? { conversation: conversation(), message: message() } : conversation()));
 });
@@ -189,7 +189,8 @@ for (const next of [null, 'fixture-B']) test('A2 every session-change commit exc
 test('A2 rapid selections abort reads and exclude late old conversation results', async () => {
   const gate = deferred(); overrides.getConversations = () => page([conversation(), conversation(11)]); overrides.getConversation = id => id === 10 ? gate.promise : conversation(id);
   await mount(); await select(); const signal = sent('getConversation')[0].args[1].signal; await select(11);
-  await act(async () => gate.resolve(conversation())); assert.equal(signal.aborted, true); assert.ok(ui.container.querySelector('section h2').textContent.includes('#11'));
+  await act(async () => gate.resolve(conversation())); assert.equal(signal.aborted, true);
+  assert.equal(ui.container.querySelector('[data-active-conversation]').dataset.activeConversation, '11');
   assert.equal(sent('getMessages').filter(item => item.args[0] === 10).length, 0);
 });
 test('A2 late mutation success after identity switch cannot contaminate new session', async () => {
@@ -210,9 +211,9 @@ test('A2 source uses no mock IDs, direct transport, unsafe HTML, or excluded end
 });
 for (const kind of ['claim', 'status']) test('A2 successful stale mutation callback cannot send a second request before commit: ' + kind, async () => {
   claims.roles = ['ADMIN']; claims.permissions = []; await mount(); await select();
-  const node = kind === 'claim' ? [...ui.container.querySelectorAll('button')].find(node => node.textContent === 'Nhận xử lý') : ui.container.querySelector('aside form');
+  const node = [...ui.container.querySelectorAll('button')].find(node => node.textContent === (kind === 'claim' ? 'Nhận xử lý' : 'Cập nhật trạng thái'));
   const key = Object.keys(node).find(key => key.startsWith('__reactProps'));
-  const handler = node[key][kind === 'claim' ? 'onClick' : 'onSubmit'];
+  const handler = node[key].onClick;
   // Button callback intentionally returns void: invoke twice with microtask completion between.
   await act(async () => { handler({ preventDefault() {} }); for (let i = 0; i < 12; i++) await Promise.resolve(); handler({ preventDefault() {} }); });
   assert.equal(sent(kind === 'claim' ? 'assignConversation' : 'updateConversationStatus').length, 1);
@@ -236,12 +237,11 @@ test('A2 Enter key and submit share the same pending lock', async () => {
     ui.container.querySelector('section form').dispatchEvent(new ui.window.Event('submit', { bubbles: true, cancelable: true })); });
   assert.equal(sent('sendMessage').length, 1); await act(async () => gate.resolve({ conversation: conversation(), message: message() }));
 });
-test('A2 historical page keeps new reply separate and does not fabricate page metadata', async () => {
+test('A2 timeline retains older messages and deduplicates the sent reply', async () => {
   overrides.getMessages = (id, { page: number }) => page([message(number ? 18 : 20, id)], number, 30, 31);
-  await mount(); await select(); await click('Tin cũ hơn'); await fill('Nội dung trả lời', 'new reply'); await reply();
-  assert.ok(ui.container.querySelector('[aria-label="Tin nhắn vừa gửi"] [data-message-id="30"]'));
+  await mount(); await select(); await click('Tin nhắn cũ hơn'); await fill('Nội dung trả lời', 'new reply'); await reply();
+  assert.equal(ui.container.querySelectorAll('[data-message-id="30"]').length, 1);
   assert.ok(ui.container.querySelector('[data-message-id="18"]')); assert.equal(sent('getMessages').length, 2);
-  await click('Tải tin mới nhất'); assert.equal(sent('getMessages').at(-1).args[1].page, 0);
 });
 test('A2 list error is sanitized with no successful empty substitute', async () => {
   overrides.getConversations = () => { throw fault(503); }; await mount(); assert.match(text(), /Không thể xác nhận/);
@@ -352,7 +352,7 @@ test('UI operator conversation search filters only loaded page without an API au
   overrides.getConversations = () => page([conversation(10), conversation(11, { subject: 'Thanh toán' })]);
   await mount(); await fill('Tìm hội thoại trong trang', 'Thanh toán');
   assert.equal(ui.container.querySelectorAll('[data-conversation-id]').length, 1); assert.ok(ui.container.querySelector('[data-conversation-id="11"]'));
-  assert.equal(sent('getConversations').length, 1); assert.match(text(), /2 yêu cầu/);
+  assert.equal(sent('getConversations').length, 1);
 });
 test('UI operator message sides follow persisted sender identity', async () => {
   await mount(); await select(); assert.ok(!ui.container.querySelector('[data-message-id="20"]').classList.contains('support-message-own'));

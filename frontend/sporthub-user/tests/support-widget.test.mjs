@@ -190,10 +190,11 @@ test('A1 selection loads detail before bounded messages and shows server sender 
   assert.equal(sent('getMessages')[0].args[0], 10); assert.equal(sent('getMessages')[0].args[1].size, 30);
   assert.match(text(), /private message/); assert.match(text(), /customer/);
 });
-test('A1 messages reverse only the bounded DESC page; older pages replace rather than concatenate', async () => {
+test('A1 latest message page renders in chronological order without pagination buttons', async () => {
   overrides.getMessages = (id, { page: number }) => page(number ? [message(18, id, 'older')] : [message(22, id, 'newest'), message(21, id, 'earlier')], number, 30, 31);
   await mount(); await select(); assert.deepEqual([...ui.container.querySelectorAll('[data-message-id]')].map(node => node.textContent.includes('newest')), [false, true]);
-  await click('Tin cũ hơn'); assert.equal(sent('getMessages')[1].args[1].page, 1); assert.match(text(), /older/); assert.doesNotMatch(text(), /newest/);
+  assert.doesNotMatch(text(), /Tin mới hơn|Tin cũ hơn/);
+  assert.equal(sent('getMessages').length, 1);
 });
 test('A1 safe React text rendering does not execute message HTML', async () => {
   overrides.getMessages = id => page([message(20, id, '<img src=x onerror=alert(1)>')], 0, 30);
@@ -341,15 +342,14 @@ test('A1 unknown reply requires successful read reconciliation AND deliberate ac
   overrides.sendMessage = (id, payload) => ({ conversation: conversation(id, { version: 22 }), message: message(44, id, payload.content) });
   await submit(); assert.equal(sent('sendMessage').length, 2); assert.match(text(), /unsent/);
 });
-test('A1 reply from older page preserves confirmed envelope separately; explicit refresh loads page zero', async () => {
+test('A1 confirmed reply appears once without a manual refresh button', async () => {
   overrides.getMessages = (id, { page: number }) => page([message(number ? 18 : 20, id)], number, 30, 31);
-  await mount(); await select(); await click('Tin cũ hơn'); await fill('Nội dung trả lời', 'reply'); await submit();
-  assert.equal(sent('getMessages').length, 2);
-  assert.ok(ui.container.querySelector('[aria-label="Tin nhắn vừa gửi"] [data-message-id="21"]'));
-  assert.ok(ui.container.querySelector('[data-message-id="18"]'));
+  await mount(); await select(); await fill('Nội dung trả lời', 'reply'); await submit();
+  assert.equal(sent('getMessages').length, 1);
+  assert.equal(ui.container.querySelectorAll('[data-message-id="21"]').length, 1);
   await fill('Nội dung trả lời', 'another'); await submit(); assert.equal(sent('sendMessage').at(-1).args[1].expectedVersion, 17);
-  await click('Tải trang tin mới nhất');
-  assert.equal(sent('getMessages').at(-1).args[1].page, 0); assert.equal(ui.container.querySelector('[data-message-id="18"]'), null);
+  assert.doesNotMatch(text(), /Tải trang tin mới nhất|Tin mới hơn|Tin cũ hơn/);
+  assert.equal(sent('getMessages').length, 1);
 });
 test('A1 401 blocks further protected reads for the same rejected session', async () => {
   overrides.sendMessage = () => { throw fault(401); }; await mount(); await select(); await fill('Nội dung trả lời', 'secret'); await submit();

@@ -1,6 +1,6 @@
 import { Link, useSearchParams } from 'react-router-dom';
-import { useState, useEffect } from 'react';
-import { Search, MapPin, Filter, RotateCcw, Clock } from 'lucide-react';
+import { useState, useEffect, useMemo } from 'react';
+import { Search, Filter, RotateCcw, Clock } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -9,8 +9,10 @@ import { apiError, getVenues, getCourts, getSports, formatVND, formatVenueTime, 
 import { cn } from '@/services/utils';
 import AddressFilters from '@/components/shared/AddressFilters';
 import { getDistrict, getWard, sameLocation } from '@/services/venue-location';
+import { distanceInKm, formatDistance, venuePosition } from '@/services/venue-map.mjs';
 import { ScrollReveal } from '@/components/shared/ScrollReveal';
 import { VenueAreaMap } from '../components/venue-area-map';
+import { VenueLocationRow } from '../components/venue-location-row';
 import { VenueRating } from '@/components/shared/venue-rating';
 
 const normalizeSearch = (value = '') =>
@@ -34,6 +36,7 @@ export default function UserVenuesPage() {
   const [sortBy, setSortBy] = useState('name');
   const [viewMode, setViewMode] = useState('venue'); // 'venue' | 'court'
   const [nearby, setNearby] = useState(false);
+  const [userPosition, setUserPosition] = useState(null);
 
   // Sử dụng dữ liệu thực từ Backend API
   const [venuesList, setVenuesList] = useState([]);
@@ -170,9 +173,17 @@ export default function UserVenuesPage() {
     return true;
   });
 
-  const compare = (left, right) => sortBy === 'price'
+  const byDistance = nearby && Boolean(userPosition);
+  const distances = useMemo(() => new Map(byDistance
+    ? venuesList.map(venue => [venue.id, distanceInKm(userPosition, venuePosition(venue))]) : []), [byDistance, userPosition, venuesList]);
+  const compareDefault = (left, right) => sortBy === 'price'
     ? (left.minPrice ?? Infinity) - (right.minPrice ?? Infinity)
     : sortBy === 'name_desc' ? right.name.localeCompare(left.name, 'vi') : left.name.localeCompare(right.name, 'vi');
+  const compare = (left, right) => {
+    const first = distances.get(left.venueId ?? left.id) ?? Infinity;
+    const second = distances.get(right.venueId ?? right.id) ?? Infinity;
+    return first === second ? compareDefault(left, right) : first - second;
+  };
   filteredVenues.forEach(venue => {
     const prices = courtsList.filter(court => court.venueId === venue.id && court.minPrice != null).map(court => court.minPrice);
     venue.minPrice = prices.length ? Math.min(...prices) : null;
@@ -181,7 +192,12 @@ export default function UserVenuesPage() {
   filteredCourts.sort(compare);
   const totalPages = Math.max(1, Math.ceil((viewMode === 'venue' ? filteredVenues.length : filteredCourts.length) / 12));
   const currentPage = Math.min(page, totalPages);
-  useEffect(() => setPage(1), [search, selectedSport, selectedCity, selectedDistrict, selectedWard, sortBy, viewMode, nearby]);
+  useEffect(() => setPage(1), [search, selectedSport, selectedCity, selectedDistrict, selectedWard, sortBy, viewMode, nearby, userPosition]);
+
+  function changeNearby(enabled) {
+    setNearby(enabled);
+    if (!enabled) setUserPosition(null);
+  }
 
   const resetFilters = () => {
     setSearch('');
@@ -189,7 +205,7 @@ export default function UserVenuesPage() {
     setSelectedCity('all');
     setSelectedDistrict('all');
     setSelectedWard('all');
-    setNearby(false);
+    changeNearby(false);
   };
 
   return (
@@ -312,11 +328,12 @@ export default function UserVenuesPage() {
 
                   <div className="space-y-2 border-t border-border pt-4">
                     <label className="text-xs font-bold text-foreground block">Sắp xếp</label>
-                    <Select value={sortBy} onValueChange={setSortBy}>
+                    <Select value={byDistance ? 'distance' : sortBy} disabled={byDistance} onValueChange={setSortBy}>
                       <SelectTrigger className="w-full bg-background text-xs rounded-xl border-border">
-                        <SelectValue />
+                        <SelectValue>{byDistance ? 'Khoảng cách gần nhất' : undefined}</SelectValue>
                       </SelectTrigger>
                       <SelectContent className="rounded-xl border-border">
+                        {byDistance && <SelectItem value="distance">Khoảng cách gần nhất</SelectItem>}
                         <SelectItem value="name">Tên A - Z</SelectItem>
                         <SelectItem value="name_desc">Tên Z - A</SelectItem>
                         <SelectItem value="price">Giá tăng dần</SelectItem>
@@ -326,7 +343,7 @@ export default function UserVenuesPage() {
 
                   <div className="border-t border-border pt-4">
                     <label className="flex items-center gap-2 rounded-xl border border-border bg-background px-3 py-3 text-xs font-semibold cursor-pointer hover:border-primary/40">
-                      <input type="checkbox" checked={nearby} onChange={(event) => setNearby(event.target.checked)} className="size-4 accent-primary" />
+                      <input type="checkbox" checked={nearby} onChange={(event) => changeNearby(event.target.checked)} className="size-4 accent-primary" />
                       Gần bạn
                     </label>
                   </div>
@@ -338,7 +355,7 @@ export default function UserVenuesPage() {
           {/* Right Content */}
           <div className="lg:col-span-3 space-y-6">
             <VenueAreaMap venues={venuesList} loading={isLoading} error={loadError}
-              nearby={nearby} onNearbyChange={setNearby}
+              nearby={nearby} onNearbyChange={changeNearby} onUserPositionChange={setUserPosition}
               area={{ city: selectedCity, district: selectedDistrict, ward: selectedWard }} />
             <ScrollReveal animation="fade-up" duration={500}>
               <div className="flex items-center justify-between text-xs text-muted-foreground">
@@ -390,10 +407,7 @@ export default function UserVenuesPage() {
                           {venue.name}
                         </Link>
                         <VenueRating averageRating={venue.averageRating} publicReviewCount={venue.publicReviewCount} />
-                        <p className="text-xs text-muted-foreground flex items-center gap-1">
-                          <MapPin className="size-3.5 shrink-0 text-muted-foreground" />
-                          {venue.district || venue.city || 'Việt Nam'}
-                        </p>
+                        <VenueLocationRow location={venue.district || venue.city || 'Việt Nam'} distanceLabel={formatDistance(distances.get(venue.id))} />
                         <p className="text-xs text-muted-foreground flex items-center gap-1">
                           <Clock className="size-3.5 shrink-0 text-muted-foreground" />
                           {venue.openTime && venue.closeTime ? `${venue.openTime} – ${venue.closeTime}` : 'Chưa cập nhật giờ mở cửa'}
@@ -414,11 +428,12 @@ export default function UserVenuesPage() {
                 {filteredCourts.slice((currentPage - 1) * 12, currentPage * 12).map((court, idx) => {
                   const venue = venuesList.find((v) => v.id === court.venueId);
                   const sport = sportsList.find((s) => s.id === court.sportId);
+                  const distance = distances.get(court.venueId);
                   return (
                     <ScrollReveal key={court.id} animation="fade-up" delay={idx * 60} duration={550}>
                       <Card className="rounded-2xl border-border bg-card shadow-xs hover:shadow-md transition-all overflow-hidden hover:-translate-y-0.5">
                         <CardContent className="p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
-                          <div className="flex items-center gap-4 w-full sm:w-auto">
+                          <div className="flex w-full min-w-0 items-center gap-4 sm:w-auto sm:flex-1">
                             <div className="size-20 rounded-xl overflow-hidden shrink-0 bg-muted border">
                               <img
                                 src={court.image}
@@ -427,18 +442,14 @@ export default function UserVenuesPage() {
                                 onError={(e) => { if (!e.currentTarget.src.endsWith(getDefaultCourtImage())) e.currentTarget.src = getDefaultCourtImage(); }}
                               />
                             </div>
-                            <div className="space-y-1">
+                            <div className="min-w-0 space-y-1">
                               <h4 className="font-bold text-base text-foreground">{court.name}</h4>
                               <p className="text-xs text-muted-foreground flex items-center gap-2">
                                 <span>🏸 {sport?.name || 'Thể thao'}</span>
                                 <span>• {court.courtType}</span>
                                 <span>• {court.capacity}</span>
                               </p>
-                              {venue && (
-                                <p className="text-xs text-muted-foreground flex items-center gap-1">
-                                  <MapPin className="size-3 text-muted-foreground" /> {venue.address}
-                                </p>
-                              )}
+                              {venue && <VenueLocationRow location={venue.address} distanceLabel={formatDistance(distance)} />}
                               {venue && (
                                 <p className="text-xs text-muted-foreground flex items-center gap-1">
                                   <Clock className="size-3 text-muted-foreground" />

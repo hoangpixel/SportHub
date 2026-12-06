@@ -23,7 +23,9 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
         SportName = court.Sport != null ? court.Sport.Name : null,
         DefaultMatchDurationMinutes = court.Sport != null ? court.Sport.DefaultMatchDurationMinutes : null,
         ImageUrl = FacilityImage.Resolve(court.ImageUrl),
-        CourtType = court.CourtType, Capacity = court.Capacity, Status = court.Status, Description = court.Description,
+        CourtType = court.CourtType, Capacity = court.Capacity, Status = court.Status,
+            OpenPlayEnabled = court.OpenPlayEnabled, OpenPlayMaxCapacity = court.OpenPlayMaxCapacity,
+            OpenPlayCloseBeforeMinutes = court.OpenPlayCloseBeforeMinutes, Description = court.Description,
         IsActive = court.Status != "INACTIVE",
         BasePrice = court.CourtPrices.Where(price => price.Status == "ACTIVE" && price.TimeSlot!.Status == "ACTIVE"
             && (!price.EffectiveFrom.HasValue || price.EffectiveFrom <= date)
@@ -151,6 +153,8 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
         DefaultMatchDurationMinutes = court.Sport != null ? court.Sport.DefaultMatchDurationMinutes : null,
         ImageUrl = FacilityImage.Resolve(court.ImageUrl),
             CourtType = court.CourtType, Capacity = court.Capacity, Status = court.Status,
+            OpenPlayEnabled = court.OpenPlayEnabled, OpenPlayMaxCapacity = court.OpenPlayMaxCapacity,
+            OpenPlayCloseBeforeMinutes = court.OpenPlayCloseBeforeMinutes,
             IsActive = court.Status != "INACTIVE", Description = court.Description,
             Schedules = court.CourtSchedules.Select(ToSchedule).ToList(),
             Prices = court.CourtPrices.Where(price => price.Status == "ACTIVE" && price.TimeSlot?.Status == "ACTIVE").Select(ToPrice).ToList()
@@ -222,6 +226,9 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
             ImageUrl = FacilityImage.Resolve(dto.ImageUrl),
             CourtType = dto.CourtType,
             Capacity = dto.Capacity,
+            OpenPlayEnabled = dto.OpenPlayEnabled ?? true,
+            OpenPlayMaxCapacity = dto.OpenPlayMaxCapacity ?? 100,
+            OpenPlayCloseBeforeMinutes = dto.OpenPlayCloseBeforeMinutes ?? 0,
             Status = dto.Status ?? "AVAILABLE"
         };
         context.Courts.Add(court);
@@ -322,6 +329,9 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
         if (dto.SportId.HasValue) court.SportId = dto.SportId.Value;
         court.Name = dto.Name.Trim(); court.Description = dto.Description; court.ImageUrl = FacilityImage.Resolve(dto.ImageUrl);
         court.CourtType = dto.CourtType; court.Capacity = dto.Capacity; court.Status = status;
+        court.OpenPlayEnabled = dto.OpenPlayEnabled ?? court.OpenPlayEnabled;
+        court.OpenPlayMaxCapacity = dto.OpenPlayMaxCapacity ?? court.OpenPlayMaxCapacity;
+        court.OpenPlayCloseBeforeMinutes = dto.OpenPlayCloseBeforeMinutes ?? court.OpenPlayCloseBeforeMinutes;
         court.UpdatedAt = DateTime.UtcNow;
         if (dto.BasePrice.HasValue || dto.PeakPrice.HasValue)
         {

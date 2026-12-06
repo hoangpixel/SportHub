@@ -189,7 +189,7 @@ function BookingSheet({ booking, loading, onClose, onRefresh }) {
             <p className="break-all text-sm">{[booking.customer.phone, booking.customer.email].filter(Boolean).join(' · ')}</p>
             {booking.createdBy && <p className="mt-2 text-sm text-muted-foreground">Người lập phiếu · {booking.createdBy.name}</p>}
           </section>
-          {booking.bookingType === 'OPEN_PLAY' && <OpenPlayParticipants bookingId={booking.id} />}
+          {booking.bookingType === 'OPEN_PLAY' && <OpenPlayParticipants bookingId={booking.id} hostId={booking.customer.id} />}
           <dl className="grid grid-cols-[1fr_auto] items-center gap-2 text-sm">
             <dt>Trạng thái đơn</dt><dd><BookingBadge meta={orderStatus[booking.status]} /></dd>
             <dt>Thanh toán</dt><dd><BookingBadge meta={paymentStatus[booking.payment?.status ?? 'NONE']} /></dd>

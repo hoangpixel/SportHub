@@ -16,6 +16,9 @@ namespace SportHub.API.DTOs
         public string Status { get; set; } = "AVAILABLE";
         public string? CourtType { get; set; }
         public int? Capacity { get; set; }
+        public bool OpenPlayEnabled { get; set; }
+        public int OpenPlayMaxCapacity { get; set; }
+        public int OpenPlayCloseBeforeMinutes { get; set; }
         [Range(0, 9999999999d)]
         public decimal? BasePrice { get; set; }
         [Range(0, 9999999999d)]
@@ -51,6 +54,11 @@ namespace SportHub.API.DTOs
         public string? CourtType { get; set; }
         [Range(1, 10000)]
         public int? Capacity { get; set; }
+        public bool? OpenPlayEnabled { get; set; }
+        [Range(2, 100)]
+        public int? OpenPlayMaxCapacity { get; set; }
+        [Range(0, 10080)]
+        public int? OpenPlayCloseBeforeMinutes { get; set; }
         [Range(0, 9999999999d)]
         public decimal? BasePrice { get; set; }
         [Range(0, 9999999999d)]
@@ -71,6 +79,11 @@ namespace SportHub.API.DTOs
         public string? CourtType { get; set; }
         [Range(1, 10000)]
         public int? Capacity { get; set; }
+        public bool? OpenPlayEnabled { get; set; }
+        [Range(2, 100)]
+        public int? OpenPlayMaxCapacity { get; set; }
+        [Range(0, 10080)]
+        public int? OpenPlayCloseBeforeMinutes { get; set; }
         [Range(0, 9999999999d)]
         public decimal? BasePrice { get; set; }
         [Range(0, 9999999999d)]

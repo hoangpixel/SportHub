@@ -15,7 +15,8 @@ using SportHub.API.Services.Interfaces;
 using System.Text;
 
 // Strip the standalone command before ASP.NET command-line configuration parsing.
-var builder = WebApplication.CreateBuilder(args.Where(a => a != DevelopmentDemo2026Command.Flag && a != DevelopmentDemoAccountsCommand.Flag).ToArray());
+var builder = WebApplication.CreateBuilder(args.Where(a => a != DevelopmentDemo2026Command.Flag &&
+    a != DevelopmentDemoAccountsCommand.Flag && a != DevelopmentQaSeedCommand.Flag).ToArray());
 var environmentSettings = $"appsettings.{builder.Environment.EnvironmentName}.json";
 foreach (var source in builder.Configuration.Sources.OfType<JsonConfigurationSource>()
     .Where(source => string.Equals(source.Path, environmentSettings, StringComparison.OrdinalIgnoreCase)).ToArray())
@@ -24,6 +25,11 @@ foreach (var source in builder.Configuration.Sources.OfType<JsonConfigurationSou
 }
 LocalDotEnvConfiguration.AddDefaults(builder.Configuration, builder.Environment.ContentRootPath,
     builder.Environment.EnvironmentName);
+if (args.Contains(DevelopmentQaSeedCommand.Flag))
+{
+    Environment.ExitCode = await DevelopmentQaSeedCommand.RunAsync(builder.Configuration, builder.Environment, args);
+    return;
+}
 // Pure validation before either legacy command or any startup database work.
 var autoFreshDemoAccounts = FreshDevelopmentAccountsInitializer.ValidateStartup(builder.Configuration, builder.Environment, args);
 // Explicit accounts-only workflow always exits; never an ordinary startup/hosted seeder.
@@ -312,6 +318,10 @@ app.UseAuthorization();
 
 app.MapControllers();
 app.MapHealthChecks("/health/live");
-app.MapHub<SupportHub>("/hubs/support", options => options.CloseOnAuthenticationExpiration = true);
+app.MapHub<SupportHub>("/hubs/support", options =>
+{
+    options.Transports = Microsoft.AspNetCore.Http.Connections.HttpTransportType.LongPolling;
+    options.CloseOnAuthenticationExpiration = true;
+}).RequireAuthorization();
 
 app.Run();

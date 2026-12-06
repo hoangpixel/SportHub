@@ -127,6 +127,7 @@ public sealed class AdminBookingsController(AppDbContext context, PendingBooking
                            {
                                detail.Id, detail.BookingId, detail.CourtId, detail.Date, detail.Price,
                                CourtName = court == null ? null : court.Name,
+                               SportName = court == null ? null : court.Sport!.Name,
                                VenueId = court == null ? (int?)null : court.VenueId,
                                VenueName = court == null ? null : court.Venue!.Name,
                                Available = court != null && court.Status == "AVAILABLE" && court.Venue!.Status == "ACTIVE",
@@ -160,7 +161,7 @@ public sealed class AdminBookingsController(AppDbContext context, PendingBooking
                 if (session?.CourtId != slot.CourtId) session = null;
                 return new
                 {
-                    slot.Id, slot.CourtId, slot.CourtName, slot.VenueName, slot.VenueId, slot.Price, slot.Available,
+                    slot.Id, slot.CourtId, slot.CourtName, slot.VenueName, slot.VenueId, slot.SportName, slot.Price, slot.Available,
                     Date = DateOnly.FromDateTime(slot.Date), StartsAt = time?.Start, EndsAt = time?.End,
                     SessionId = session?.Id, Playing = session?.ActiveCourtId == slot.CourtId && !session.EndedAt.HasValue,
                     CheckedOut = session is { ActiveCourtId: null, EndedAt: not null } && session.EndedAt >= session.StartedAt,
@@ -214,7 +215,7 @@ public sealed class AdminBookingsController(AppDbContext context, PendingBooking
                 Usage = active != null ? "PLAYING" : allCheckedOut ? "CHECKED_OUT" : upcoming ? "UPCOMING"
                     : ready != null ? "AWAITING_CHECK_IN" : confirmed && known && details.All(slot => slot.EndsAt <= now)
                         ? "ELAPSED" : "NONE",
-                Slots = details.Select(slot => new { slot.Id, slot.CourtName, slot.VenueName, slot.Date, slot.StartsAt, slot.EndsAt, slot.Price }),
+                Slots = details.Select(slot => new { slot.Id, slot.CourtName, slot.VenueName, slot.VenueId, slot.SportName, slot.Date, slot.StartsAt, slot.EndsAt, slot.Price }),
                 Action = action
             };
         }).ToList();

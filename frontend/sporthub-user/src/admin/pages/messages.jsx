@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PageHeader } from '@/components/shared';
 import { getAuthClaims } from '@/services/authz';
 import staffChatService from '@/services/support-chat/staffChatService';
 import { supportText, supportReason } from '@/services/support-chat/support-contract';
 import { subscribeSupportRealtime } from '@/services/support-chat/support-realtime';
-import { SupportIcon, SupportAvatar, SupportStatus, SupportTime, SupportEmpty, SupportBubble, SupportMessageList, SupportQuickReplies, supportSubjects, supportName } from '@/components/support/support-ui';
+import { SupportIcon, SupportAvatar, SupportStatus, SupportTime, SupportEmpty, supportSubjects, supportName } from '@/components/support/support-ui';
 
 const role = (claims, name) => claims.roles?.some(value => value.replace(/^ROLE_/, '') === name);
 const permission = (claims, name) => claims.permissions?.includes(name) === true;
@@ -37,6 +37,8 @@ function capabilities(claims, conversation) {
 const sessionNow = () => getAuthClaims().isAuthenticated ? localStorage.getItem('accessToken') : null;
 const validVersion = value => Number.isSafeInteger(value) && value >= 0;
 const statusLabel = { OPEN: 'Đang mở', RESOLVED: 'Đã xử lý', CLOSED: 'Đã đóng' };
+// Support timestamps are stored in UTC. MySQL can return them without an offset on read.
+const supportUtc = value => value && (/(?:Z|[+-]\d{2}:\d{2})$/i.test(value) ? value : `${value}Z`);
 const button = 'support-button';
 const input = 'support-input';
 const errorText = error => ({ 400: 'Thông tin không hợp lệ. Hãy kiểm tra nội dung và lý do.',
@@ -61,9 +63,15 @@ export default function MessagesPage() {
 
 function OperatorSupport({ session }) {
   const [unread, setUnread] = useState({}), [previews, setPreviews] = useState({});
-  const realtime = useRef(null), realtimeDirty = useRef(false);
+  const realtime = useRef(null), realtimeDirty = useRef(false), refreshing = useRef(false);
+  const [refreshRevision, setRefreshRevision] = useState(0);
   const [inbox, setInbox] = useState(null), [detail, setDetail] = useState(null), [messages, setMessages] = useState(null);
   const [recent, setRecent] = useState([]), [filter, setFilter] = useState('');
+  const [openCount, setOpenCount] = useState(null), [history, setHistory] = useState(null);
+  const [olderMessages, setOlderMessages] = useState(null), [olderLoading, setOlderLoading] = useState(false);
+  const [actionOpen, setActionOpen] = useState(false);
+  const [transferTarget, setTransferTarget] = useState('');
+  const timeline = useRef(null), timelinePosition = useRef(null), nearBottom = useRef(true), lastTimelineId = useRef(null);
   const [search, setSearch] = useState(''), [createOpen, setCreateOpen] = useState(false);
   const [loading, setLoading] = useState(false), [pending, setPending] = useState(false);
   const [draft, setDraftState] = useState(''), [reason, setReason] = useState(''), [nextStatus, setNextStatus] = useState('RESOLVED');
@@ -102,27 +110,38 @@ function OperatorSupport({ session }) {
       setUnknown({ id: conversationId }); setReviewed(false);
     }
   }
-  async function readInbox(page = 0, status = filter) {
+  async function readInbox(page = 0, status = filter, append = false) {
     if (lock.current || blockedRef.current) return;
-    invalidate(); selected.current = null; clear(); setLoading(true);
-    const generation = epoch.current, controller = new AbortController(); controllers.current.add(controller);
+    invalidate();
+    if (!append) { selected.current = null; clear(); }
+    setLoading(true);
+    const generation = epoch.current, activeId = selected.current, controller = new AbortController(); controllers.current.add(controller);
     try {
-      if (!current(generation, null)) return;
+      if (!current(generation, activeId)) return;
       const result = await staffChatService.getConversations({ page, size: 10, ...(status ? { status } : {}), signal: controller.signal });
-      if (current(generation, null)) { setInbox(result); return true; }
-    } catch (error) { showFailure(error, generation, null); }
+      if (current(generation, activeId)) {
+        setInbox(previous => append && previous ? { ...result, loadedThrough: result.number,
+          content: [...new Map([...previous.content, ...result.content].map(row => [row.id, row])).values()] } : result);
+        return true;
+      }
+    } catch (error) { showFailure(error, generation, activeId); }
     finally { controllers.current.delete(controller); if (mounted.current && epoch.current === generation) setLoading(false); }
     return false;
   }
-  async function readDetail(conversationId, page = 0, reconciling = false) {
-    invalidate(); selected.current = conversationId; setDetail(null); detailRef.current = null; setMessages(null); setRecent([]); setLoading(true);
+  async function readDetail(conversationId, page = 0, reconciling = false, background = false) {
+    invalidate();
+    if (selected.current !== conversationId) {
+      setOlderMessages(null); setHistory(null); setActionOpen(false); setTransferTarget(''); timelinePosition.current = null;
+    }
+    selected.current = conversationId;
+    if (!background) { setDetail(null); detailRef.current = null; setMessages(null); setRecent([]); setLoading(true); }
     const generation = epoch.current, controller = new AbortController(); controllers.current.add(controller);
     try {
       if (!current(generation, conversationId)) return false;
       const conversation = await staffChatService.getConversation(conversationId, { signal: controller.signal });
       if (!current(generation, conversationId)) return false;
       const result = await staffChatService.getMessages(conversationId, { page, size: 30, signal: controller.signal });
-      if (!current(generation, conversationId)) return false;
+      if (!current(generation, conversationId) || (background && lock.current)) return false;
       detailRef.current = conversation; setDetail(conversation); setNextStatus(conversation.status); setMessages(result); return true;
     } catch (error) { showFailure(error, generation, conversationId, false, reconciling); }
     finally { controllers.current.delete(controller); if (mounted.current && epoch.current === generation) setLoading(false); }
@@ -134,37 +153,72 @@ function OperatorSupport({ session }) {
   }, []);
 
   realtime.current = async event => {
-    if (!mounted.current || blockedRef.current || sessionNow() !== session) return;
-    if (event.type === 'message' && event.conversationId !== selected.current)
-      setUnread(value => ({ ...value, [event.conversationId]: (value[event.conversationId] || 0) + 1 }));
-    if (lock.current || unknownRef.current || loading) { realtimeDirty.current = true; return; }
-    realtimeDirty.current = false;
+    if (!mounted.current || sessionNow() !== session || blockedRef.current) return;
+    const events = event.type === 'batch' ? event.events : [event];
     const activeId = selected.current;
-    if (activeId && (event.type === 'resync' || event.conversationId === activeId))
-      await readDetail(activeId, messages?.number ?? 0);
-    if (!mounted.current || blockedRef.current || sessionNow() !== session || lock.current || unknownRef.current) return;
-    const generation = epoch.current, controller = new AbortController(); controllers.current.add(controller);
+    const latestByConversation = new Map();
+    const increments = {};
+    for (const item of events) {
+      if (item.type !== 'message') continue;
+      latestByConversation.set(item.conversationId, item);
+      if (item.conversationId !== activeId)
+        increments[item.conversationId] = (increments[item.conversationId] || 0) + 1;
+    }
+    if (Object.keys(increments).length) setUnread(previous => {
+      const next = { ...previous };
+      for (const id of Object.keys(increments)) next[id] = (next[id] || 0) + increments[id];
+      return next;
+    });
+    if (lock.current || unknownRef.current || loading || refreshing.current) {
+      realtimeDirty.current = true;
+      return;
+    }
+    realtimeDirty.current = false;
+    refreshing.current = true;
+    let generation = epoch.current;
+    const controller = new AbortController();
     try {
-      const result = await staffChatService.getConversations({ page: inbox?.number ?? 0, size: 10,
+      if (activeId && events.some(item => item.type === 'resync' || item.conversationId === activeId)) {
+        const refresh = readDetail(activeId, 0, false, true);
+        generation = epoch.current;
+        await refresh;
+      }
+      if (!current(generation, activeId) || lock.current || unknownRef.current) return;
+      controllers.current.add(controller);
+      const result = await staffChatService.getConversations({ page: 0, size: 10,
         ...(filter ? { status: filter } : {}), signal: controller.signal });
-      if (current(generation, activeId) && !lock.current && !unknownRef.current) setInbox(result);
-      if (event.type === 'message' && current(generation, activeId) && !lock.current && !unknownRef.current) {
-        const latest = await staffChatService.getMessages(event.conversationId, { page: 0, size: 1, signal: controller.signal });
-        if (current(generation, activeId) && !lock.current && !unknownRef.current)
-          setPreviews(value => ({ ...value, [event.conversationId]: latest.content[0]?.content || '' }));
+      if (!current(generation, activeId) || lock.current || unknownRef.current) return;
+      setInbox(previous => previous?.loadedThrough && !events.some(item => item.type === 'resync') ? { ...previous, totalElements: result.totalElements,
+        content: [...result.content, ...previous.content.filter(row =>
+          !result.content.some(currentRow => currentRow.id === row.id) &&
+          !events.some(item => item.conversationId === row.id))] } : result);
+      const visibleIds = new Set(result.content.map(item => item.id));
+      for (const id of latestByConversation.keys()) {
+        if (!visibleIds.has(id) || !current(generation, activeId) || lock.current || unknownRef.current) continue;
+        try {
+          const latest = await staffChatService.getMessages(id, { page: 0, size: 1, signal: controller.signal });
+          if (current(generation, activeId) && !(lock.current || unknownRef.current))
+            setPreviews(previous => ({ ...previous, [id]: latest.content[0]?.content || '' }));
+        } catch {
+          if (current(generation, activeId)) setPreviews(previous => ({ ...previous, [id]: '' }));
+        }
       }
     } catch (error) { showFailure(error, generation, activeId); }
-    finally { controllers.current.delete(controller); }
+    finally {
+      controllers.current.delete(controller);
+      refreshing.current = false;
+      if (mounted.current && realtimeDirty.current) setRefreshRevision(value => value + 1);
+    }
   };
   useEffect(() => subscribeSupportRealtime(session, event => void realtime.current?.(event)), [session]);
   useEffect(() => {
     if (detail?.id) setUnread(value => { if (!value[detail.id]) return value; const next = { ...value }; delete next[detail.id]; return next; });
   }, [detail?.id]);
   useEffect(() => {
-    if (!pending && !unknown && !loading && realtimeDirty.current) void realtime.current?.({ type: 'resync' });
-  }, [pending, unknown, loading]);
+    if (!pending && !unknown && !loading && !refreshing.current && realtimeDirty.current) void realtime.current?.({ type: 'resync' });
+  }, [pending, unknown, loading, refreshRevision]);
 
-  async function mutate(kind, event) {
+  async function mutate(kind, event, targetStatus = nextStatus) {
     event?.preventDefault();
     const conversation = detailRef.current, conversationId = selected.current, generation = epoch.current;
     if (actionRevision !== actionRevisionRef.current || lock.current || unknownRef.current || loading || !conversation || conversation.id !== conversationId ||
@@ -175,34 +229,38 @@ function OperatorSupport({ session }) {
       if (kind === 'reply') {
         if (!hints.reply) return;
         payload = { content: supportText(draftRef.current, 10000), expectedVersion: conversation.version };
-      } else if (kind === 'claim') {
-        if (!hints.claim || !actorNumber) return;
+      } else if (kind === 'claim' || kind === 'transfer') {
+        const target = kind === 'claim' ? actorNumber : actorId({ userId: transferTarget });
+        if (!target || (kind === 'claim' ? !hints.claim : !hints.manage || conversation.status === 'CLOSED')) return;
         const previous = conversation.assignedStaff?.id ?? null;
-        const value = supportReason(reason === '' ? undefined : reason, previous != null && previous !== actorNumber);
-        payload = { staffId: actorNumber, expectedVersion: conversation.version, ...(value === undefined ? {} : { reason: value }) };
+        if (kind === 'transfer' && (!previous || previous === target)) return;
+        const value = supportReason(reason === '' ? undefined : reason, previous != null && previous !== target);
+        payload = { staffId: target, expectedVersion: conversation.version, ...(value === undefined ? {} : { reason: value }) };
         context = { previousAssigneeId: previous };
       } else {
-        if (!hints.status || !['OPEN', 'RESOLVED', 'CLOSED'].includes(nextStatus)) return;
-        if (nextStatus !== conversation.status && ((nextStatus === 'OPEN' && !hints.manage) || (conversation.status === 'CLOSED' && nextStatus !== 'OPEN'))) return;
-        const value = supportReason(reason === '' ? undefined : reason, nextStatus === 'OPEN' && conversation.status !== 'OPEN');
-        payload = { status: nextStatus, expectedVersion: conversation.version, ...(value === undefined ? {} : { reason: value }) };
+        if (!hints.status || !['OPEN', 'RESOLVED', 'CLOSED'].includes(targetStatus)) return;
+        if (targetStatus !== conversation.status && ((targetStatus === 'OPEN' && !hints.manage) || (conversation.status === 'CLOSED' && targetStatus !== 'OPEN'))) return;
+        const value = supportReason(reason === '' ? undefined : reason, targetStatus === 'OPEN' && conversation.status !== 'OPEN');
+        payload = { status: targetStatus, expectedVersion: conversation.version, ...(value === undefined ? {} : { reason: value }) };
         context = { previousStatus: conversation.status };
       }
     } catch { setNotice('Nội dung tối đa 10.000, lý do tối đa 500 ký tự; lý do không được trống khi mở lại hoặc nhận thay người khác.'); return; }
     const operation = { id: conversationId }; lock.current = operation;
     actionRevisionRef.current++; setActionRevision(actionRevisionRef.current); setPending(true); setNotice('');
     try {
-      const result = kind === 'reply' ? await staffChatService.sendMessage(conversationId, payload) : kind === 'claim' ?
+      const result = kind === 'reply' ? await staffChatService.sendMessage(conversationId, payload) : (kind === 'claim' || kind === 'transfer') ?
         await staffChatService.assignConversation(conversationId, payload, context) : await staffChatService.updateConversationStatus(conversationId, payload, context);
       if (!current(generation, conversationId)) return;
       const updated = kind === 'reply' ? result.conversation : result;
       detailRef.current = updated; setDetail(updated); setNextStatus(updated.status);
       // Do not invent new totals or retain a row outside a filtered inbox after transition.
-      setInbox(previous => filter && updated.status !== filter ? null : previous &&
-        { ...previous, content: previous.content.map(item => item.id === updated.id ? updated : item) });
+      setInbox(previous => previous && { ...previous, content: previous.content.flatMap(item => {
+        if (item.id !== updated.id) return [item];
+        return !filter || updated.status === filter ? [updated] : [];
+      }) });
       if (kind === 'reply') {
         setDraft(''); setRecent(previous => [result.message, ...previous.filter(item => item.id !== result.message.id)].slice(0, 30));
-      } else setReason('');
+      } else { setReason(''); setTransferTarget(''); }
     } catch (error) {
       if (!current(generation, conversationId)) return;
       showFailure(error, generation, conversationId, true);
@@ -231,18 +289,91 @@ function OperatorSupport({ session }) {
     setNotice('Đã bỏ bản nháp và rời ngữ cảnh chưa xác định kết quả; không xác nhận rollback, không gửi lại thao tác.');
     void readInbox(0);
   }
+
+  async function showCreated(result) {
+    setCreateOpen(false);
+    setNotice('Đã tạo và gửi tin nhắn.');
+    setFilter('');
+    const generation = epoch.current + 1;
+    await readInbox(0, '');
+    if (current(generation, null)) void readDetail(result.id);
+  }
+  useEffect(() => {
+    if (blocked || !staffChatService.getOpenCount) return;
+    const controller = new AbortController();
+    void staffChatService.getOpenCount(controller.signal).then(count => {
+      if (!controller.signal.aborted && sessionNow() === session) setOpenCount(count);
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [blocked, session, inbox, detail?.status]);
+
+  const detailId = detail?.id;
+  useEffect(() => {
+    if (!detailId || !staffChatService.getEvents) return;
+    const controller = new AbortController();
+    const generation = epoch.current;
+    void staffChatService.getEvents(detailId, { page: 0, size: 30, signal: controller.signal }).then(result => {
+      if (!controller.signal.aborted && current(generation, detailId)) setHistory(previous =>
+        previous?.id === detailId && previous.number > 0 ? { ...previous,
+          content: [...new Map([...result.content, ...previous.content].map(item => [item.id, item])).values()] }
+          : { ...result, id: detailId });
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [detailId, detail?.version]);
+
+  async function loadOlder(kind) {
+    const id = selected.current;
+    const source = kind === 'message' ? olderMessages || messages : history;
+    if (!source || source.last || olderLoading || !current(epoch.current, id)) return;
+    const generation = epoch.current, controller = new AbortController();
+    controllers.current.add(controller);
+    setOlderLoading(true);
+    try {
+      const fetchPage = kind === 'message' ? staffChatService.getMessages : staffChatService.getEvents;
+      const result = await fetchPage(id, { page: source.number + 1, size: 30, signal: controller.signal });
+      if (!current(generation, id)) return;
+      if (timeline.current) timelinePosition.current = { id, top: timeline.current.scrollTop, height: timeline.current.scrollHeight };
+      const earlier = kind === 'message' ? olderMessages?.content ?? [] : history?.content ?? [];
+      const page = { ...result, id, content: [...earlier, ...result.content] };
+      if (kind === 'message') setOlderMessages(page); else setHistory(page);
+    } catch (error) { showFailure(error, generation, id); }
+    finally { controllers.current.delete(controller); if (mounted.current) setOlderLoading(false); }
+  }
+
+  useLayoutEffect(() => {
+    const pane = timeline.current;
+    if (!pane || !detailId) return;
+    const anchor = timelinePosition.current;
+    if (anchor?.id === detailId) {
+      pane.scrollTop = anchor.top + pane.scrollHeight - anchor.height;
+      timelinePosition.current = null;
+    } else if (lastTimelineId.current !== detailId || nearBottom.current) {
+      pane.scrollTop = pane.scrollHeight;
+      nearBottom.current = true;
+    }
+    lastTimelineId.current = detailId;
+  }, [detailId, messages, recent, olderMessages, history]);
+
   // A child-only update (for example an old mutation's finally) may render before the
   // parent's observer runs. Never expose this subtree's state under another credential.
   if (sessionNow() !== session || !supportOperatorEligible(getAuthClaims()))
     return <p role="status">Phiên hỗ trợ đã thay đổi. Đang chờ đồng bộ đăng nhập.</p>;
   const valid = detail && validVersion(detail.version);
   const busy = pending || loading || !!unknown;
-  const shown = messages ? [...new Map([...(messages.number === 0 ? recent : []), ...messages.content].map(item => [item.id, item])).values()].slice(0, messages.size).reverse() : [];
+  const shown = [...new Map([...(olderMessages?.content ?? []), ...(messages?.content ?? []), ...recent]
+    .map(item => [item.id, item])).values()];
+  const timelineItems = [
+    ...shown.map(item => ({ kind: 'message', item, at: supportUtc(item.sentAt) })),
+    ...(history && history.id === detailId ? history.content : []).map(item => ({ kind: 'event', item, at: supportUtc(item.createdAt) })),
+  ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.item.id - b.item.id);
+  const openLabel = openCount ?? (filter === 'OPEN' ? inbox?.totalElements : null);
   const title = item => item.customer.fullName || item.customer.username || 'Khách hàng';
   const matching = (inbox?.content || []).filter(item => `${title(item)} ${item.customer.username} ${item.subject || ''} ${item.id}`.toLocaleLowerCase('vi').includes(search.toLocaleLowerCase('vi')));
   const canCreate = role(claims, 'ADMIN') || permission(claims, 'MANAGE_SUPPORT') || (role(claims, 'STAFF') && permission(claims, 'MANAGE_GENERAL_SUPPORT'));
-  return <div className="support-workspace flex flex-col gap-5">
-    <PageHeader title="Tin nhắn khách hàng" description="Mỗi cuộc trò chuyện, một trải nghiệm tốt hơn." />
+  return <div className="support-workspace support-admin-page flex flex-col gap-6">
+    <PageHeader title="Tin nhắn khách hàng" description="Theo dõi và hỗ trợ khách hàng qua hệ thống SportHub.">
+      <span className="admin-support-open"><span aria-hidden="true" />{openLabel ?? '—'} yêu cầu đang mở</span>
+    </PageHeader>
     {notice && <p role="alert" className="support-alert">{notice}</p>}
     {unknown && <div role="alert" className="support-alert">
       <p>Chưa xác nhận kết quả. Giữ bản nháp và đối soát trước khi gửi tiếp; không tự động gửi lại.</p>
@@ -259,74 +390,106 @@ function OperatorSupport({ session }) {
     {!blocked && <div className="support-admin-grid" inert={createOpen}>
       <aside className="support-inbox" aria-label="Hộp thư hỗ trợ">
         <div className="support-inbox-tools">
-          <label className="support-field">Tìm hội thoại<div className="support-search"><SupportIcon name="search" /><input aria-label="Tìm hội thoại trong trang" className={input} placeholder="Tìm khách hàng / chủ đề…" value={search} onChange={event => setSearch(event.target.value)} maxLength={100} /></div><span className="support-field-hint">Tìm trong trang hội thoại đang hiển thị.</span></label>
-          <button type="button" className={`${button} support-button-primary`} disabled={busy || !canCreate} onClick={() => setCreateOpen(true)}><SupportIcon name="plus" />Tạo cuộc hội thoại</button>
-          <label className="support-field">Trạng thái inbox<select aria-label="Trạng thái inbox" className={input} value={filter} disabled={pending || !!unknown} onChange={event => { setFilter(event.target.value); setDraft(''); setReason(''); void readInbox(0, event.target.value); }}>
-            <option value="">Tất cả trạng thái</option>{Object.entries(statusLabel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          <label className="support-field">Tìm hội thoại<div className="support-search"><SupportIcon name="search" /><input aria-label="Tìm hội thoại trong trang" className={input} placeholder="Tìm khách hàng / chủ đề..." value={search} onChange={event => setSearch(event.target.value)} maxLength={100} /></div></label>
+          {canCreate ? <button type="button" className={`${button} support-button-primary`} disabled={busy} onClick={() => setCreateOpen(true)}><SupportIcon name="plus" />Tạo cuộc hội thoại</button>
+            : <p className="text-xs text-muted-foreground">Chế độ chỉ xem: bạn không có quyền tạo hội thoại.</p>}
+          <label className="support-field">Lọc trạng thái<select aria-label="Trạng thái inbox" className={input} value={filter} disabled={pending || !!unknown} onChange={event => { setFilter(event.target.value); setDraft(''); setReason(''); void readInbox(0, event.target.value); }}>
+            <option value="">Tất cả trạng thái</option>{Object.entries(statusLabel).map(([value, label]) => <option key={value} value={value}>{value === 'OPEN' ? 'Đang xử lý' : label}</option>)}
           </select></label>
-          <button className={button} disabled={pending || !!unknown} onClick={() => void readInbox()}><SupportIcon name="refresh" />Làm mới inbox</button>
+
         </div>
         <div className="support-inbox-scroll" aria-busy={loading}>
           {loading && !detail && <p role="status" className="p-4 text-xs text-muted-foreground">Đang tải…</p>}
           {inbox && <>
             {inbox.empty ? <SupportEmpty title="Không có yêu cầu hỗ trợ.">Các hội thoại bạn được phép xem sẽ xuất hiện ở đây.</SupportEmpty> : matching.length === 0 && <SupportEmpty title="Không tìm thấy hội thoại">Thử từ khóa khác hoặc chuyển trang.</SupportEmpty>}
             {matching.map(item => <button key={item.id} type="button" data-conversation-id={item.id} aria-current={selected.current === item.id} disabled={pending || !!unknown} className="support-conversation-row" onClick={() => { setNotice(''); setDraft(''); setReason(''); void readDetail(item.id); }}>
-              <SupportAvatar person={item.customer} /><span className="support-row-copy"><span className="support-row-heading"><strong>{title(item)}</strong><SupportTime value={item.lastMessageAt ?? item.updatedAt} /></span><span className="support-row-subject">#{item.id} — {item.subject ?? 'Yêu cầu hỗ trợ'}</span>{previews[item.id] && <span className="support-row-subject">{previews[item.id]}</span>}<SupportStatus status={item.status} />{unread[item.id] > 0 && <span className="support-status" aria-label="Tin nhắn chưa đọc">{unread[item.id]} mới</span>}</span>
+              <SupportAvatar person={item.customer} /><span className="support-row-copy"><span className="support-row-heading"><strong>{title(item)}</strong><SupportTime value={supportUtc(item.lastMessageAt ?? item.updatedAt)} /></span><span className="support-row-subject">#{item.id} — {item.subject ?? 'Yêu cầu hỗ trợ'}</span>{previews[item.id] && <span className="support-row-subject">{previews[item.id]}</span>}<SupportStatus status={item.status} />{unread[item.id] > 0 && <span className="support-status" aria-label="Tin nhắn chưa đọc">{unread[item.id]} mới</span>}</span>
             </button>)}
           </>}
         </div>
-        {inbox && <div className="support-pagination">
-          <button className={button} disabled={busy || inbox.first} onClick={() => void readInbox(inbox.number - 1)}>Trang trước</button>
-          <span>{inbox.number + 1} / {Math.max(1, inbox.totalPages)} · {inbox.totalElements} yêu cầu</span>
-          <button className={button} disabled={busy || inbox.last} onClick={() => void readInbox(inbox.number + 1)}>Trang sau</button>
-        </div>}
+        {inbox && !inbox.last && <button type="button" className="admin-support-more" disabled={busy}
+          onClick={() => void readInbox(inbox.number + 1, filter, true)}>Tải thêm hội thoại</button>}
+        {!inbox && notice && <button type="button" className="admin-support-more" disabled={busy} onClick={() => void readInbox()}>Làm mới inbox</button>}
       </aside>
       <section className="support-chat-main" aria-label="Nội dung hội thoại">
         {pending && <p role="status" className="px-4 py-2 text-xs text-primary">Đang xử lý…</p>}
-        {!detail ? <SupportEmpty title={loading ? 'Đang tải hội thoại…' : 'Chọn một hội thoại để xử lý.'}>Trao đổi, giải đáp và đồng hành cùng khách hàng của SportHub.</SupportEmpty> : <>
-          <header className="support-chat-header"><div className="support-chat-person"><SupportAvatar person={detail.customer} /><div><h2>{title(detail)} <span className="text-xs font-normal text-muted-foreground">· #{detail.id}</span></h2><p>@{detail.customer.username} · {detail.subject ?? 'Yêu cầu hỗ trợ'}</p></div></div><SupportStatus status={detail.status} /></header>
-          <SupportMessageList conversationId={detail.id} page={messages?.number} revision={shown.map(item => item.id).join(',')}>
-            {messages && <>
-              <p className="support-message-meta">Trang tin nhắn {messages.number + 1} (trang 1 mới nhất)</p>
-              {shown.map(item => <SupportBubble message={item} own={item.sender.id === id} key={item.id} />)}
-              {messages.empty && shown.length === 0 && <SupportEmpty title="Chưa có tin nhắn.">Nội dung trao đổi sẽ hiển thị tại đây.</SupportEmpty>}
-              {messages.number > 0 && recent.length > 0 && <aside aria-label="Tin nhắn vừa gửi"><p className="support-message-meta">Tin vừa gửi (ngoài trang lịch sử)</p>{[...recent].reverse().map(item => <SupportBubble message={item} own={item.sender.id === id} key={item.id} />)}</aside>}
-              <div className="flex flex-wrap justify-center gap-2 py-3">
-                <button className={button} disabled={busy || messages.first} onClick={() => void readDetail(detail.id, messages.number - 1)}>Tin mới hơn</button>
-                <button className={button} disabled={busy || messages.last} onClick={() => void readDetail(detail.id, messages.number + 1)}>Tin cũ hơn</button>
-                <button className={button} disabled={busy} onClick={() => void readDetail(detail.id)}>Tải tin mới nhất</button>
-              </div>
-            </>}
-          </SupportMessageList>
+        {!detail ? <p className="admin-support-empty">{loading ? 'Đang tải hội thoại…' : 'Chọn một hội thoại để bắt đầu xử lý.'}</p> : <>
+          <header className="support-chat-header" data-active-conversation={detail.id}>
+            <div className="support-chat-person"><SupportAvatar person={detail.customer} /><div><h2>{title(detail)}</h2>
+              <p>@{detail.customer.username} · {detail.subject ?? 'Yêu cầu hỗ trợ'}</p></div></div>
+            <div className="admin-support-actions">
+              {caps.status && detail.status === 'OPEN' && <button className={button} disabled={busy || !valid} onClick={() => void mutate('status', undefined, 'RESOLVED')}>Đã xử lý</button>}
+              {caps.status && detail.status !== 'CLOSED' && <button className={`${button} text-destructive`} disabled={busy || !valid} onClick={() => void mutate('status', undefined, 'CLOSED')}>Đóng</button>}
+              {caps.manage && detail.status === 'CLOSED' && <button className={button} disabled={busy || !valid}
+                onClick={() => { setNextStatus('OPEN'); setActionOpen(true); }}>Mở lại</button>}
+              {caps.claim && <button className={button} disabled={busy || !valid || !id} onClick={() => void mutate('claim')}>
+                Nhận xử lý</button>}
+              {caps.manage && detail.assignedStaff && detail.status !== 'CLOSED' && <button className={button} disabled={busy || !valid}
+                onClick={() => setActionOpen(true)}>Chuyển giao</button>}
+            </div>
+          </header>
+          {(caps.claim || caps.status) && <details className="admin-support-options" open={actionOpen}
+            onToggle={event => setActionOpen(event.currentTarget.open)}>
+            <summary>Tùy chọn xử lý</summary>
+            <label className="support-field">Lý do<textarea aria-label="Lý do" className={input} placeholder="Lý do thay đổi, nếu cần…" maxLength={500} value={reason} disabled={pending} onChange={event => setReason(event.target.value)} /></label>
+            {caps.manage && detail.assignedStaff && detail.status !== 'CLOSED' && <div className="admin-support-actions">
+              <label className="support-field">Mã nhân viên nhận chuyển giao<input inputMode="numeric" className={input}
+                value={transferTarget} disabled={pending} onChange={event => setTransferTarget(event.target.value)} /></label>
+              <button type="button" className={button} disabled={busy || !valid || !reason.trim() || !actorId({ userId: transferTarget })}
+                onClick={() => void mutate('transfer')}>Xác nhận chuyển giao</button>
+            </div>}
+            {caps.status && <div className="admin-support-actions">
+              <label className="support-field">Trạng thái mới<select aria-label="Trạng thái mới" className={input} value={nextStatus} disabled={pending} onChange={event => setNextStatus(event.target.value)}>
+                {Object.entries(statusLabel).filter(([value]) => value === detail.status || (value === 'OPEN' ? caps.manage : detail.status !== 'CLOSED')).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select></label>
+              <button type="button" className={button} disabled={busy || !valid} onClick={() => void mutate('status')}>Cập nhật trạng thái</button>
+            </div>}
+          </details>}
+          <div ref={timeline} className="support-message-scroll" onScroll={event => {
+            const node = event.currentTarget;
+            nearBottom.current = node.scrollHeight - node.scrollTop - node.clientHeight < 80;
+          }}>
+            <div className="admin-support-history">
+              {(olderMessages || messages) && !(olderMessages || messages).last && <button type="button" disabled={olderLoading || busy} onClick={() => void loadOlder('message')}>Tin nhắn cũ hơn</button>}
+              {history && history.id === detailId && !history.last && <button type="button" disabled={olderLoading || busy} onClick={() => void loadOlder('event')}>Lịch sử xử lý cũ hơn</button>}
+            </div>
+            {timelineItems.map(({ kind, item, at }) => kind === 'event'
+              ? <div className="support-message-meta" key={`event-${item.id}`}><p>{item.note || item.newStatus && statusLabel[item.newStatus]}</p>
+                <span>{item.actorDisplayName && `${item.actorDisplayName} · `}<SupportTime value={at} date /></span></div>
+              : <article key={`message-${item.id}`} data-message-id={item.id} className={`support-message${item.sender.id !== detail.customer.id ? ' support-message-own' : ''}`}>
+                <div className="support-bubble"><p>{item.content}</p><SupportTime value={at} /></div>
+                <span className="support-message-sender">{supportName(item.sender)}{item.sender.roles?.length ? ` · ${item.sender.roles.join(', ')}` : ''}</span>
+              </article>)}
+            {messages && !timelineItems.length && <p className="support-message-meta">Chưa có tin nhắn.</p>}
+          </div>
           <div className="support-composer">
             {caps.reply ? <form onSubmit={event => void mutate('reply', event)}>
-              <SupportQuickReplies disabled={busy} onChoose={setDraft} />
-              <label className="support-field"><span>Nội dung trả lời <span className="support-field-hint">· Enter để gửi, Shift+Enter để xuống dòng</span></span><div className="support-composer-row"><textarea aria-label="Nội dung trả lời" className={input} placeholder="Nhập tin nhắn…" maxLength={10000} value={draft} disabled={pending} onChange={event => setDraft(event.target.value)} onKeyDown={event => {
+              <div className="support-quick-replies">
+                <button type="button" disabled={busy} onClick={() => setDraft('Mình đã kiểm tra và sẽ hỗ trợ bạn ngay nhé.')}>Mẫu trả lời nhanh</button>
+                <button type="button" disabled={busy} onClick={() => setDraft('Bạn vui lòng gửi thêm thông tin giúp mình nhé.')}>Xin thêm thông tin</button>
+              </div>
+              <label htmlFor="staff-support-reply" className="support-composer-label">Phản hồi công khai</label>
+              <p id="staff-support-reply-help" className="support-field-hint">Enter để gửi, Shift+Enter để xuống dòng.</p>
+              <div className="support-composer-row"><textarea id="staff-support-reply" aria-label="Nội dung trả lời" aria-describedby="staff-support-reply-help"
+                className={input} placeholder="Nhập tin nhắn..." rows={2} maxLength={10000} value={draft} disabled={pending} onChange={event => setDraft(event.target.value)} onKeyDown={event => {
                 if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); void mutate('reply'); }
-              }} /><button type="submit" className={`${button} support-button-primary support-send`} disabled={busy || !valid || !draft.trim()}><SupportIcon name="send" /><span className="sr-only">Gửi trả lời</span></button></div></label>
-            </form> : <p className="text-xs text-muted-foreground">{detail.status === 'CLOSED' ? 'Hội thoại đã đóng.' : 'Chỉ xem theo quyền hiện tại.'}</p>}
+              }} /><button type="submit" className={`${button} support-button-primary support-send`} disabled={busy || !valid || !draft.trim()}><SupportIcon name="send" /><span className="sr-only">Gửi trả lời</span></button></div>
+            </form> : <p className="admin-support-readonly">{detail.status === 'CLOSED' ? 'Hội thoại đã đóng. Chỉ người quản lý có thể mở lại kèm lý do.' : 'Bạn chưa được cấp quyền trả lời hội thoại này.'}</p>}
           </div>
         </>}
       </section>
       <aside className="support-info" aria-label="Thông tin khách hàng">
         {detail ? <>
           <div className="support-info-person"><SupportAvatar person={detail.customer} large /><h3>{title(detail)}</h3><p>@{detail.customer.username}</p><SupportStatus status={detail.status} /></div>
-          <dl><div><dt>Mã khách hàng</dt><dd>#{detail.customer.id}</dd></div><div><dt>Chủ đề</dt><dd>{detail.subject ?? 'Yêu cầu hỗ trợ'}</dd></div><div><dt>Người phụ trách</dt><dd>{detail.assignedStaff?.fullName || detail.assignedStaff?.username || 'Chưa phân công'}</dd></div><div><dt>Tạo lúc</dt><dd><SupportTime value={detail.createdAt} date /></dd></div><div><dt>Hoạt động gần nhất</dt><dd><SupportTime value={detail.lastMessageAt ?? detail.updatedAt} date /></dd></div></dl>
-          <div className="support-info-actions"><h4>Tác vụ hội thoại</h4>
-            {(caps.claim || caps.status) && <label className="support-field">Lý do<textarea aria-label="Lý do" className={input} placeholder="Lý do thay đổi, nếu cần…" maxLength={500} value={reason} disabled={pending} onChange={event => setReason(event.target.value)} /></label>}
-            {caps.claim && <button className={button} disabled={busy || !valid || !id} onClick={() => void mutate('claim')}>Nhận xử lý</button>}
-            {caps.claim && !id && <p>Không xác định được ID operator hợp lệ; không thể nhận xử lý.</p>}
-            {caps.status && <form onSubmit={event => void mutate('status', event)} className="space-y-2">
-              <label className="support-field">Trạng thái mới<select aria-label="Trạng thái mới" className={input} value={nextStatus} disabled={pending} onChange={event => setNextStatus(event.target.value)}>
-                {Object.entries(statusLabel).filter(([value]) => value === detail.status || (value === 'OPEN' ? caps.manage : detail.status !== 'CLOSED')).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select></label>
-              <button type="submit" className={button} disabled={busy || !valid}>Cập nhật trạng thái</button>
-            </form>}
+          <dl><div><dt>Mã khách hàng</dt><dd>#{detail.customer.id}</dd></div><div><dt>Chủ đề</dt><dd>{detail.subject ?? 'Yêu cầu hỗ trợ'}</dd></div><div><dt>Người phụ trách</dt><dd>{detail.assignedStaff?.fullName || detail.assignedStaff?.username || 'Chưa phân công'}</dd></div><div><dt>Tạo lúc</dt><dd><SupportTime value={supportUtc(detail.createdAt)} date /></dd></div><div><dt>Hoạt động gần nhất</dt><dd><SupportTime value={supportUtc(detail.lastMessageAt ?? detail.updatedAt)} date /></dd></div></dl>
+          <div className="support-info-actions"><h4>Tác vụ nhanh</h4>
+            <p><span>Khách hàng</span><strong>{title(detail)}</strong></p>
+            <p><span>Trạng thái</span><SupportStatus status={detail.status} /></p>
           </div>
-        </> : <SupportEmpty title="Thông tin khách hàng">Chọn hội thoại để xem chi tiết.</SupportEmpty>}
+        </> : <p className="text-center text-xs text-muted-foreground">Chưa chọn khách hàng.</p>}
       </aside>
     </div>}
-    {!blocked && createOpen && <CreateOperatorConversation session={session} onClose={() => setCreateOpen(false)} onCreated={result => { setCreateOpen(false); setNotice('Đã tạo và gửi tin nhắn.'); void readDetail(result.id); }} onReconcile={() => readInbox(0)} onDenied={error => { invalidate(); clear(); setDraft(''); setReason(''); setUnknown(null); blockedRef.current = true; setBlocked(true); setCreateOpen(false); setNotice(errorText(error)); }} />}
+    {!blocked && createOpen && <CreateOperatorConversation session={session} onClose={() => setCreateOpen(false)} onCreated={showCreated} onReconcile={() => readInbox(0)} onDenied={error => { invalidate(); clear(); setDraft(''); setReason(''); setUnknown(null); blockedRef.current = true; setBlocked(true); setCreateOpen(false); setNotice(errorText(error)); }} />}
   </div>;
 }
 
@@ -408,8 +571,8 @@ function CreateOperatorConversation({ session, onClose, onCreated, onDenied, onR
     } finally { if (!completed) lock.current = false; if (live() && !completed) setPending(false); }
   }
   if (sessionNow() !== session || !supportOperatorEligible(getAuthClaims())) return null;
-  return <div className="support-modal-overlay"><div ref={panel} role="dialog" aria-modal="true" aria-labelledby="support-create-title" aria-describedby="support-create-description" className="support-modal">
-    <div className="support-modal-heading"><div><h2 id="support-create-title">Tạo cuộc hội thoại mới</h2><p id="support-create-description">Gửi lời hỗ trợ đầu tiên đến khách hàng.</p></div><button className={button} aria-label="Đóng tạo hội thoại" disabled={pending || uncertain} onClick={onClose}><SupportIcon name="close" /></button></div>
+  return <div className="support-modal-overlay admin-support-modal-overlay"><div ref={panel} role="dialog" aria-modal="true" aria-labelledby="support-create-title" aria-describedby="support-create-description" className="support-modal">
+    <div className="support-modal-heading"><div><h2 id="support-create-title">Tạo cuộc hội thoại mới</h2><p id="support-create-description" className="sr-only">Chọn khách hàng và nhập nội dung tin nhắn đầu tiên.</p></div><button className={button} aria-label="Đóng tạo hội thoại" disabled={pending || uncertain} onClick={onClose}><SupportIcon name="close" /></button></div>
     {notice && <p role="alert" className="support-alert mb-4">{notice}</p>}
     {uncertain && <div role="alert" className="support-alert mb-4"><p>Chưa xác nhận kết quả tạo. Không gửi lại; kiểm tra inbox trước khi đóng.</p><button type="button" className={button} disabled={pending || loading} onClick={async () => { if (!live()) return; setLoading(true); try { const ok = await onReconcile(); if (live() && ok !== false) setChecked(true); } finally { if (live()) setLoading(false); } }}>Kiểm tra inbox</button>{checked && <button type="button" className={button} onClick={onClose}>Tôi đã kiểm tra, đóng yêu cầu</button>}</div>}
     <form onSubmit={submit}>

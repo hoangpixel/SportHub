@@ -7,10 +7,10 @@ const venues = [{ id: 7, name: 'Cơ sở được phép' }];
 const response = { from: '2026-11-23', to: '2026-11-23', allVenues: true, venues, items: [] };
 const failed = (status, data = '') => ({ response: { status, data } });
 
-async function bookingsPage(listAdminBookings, state = null) {
+async function bookingsPage(listAdminBookings, { search = '', state = null } = {}) {
   const { default: Page } = loadComponent('admin/pages/bookings.jsx', {
     'lucide-react': icons,
-    'react-router-dom': { useLocation: () => ({ state }) },
+    'react-router-dom': { useLocation: () => ({ search, state }) },
     '@/services/adminBookingsService': { listAdminBookings },
     '@/services/court-contract.mjs': { venueDate },
     '@/admin/components/bookings/create-customer-booking': { CreateCustomerBooking: () => null },
@@ -22,13 +22,23 @@ async function bookingsPage(listAdminBookings, state = null) {
     '@/components/ui/button': { Button: props => element('button', props) },
     '@/components/ui/input': { Input: props => element('input', { ...props, onInput: props.onChange }) },
     '@/admin/components/bookings/bookings-table': {
-      BookingsTable: ({ initialBookingId }) => element('table', { 'data-open-booking': initialBookingId }, element('tbody')),
+      BookingsTable: ({ initialBookingId }) => element('table', { 'data-booking-id': initialBookingId ?? '' }, element('tbody')),
       formatBookingDate: value => value,
       formatBookingMoney: value => String(value),
     },
   });
   return render(Page);
 }
+
+test('dashboard link scopes the date and venue before selecting a booking', async () => {
+  const requests = [];
+  const view = await bookingsPage(async filters => { requests.push(filters); return response; },
+    { search: '?bookingId=32&venueId=7&date=2026-11-23' });
+  try {
+    assert.deepEqual(requests, [{ from: '2026-11-23', to: '2026-11-23', today: false, venueId: '7' }]);
+    assert.equal(view.container.querySelector('table').dataset.bookingId, '32');
+  } finally { await view.cleanup(); }
+});
 
 test('initial load omits venueId, keeps filters while pending and displays zero only after success', async () => {
   let resolve;
@@ -55,12 +65,14 @@ test('initial load omits venueId, keeps filters while pending and displays zero 
 
 test('arrival from the schedule loads the created booking play date', async () => {
   const calls = [];
-  const view = await bookingsPage(async filters => { calls.push(filters); return response; }, { createdBooking: { id: 99, date: '2099-12-31' } });
+  const view = await bookingsPage(async filters => { calls.push(filters); return response; }, {
+    state: { createdBooking: { id: 99, date: '2099-12-31' } },
+  });
   try {
     await view.flush();
     assert.deepEqual(calls[0], { from: '2099-12-31', to: '2099-12-31', today: false });
     assert.match(view.container.querySelector('[data-applied-filters]').textContent, /2099-12-31/);
-    assert.equal(view.container.querySelector('table').dataset.openBooking, '99');
+    assert.equal(view.container.querySelector('table').dataset.bookingId, '99');
   } finally { await view.cleanup(); }
 });
 

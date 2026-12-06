@@ -248,7 +248,15 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
         var options = await ReadOptionsAsync(tournamentId);
         await using var mark = CreateCommand("UPDATE tournaments SET format_options=@options WHERE id=@id", ("@options", System.Text.Json.JsonSerializer.Serialize(options)), ("@id", tournamentId));
         await mark.ExecuteNonQueryAsync();
-        var plan = TournamentEngine.Create(teams.Select((id, index) => new Team(id, index)), options);
+        await InsertTournamentPlanAsync(tournamentId, TournamentEngine.Create(teams.Select((id, index) => new Team(id, index)), options));
+        await transaction.CommitAsync();
+        return true;
+    }
+
+    internal async Task InsertTournamentPlanAsync(int tournamentId, TournamentPlan plan)
+    {
+        if (context.Database.CurrentTransaction is null)
+            throw new InvalidOperationException("Persisting a tournament plan requires a transaction.");
         foreach (var team in plan.Groups.SelectMany(group => group.Teams))
         {
             await using var lot = CreateCommand("UPDATE tournament_teams SET draw_lot=@lot WHERE id=@id",
@@ -263,8 +271,6 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
                 await InsertMatchAsync(tournamentId, round, match.Id, match.HomeTeamId, match.AwayTeamId);
         }
         await InsertBracketAsync(tournamentId, number, plan.Bracket);
-        await transaction.CommitAsync();
-        return true;
     }
 
     private async Task<TournamentOptions> ReadOptionsAsync(int id)

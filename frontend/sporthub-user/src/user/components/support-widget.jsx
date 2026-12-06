@@ -38,7 +38,8 @@ export function SupportWidget({ open, onClose, inert = false }) {
 
 function SupportSessionWidget({ session, open, onClose, inert }) {
   const [unread, setUnread] = useState({}), [previews, setPreviews] = useState({});
-  const realtime = useRef(null), realtimeDirty = useRef(false);
+  const realtime = useRef(null), realtimeDirty = useRef(false), refreshing = useRef(false);
+  const [refreshRevision, setRefreshRevision] = useState(0);
   const notificationsDenied = useRef(false);
   const [list, setList] = useState(null);
   const [conversation, setConversation] = useState(null);
@@ -110,7 +111,7 @@ function SupportSessionWidget({ session, open, onClose, inert }) {
     } catch (error) { failure(error, generation, identity, null); }
     finally { controllers.current.delete(controller); if (current(generation, identity, null)) setLoading(false); }
   }
-  async function readConversation(id, page = 0) {
+  async function readConversation(id) {
     invalidate(); selected.current = id;
     setMode('detail'); setHistoryOpen(false); setConversation(null); setMessages(null); setRecentReplies([]); setLoading(true);
     const generation = epoch.current, identity = live.current.session;
@@ -119,7 +120,7 @@ function SupportSessionWidget({ session, open, onClose, inert }) {
       if (!current(generation, identity, id)) return;
       const detail = await customerChatService.getConversation(id, { signal: controller.signal });
       if (!current(generation, identity, id)) return;
-      const data = await customerChatService.getMessages(id, { page, size: 30, signal: controller.signal });
+      const data = await customerChatService.getMessages(id, { page: 0, size: 30, signal: controller.signal });
       if (current(generation, identity, id)) {
         setConversation(detail); setMessages(data); setDenied(false); return true;
       }
@@ -182,9 +183,7 @@ function SupportSessionWidget({ session, open, onClose, inert }) {
         await readConversation(result.id);
       } else {
         setConversation(result.conversation); setDraft('');
-        // Keep the exact page DTO/metadata. Confirmed replies are a separate bounded overlay,
-        // deduplicated by server ID; no fabricated totals or Version. On historical pages,
-        // show them separately rather than mixing different pages or discarding the envelope.
+        // Merge confirmed replies by server ID until the latest REST page is refreshed.
         setRecentReplies(previous => [result.message, ...previous.filter(item => item.id !== result.message.id)].slice(0, 30));
       }
     } catch (error) {
@@ -211,39 +210,71 @@ function SupportSessionWidget({ session, open, onClose, inert }) {
 
   realtime.current = async event => {
     if (!mounted.current || sessionNow() !== session || blockedSession.current === session || notificationsDenied.current) return;
-    if (event.type === 'message' && (!open || event.conversationId !== selected.current))
-      setUnread(value => ({ ...value, [event.conversationId]: (value[event.conversationId] || 0) + 1 }));
-    if (!open || mutation.current || uncertainRef.current || loading) { realtimeDirty.current = true; return; }
-    realtimeDirty.current = false;
+    const events = event.type === 'batch' ? event.events : [event];
     const activeId = selected.current;
-    if (activeId && (event.type === 'resync' || event.conversationId === activeId))
-      await readConversation(activeId, messages?.number ?? 0);
-    if (!mounted.current || notificationsDenied.current || sessionNow() !== session || mutation.current || uncertainRef.current) return;
-    const generation = epoch.current, controller = new AbortController(); controllers.current.add(controller);
+    const latestByConversation = new Map();
+    const increments = {};
+    for (const item of events) {
+      if (item.type !== 'message') continue;
+      latestByConversation.set(item.conversationId, item);
+      if (!open || item.conversationId !== activeId)
+        increments[item.conversationId] = (increments[item.conversationId] || 0) + 1;
+    }
+    if (Object.keys(increments).length) setUnread(previous => {
+      const next = { ...previous };
+      for (const id of Object.keys(increments)) next[id] = (next[id] || 0) + increments[id];
+      return next;
+    });
+    if (!open || mutation.current || uncertainRef.current || loading || refreshing.current) {
+      realtimeDirty.current = true;
+      return;
+    }
+    realtimeDirty.current = false;
+    refreshing.current = true;
+    let generation = epoch.current;
+    const controller = new AbortController();
     try {
+      if (activeId && events.some(item => item.type === 'resync' || item.conversationId === activeId)) {
+        const refresh = readConversation(activeId);
+        generation = epoch.current;
+        await refresh;
+      }
+      if (!current(generation, session, activeId) || mutation.current || uncertainRef.current) return;
+      controllers.current.add(controller);
       const result = await customerChatService.getMyConversations({ page: list?.number ?? 0, size: 10, signal: controller.signal });
-      if (current(generation, session, activeId) && !mutation.current && !uncertainRef.current) setList(result);
-      if (event.type === 'message' && current(generation, session, activeId) && !mutation.current && !uncertainRef.current) {
-        const latest = await customerChatService.getMessages(event.conversationId, { page: 0, size: 1, signal: controller.signal });
-        if (current(generation, session, activeId) && !mutation.current && !uncertainRef.current)
-          setPreviews(value => ({ ...value, [event.conversationId]: latest.content[0]?.content || '' }));
+      if (!current(generation, session, activeId) || mutation.current || uncertainRef.current) return;
+      setList(result);
+      const visibleIds = new Set(result.content.map(item => item.id));
+      for (const id of latestByConversation.keys()) {
+        if (!visibleIds.has(id) || !current(generation, session, activeId) || mutation.current || uncertainRef.current) continue;
+        try {
+          const latest = await customerChatService.getMessages(id, { page: 0, size: 1, signal: controller.signal });
+          if (current(generation, session, activeId) && !(mutation.current || uncertainRef.current))
+            setPreviews(previous => ({ ...previous, [id]: latest.content[0]?.content || '' }));
+        } catch {
+          if (current(generation, session, activeId)) setPreviews(previous => ({ ...previous, [id]: '' }));
+        }
       }
     } catch (error) { failure(error, generation, session, activeId); }
-    finally { controllers.current.delete(controller); }
+    finally {
+      controllers.current.delete(controller);
+      refreshing.current = false;
+      if (mounted.current && realtimeDirty.current) setRefreshRevision(value => value + 1);
+    }
   };
   useEffect(() => subscribeSupportRealtime(session, event => void realtime.current?.(event)), [session]);
   useEffect(() => {
     if (open && conversation?.id) setUnread(value => { if (!value[conversation.id]) return value; const next = { ...value }; delete next[conversation.id]; return next; });
   }, [open, conversation?.id]);
   useEffect(() => {
-    if (open && !pending && !uncertain && !loading && realtimeDirty.current) void realtime.current?.({ type: 'resync' });
-  }, [open, pending, uncertain, loading]);
+    if (open && !pending && !uncertain && !loading && !refreshing.current && realtimeDirty.current) void realtime.current?.({ type: 'resync' });
+  }, [open, pending, uncertain, loading, refreshRevision]);
 
   if (!open) return session && sessionNow() === session && blockedSession.current !== session && Object.values(unread).some(Boolean)
     ? <span className="support-unread-floating" role="status" aria-label="Tin nhắn hỗ trợ chưa đọc">{Object.values(unread).reduce((sum, value) => sum + value, 0)}</span> : null;
   const authenticated = session && session === sessionNow() && blockedSession.current !== session;
   const visibleMessages = messages ? [...new Map([
-    ...(messages.number === 0 ? recentReplies : []), ...messages.content,
+    ...recentReplies, ...messages.content,
   ].map(item => [item.id, item])).values()].slice(0, messages.size).reverse() : [];
   const historyItems = (list?.content || []).filter(item => `${item.id} ${item.subject || ''} ${statusLabel[item.status]}`.toLocaleLowerCase('vi').includes(historySearch.toLocaleLowerCase('vi')));
   const creatingSubject = heading.trim() ? `${subject} — ${heading}` : subject;
@@ -278,14 +309,8 @@ function SupportSessionWidget({ session, open, onClose, inert }) {
           <SupportMessageList conversationId={conversation.id} page={messages?.number} revision={visibleMessages.map(item => item.id).join(',')}>
             <h3 className="sr-only">#{conversation.id} — {conversation.subject ?? 'Không có chủ đề'}</h3>
             {messages && <>
-              <p className="support-message-meta">Trang tin nhắn {messages.number + 1} (trang 1 là mới nhất)</p>
               {visibleMessages.map(item => <SupportBubble key={item.id} message={item} own={item.sender.id === conversation.customer.id} />)}
               {messages.empty && visibleMessages.length === 0 && <SupportEmpty title="Chưa có tin nhắn.">Mọi trao đổi về yêu cầu này sẽ hiển thị ở đây.</SupportEmpty>}
-              {recentReplies.length > 0 && <>
-                {messages.number > 0 && <aside aria-label="Tin nhắn vừa gửi"><p className="support-message-meta">Tin nhắn vừa gửi (ngoài trang lịch sử đang xem)</p>{[...recentReplies].reverse().map(item => <SupportBubble key={item.id} message={item} own={item.sender.id === conversation.customer.id} />)}</aside>}
-                <button className={button} disabled={pending || loading} onClick={() => void readConversation(conversation.id)}>Tải trang tin mới nhất</button>
-              </>}
-              <div className="flex flex-wrap justify-center gap-2 py-3"><button className={button} disabled={pending || loading || messages.first} onClick={() => void readConversation(conversation.id, messages.number - 1)}>Tin mới hơn</button><button className={button} disabled={pending || loading || messages.last} onClick={() => void readConversation(conversation.id, messages.number + 1)}>Tin cũ hơn</button></div>
             </>}
           </SupportMessageList>
           {conversation.status === 'CLOSED' ? <p className="support-composer text-xs text-muted-foreground">Yêu cầu này đã đóng. Bạn có thể tạo yêu cầu mới.</p> : <form onSubmit={submit} className="support-composer">

@@ -6,6 +6,7 @@ import mapboxgl from 'mapbox-gl';
 import { MapboxMap, MapboxMarker, MapboxUserMarker, useMapbox, fitMap, lngLat } from '@/components/shared/mapbox-map';
 import { VenueRating } from '@/components/shared/venue-rating';
 import { groupVenueMarkers } from '@/services/public-venue-map.mjs';
+import { distanceInKm } from '@/services/venue-map.mjs';
 const animateMap = () => !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function clusterPadding(map) {
@@ -60,8 +61,19 @@ function MapContents({ markers, venues, focused, fitRequest, onClusterZoom, user
     if (marker) map.flyTo({ center: lngLat(marker.position), zoom: Math.max(map.getZoom(), 16), duration: animateMap() ? 600 : 0 });
   }, [map, markers, focused]);
   useEffect(() => {
-    if (userPosition) map.flyTo({ center: lngLat(userPosition), zoom: Math.max(map.getZoom(), 13), duration: animateMap() ? 600 : 0 });
-  }, [map, userPosition]);
+    if (!userPosition) return;
+    let nearest = null;
+    let shortest = Infinity;
+    for (const marker of markers) {
+      const distance = distanceInKm(userPosition, marker.position);
+      if (distance != null && distance < shortest) {
+        nearest = marker;
+        shortest = distance;
+      }
+    }
+    const user = { position: userPosition };
+    fitMap(map, nearest ? [user, nearest] : [user]);
+  }, [map, markers, userPosition]);
   const groups = useMemo(() => {
     // Keep a result selected from search accessible even if venues share coordinates.
     const selected = markers.find(item => item.id === focused?.id);

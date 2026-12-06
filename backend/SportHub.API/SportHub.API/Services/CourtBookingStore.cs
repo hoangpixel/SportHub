@@ -56,7 +56,9 @@ public class CourtBookingStore(AppDbContext context, PendingBookingPolicy? pendi
         { CreatedByUserId = booking.CreatedByUserId,
           RequestVoucherCode = booking.RequestTotalAmount.HasValue ? booking.RequestVoucherCode : booking.VoucherCode,
           RequestTotalAmount = booking.RequestTotalAmount ?? booking.TotalAmount,
-          BookingType = booking.BookingType, OpenPlayTitle = booking.OpenPlayTitle, OpenPlayLevel = booking.OpenPlayLevel,
+          // Publishing an existing booking does not change the fingerprint of its original checkout.
+          BookingType = booking.OpenPlayExistingGroupSize.HasValue ? "PRIVATE" : booking.BookingType,
+          OpenPlayTitle = booking.OpenPlayTitle, OpenPlayLevel = booking.OpenPlayLevel,
           MinPlayers = booking.MinPlayers, MaxPlayers = booking.MaxPlayers, JoinDeadline = booking.JoinDeadline,
           InitialPlayers = booking.Participants.Count(participant => participant.Status == "JOINED"),
           OpenPlayGuests = booking.Participants.Where(participant => participant.UserId == null && participant.GuestName != null

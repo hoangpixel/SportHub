@@ -39,14 +39,75 @@ public sealed class OpenPlayController(OpenPlayService openPlay, PrivateBookingW
         }
     }
 
+    [Authorize]
+    [HttpGet("my-bookings")]
+    public async Task<IActionResult> MyBookings([FromQuery] int[] bookingIds, CancellationToken token)
+    {
+        var actor = VenueAccess.UserId(User);
+        if (!actor.HasValue) return Forbid();
+        try { return Ok(await openPlay.MyBookingsAsync(actor.Value, bookingIds, token)); }
+        catch (BookingRequestException failure) { return StatusCode(failure.StatusCode, new { message = failure.Message }); }
+    }
+
+    [Authorize(Policy = Permissions.CreateBooking)]
+    [HttpPost("publish")]
+    public async Task<IActionResult> Publish([FromBody] PublishOpenPlayRequest request, CancellationToken token)
+    {
+        var actor = VenueAccess.UserId(User);
+        if (!actor.HasValue) return Forbid();
+        try { return StatusCode(201, await openPlay.PublishAsync(actor.Value, request, token)); }
+        catch (BookingRequestException failure) { return StatusCode(failure.StatusCode, new { message = failure.Message }); }
+    }
+
+    [Authorize]
+    [HttpPut("{bookingId:int}")]
+    public async Task<IActionResult> Update(int bookingId, [FromBody] UpdateOpenPlayRequest request, CancellationToken token)
+    {
+        var actor = VenueAccess.UserId(User);
+        if (!actor.HasValue) return Forbid();
+        try { return Ok(await openPlay.UpdateAsync(bookingId, actor.Value, request, token)); }
+        catch (BookingRequestException failure) { return StatusCode(failure.StatusCode, new { message = failure.Message }); }
+    }
+
+    [Authorize(Policy = Permissions.ManageOpenPlayParticipants)]
+    [HttpGet("manage")]
+    public async Task<IActionResult> Manage([FromQuery] ManagedOpenPlayQuery query, CancellationToken token)
+    {
+        try { return Ok(await openPlay.ListManagedAsync(User, query, token)); }
+        catch (BookingRequestException failure) { return StatusCode(failure.StatusCode, new { message = failure.Message }); }
+    }
+
+    [Authorize(Policy = Permissions.ManageOpenPlayParticipants)]
+    [HttpGet("manage/courts")]
+    public async Task<IActionResult> ManageCourts(CancellationToken token) =>
+        Ok(await openPlay.GetManagedCourtsAsync(User, token));
+
+    [Authorize(Policy = Permissions.ManageOpenPlayParticipants)]
+    [HttpGet("manage/{bookingId:int}")]
+    public async Task<IActionResult> ManageDetail(int bookingId, CancellationToken token)
+    {
+        try { return Ok(await openPlay.GetManagedAsync(bookingId, User, token)); }
+        catch (BookingRequestException failure) { return StatusCode(failure.StatusCode, new { message = failure.Message }); }
+    }
+
+    [Authorize(Policy = Permissions.ManageOpenPlayParticipants)]
+    [HttpPost("{bookingId:int}/close")]
+    public async Task<IActionResult> Close(int bookingId, [FromBody] OpenPlayReasonRequest request, CancellationToken token)
+    {
+        try { await openPlay.CloseAsync(bookingId, User, request.Reason, token); return NoContent(); }
+        catch (BookingRequestException failure) { return StatusCode(failure.StatusCode, new { message = failure.Message }); }
+    }
+
     [Authorize(Policy = Permissions.CreateBooking)]
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateOpenPlayRequest request, CancellationToken cancellationToken)
     {
         var userId = VenueAccess.UserId(User);
         if (!userId.HasValue) return Forbid();
+        if (request.Guests is { Count: > 0 } || request.InitialPlayers is > 1)
+            return BadRequest(new { message = "Chỉ người có quyền quản lý Open Play được thêm khách vãng lai." });
         var options = new OpenPlayBookingOptions(request.Title, request.Level, request.MinPlayers, request.MaxPlayers,
-            request.JoinDeadline, request.InitialPlayers ?? Math.Max(1, (request.Guests?.Count ?? 0) + 1), request.Guests);
+            request.JoinDeadline, request.InitialPlayers ?? 1);
         try
         {
             var result = await writer.CreateAsync(userId.Value, request, openPlay: options);
@@ -67,6 +128,8 @@ public sealed class OpenPlayController(OpenPlayService openPlay, PrivateBookingW
     {
         var userId = VenueAccess.UserId(User);
         if (!userId.HasValue) return Forbid();
+        if (request.Quantity != 1)
+            return BadRequest(new { message = "Mỗi tài khoản chỉ đăng ký một chỗ." });
         try
         {
             await openPlay.JoinAsync(bookingId, userId.Value, request.Quantity, cancellationToken);
@@ -109,7 +172,7 @@ public sealed class OpenPlayController(OpenPlayService openPlay, PrivateBookingW
         }
     }
 
-    [Authorize]
+    [Authorize(Policy = Permissions.ManageOpenPlayParticipants)]
     [HttpPost("{bookingId:int}/participants/guests")]
     public async Task<IActionResult> AddGuest(int bookingId, [FromBody] AddOpenPlayGuestRequest request, CancellationToken cancellationToken)
     {
@@ -126,7 +189,7 @@ public sealed class OpenPlayController(OpenPlayService openPlay, PrivateBookingW
         }
     }
 
-    [Authorize]
+    [Authorize(Policy = Permissions.ManageOpenPlayParticipants)]
     [HttpPost("{bookingId:int}/participants/users")]
     public async Task<IActionResult> AddRegisteredUser(int bookingId, [FromBody] AddOpenPlayUserRequest request, CancellationToken cancellationToken)
     {
@@ -145,11 +208,11 @@ public sealed class OpenPlayController(OpenPlayService openPlay, PrivateBookingW
 
     [Authorize]
     [HttpDelete("{bookingId:int}/participants/{participantId:int}")]
-    public async Task<IActionResult> RemoveParticipant(int bookingId, int participantId, CancellationToken cancellationToken)
+    public async Task<IActionResult> RemoveParticipant(int bookingId, int participantId, CancellationToken cancellationToken, [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] OpenPlayReasonRequest? request = null)
     {
         try
         {
-            await openPlay.RemoveParticipantAsync(bookingId, participantId, User, cancellationToken);
+            await openPlay.RemoveParticipantAsync(bookingId, participantId, User, cancellationToken, request?.Reason);
             return NoContent();
         }
         catch (BookingRequestException exception)

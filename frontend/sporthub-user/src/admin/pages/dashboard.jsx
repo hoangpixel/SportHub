@@ -1,178 +1,294 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, BarChart3, CalendarDays, Goal, MessageSquare, Play, Trophy } from 'lucide-react';
+import { ArrowRight, BarChart3, CalendarDays, CheckCircle2, Clock, CreditCard, Flame, Goal, MapPin, MessageSquare, Play, Trophy, XCircle } from 'lucide-react';
 import { VenueLocationsMap } from '@/components/shared/venue-map';
 import { RemoteState, useRemote } from '@/components/shared/venue-api';
+import UserAvatar from '@/components/ui/user-avatar';
 import { getOwnerVenues, getAssignedVenues, timeText } from '@/services/venueService';
 import { hasPermission, hasRole } from '@/services/authz';
 import { listAdminBookings } from '@/services/adminBookingsService';
-import { tournamentService } from '@/services/tournamentService';
+import { getDashboardCompetition } from '@/services/dashboardService';
 import { tournamentStates } from '@/services/tournament-workflow';
 import { venueDate } from '@/services/court-contract.mjs';
-import teamService from '@/services/teamService';
 import staffChatService from '@/services/support-chat/staffChatService';
+import { subscribeSupportRealtime } from '@/services/support-chat/support-realtime';
 import { AnalyticsView } from '@/admin/components/dashboard/analytics-view';
 import { cn } from '@/services/utils';
 
-const bookingStates = { CONFIRMED: 'Đã xác nhận', PENDING: 'Chờ thanh toán', COMPLETED: 'Hoàn tất',
-  CANCELLED: 'Đã hủy', EXPIRED: 'Hết hạn', REJECTED: 'Từ chối', UNVERIFIED: 'Chưa xác minh thanh toán' };
+const statusDetails = {
+  PENDING: ['Chờ thanh toán', Clock, 'pending'],
+  CONFIRMED: ['Đã xác nhận', CheckCircle2, 'confirmed'],
+  PAID: ['Đã thanh toán', CreditCard, 'paid'],
+  COMPLETED: ['Hoàn tất', CheckCircle2, 'completed'],
+  CANCELLED: ['Đã hủy', XCircle, 'cancelled'],
+  EXPIRED: ['Hết hiệu lực', Clock, 'expired'],
+  REJECTED: ['Từ chối', XCircle, 'cancelled'],
+  UNVERIFIED: ['Chưa xác minh thanh toán', Clock, 'pending'],
+};
+const confirmedStates = new Set(['CONFIRMED', 'PAID', 'COMPLETED']);
+const filters = [['all', 'Tất cả'], ['confirmed', 'Đã xác nhận'], ['pending', 'Chờ thanh toán']];
+const localTime = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' });
+const localDateTime = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'short' });
+const displayDate = value => value ? value.slice(0, 10).split('-').reverse().join('/') : '—';
+function timestamp(value, offset) {
+  if (!value) return null;
+  const date = new Date(/(?:Z|[+-]\d\d:\d\d)$/i.test(value) ? value : value + offset);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+const matchTime = match => {
+  const date = timestamp(match.actualStartAt, 'Z') ?? timestamp(match.scheduledStartAt, '+07:00');
+  return date ? localTime.format(date) : '—';
+};
+const venueLink = venue => '/admin/venues/' + venue.id;
+const matchLink = match => '/admin/matches?tournamentId=' + match.tournamentId;
+const venueAddress = venue => [venue.address, venue.ward, venue.district, venue.city].filter(Boolean).join(', ');
+const venueHours = venue => venue.openTime && venue.closeTime ? `${timeText(venue.openTime)} – ${timeText(venue.closeTime)}` : null;
+
+function requireList(value, message) {
+  if (!Array.isArray(value)) throw new Error(message);
+  return value;
+}
+
+function VenueImage({ venue, className, compact = false }) {
+  const [failed, setFailed] = useState(null);
+  return venue.imageUrl && venue.imageUrl !== failed
+    ? <img className={cn('h-full w-full object-cover', className)} src={venue.imageUrl} alt={venue.name}
+        loading="lazy" onError={() => setFailed(venue.imageUrl)} />
+    : <span className={cn('grid h-full w-full place-content-center bg-accent px-2 text-center text-xs font-medium text-[var(--primary-text)]', className)}>
+        {compact ? venue.name : <Goal className="size-8" aria-hidden="true" />}
+      </span>;
+}
+
+function HeroVenueCard({ venue }) {
+  const hours = venueHours(venue);
+  return <Link to={venueLink(venue)} className="overview-hero-card group">
+    <div className="relative h-29 overflow-hidden rounded-lg sm:h-31">
+      <VenueImage venue={venue} />
+      <span className="absolute top-2 left-2 rounded-full bg-card px-2.5 py-1 text-xs font-semibold text-success">Hoạt động</span>
+    </div>
+    <div className="space-y-2 p-1">
+      <h2 className="break-words text-base font-semibold">{venue.name}</h2>
+      <p className="flex items-start gap-1.5 text-xs text-muted-foreground"><MapPin className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+        <span className="min-w-0 break-words">{venueAddress(venue) || 'Chưa cập nhật địa chỉ'}</span></p>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        {hours && <span className="flex items-center gap-1 text-muted-foreground"><Clock className="size-3" aria-hidden="true" />{hours}</span>}
+        <span className="ml-auto font-semibold text-[var(--primary-text)] group-hover:underline">Xem chi tiết</span>
+      </div>
+    </div>
+  </Link>;
+}
+
+function LiveMatchCard({ match }) {
+  const teams = [[match.team1Name, match.team1LogoUrl, match.team1Score], [match.team2Name, match.team2LogoUrl, match.team2Score]];
+  return <Link to={matchLink(match)} className="overview-hero-card justify-center gap-3 p-3">
+    <div className="flex flex-wrap items-center gap-2 text-xs"><strong className="overview-live-badge">LIVE</strong>
+      <time className="font-mono">{matchTime(match)}</time><span className="break-words text-muted-foreground">{match.tournamentName}</span></div>
+    {teams.map(([name, logo, score], index) => <div key={index} className="flex min-w-0 items-center gap-2 text-sm">
+      <UserAvatar src={logo} name={name || 'Đội'} className="size-8 shrink-0 rounded-full object-contain text-xs" />
+      <span className="min-w-0 flex-1 break-words font-medium">{name || 'Chờ xác định đội'}</span>
+      <strong className="font-mono">{score ?? '—'}</strong>
+    </div>)}
+  </Link>;
+}
+
+function BookingRow({ booking }) {
+  const slots = booking.slots ?? [];
+  const first = slots[0];
+  const names = key => [...new Set(slots.map(slot => slot[key]).filter(Boolean))].join(', ');
+  const times = [...new Set(slots.filter(slot => slot.startsAt && slot.endsAt).map(slot => {
+    const start = timestamp(slot.startsAt, '+07:00');
+    const end = timestamp(slot.endsAt, '+07:00');
+    return start && end ? localTime.format(start) + '–' + localTime.format(end) : null;
+  }).filter(Boolean))].join(', ');
+  const [label, Icon, tone] = statusDetails[booking.status] ?? [booking.status ?? 'Chưa xác định', Clock, 'expired'];
+  const params = new URLSearchParams({ bookingId: String(booking.id) });
+  if (booking.date) params.set('date', booking.date);
+  if (first?.venueId) params.set('venueId', String(first.venueId));
+  return <li><Link to={'/admin/bookings?' + params} className="overview-booking-row">
+    <div className="overview-booking-time"><strong>{times || '—'}</strong></div>
+    <div className="overview-booking-court">
+      <p className="text-xs text-muted-foreground">{names('venueName')}</p>
+      <strong>{names('courtName') || 'Chưa xác định sân'}</strong>
+      <p className="text-xs text-muted-foreground">{[booking.customer?.name, booking.bookingCode].filter(Boolean).join(' · ')}</p>
+    </div>
+    <div className="overview-booking-sport"><strong>{names('sportName') || '—'}</strong><p className="text-xs text-muted-foreground">{slots.length} khung giờ</p></div>
+    <span className={cn('overview-status', 'overview-status-' + tone)}><Icon className="size-3.5 shrink-0" aria-hidden="true" />{label}</span>
+  </Link></li>;
+}
 
 export default function DashboardPage() {
-  const venueResource = useRemote(async () => {
-    const data = hasRole(['ADMIN', 'OWNER']) ? await getOwnerVenues() : await getAssignedVenues();
-    if (!Array.isArray(data)) throw new Error('Dữ liệu cơ sở không hợp lệ.');
-    return data.filter(venue => venue.isActive === true);
-  });
   const [filter, setFilter] = useState('all');
-  const [workspaceTab, setWorkspaceTab] = useState('bookings');
-  const canViewBookings = hasPermission(['MANAGE_BOOKINGS', 'VIEW_OWNER_BOOKINGS']);
-  const canViewSupport = hasRole(['ADMIN']) || hasPermission(['VIEW_SUPPORT', 'MANAGE_SUPPORT'])
+  const [selectedTab, setSelectedTab] = useState('bookings');
+  const [supportRevision, setSupportRevision] = useState(0);
+  const canBook = hasPermission(['MANAGE_BOOKINGS', 'VIEW_OWNER_BOOKINGS']);
+  const canMatches = hasPermission(['VIEW_MATCHES', 'MANAGE_MATCHES']);
+  const canSupport = hasRole(['ADMIN']) || hasPermission(['VIEW_SUPPORT', 'MANAGE_SUPPORT'])
     || (hasRole(['STAFF']) && hasPermission(['VIEW_GENERAL_SUPPORT', 'MANAGE_GENERAL_SUPPORT']));
-  const canViewTeams = hasPermission('VIEW_TEAMS');
+  const supportSession = canSupport ? globalThis.localStorage?.getItem('accessToken') : null;
+  useEffect(() => subscribeSupportRealtime(supportSession, () => setSupportRevision(value => value + 1)), [supportSession]);
+  const canTournament = hasPermission(['VIEW_TOURNAMENTS']);
+  const canVenues = hasPermission(['VIEW_VENUES']);
+  const canCourts = hasPermission(['VIEW_COURTS']);
+  const canTeams = hasPermission(['VIEW_TEAMS']);
+  const canCompetition = canMatches || canTournament || canTeams;
   const today = venueDate();
-  const bookings = useRemote(async () => {
-    if (!canViewBookings) return null;
-    const result = await listAdminBookings({ from: today, to: today });
-    if (!Array.isArray(result?.items)) throw new Error('Dữ liệu lịch đặt không hợp lệ.');
-    return result.items;
-  }, [canViewBookings, today]);
-  const venues = venueResource.data || [];
-  const featured = venues.slice(0, 3);
-  const venueCards = venues => venues.map(venue => (
-    <article key={venue.id} className="min-w-0 rounded-xl border bg-card p-3">
-      {venue.imageUrl && <img src={venue.imageUrl} alt={venue.name} className="mb-2 h-20 w-full rounded-lg object-cover" />}
-      <h3 className="break-words text-sm font-semibold">{venue.name}</h3>
-      <p className="text-xs text-muted-foreground">{venue.totalCourts ?? '—'} sân{venue.district ? ' · ' + venue.district : ''}</p>
-      {venue.openTime && venue.closeTime && <p className="mt-1 text-xs text-muted-foreground">{timeText(venue.openTime)} – {timeText(venue.closeTime)}</p>}
-    </article>
-  ));
-  const displayedBookings = (bookings.data ?? []).filter(booking => workspaceTab === 'live'
-    ? booking.usage === 'PLAYING' : filter === 'all' || booking.status === filter);
+  const venueResource = useRemote(async () => canVenues ? requireList(
+    hasRole(['ADMIN', 'OWNER']) ? await getOwnerVenues() : await getAssignedVenues(), 'Dữ liệu cơ sở không hợp lệ.') : null, [canVenues]);
+  const bookings = useRemote(async () => canBook ? requireList(
+    (await listAdminBookings({ from: today, to: today }))?.items, 'Dữ liệu lịch đặt không hợp lệ.') : null, [canBook, today]);
+  const competition = useRemote(async () => {
+    if (!canCompetition) return null;
+    const data = await getDashboardCompetition();
+    for (const key of ['matches', 'tournaments', 'teams']) requireList(data?.[key], 'Dữ liệu giải đấu không hợp lệ.');
+    return data;
+  }, [canCompetition, today]);
+  const openSupport = useRemote(async () => canSupport
+    ? (await staffChatService.getConversations({ page: 0, size: 1, status: 'OPEN' })).totalElements : null,
+  [canSupport, supportSession, supportRevision]);
+  const activeVenues = (venueResource.data ?? []).filter(venue => venue.isActive === true);
+  const featured = activeVenues.slice(0, 3);
+  const matches = competition.data?.matches ?? [];
   const tabs = [
-    ['bookings', 'Đặt sân', CalendarDays], ['live', 'Đang sử dụng', Play],
-    ...(canViewSupport ? [['messages', 'Tin nhắn', MessageSquare]] : []),
-    ...(canViewBookings ? [['analytics', 'Thống kê', BarChart3]] : []),
-    ['tournaments', 'Giải đấu', Trophy], ['venues', 'Cơ sở', Goal],
-  ];
+    ['bookings', 'Đặt sân', CalendarDays, canBook], ['live', 'Trực tiếp', Play, canMatches],
+    ['messages', 'Tin nhắn', MessageSquare, canSupport], ['analytics', 'Thống kê', BarChart3, canBook],
+    ['tournaments', 'Giải đấu', Trophy, canTournament], ['venues', 'Cơ sở', Goal, canVenues],
+  ].filter(tab => tab[3]);
+  const tab = tabs.some(item => item[0] === selectedTab) ? selectedTab : tabs[0]?.[0];
+  const displayedBookings = (bookings.data ?? []).filter(booking => filter === 'all' ||
+    (filter === 'confirmed' ? confirmedStates.has(booking.status) : booking.status === 'PENDING'));
+  const courtCount = venueResource.data?.every(venue => Number.isFinite(venue.totalCourts))
+    ? venueResource.data.reduce((total, venue) => total + venue.totalCourts, 0) : null;
+  const metrics = [
+    ['lượt đặt hôm nay', bookings.data?.length, canBook],
+    ['cơ sở hoạt động', venueResource.data ? activeVenues.length : null, canVenues],
+    ['sân trong phạm vi quản lý', courtCount, canVenues && canCourts],
+    ['cơ sở thể thao', venueResource.data?.length, canVenues],
+  ].filter(metric => metric[2]);
 
-  return <main className="sports-page motion-page">
-    <section className="league-hero">
-      <div className="hero-copy">
-        <div className="league-ball"><Trophy className="size-10" aria-hidden="true" /></div>
-        <h1>Quản lý sân &amp; giải đấu</h1>
+  return <main className="sports-page dashboard-overview">
+    <section className="overview-hero">
+      <div className="flex items-center gap-4 lg:flex-col lg:items-start">
+        <div className="grid size-15 shrink-0 place-items-center rounded-2xl border bg-card text-[var(--primary-text)]"><Trophy className="size-8" aria-hidden="true" /></div>
+        <div><p className="text-xs font-bold tracking-wide text-[var(--primary-text)]">SPORTHUB ADMIN</p>
+          <h1 className="mt-1 text-xl font-bold tracking-tight lg:text-2xl">Quản lý Sân &amp; Giải đấu</h1></div>
       </div>
-      <div className="min-w-0 space-y-3">
-        <h2 className="text-sm font-semibold text-white">Cơ sở đang hoạt động</h2>
-        <div className="rounded-xl bg-card px-3 empty:hidden"><RemoteState resource={venueResource} /></div>
-        {venueResource.data && !featured.length && <p role="status" className="text-sm text-white">Chưa có cơ sở đang hoạt động.</p>}
-        <div className="grid gap-3 sm:grid-cols-3">{venueCards(featured)}</div>
-      </div>
+      {(canMatches || canVenues) && <div className="overview-hero-grid">
+        {canMatches && (competition.loading || competition.error
+          ? <div className="overview-hero-card"><RemoteState resource={competition} /></div>
+          : matches.length ? matches.slice(0, 2).map(match => <LiveMatchCard key={match.id} match={match} />)
+            : <div className="overview-hero-card justify-center p-4"><p className="text-sm text-muted-foreground">Hiện chưa có trận đang thi đấu.</p></div>)}
+        {canVenues && (venueResource.loading || venueResource.error
+          ? <div className="overview-hero-card"><RemoteState resource={venueResource} /></div>
+          : activeVenues.length ? activeVenues.slice(0, 2).map(venue => <HeroVenueCard key={venue.id} venue={venue} />)
+            : <div className="overview-hero-card justify-center p-4"><p role="status" className="text-sm text-muted-foreground">Chưa có cơ sở đang hoạt động.</p></div>)}
+      </div>}
     </section>
 
-    <section className={cn('sports-workspace', !canViewTeams && '!grid-cols-1')}>
-      <div className="workspace-main">
-        <nav className="workspace-tabs" aria-label="Tổng quan quản trị">
-          {tabs.map(([key, label, Icon]) => <button type="button" key={key} aria-pressed={workspaceTab === key}
-            className={cn('workspace-tab shrink-0 cursor-pointer', workspaceTab === key && 'workspace-tab-active')}
-            onClick={() => setWorkspaceTab(key)}><Icon className="size-4" aria-hidden="true" />{label}</button>)}
-        </nav>
+    {(tab || canTeams) && <section className={cn('overview-workspace', canTeams && 'overview-workspace-with-teams')}>
+      <div className="min-w-0">
+        {tabs.length > 0 && <nav className="overview-tabs" aria-label="Tổng quan quản trị">
+          {tabs.map(([key, label, Icon]) => <button key={key} type="button" aria-pressed={tab === key} onClick={() => setSelectedTab(key)}>
+            <span className={cn('relative grid place-items-center', key === 'live' && 'overview-live-icon')}>
+              <Icon className="size-4" aria-hidden="true" />
+              {key === 'messages' && openSupport.data > 0 && <span className="overview-unread" aria-label={`${openSupport.data} hội thoại đang mở`}>
+                {openSupport.data > 99 ? '99+' : openSupport.data}</span>}
+            </span>{label}
+          </button>)}
+        </nav>}
 
-        {(workspaceTab === 'bookings' || workspaceTab === 'live') && <div className="space-y-4 p-4 sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-lg font-bold">{workspaceTab === 'live' ? 'Sân đang sử dụng' : 'Lịch đặt sân hôm nay'}</h2>
-            {canViewBookings && <Link to="/admin/bookings" className="text-sm font-semibold text-primary hover:underline">Quản lý đặt sân</Link>}
+        {tab === 'bookings' && <section className="overview-content">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div><h2 className="text-xl font-bold">Lịch đặt sân hôm nay</h2><time dateTime={today} className="text-sm text-muted-foreground">{displayDate(today)}</time></div>
+            <Link className="overview-link" to="/admin/bookings">Quản lý đặt sân <ArrowRight className="size-4" aria-hidden="true" /></Link>
           </div>
-          {!canViewBookings ? <p className="text-sm text-muted-foreground">Bạn không có quyền xem lịch đặt sân.</p> : <>
-            {workspaceTab === 'bookings' && <label className="flex flex-wrap items-center gap-2 text-sm">Trạng thái
-              <select value={filter} className="rounded-lg border border-input p-2" onChange={event => setFilter(event.target.value)}>
-                <option value="all">Tất cả</option>
-                {Object.entries(bookingStates).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-              </select>
-            </label>}
-            <RemoteState resource={bookings} />
-            {bookings.data && !displayedBookings.length && <p role="status" className="text-sm text-muted-foreground">
-              {workspaceTab === 'live' ? 'Hiện chưa có sân đang sử dụng.' : 'Không có lượt đặt phù hợp hôm nay.'}
-            </p>}
-            <ul className="divide-y">{displayedBookings.map(booking => {
-              const slot = booking.slots?.[0];
-              return <li key={booking.id} className="grid gap-1 py-3 text-sm sm:grid-cols-[4.5rem_1fr_auto]">
-                <time>{slot?.startsAt?.slice(11, 16) || '—'}</time>
-                <div className="min-w-0 break-words"><strong>{slot?.courtName || booking.bookingCode || '#' + booking.id}</strong>
-                  <p className="text-xs text-muted-foreground">{[slot?.venueName, booking.customer?.name].filter(Boolean).join(' · ')}</p>
-                </div>
-                <span className="text-xs font-semibold text-muted-foreground">{bookingStates[booking.status] ?? booking.status}</span>
-              </li>;
-            })}</ul>
-          </>}
-        </div>}
-        {workspaceTab === 'analytics' && canViewBookings && <div className="p-4 sm:p-6"><AnalyticsView /></div>}
-        {workspaceTab === 'tournaments' && <DashboardTournaments />}
-        {workspaceTab === 'messages' && canViewSupport && <DashboardMessages />}
-        {workspaceTab === 'venues' && <div className="space-y-4 p-4 sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-bold">Danh sách cơ sở thể thao</h2>
-            <Link to="/admin/venues" className="text-sm font-semibold text-primary hover:underline">Quản lý cơ sở</Link>
-          </div>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Lọc lịch đặt sân">{filters.map(([key, label]) =>
+            <button className="overview-filter" key={key} type="button" aria-pressed={key === filter} onClick={() => setFilter(key)}>{label}</button>)}</div>
+          <RemoteState resource={bookings} />
+          {bookings.data && (displayedBookings.length ? <>
+            <div className="overview-booking-head" aria-hidden="true"><span>Giờ chơi</span><span>Sân và khách đặt</span><span>Môn và số khung giờ</span><span>Trạng thái</span></div>
+            <ul className="grid gap-2">{displayedBookings.map(booking => <BookingRow key={booking.id} booking={booking} />)}</ul>
+          </> : <p role="status" className="text-sm text-muted-foreground">Không có lượt đặt phù hợp hôm nay.</p>)}
+        </section>}
+        {tab === 'live' && <section className="overview-content">
+          <h2 className="text-xl font-bold">Trận đang thi đấu</h2><RemoteState resource={competition} />
+          {competition.data && !matches.length && <p role="status" className="text-sm text-muted-foreground">Hiện chưa có trận đang thi đấu.</p>}
+          <ul className="grid gap-2">{matches.map(match => <li key={match.id}><Link to={matchLink(match)} className="overview-list-link">
+            <div className="min-w-0 space-y-1 break-words"><p className="text-xs text-muted-foreground">{match.tournamentName}</p>
+              <strong>{match.team1Name || 'Chờ xác định đội'} – {match.team2Name || 'Chờ xác định đội'}</strong>
+              <p className="text-xs text-muted-foreground">{matchTime(match)} · {match.courtName || 'Chưa xếp sân'}</p></div>
+            <span className="overview-live-badge shrink-0">Đang thi đấu</span>
+          </Link></li>)}</ul>
+        </section>}
+        {tab === 'messages' && <DashboardMessages revision={supportRevision} />}
+        {tab === 'analytics' && <div className="overview-content"><AnalyticsView /></div>}
+        {tab === 'tournaments' && <section className="overview-content">
+          <div className="flex flex-wrap justify-between gap-3"><h2 className="text-xl font-bold">Giải đấu đang và sắp diễn ra</h2>
+            <Link className="overview-link" to="/admin/tournaments">Quản lý giải đấu <ArrowRight className="size-4" aria-hidden="true" /></Link></div>
+          <RemoteState resource={competition} />
+          {competition.data && !competition.data.tournaments.length && <p role="status" className="text-sm text-muted-foreground">Chưa có giải đấu phù hợp.</p>}
+          <ul className="grid gap-2">{competition.data?.tournaments.map(item => <li key={item.id}>
+            <Link className="overview-list-link" to={'/admin/tournaments/' + item.id}>
+              <div className="min-w-0 break-words"><strong>{item.name}</strong>
+                <p className="text-xs text-muted-foreground">{displayDate(item.startDate)} – {displayDate(item.endDate)}</p></div>
+              <div className="text-xs text-muted-foreground"><p>{tournamentStates[item.status] ?? item.status}</p><p>{item.approvedTeams}/{item.maxTeams || '—'} đội đã duyệt</p></div>
+            </Link>
+          </li>)}</ul>
+        </section>}
+        {tab === 'venues' && <section className="overview-content">
+          <div className="flex flex-wrap justify-between gap-3"><h2 className="text-xl font-bold">Danh sách cơ sở thể thao</h2>
+            <Link className="overview-link" to="/admin/venues">Quản lý cơ sở <ArrowRight className="size-4" aria-hidden="true" /></Link></div>
           <RemoteState resource={venueResource} />
-          {venueResource.data && <VenueLocationsMap venues={venues} />}
-          <div className="grid gap-3 sm:grid-cols-2">{venueCards(venues)}</div>
-        </div>}
+          {venueResource.data && !!activeVenues.length && <VenueLocationsMap venues={activeVenues} renderAction={venue => <Link to={venueLink(venue)}>Xem chi tiết</Link>} />}
+          {venueResource.data && !activeVenues.length && <p role="status" className="text-sm text-muted-foreground">Chưa có cơ sở đang hoạt động.</p>}
+          <ul className="grid gap-3 sm:grid-cols-2">{activeVenues.map(venue => <li key={venue.id}>
+            <Link to={venueLink(venue)} className="overview-list-link justify-start">
+              <span className="block size-13 shrink-0 overflow-hidden rounded-lg"><VenueImage venue={venue} /></span>
+              <div className="min-w-0 break-words"><strong>{venue.name}</strong><p className="text-xs text-muted-foreground">{venueAddress(venue)}</p>
+                <p className="text-xs text-muted-foreground">{venue.totalCourts ?? '—'} sân{venueHours(venue) ? ' · ' + venueHours(venue) : ''}</p></div>
+            </Link>
+          </li>)}</ul>
+        </section>}
+        {canVenues && featured.length > 0 && <section className="overview-featured">
+          <h2 className="flex items-center gap-2 text-xs font-semibold uppercase text-muted-foreground"><Flame className="size-4" aria-hidden="true" /> Cơ sở nổi bật</h2>
+          <ul className="flex flex-wrap gap-2">{featured.map(venue => <li key={venue.id}>
+            <Link to={venueLink(venue)} aria-label={'Xem cơ sở ' + venue.name} className="block h-11 w-22 overflow-hidden rounded-lg border"><VenueImage venue={venue} compact /></Link>
+          </li>)}</ul>
+          <Link to="/admin/venues" aria-label="Quản lý cơ sở" className="overview-link"><ArrowRight className="size-4" aria-hidden="true" /></Link>
+        </section>}
       </div>
-      {canViewTeams && <DashboardTeams />}
-    </section>
+      {canTeams && <aside className="overview-teams">
+        <h2 className="text-lg font-bold">Đội thi đấu</h2>
+        <RemoteState resource={competition} />
+        {competition.data && !competition.data.teams.length && <p role="status" className="mt-3 text-sm text-muted-foreground">Chưa có đội được duyệt.</p>}
+        <ul className="mt-4 grid grid-cols-3 gap-3">{competition.data?.teams.map(team => <li key={team.id} className="flex min-w-0 flex-col items-center gap-1.5 text-center">
+          <UserAvatar src={team.logoUrl} name={team.name} className="size-10 rounded-full object-contain text-xs" />
+          <span className="w-full break-words text-xs font-medium">{team.name}</span>
+        </li>)}</ul>
+        <Link to="/admin/teams" className="overview-link mt-5">Xem danh sách đội <ArrowRight className="size-4" aria-hidden="true" /></Link>
+      </aside>}
+    </section>}
+
+    {metrics.length > 0 && <dl className="overview-metrics">{metrics.map(([label, value]) => <div key={label}>
+      <dt className="text-xs text-muted-foreground">{label}</dt><dd className="text-2xl font-bold tabular-nums text-[var(--primary-text)]">{value ?? '—'}</dd>
+    </div>)}</dl>}
   </main>;
 }
 
-function DashboardTournaments() {
-  const resource = useRemote(async () => {
-    const data = await tournamentService.list();
-    if (!Array.isArray(data)) throw new Error('Dữ liệu giải đấu không hợp lệ.');
-    return data.filter(item => ['REGISTRATION_OPEN', 'ONGOING'].includes(item.status));
-  });
-  return <section className="space-y-4 p-4 sm:p-6">
-    <h2 className="text-lg font-bold">Giải đấu đang thi đấu hoặc mở đăng ký</h2>
+function DashboardMessages({ revision }) {
+  const resource = useRemote(async () => requireList((await staffChatService.getConversations({ page: 0, size: 6 })).content, 'Dữ liệu hội thoại không hợp lệ.'), [revision]);
+  return <section className="overview-content">
+    <div className="flex flex-wrap justify-between gap-3"><h2 className="text-xl font-bold">Hội thoại hỗ trợ</h2>
+      <Link to="/admin/messages" className="overview-link">Mở hộp thư <ArrowRight className="size-4" aria-hidden="true" /></Link></div>
     <RemoteState resource={resource} />
-    {resource.data && !resource.data.length && <p role="status">Chưa có giải đấu phù hợp.</p>}
-    <ul className="grid gap-3 sm:grid-cols-2">{resource.data?.map(item => (
-      <li key={item.id} className="space-y-1 rounded-xl border p-3 text-sm">
-        <Link to={'/admin/matches?tournamentId=' + item.id} className="font-semibold text-primary hover:underline">{item.name}</Link>
-        <p>{tournamentStates[item.status]}</p>
-        <p className="text-xs text-muted-foreground">{item.registeredTeamsCount} / {item.maxTeams} đội đăng ký</p>
-      </li>
-    ))}</ul>
+    {resource.data && !resource.data.length && <p role="status" className="text-sm text-muted-foreground">Chưa có hội thoại trong phạm vi quản lý.</p>}
+    <ul className="grid gap-2">{resource.data?.map(item => {
+      const name = item.customer.fullName || item.customer.username || 'Khách hàng';
+      const sent = timestamp(item.lastMessageAt, 'Z');
+      return <li className="overview-list-link" key={item.id}>
+        <UserAvatar src={item.customer.avatarUrl} name={name} className="size-9 shrink-0 rounded-full object-cover text-xs" />
+        <div className="min-w-0 flex-1 break-words"><strong>{name}</strong><p className="text-xs text-muted-foreground">{item.subject || 'Chưa có chủ đề'}</p></div>
+        {sent && <time className="text-xs text-muted-foreground" dateTime={sent.toISOString()}>{localDateTime.format(sent)}</time>}
+      </li>;
+    })}</ul>
   </section>;
-}
-
-function DashboardMessages() {
-  const resource = useRemote(async () => (await staffChatService.getConversations({ page: 0, size: 5 })).content);
-  return <section className="space-y-4 p-4 sm:p-6">
-    <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-bold">Hội thoại hỗ trợ</h2>
-      <Link to="/admin/messages" className="text-sm font-semibold text-primary hover:underline">Mở hộp thư</Link>
-    </div>
-    <RemoteState resource={resource} />
-    {resource.data && !resource.data.length && <p role="status">Chưa có hội thoại trong phạm vi quản lý.</p>}
-    <ul className="divide-y">{resource.data?.map(item => (
-      <li key={item.id} className="py-3 text-sm"><strong>{item.customer.fullName || item.customer.username}</strong>
-        <p className="break-words text-muted-foreground">#{item.id}{item.subject ? ' · ' + item.subject : ''}</p>
-      </li>
-    ))}</ul>
-  </section>;
-}
-
-function DashboardTeams() {
-  const resource = useRemote(async () => {
-    const { data } = await teamService.list({ page: 1, size: 9 });
-    if (!Array.isArray(data?.items)) throw new Error('Dữ liệu đội thể thao không hợp lệ.');
-    return data.items;
-  });
-  return <aside className="standings-panel">
-    <h2 className="text-lg font-bold">Đội thể thao</h2>
-    <RemoteState resource={resource} />
-    {resource.data && !resource.data.length && <p role="status">Chưa có đội thể thao.</p>}
-    <ul className="club-grid">{resource.data?.map(team => <li key={team.id} className="club-item">
-      {team.logoUrl ? <img src={team.logoUrl} alt="" className="size-10 rounded-full object-cover" />
-        : <span className="club-avatar" aria-hidden="true">{team.name.slice(0, 2)}</span>}
-      <span>{team.name}</span>
-    </li>)}</ul>
-    <Link to="/admin/teams" className="view-all">Xem danh sách đội <ArrowRight className="size-4" aria-hidden="true" /></Link>
-  </aside>;
 }

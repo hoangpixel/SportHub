@@ -125,3 +125,60 @@ textarea.support-input{resize:vertical;min-height:72px;max-height:180px}
 .support-subject-options{position:absolute;z-index:30;top:calc(100% + 4px);left:0;right:0;max-height:min(180px,25dvh);overflow:auto;overscroll-behavior:contain;padding:4px;border:1px solid var(--border);border-radius:12px;background:var(--popover,var(--card));color:var(--popover-foreground,var(--foreground));box-shadow:0 8px 24px color-mix(in srgb,var(--foreground) 12%,transparent)}
 .support-subject-options>[role=option]{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;padding:9px 10px;border:0;border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:12px;overflow-wrap:anywhere;cursor:pointer}
 .support-subject-options>[role=option][aria-selected=true],.support-subject-options>[role=option][data-active=true],.support-subject-options>[role=option]:hover{background:color-mix(in srgb,var(--primary) 12%,var(--card));color: var(--primary-text)}
+
+.support-admin-page { height: auto; min-height: 0; }
+.support-admin-page .support-admin-grid { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 650px; border-radius: 16px; box-shadow: 0 1px 3px rgb(0 0 0 / 7%); }
+.admin-support-open { display: inline-flex; align-items: center; gap: 8px; border-radius: 999px; padding: 8px 12px; background: color-mix(in srgb, var(--success) 12%, var(--card)); color: var(--success); font-size: 12px; font-weight: 650; }
+.admin-support-open > span { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.support-admin-page .support-inbox { border-right: 0; border-bottom: 1px solid var(--border); }
+.support-admin-page .support-inbox-tools { gap: 12px; padding: 16px; }
+.support-admin-page .support-inbox-tools .support-input, .admin-support-modal-overlay .support-input { min-height: 36px; border-radius: 8px; padding-block: 7px; }
+.support-admin-page .support-search > .support-input { height: 40px; background: color-mix(in srgb, var(--muted) 50%, var(--card)); }
+.support-admin-page .support-inbox-tools > .support-button { border-radius: 8px; font-size: 14px; }
+.support-admin-page .support-inbox-scroll { flex: 0 1 auto; max-height: min(38vh, 570px); }
+.support-admin-page .support-conversation-row { padding: 16px; }
+.support-admin-page .support-conversation-row[aria-current=true] { box-shadow: none; }
+.support-admin-page .support-avatar { width: 40px; height: 40px; }
+.support-admin-page .support-avatar-large { width: 80px; height: 80px; font-size: 20px; }
+.support-admin-page .support-row-heading strong { font-size: 14px; }
+.support-admin-page .support-status::before { display: none; }
+.support-admin-page .support-status[data-status=OPEN] { background: color-mix(in srgb, var(--warning) 14%, var(--card)); color: var(--warning-ink, var(--foreground)); }
+.support-admin-page .support-status[data-status=RESOLVED] { background: color-mix(in srgb, var(--success) 12%, var(--card)); color: var(--success); }
+.support-admin-page .support-chat-main { height: min(75dvh, 800px); min-height: 500px; border-top: 0; background: var(--card); }
+.support-admin-page .support-chat-header { flex-wrap: wrap; gap: 12px; padding: 16px 20px; }
+.support-admin-page .support-chat-person p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.admin-support-empty { display: grid; flex: 1; place-content: center; padding: 16px; text-align: center; color: var(--muted-foreground); font-size: 14px; }
+.admin-support-actions { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.admin-support-actions .support-button { border-radius: 8px; min-height: 34px; padding: 6px 12px; }
+.admin-support-options { flex-shrink: 0; padding: 6px 20px; border-bottom: 1px solid var(--border); font-size: 12px; }
+.admin-support-options summary { cursor: pointer; color: var(--muted-foreground); }
+.admin-support-options[open] { display: grid; gap: 8px; padding-block: 10px; }
+.admin-support-options textarea.support-input { min-height: 40px; }
+.support-admin-page .support-message-scroll, .support-admin-page .support-info { background: color-mix(in srgb, var(--muted) 20%, var(--card)); padding: 20px; }
+.admin-support-history { display: flex; flex-wrap: wrap; gap: 12px; color: var(--primary-text); font-size: 12px; }
+.admin-support-more { padding: 12px; width: 100%; font-size: 14px; font-weight: 600; }
+.admin-support-history button:disabled, .admin-support-more:disabled { opacity: .5; }
+.support-admin-page .support-bubble { max-width: 78%; padding: 12px 16px; }
+.support-admin-page .support-bubble > p { font-size: 14px; line-height: 1.5; }
+.support-admin-page .support-composer { padding: 16px; }
+.support-admin-page .support-composer-label { display: block; margin-bottom: 0; font-size: 12px; }
+.support-admin-page .support-composer-row { border: 1px solid var(--input); border-radius: 12px; padding: 8px; background: color-mix(in srgb, var(--muted) 30%, var(--card)); }
+.support-admin-page .support-composer-row textarea { padding: 4px; min-height: 36px; max-height: 96px; resize: none; border: 0; border-radius: 0; background: transparent; font-size: 14px; }
+.support-admin-page .support-send { min-height: 34px; min-width: 34px; padding: 7px; border-radius: 8px; }
+.admin-support-readonly { border-radius: 12px; padding: 12px; text-align: center; background: var(--muted); color: var(--muted-foreground); font-size: 12px; }
+.support-admin-page .support-info { display: none; }
+.support-admin-page .support-info-actions h4 { text-transform: none; color: var(--foreground); letter-spacing: normal; font-size: 12px; }
+.support-admin-page .support-info-actions > p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; padding: 8px; border: 1px solid var(--border); border-radius: 8px; }
+.admin-support-modal-overlay { background: rgb(0 0 0 / 50%); backdrop-filter: none; }
+.admin-support-modal-overlay .support-modal { width: min(512px, 100%); border-radius: 16px; padding: 24px; }
+.admin-support-modal-overlay .support-modal-heading { margin-bottom: 14px; }
+.admin-support-modal-overlay .support-field { font-size: 14px; }
+
+@media (min-width: 1024px) {
+  .support-admin-page .support-admin-grid { grid-template-columns: 320px minmax(0, 1fr) 260px; }
+  .support-admin-page .support-inbox { height: 650px; border-right: 1px solid var(--border); border-bottom: 0; }
+  .support-admin-page .support-chat-main { height: 650px; }
+  .support-admin-page .support-inbox-scroll { max-height: 570px; }
+  .support-admin-page .support-info { display: block; grid-column: auto; max-height: 650px; border-top: 0; border-left: 1px solid var(--border); }
+  .support-admin-page .support-info dl { grid-template-columns: 1fr; padding: 20px 0; border-top: 1px solid var(--border); }
+}

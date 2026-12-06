@@ -327,6 +327,8 @@ try {
 <a id="khởi-tạo-23-demo-accounts"></a>
 ## H. Khởi tạo 23 tài khoản demo
 
+Để kiểm thử các luồng đã có đặt sân, giải đấu, hỗ trợ và hợp đồng mẫu trên schema riêng, dùng [bộ dữ liệu QA SportHub](docs/qa/workflow-seed-guide.md).
+
 | Username | Role duy nhất khi tạo mới | Shared demo password cấu hình |
 |---|---|---|
 | `user01`–`user20` | USER | `12345678` |

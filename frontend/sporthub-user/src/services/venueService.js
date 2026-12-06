@@ -40,8 +40,8 @@ export const formatCourtScheduleSummary = (schedules) => {
   }
   return ordered.map(schedule => `${dayNames[Number(schedule.dayOfWeek)] || 'Ngày'}: ${formatScheduleRange(schedule)}`).join(' · ');
 };
-export const getVenues = async (params = {}) => {
-  const data = (await axiosClient.get('/venues', { params })).data;
+export const getVenues = async (params = {}, signal) => {
+  const data = (await axiosClient.get('/venues', { params, signal })).data;
   if (!Array.isArray(data)) throw new Error('Dữ liệu cơ sở không hợp lệ.');
   return data;
 };

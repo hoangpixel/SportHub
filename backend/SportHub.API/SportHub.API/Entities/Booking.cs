@@ -20,6 +20,12 @@ namespace SportHub.API.Entities
         public DateTime? JoinDeadline { get; set; }
         public string? OpenPlayTitle { get; set; }
         public string? OpenPlayLevel { get; set; }
+        public string? OpenPlayDescription { get; set; }
+        public long? OpenPlayFeePerPersonVnd { get; set; }
+        public int? OpenPlayExistingGroupSize { get; set; }
+        public DateTime? OpenPlayClosedAt { get; set; }
+        public int? OpenPlayClosedByUserId { get; set; }
+        public string? OpenPlayClosedReason { get; set; }
         [System.ComponentModel.DataAnnotations.MaxLength(20)]
         public string? ContactPhone { get; set; }
         public int? VoucherId { get; set; }

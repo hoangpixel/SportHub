@@ -1,7 +1,9 @@
+import OpenPlayPublishDialog from '@/user/components/open-play-publish-dialog';
+import { getOpenPlayBookingOptions } from '@/services/openPlayService';
 import { useEffect, useState } from 'react';
 import { BookingCheckInQr } from '@/user/components/booking-check-in-qr';
 import { hasPermission } from '@/services/authz';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowUpRight, Calendar, CalendarClock, ChevronLeft, ChevronRight, CircleCheck, Clock, MapPin, Plus, Search, Star, Ticket, UsersRound, X } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -37,6 +39,10 @@ function BookingDate({ value }) {
 }
 
 export default function UserMyBookingsPage() {
+  const navigate = useNavigate();
+  const [openPlayOptions, setOpenPlayOptions] = useState({});
+  const [openPlayError, setOpenPlayError] = useState('');
+  const [publishing, setPublishing] = useState(null);
   const [activeTab, setActiveTab] = useState('all');
   const [params, setParams] = useSearchParams();
   const bookingMode = params.get('tab') === 'recurring' || params.has('recurringRequest') ? 'recurring' : 'single';
@@ -94,10 +100,23 @@ export default function UserMyBookingsPage() {
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
   const visibleBookings = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const bookingIds = bookingMode === 'single' ? visibleBookings.map(booking => booking.id).join(',') : '';
+  const bookingStates = visibleBookings.map(booking => booking.status).join(',');
+  useEffect(() => {
+    if (!bookingIds) return;
+    const controller = new AbortController();
+    setOpenPlayError('');
+    setOpenPlayOptions({});
+    getOpenPlayBookingOptions(bookingIds.split(',').map(Number), controller.signal).then(options => {
+      if (!controller.signal.aborted) setOpenPlayOptions(Object.fromEntries(options.map(option => [option.bookingId, option])));
+    }).catch(error => { if (!controller.signal.aborted) setOpenPlayError(reviewError(error)); });
+    return () => controller.abort();
+  }, [bookingIds, bookingStates, refreshKey]);
+
   const stats = [
     { label: 'Tổng lượt đặt', value: bookings.length, Icon: Ticket },
     { label: 'Đã xác nhận / thanh toán trên trang', value: visibleBookings.filter(booking => ['CONFIRMED', 'PAID'].includes(booking.status)).length, Icon: CircleCheck },
-    { label: 'Có thể mở kèo trên trang', value: visibleBookings.filter(booking => booking.canOpenPlay === true).length, Icon: UsersRound, highlighted: true },
+    { label: 'Có thể mở kèo trên trang', value: visibleBookings.filter(booking => openPlayOptions[booking.id]?.openPlayEligible === true).length, Icon: UsersRound, highlighted: true },
   ];
   const refresh = () => { setPage(1); setRefreshKey(value => value + 1); };
   return (
@@ -179,6 +198,7 @@ export default function UserMyBookingsPage() {
             {visibleBookings.map(booking => {
               const slots = groupPaymentSlots(booking.slots ?? []);
               const firstSlot = slots[0];
+              const openPlay = openPlayOptions[booking.id];
               const paymentUrl = '/payment?bookingId=' + booking.id;
               return <Card key={booking.id} className="gap-0 border border-border py-0 ring-0">
                 <CardContent className="grid gap-4 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(185px,29%)] sm:p-5">
@@ -216,6 +236,10 @@ export default function UserMyBookingsPage() {
                       ? <Button asChild size="sm" variant="outline"><Link to={paymentUrl}>Chi tiết / thanh toán <ArrowUpRight className="size-4" aria-hidden="true" /></Link></Button>
                       : <Button size="sm" variant="outline" onClick={() => detail(booking.id)}>Chi tiết / thanh toán <ArrowUpRight className="size-4" aria-hidden="true" /></Button>}
                     {['PENDING', 'CONFIRMED', 'PAID', 'CANCELLED'].includes(booking.status) && <Button size="sm" variant="ghost" onClick={() => detail(booking.id)}>Xem chi tiết đặt sân</Button>}
+                    {openPlay?.openPlayId ? <Button asChild size="sm"><Link to={`/open-play/${openPlay.openPlayId}`}>Xem kèo</Link></Button>
+                      : openPlay?.openPlayEligible && ['CONFIRMED', 'PAID'].includes(booking.status) && hasPermission('CREATE_BOOKING')
+                      ? <Button size="sm" onClick={() => setPublishing(openPlay)}>Tìm thêm người</Button>
+                      : openPlay?.openPlayReason && <p className="text-xs text-muted-foreground">{openPlay.openPlayReason}</p>}
                     {booking.status === 'CONFIRMED' && hasPermission('VIEW_OWN_BOOKINGS') && <BookingCheckInQr bookingId={booking.id} />}
                     {booking.canCancel && <Button size="sm" variant="destructive" disabled={cancelling != null} onClick={() => cancel(booking.id)}>Hủy đơn chờ</Button>}
                     {booking.status === 'EXPIRED' && <Button asChild size="sm" variant="outline"><Link to="/venues">Chọn lại khung giờ</Link></Button>}
@@ -235,6 +259,12 @@ export default function UserMyBookingsPage() {
           </section>
         )}
 
+        {openPlayError && bookingMode === 'single' && <p role="status" className="text-sm text-muted-foreground">Không tải được điều kiện mở kèo. {openPlayError}</p>}
+        {publishing && <OpenPlayPublishDialog option={publishing} onClose={() => setPublishing(null)} onPublished={session => {
+          setOpenPlayOptions(previous => ({ ...previous, [session.id]: { ...previous[session.id], openPlayId: session.id, openPlayEligible: false } }));
+          setPublishing(null);
+          navigate(`/open-play/${session.id}`);
+        }} />}
         {paymentHistoryOpen && <Dialog open onOpenChange={setPaymentHistoryOpen}>
           <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-md">
             <DialogHeader><DialogTitle>Lịch sử thanh toán / hoàn tiền</DialogTitle></DialogHeader>

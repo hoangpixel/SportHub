@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
 namespace SportHub.API.Entities
@@ -40,6 +40,9 @@ namespace SportHub.API.Entities
         [MaxLength(30)]
         [Column("status")]
         public string Status { get; set; } = "AVAILABLE";
+        public bool OpenPlayEnabled { get; set; } = true;
+        public int OpenPlayMaxCapacity { get; set; } = 100;
+        public int OpenPlayCloseBeforeMinutes { get; set; }
         public bool RecurringEnabled { get; set; }
         public int RecurringDiscountOne { get; set; } = 5;
         public int RecurringDiscountTwo { get; set; } = 10;

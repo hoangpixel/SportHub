@@ -19,6 +19,8 @@ public sealed class BookingConfiguration : IEntityTypeConfiguration<Booking>
             .HasColumnName("open_play_title").HasMaxLength(100);
         builder.Property(booking => booking.OpenPlayLevel)
             .HasColumnName("open_play_level").HasMaxLength(30);
+        builder.Property(booking => booking.OpenPlayDescription).HasMaxLength(500);
+        builder.Property(booking => booking.OpenPlayClosedReason).HasMaxLength(500);
         builder.HasIndex(booking => booking.BookingCode).IsUnique();
         builder.HasOne(booking => booking.CreatedByUser).WithMany()
             .HasForeignKey(booking => booking.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);

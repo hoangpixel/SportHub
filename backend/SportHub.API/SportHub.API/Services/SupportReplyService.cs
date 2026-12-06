@@ -31,6 +31,7 @@ public sealed class SupportReplyService(AppDbContext db, ISupportActorContext ac
         var saved = await Execute(conversationId, expected, content.Trim(), false, token);
         var m = saved.Message!;
         if (m.Id <= 0) throw new SupportTransactionUnavailableException(new InvalidOperationException("Missing generated Support message identity."));
+        if (hints is not null) await hints.ChangedAsync(conversationId, saved.Conversation.Version, m.Id);
         return new(new(m.Id, m.ConversationId, saved.Actor, m.Content, m.SentAt, m.EditedAt), Response(saved));
     }
     public async Task<SupportConversationResponse> ReopenAsync(int conversationId, ReopenSupportConversationRequest request, CancellationToken token = default)

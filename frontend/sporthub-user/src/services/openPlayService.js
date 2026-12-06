@@ -38,3 +38,19 @@ export async function searchOpenPlayUsers(bookingId, username, signal) {
 }
 export const removeOpenPlayParticipant = (id, participantId) =>
   axiosClient.delete(`/open-play/${id}/participants/${participantId}`);
+
+export async function getOpenPlayBookingOptions(ids, signal) {
+  const params = new URLSearchParams();
+  for (const id of ids) params.append('bookingIds', id);
+  return (await axiosClient.get('/open-play/my-bookings', { params, signal })).data;
+}
+
+export const publishOpenPlay = async request => (await axiosClient.post('/open-play/publish', request)).data;
+export const updateOpenPlay = async (id, request) => (await axiosClient.put(`/open-play/${id}`, request)).data;
+export const listManagedOpenPlay = async (params, signal) =>
+  (await axiosClient.get('/open-play/manage', { params, signal })).data;
+export const getManagedOpenPlayCourts = async () =>
+  (await axiosClient.get('/open-play/manage/courts')).data;
+export const getManagedOpenPlay = async id =>
+  (await axiosClient.get(`/open-play/manage/${id}`)).data;
+export const closeOpenPlay = (id, reason) => axiosClient.post(`/open-play/${id}/close`, { reason });

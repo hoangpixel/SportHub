@@ -82,6 +82,157 @@ public sealed class OpenPlayServiceTests
         await context.BookingParticipants.CountAsync(row => row.BookingId == bookingId && row.Status == "JOINED");
 
     [Fact]
+    public async Task ManagedFiltersApplyBeforePagingAndRespectVenueScope()
+    {
+        var fixture = new Fixture();
+        await fixture.SeedAsync();
+        await using var context = fixture.Context();
+        var service = fixture.Service(context);
+        var filters = new ManagedOpenPlayQuery
+        {
+            CourtId = 1, SportId = 1, Day = DateOnly.FromDateTime(fixture.PlayDate),
+            Keyword = "host", Status = "OPEN", PageSize = 1
+        };
+        var page = await service.ListManagedAsync(AdminPrincipal(), filters, default);
+        Assert.Equal(1, page.TotalItems);
+        Assert.Equal(10, Assert.Single(page.Items).Id);
+        filters.Status = "UNAVAILABLE";
+        Assert.Equal(12, Assert.Single((await service.ListManagedAsync(AdminPrincipal(), filters, default)).Items).Id);
+        var outside = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, "3"),
+            new Claim(ClaimTypes.Role, "OWNER"), new Claim("permission", Permissions.ManageOpenPlayParticipants)], "test"));
+        Assert.Empty(await service.GetManagedCourtsAsync(outside, default));
+        Assert.Empty((await service.ListManagedAsync(outside, filters, default)).Items);
+    }
+
+    private static PublishOpenPlayRequest PublishRequest(Fixture fixture) => new()
+    {
+        BookingId = 11, Title = "Evening court", Capacity = 4, ExistingGroupSize = 2,
+        JoinDeadline = fixture.PlayDate.AddHours(18), FeePerPersonVnd = 30000
+    };
+
+    [Fact]
+    public async Task PublishReusesBookingAndCountsExistingGroupOnce()
+    {
+        var fixture = new Fixture();
+        await fixture.SeedAsync();
+        await using var context = fixture.Context();
+        var booking = await context.Bookings.SingleAsync(row => row.Id == 11);
+        booking.TotalAmount = 120000;
+        booking.ContactPhone = "0912345678";
+        booking.Note = "Original booking note";
+        await context.SaveChangesAsync();
+        var service = fixture.Service(context);
+        var option = Assert.Single(await service.MyBookingsAsync(1, [11], default));
+        Assert.True(option.OpenPlayEligible);
+        Assert.Equal(option.StartsAt, option.DefaultJoinDeadline);
+        var request = PublishRequest(fixture);
+        request.Description = "Public description";
+        var published = await service.PublishAsync(1, request, default);
+        Assert.Equal(11, published.Id);
+        Assert.Equal(2, published.ParticipantCount);
+        Assert.Equal(30000L, published.FeePerPersonVnd);
+        Assert.Equal("Public description", published.Description);
+        Assert.Equal("Original booking note", booking.Note);
+        Assert.Equal(120000, booking.TotalAmount);
+        Assert.Equal(BookingStatus.Confirmed, booking.Status);
+        Assert.Equal("PRIVATE", (await new CourtBookingStore(context).FindAsync(booking.BookingCode!))!.BookingType);
+        Assert.Equal(11, Assert.Single(await service.MyBookingsAsync(1, [11], default)).OpenPlayId);
+        await service.JoinAsync(11, 2, 2, default);
+        Assert.Equal(0, (await service.GetAsync(11, 2, default)).AvailableSlots);
+        await service.LeaveAsync(11, 2, default);
+        Assert.Equal(2, (await service.GetAsync(11, 2, default)).AvailableSlots);
+        Assert.Equal(2, await context.BookingParticipants.CountAsync(row => row.BookingId == 11 && row.Status == "LEFT"));
+        Assert.Equal(403, (await Assert.ThrowsAsync<BookingRequestException>(() => service.LeaveAsync(11, 1, default))).StatusCode);
+    }
+
+    [Fact]
+    public async Task PublishChecksOwnershipStatusSettingsDeadlineSlotContinuityAndFees()
+    {
+        var fixture = new Fixture();
+        await fixture.SeedAsync();
+        await using var context = fixture.Context();
+        var booking = await context.Bookings.SingleAsync(row => row.Id == 11);
+        var court = await context.Courts.SingleAsync();
+        booking.TotalAmount = 120000;
+        var service = fixture.Service(context);
+        var request = PublishRequest(fixture);
+        async Task Check(int expected, int actor = 1) => Assert.Equal(expected,
+            (await Assert.ThrowsAsync<BookingRequestException>(() => service.PublishAsync(actor, request, default))).StatusCode);
+
+        await Check(404, 2);
+        court.OpenPlayEnabled = false;
+        await context.SaveChangesAsync();
+        await Check(409);
+        court.OpenPlayEnabled = true;
+        booking.Status = BookingStatus.Pending;
+        await context.SaveChangesAsync();
+        await Check(409);
+        booking.Status = BookingStatus.Confirmed;
+        context.TimeSlots.Add(new TimeSlot { Id = 2, StartTime = TimeSpan.FromHours(20), EndTime = TimeSpan.FromHours(21) });
+        var gap = new BookingDetail { BookingId = 11, CourtId = 1, Date = fixture.PlayDate, TimeSlotId = 2 };
+        context.BookingDetails.Add(gap);
+        await context.SaveChangesAsync();
+        await Check(409);
+        context.BookingDetails.Remove(gap);
+        court.OpenPlayCloseBeforeMinutes = 10080;
+        await context.SaveChangesAsync();
+        Assert.False(Assert.Single(await service.MyBookingsAsync(1, [11], default)).OpenPlayEligible);
+        request.FeePerPersonVnd = 30001;
+        await Check(400);
+        request.FeePerPersonVnd = 0;
+        Assert.Equal(11, (await service.PublishAsync(1, request, default)).Id);
+        await Check(409);
+    }
+
+    [Fact]
+    public async Task ConcurrentPublicationOnlyCreatesOneHostAndClosurePreservesBooking()
+    {
+        var fixture = new Fixture();
+        await fixture.SeedAsync();
+        var request = PublishRequest(fixture);
+        request.FeePerPersonVnd = 0;
+        async Task<int> Publish()
+        {
+            await using var db = fixture.Context();
+            try { await fixture.Service(db).PublishAsync(1, request, default); return 201; }
+            catch (BookingRequestException exception) { return exception.StatusCode; }
+        }
+        var results = await Task.WhenAll(Task.Run(Publish), Task.Run(Publish));
+        Assert.Equal(new[] { 201, 409 }, results.Order().ToArray());
+        await using var context = fixture.Context();
+        Assert.Equal(1, await JoinedCountAsync(context, 11));
+        var admin = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, "4"),
+            new Claim(ClaimTypes.Role, "ADMIN"), new Claim("permission", Permissions.ManageOpenPlayParticipants)], "test"));
+        var service = fixture.Service(context);
+        await service.CloseAsync(11, admin, "Venue request", default);
+        var closed = await service.GetAsync(11, null, default);
+        Assert.Equal("CLOSED", closed.EffectiveStatus);
+        Assert.Equal("CONFIRMED", closed.BookingStatus);
+        Assert.Equal("Venue request", closed.ClosedReason);
+        Assert.Equal(409, (await Assert.ThrowsAsync<BookingRequestException>(() => service.JoinAsync(11, 2, default))).StatusCode);
+    }
+
+    [Fact]
+    public async Task PublicListCanFilterByHostAndVenueAddress()
+    {
+        var fixture = new Fixture();
+        await fixture.SeedAsync();
+        await using var context = fixture.Context();
+        var venue = await context.Venues.SingleAsync();
+        venue.Latitude = 10.77m;
+        venue.Longitude = 106.69m;
+        await context.SaveChangesAsync();
+        var service = fixture.Service(context);
+        var filters = new OpenPlayQuery { OwnedOnly = true, Keyword = venue.Address };
+
+        var owned = Assert.Single((await service.ListAsync(filters, 1, default)).Items);
+        Assert.Equal(10, owned.Id);
+        Assert.Equal(10.77m, owned.Venue.Latitude);
+        Assert.Empty((await service.ListAsync(filters, 2, default)).Items);
+        Assert.Empty((await service.ListAsync(filters, null, default)).Items);
+    }
+
+    [Fact]
     public async Task PublicListIncludesOnlyConfirmedOpenPlayAndDetailNeverSerializesGuestPhone()
     {
         var fixture = new Fixture();
@@ -262,26 +413,77 @@ public sealed class OpenPlayServiceTests
     }
 
     [Fact]
-    public async Task HostCanUseParticipantManagementOnTheirOwnOpenPlay()
+    public async Task HostCannotAddParticipantsWithoutManagementPermission()
     {
         var fixture = new Fixture();
         await fixture.SeedAsync();
         await using var context = fixture.Context();
 
-        await fixture.Service(context).AddGuestAsync(10, 1, new AddOpenPlayGuestRequest
+        var service = fixture.Service(context);
+        var guest = new AddOpenPlayGuestRequest
         {
             GuestName = "Host guest", GuestPhone = "0901234567", Quantity = 2
-        }, HostPrincipal(), CancellationToken.None);
+        };
+        Assert.Equal(403, (await Assert.ThrowsAsync<BookingRequestException>(() =>
+            service.AddGuestAsync(10, 1, guest, HostPrincipal(), default))).StatusCode);
+        Assert.Equal(403, (await Assert.ThrowsAsync<BookingRequestException>(() =>
+            service.AddRegisteredUserAsync(10, 1, 2, HostPrincipal(), default))).StatusCode);
+        Assert.Equal(1, await JoinedCountAsync(context, 10));
 
+        await service.AddGuestAsync(10, 4, guest, AdminPrincipal(), default);
         var guests = await context.BookingParticipants.Where(row =>
-            row.BookingId == 10 && row.UserId == null && row.AddedByUserId == 1).ToListAsync();
+            row.BookingId == 10 && row.UserId == null && row.AddedByUserId == 4).ToListAsync();
         Assert.Equal(2, guests.Count);
         Assert.Contains(guests, guest => guest.GuestName == "Host guest (1/2)");
         Assert.Contains(guests, guest => guest.GuestName == "Host guest (2/2)");
+    }
 
-        await fixture.Service(context).LeaveAsync(10, 1, CancellationToken.None);
-        Assert.Equal(0, await JoinedCountAsync(context, 10));
-        Assert.All(guests, guest => Assert.Equal("LEFT", guest.Status));
+    [Fact]
+    public async Task OnlyHostCanEditAndExistingRegistrationsKeepTheirSeatsAndFee()
+    {
+        var fixture = new Fixture(maxPlayers: 4);
+        await fixture.SeedAsync();
+        await using var context = fixture.Context();
+        var booking = await context.Bookings.SingleAsync(row => row.Id == 10);
+        booking.OpenPlayExistingGroupSize = 2;
+        booking.OpenPlayFeePerPersonVnd = 20000;
+        await context.SaveChangesAsync();
+        var service = fixture.Service(context);
+        var original = await service.GetAsync(10, 1, default);
+        var update = new UpdateOpenPlayRequest
+        {
+            Title = "Kèo cầu lông tối", Description = "Mang theo vợt", Level = "BEGINNER",
+            Capacity = 3, JoinDeadline = fixture.PlayDate.AddHours(16), FeePerPersonVnd = 25000
+        };
+
+        Assert.False(original.EditOptions!.FeeLocked);
+        Assert.Null((await service.GetAsync(10, 2, default)).EditOptions);
+        Assert.Equal(403, (await Assert.ThrowsAsync<BookingRequestException>(() => service.UpdateAsync(10, 2, update, default))).StatusCode);
+        var saved = await service.UpdateAsync(10, 1, update, default);
+        Assert.Equal("Kèo cầu lông tối", saved.Title);
+        Assert.Equal("Mang theo vợt", saved.Description);
+        Assert.Equal("Mới bắt đầu", saved.Level);
+        Assert.Equal(25000L, saved.FeePerPersonVnd);
+        Assert.Equal(original.StartsAt, saved.StartsAt);
+        Assert.Equal(original.Court, saved.Court);
+        Assert.Equal(3, saved.MaxPlayers);
+
+        await service.JoinAsync(10, 2, default);
+        Assert.True((await service.GetAsync(10, 1, default)).EditOptions!.FeeLocked);
+        update.Capacity = 2;
+        Assert.Equal(409, (await Assert.ThrowsAsync<BookingRequestException>(() => service.UpdateAsync(10, 1, update, default))).StatusCode);
+        update.Capacity = 3;
+        update.FeePerPersonVnd = 30000;
+        Assert.Equal(409, (await Assert.ThrowsAsync<BookingRequestException>(() => service.UpdateAsync(10, 1, update, default))).StatusCode);
+        update.FeePerPersonVnd = null;
+        update.JoinDeadline = original.StartsAt;
+        Assert.Equal(400, (await Assert.ThrowsAsync<BookingRequestException>(() => service.UpdateAsync(10, 1, update, default))).StatusCode);
+        update.JoinDeadline = fixture.PlayDate.AddHours(16);
+        update.Title = "Cầu lông tối nay";
+        Assert.Equal("Cầu lông tối nay", (await service.UpdateAsync(10, 1, update, default)).Title);
+        booking.OpenPlayClosedAt = fixture.LocalNow;
+        await context.SaveChangesAsync();
+        Assert.Equal(409, (await Assert.ThrowsAsync<BookingRequestException>(() => service.UpdateAsync(10, 1, update, default))).StatusCode);
     }
 
     [Fact]

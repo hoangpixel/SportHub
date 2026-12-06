@@ -1,337 +1,51 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
 import {
-  ArrowRight, CalendarDays, Check, Clock, Flame, MapPin, RotateCcw, Search, Trophy, Users,
+  ArrowDown, ArrowLeft, CalendarDays, Clock, Copy, ExternalLink, MapPin, Navigation, Pencil, Plus, RotateCcw, Search, Users,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import UserAvatar from '@/components/ui/user-avatar';
 import AddressFilters from '@/components/shared/AddressFilters';
-import OpenPlayUserCombobox from '@/components/shared/OpenPlayUserCombobox';
 import SearchableSelect from '@/components/shared/SearchableSelect';
-import { apiError, formatVND, getAvailability, getCourts, getDefaultSportImage, getSports } from '@/services/venueService';
-import { hasPermission, getAuthClaims } from '@/services/authz';
-import { rememberPendingBooking } from '@/services/pendingBookingRecovery';
-import {
-  addOpenPlayGuest, createOpenPlaySession, getOpenPlaySession, joinOpenPlaySession,
-  addOpenPlayRegisteredUser, leaveOpenPlaySession, listOpenPlaySessions,
-} from '@/services/openPlayService';
+import { apiError, formatVND, getDefaultSportImage, getSports, getVenues } from '@/services/venueService';
+import { getAuthClaims } from '@/services/authz';
+import { getOpenPlaySession, joinOpenPlaySession, leaveOpenPlaySession, listOpenPlaySessions } from '@/services/openPlayService';
 import { openPlayDate, openPlayLevels } from '@/services/open-play';
 import { getDistrict, getWard, sameLocation } from '@/services/venue-location';
+import { distanceInKm, venuePosition } from '@/services/venue-map.mjs';
 import { cn } from '@/services/utils';
+import OpenPlayEditDialog from '@/user/components/open-play-edit-dialog';
+import { VenueLocationRow } from '../components/venue-location-row';
 
-const normalize = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().trim();
 const dateText = value => String(value || '').slice(0, 10).split('-').reverse().join('/');
 const timeText = value => String(value || '').slice(11, 16);
+const venueAddress = venue => [...new Set([
+  ...(venue.address?.split(',') ?? []), getWard(venue), getDistrict(venue), venue.city,
+].map(part => part?.trim()).filter(Boolean))].join(', ');
 const toVnDate = value => {
   if (!value) return new Date(NaN);
   return /([zZ]|[+-]\d{2}:\d{2})$/.test(value) ? new Date(value) : new Date(`${value}+07:00`);
 };
 const expired = session => toVnDate(session.startsAt).getTime() <= Date.now();
 const describeApiError = error => apiError(error);
-const getCourtSportId = court => String(court?.sportId ?? court?.sport?.id ?? '');
-
-function CreateOpenPlayDialog({ open, onOpenChange, onCreated, sports = [] }) {
-  const [courts, setCourts] = useState([]);
-  const [slots, setSlots] = useState([]);
-  const [selectedSlots, setSelectedSlots] = useState([]);
-  const [sportId, setSportId] = useState('');
-  const [courtId, setCourtId] = useState('');
-  const [date, setDate] = useState(openPlayDate(1));
-  const [title, setTitle] = useState('');
-  const [phone, setPhone] = useState('');
-  const [level, setLevel] = useState('Mọi trình độ');
-  const [minPlayers, setMinPlayers] = useState('2');
-  const [maxPlayers, setMaxPlayers] = useState('6');
-  const [initialPlayers, setInitialPlayers] = useState('1');
-  const [joinDeadline, setJoinDeadline] = useState('');
-  const [description, setDescription] = useState('');
-  const [loadingCourts, setLoadingCourts] = useState(false);
-  const [loadingSlots, setLoadingSlots] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState('');
-  const [slotError, setSlotError] = useState('');
-
-  // Reset form mỗi khi mở dialog
-  useEffect(() => {
-    if (!open) return;
-    setTitle('');
-    setPhone('');
-    setSportId(String(sports[0]?.id || ''));
-    setCourtId('');
-    setDate(openPlayDate(1));
-    setLevel('Mọi trình độ');
-    setMinPlayers('2');
-    setMaxPlayers('6');
-    setInitialPlayers('1');
-    setJoinDeadline('');
-    setDescription('');
-    setSlots([]);
-    setSelectedSlots([]);
-    setError('');
-    setSlotError('');
-  }, [open, sports]);
-
-  // Tải danh sách sân khi mở dialog
-  useEffect(() => {
-    if (!open) return undefined;
-    const controller = new AbortController();
-    setLoadingCourts(true);
-    getCourts({ status: 'AVAILABLE' }).then(items => {
-      if (controller.signal.aborted) return;
-      const active = items.filter(court => String(court.status || 'AVAILABLE').toUpperCase() === 'AVAILABLE');
-      setCourts(active);
-    }).catch(failure => {
-      if (!controller.signal.aborted) setError(describeApiError(failure));
-    }).finally(() => {
-      if (!controller.signal.aborted) setLoadingCourts(false);
-    });
-    return () => controller.abort();
-  }, [open]);
-
-  // Lọc sân theo bộ môn đã chọn
-  const filteredCourts = useMemo(() => {
-    if (!sportId) return courts;
-    return courts.filter(item => getCourtSportId(item) === String(sportId));
-  }, [courts, sportId]);
-
-  // Tự động chọn sân đầu tiên hợp lệ khi đổi bộ môn hoặc tải xong danh sách sân
-  useEffect(() => {
-    if (!open) return;
-    setCourtId(current => {
-      if (current && filteredCourts.some(item => String(item.id) === String(current))) {
-        return current;
-      }
-      return String(filteredCourts[0]?.id || '');
-    });
-  }, [open, filteredCourts]);
-
-  // Tải khung giờ trống theo sân & ngày
-  useEffect(() => {
-    if (!open || !courtId || !date) {
-      setSlots([]);
-      setSelectedSlots([]);
-      return undefined;
-    }
-    const controller = new AbortController();
-    setSlots([]);
-    setSelectedSlots([]);
-    setSlotError('');
-    setLoadingSlots(true);
-    getAvailability(Number(courtId), date, controller.signal).then(result => {
-      if (!controller.signal.aborted) setSlots(result.filter(slot => slot.isAvailable));
-    }).catch(failure => {
-      if (!controller.signal.aborted) setSlotError(describeApiError(failure));
-    }).finally(() => {
-      if (!controller.signal.aborted) setLoadingSlots(false);
-    });
-    return () => controller.abort();
-  }, [open, courtId, date]);
-
-  const court = filteredCourts.find(item => item.id === Number(courtId));
-  const selectedSlotItems = useMemo(
-    () => slots.filter(slot => selectedSlots.includes(slot.timeSlotId)),
-    [slots, selectedSlots],
-  );
-  const selectedCost = selectedSlotItems.reduce((sum, slot) => sum + Number(slot.price || 0), 0);
-
-  // Hạn tham gia tối đa dựa trên khung giờ sớm nhất người dùng đã chọn
-  const earliestSelectedStart = useMemo(() => {
-    if (!selectedSlotItems.length) return '';
-    return selectedSlotItems
-      .map(slot => String(slot.startTime).slice(0, 5))
-      .sort()[0];
-  }, [selectedSlotItems]);
-
-  async function submit(event) {
-    event.preventDefault();
-    if (submitting) return;
-    setError('');
-
-    if (!sportId) {
-      setError('Vui lòng chọn môn thể thao.');
-      return;
-    }
-    if (!selectedSlots.length) {
-      setError('Chọn ít nhất một khung giờ còn trống.');
-      return;
-    }
-    if (!phone.trim()) {
-      setError('Vui lòng nhập số điện thoại liên hệ.');
-      return;
-    }
-    if (Number(minPlayers) > Number(maxPlayers)) {
-      setError('Số người tối thiểu không được lớn hơn sức chứa tối đa.');
-      return;
-    }
-    if (!Number.isInteger(Number(initialPlayers)) || Number(initialPlayers) < 1
-      || Number(initialPlayers) > Number(maxPlayers)) {
-      setError('Số người có sẵn phải từ 1 đến sức chứa tối đa.');
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      const booking = await createOpenPlaySession({
-        courtId: Number(courtId),
-        date,
-        timeSlotIds: selectedSlots,
-        requestId: crypto.randomUUID(),
-        title: title.trim(),
-        phone: phone.trim(),
-        level,
-        minPlayers: Number(minPlayers),
-        maxPlayers: Number(maxPlayers),
-        initialPlayers: Number(initialPlayers),
-        joinDeadline: `${joinDeadline}:00`,
-        note: description.trim() || null,
-      });
-      await onCreated(booking, court, date);
-    } catch (failure) {
-      setError(describeApiError(failure));
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>Tạo buổi Open Play</DialogTitle>
-          <DialogDescription>Chọn môn thể thao, sân và khung giờ còn trống. Booking chỉ được công khai sau khi hoàn tất thanh toán.</DialogDescription>
-        </DialogHeader>
-        <form className="grid gap-3" onSubmit={submit}>
-          <label className="grid gap-1 text-xs font-semibold">Tên buổi chơi
-            <Input required minLength={3} maxLength={100} value={title} onChange={event => setTitle(event.target.value)} />
-          </label>
-          <label className="grid gap-1 text-xs font-semibold">Số điện thoại liên hệ
-            <Input
-              type="tel"
-              required
-              minLength={8}
-              maxLength={20}
-              placeholder="Ví dụ: 0901234567"
-              value={phone}
-              onChange={event => setPhone(event.target.value)}
-            />
-          </label>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="grid gap-1 text-xs font-semibold">Môn thể thao
-              <SearchableSelect ariaLabel="Môn thể thao" searchLabel="Tìm môn thể thao" value={sportId}
-                options={sports.map(item => ({ value: String(item.id), label: item.name }))}
-                onChange={setSportId} disabled={!sports.length} placeholder="Chọn môn thể thao" />
-            </div>
-            <div className="grid gap-1 text-xs font-semibold">Sân
-              <SearchableSelect ariaLabel="Sân" searchLabel="Tìm sân" value={courtId}
-                options={filteredCourts.map(item => ({
-                  value: String(item.id),
-                  label: `${item.venueName || item.venue?.name || 'Cơ sở'} · ${item.name}`,
-                }))}
-                onChange={setCourtId} disabled={loadingCourts || !filteredCourts.length}
-                placeholder={filteredCourts.length ? 'Chọn sân' : 'Không có sân phù hợp'} />
-            </div>
-          </div>
-          <label className="grid gap-1 text-xs font-semibold">Ngày chơi
-            <Input type="date" min={openPlayDate()} value={date} onChange={event => setDate(event.target.value)} required />
-          </label>
-          <fieldset className="grid gap-2">
-            <legend className="text-xs font-semibold">Khung giờ còn trống</legend>
-            {loadingSlots && <p role="status" className="text-xs text-muted-foreground">Đang tải lịch sân…</p>}
-            {slotError && <p role="alert" className="text-xs text-destructive">{slotError}</p>}
-            {!loadingSlots && !slotError && slots.length === 0 && (
-              <p className="text-xs text-muted-foreground">
-                {courtId ? 'Không còn khung giờ trống trong ngày đã chọn.' : 'Vui lòng chọn sân để xem khung giờ trống.'}
-              </p>
-            )}
-            <div className="grid max-h-36 gap-2 overflow-y-auto sm:grid-cols-2">
-              {slots.map(slot => (
-                <label key={slot.timeSlotId} className="flex items-center gap-2 rounded-lg border p-2 text-xs">
-                  <input
-                    type="checkbox"
-                    checked={selectedSlots.includes(slot.timeSlotId)}
-                    onChange={event => setSelectedSlots(previous => event.target.checked
-                      ? [...previous, slot.timeSlotId] : previous.filter(id => id !== slot.timeSlotId))}
-                  />
-                  <span>{String(slot.startTime).slice(0, 5)}–{String(slot.endTime).slice(0, 5)} · {formatVND(slot.price)}</span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="grid gap-1 text-xs font-semibold">Trình độ
-              <select value={level} onChange={event => setLevel(event.target.value)} className="h-9 rounded-xl border border-border bg-background px-2">
-                {openPlayLevels.map(item => <option key={item}>{item}</option>)}
-              </select>
-            </label>
-            <label className="grid gap-1 text-xs font-semibold">Ít nhất
-              <Input
-                type="number"
-                min="2"
-                max="100"
-                required
-                value={minPlayers}
-                onChange={event => setMinPlayers(event.target.value)}
-              />
-            </label>
-            <label className="grid gap-1 text-xs font-semibold">Sức chứa tối đa
-              <Input
-                type="number"
-                min={minPlayers || '2'}
-                max="100"
-                required
-                value={maxPlayers}
-                onChange={event => setMaxPlayers(event.target.value)}
-              />
-            </label>
-            <label className="grid gap-1 text-xs font-semibold">Số người có sẵn
-              <Input
-                type="number"
-                min="1"
-                max={maxPlayers || '1'}
-                required
-                value={initialPlayers}
-                onChange={event => setInitialPlayers(event.target.value)}
-              />
-              <span className="font-normal text-muted-foreground">
-                Đã bao gồm bạn (chủ kèo). Nếu có sẵn bạn đi cùng, hệ thống sẽ tự giữ chỗ trước.
-              </span>
-            </label>
-          </div>
-          <label className="grid gap-1 text-xs font-semibold">Hạn tham gia
-            <Input
-              type="datetime-local"
-              value={joinDeadline}
-              onChange={event => setJoinDeadline(event.target.value)}
-              required
-              max={date && earliestSelectedStart ? `${date}T${earliestSelectedStart}` : undefined}
-            />
-          </label>
-          <label className="grid gap-1 text-xs font-semibold">Mô tả
-            <textarea
-              maxLength={500}
-              value={description}
-              onChange={event => setDescription(event.target.value)}
-              className="min-h-20 rounded-xl border border-border bg-background p-2 text-sm"
-            />
-          </label>
-          <p className="text-xs text-muted-foreground">Tổng phí sân: {formatVND(selectedCost)}. Người tạo thanh toán theo quy trình đặt sân hiện có.</p>
-          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" disabled={submitting} onClick={() => onOpenChange(false)}>Đóng</Button>
-            <Button type="submit" disabled={submitting || loadingCourts || loadingSlots || !courtId || !selectedSlots.length}>
-              {submitting ? 'Đang tạo booking…' : 'Tiếp tục thanh toán'}
-            </Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
+const sessionLabels = {
+  OPEN: 'Đang nhận người', FULL: 'Đã đầy', EXPIRED: 'Hết hạn đăng ký', ENDED: 'Đã kết thúc',
+  CLOSED: 'Quản lý đã đóng', CANCELLED: 'Booking đã hủy', UNAVAILABLE: 'Booking mất hiệu lực',
+};
+const feeLabel = session => session.feePerPersonVnd == null
+  ? `${formatVND(session.estimatedAmountPerPlayer)} / người (ước tính)`
+  : session.feePerPersonVnd === 0 ? 'Miễn phí tham gia' : `${formatVND(session.feePerPersonVnd)} / người · Thu tại sân`;
+const isOpen = session => session.registrationStatus === 'OPEN' && !expired(session)
+  && toVnDate(session.joinDeadline).getTime() > Date.now();
+const formatKilometers = new Intl.NumberFormat('vi-VN', { style: 'unit', unit: 'kilometer', maximumFractionDigits: 2 });
+export default function UserOpenPlayPage() {
+  const { id } = useParams();
+  return id ? <OpenPlayDetail key={id} id={id} /> : <OpenPlayList />;
 }
 
-export default function UserOpenPlayPage() {
-  const navigate = useNavigate();
+function OpenPlayList() {
   const auth = getAuthClaims();
   const [sessions, setSessions] = useState([]);
   const [sports, setSports] = useState([]);
@@ -339,7 +53,6 @@ export default function UserOpenPlayPage() {
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [loadingDetailId, setLoadingDetailId] = useState(null);
   const [error, setError] = useState('');
   const [sport, setSport] = useState('all');
   const [city, setCity] = useState('all');
@@ -348,16 +61,15 @@ export default function UserOpenPlayPage() {
   const [date, setDate] = useState('');
   const [level, setLevel] = useState('all');
   const [onlyAvailable, setOnlyAvailable] = useState(false);
+  const [ownedOnly, setOwnedOnly] = useState(false);
+  const [nearby, setNearby] = useState({ status: 'idle' });
+  const locationRequest = useRef(0);
+  const nextPageRequest = useRef(null);
+  const byDistance = Boolean(nearby.position);
   const [tab, setTab] = useState('all');
   const [sort, setSort] = useState('date');
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [selected, setSelected] = useState(null);
-  const [notice, setNotice] = useState('');
-  const [actionError, setActionError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [joinQuantity, setJoinQuantity] = useState('1');
-  const [createOpen, setCreateOpen] = useState(false);
   const [revision, setRevision] = useState(0);
 
   useEffect(() => {
@@ -371,20 +83,42 @@ export default function UserOpenPlayPage() {
     ...(date ? { dateFrom: date, dateTo: date } : {}),
     ...(debouncedSearch ? { keyword: debouncedSearch } : {}),
     ...(onlyAvailable ? { onlyAvailable: true } : {}),
+    ...(ownedOnly ? { ownedOnly: true } : {}),
     ...(tab === 'joined' ? { joinedOnly: true } : {}),
-  }), [sport, date, debouncedSearch, onlyAvailable, tab]);
+  }), [sport, date, debouncedSearch, onlyAvailable, ownedOnly, tab]);
 
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
     setLoading(true);
+    setLoadingMore(false);
     setError('');
-    listOpenPlaySessions(query, controller.signal).then(result => {
+    async function fetchSessions() {
+      let result = await listOpenPlaySessions(query, controller.signal);
+      const items = [...result.items];
+      while (byDistance && active && result.page < result.totalPages) {
+        result = await listOpenPlaySessions({ ...query, page: result.page + 1 }, controller.signal);
+        items.push(...result.items);
+      }
       if (!active) return;
-      setSessions(result.items);
+      let resolved = items;
+      if (byDistance && items.some(({ venue }) => venue?.id && !venuePosition(venue))) {
+        const venues = await getVenues({}, controller.signal).catch(() => []);
+        if (!active) return;
+        const positions = new Map(venues.map(venue => [String(venue.id), venuePosition(venue)]));
+        resolved = items.map(session => {
+          const venue = session.venue;
+          const position = venue && !venuePosition(venue) ? positions.get(String(venue.id)) : null;
+          if (!position) return session;
+          const [latitude, longitude] = position;
+          return { ...session, venue: { ...venue, latitude, longitude } };
+        });
+      }
+      setSessions(resolved);
       setPage(result.page);
       setTotalPages(result.totalPages);
-    }).catch(failure => {
+    }
+    fetchSessions().catch(failure => {
       if (active && !controller.signal.aborted) {
         setSessions([]);
         setError(describeApiError(failure));
@@ -392,8 +126,8 @@ export default function UserOpenPlayPage() {
     }).finally(() => {
       if (active) setLoading(false);
     });
-    return () => { active = false; controller.abort(); };
-  }, [query, revision]);
+    return () => { active = false; controller.abort(); nextPageRequest.current?.abort(); };
+  }, [query, revision, byDistance]);
 
   useEffect(() => {
     let active = true;
@@ -405,7 +139,23 @@ export default function UserOpenPlayPage() {
   const resetFilters = () => {
     setSearch(''); setSport('all'); setCity('all'); setDistrict('all'); setWard('all');
     setDate(''); setLevel('all'); setOnlyAvailable(false); setTab('all'); setSort('date');
+    setOwnedOnly(false);
+    changeNearby(false);
   };
+
+  function changeNearby(checked) {
+    const request = ++locationRequest.current;
+    if (!checked) { setNearby({ status: 'idle' }); return; }
+    if (!navigator.geolocation) { setNearby({ status: 'error' }); return; }
+    setNearby({ status: 'loading' });
+    navigator.geolocation.getCurrentPosition(({ coords }) => {
+      if (locationRequest.current === request)
+        setNearby({ status: 'ready', position: [coords.latitude, coords.longitude] });
+    }, () => {
+      if (locationRequest.current === request) setNearby({ status: 'error' });
+    }, { timeout: 10000, maximumAge: 300000 });
+  }
+
   const isJoined = session => session.currentUserParticipationStatus === 'JOINED';
   const filtered = sessions.filter(session => {
     const venue = session.venue;
@@ -414,128 +164,106 @@ export default function UserOpenPlayPage() {
     if (district !== 'all' && !sameLocation(getDistrict(venue), district)) return false;
     if (ward !== 'all' && !sameLocation(getWard(venue), ward)) return false;
     if (level !== 'all' && session.level !== level) return false;
-    if (onlyAvailable && session.availableSlots <= 0) return false;
+    if (onlyAvailable && !isOpen(session)) return false;
     if (tab === 'joined' && !isJoined(session)) return false;
-    return normalize([session.title, session.host?.name, venue.name, venue.address, getDistrict(venue), venue.city].join(' '))
-      .includes(normalize(search));
-  }).sort((first, second) => sort === 'price'
-    ? first.estimatedAmountPerPlayer - second.estimatedAmountPerPlayer
-    : first.startsAt.localeCompare(second.startsAt));
-
-  async function refreshSelected(id) {
-    setRevision(value => value + 1);
-    if (!id) return;
-    try { setSelected(await getOpenPlaySession(id)); } catch (failure) { setActionError(describeApiError(failure)); }
-  }
-
-  async function openDetail(sessionId) {
-    if (loadingDetailId) return;
-    setLoadingDetailId(sessionId);
-    setJoinQuantity('1');
-    setSelected(null);
-    setActionError('');
-    try {
-      setSelected(await getOpenPlaySession(sessionId));
-    } catch (failure) {
-      setActionError(describeApiError(failure));
-    } finally {
-      setLoadingDetailId(null);
-    }
-  }
-
-  async function toggleParticipation(session) {
-    if (!auth.isAuthenticated) {
-      setActionError('Vui lòng đăng nhập để tham gia hoặc rời buổi chơi.');
-      return;
-    }
-    if (busy) return;
-    setBusy(true);
-    setActionError('');
-    setNotice('');
-    try {
-      const joined = isJoined(session);
-      const groupSize = Number(session.currentUserGroupSize || 1);
-      if (joined && groupSize > 1
-        && !window.confirm(`Bạn đang giữ chỗ cho cả nhóm ${groupSize} người. Rời buổi chơi sẽ trả lại toàn bộ ${groupSize} chỗ cho kèo. Bạn có chắc chắn muốn rời không?`)) {
-        return;
-      }
-      if (joined) await leaveOpenPlaySession(session.id);
-      else {
-        const quantity = Number(joinQuantity);
-        if (!Number.isInteger(quantity) || quantity < 1 || quantity > session.availableSlots) {
-          setActionError('Số lượng người tham gia vượt quá số chỗ còn lại.');
-          return;
-        }
-        await joinOpenPlaySession(session.id, quantity);
-      }
-      setJoinQuantity('1');
-      setNotice(joined
-        ? `Bạn đã rời buổi chơi${groupSize > 1 ? ` cùng nhóm ${groupSize} người` : ''}.`
-        : `Bạn đã tham gia buổi chơi${Number(joinQuantity) > 1 ? ` (${joinQuantity} người)` : ''}.`);
-      await refreshSelected(session.id);
-    } catch (failure) {
-      setActionError(describeApiError(failure));
-    } finally {
-      setBusy(false);
-    }
-  }
+    return true;
+  }).map(session => ({
+    session,
+    distance: nearby.position ? distanceInKm(nearby.position, venuePosition(session.venue)) : null,
+  })).sort(({ session: first, distance: firstDistance }, { session: second, distance: secondDistance }) => {
+    if (nearby.position && firstDistance !== secondDistance)
+      return firstDistance == null ? 1 : secondDistance == null ? -1 : firstDistance - secondDistance;
+    if (!nearby.position && sort === 'price')
+      return (first.feePerPersonVnd ?? first.estimatedAmountPerPlayer) - (second.feePerPersonVnd ?? second.estimatedAmountPerPlayer);
+    return first.startsAt.localeCompare(second.startsAt);
+  });
 
   async function loadMore() {
     if (loadingMore || page >= totalPages) return;
+    const controller = new AbortController();
+    nextPageRequest.current = controller;
     setLoadingMore(true);
     setError('');
     try {
-      const result = await listOpenPlaySessions({ ...query, page: page + 1 });
+      const result = await listOpenPlaySessions({ ...query, page: page + 1 }, controller.signal);
+      if (controller.signal.aborted) return;
       setSessions(previous => [...previous, ...result.items]);
       setPage(result.page);
       setTotalPages(result.totalPages);
     } catch (failure) {
-      setError(describeApiError(failure));
+      if (!controller.signal.aborted) setError(describeApiError(failure));
     } finally {
-      setLoadingMore(false);
+      if (!controller.signal.aborted) setLoadingMore(false);
+      if (nextPageRequest.current === controller) nextPageRequest.current = null;
     }
   }
 
-  async function onCreated(booking) {
-    rememberPendingBooking(booking.id);
-    navigate(`/payment?bookingId=${booking.id}`, { state: { bookingId: booking.id, booking, total: booking.totalAmount } });
-  }
-
   const joinedCount = sessions.filter(isJoined).length;
-  const availableCount = sessions.filter(session => !expired(session) && session.availableSlots > 0).length;
-  const isSelectedJoined = selected ? isJoined(selected) : false;
+  const availableCount = sessions.filter(session => isOpen(session)).length;
+
+  const featured = sessions.find(session => isOpen(session) && session.venue?.imageUrl)
+    ?? sessions.find(session => session.venue?.imageUrl);
+  const heroImage = featured?.venue.imageUrl || '/images/court_default.jpg';
+  const sportCount = new Set(sessions.map(session => session.sport?.id).filter(Boolean)).size;
 
   return (
-    <div className="mx-auto max-w-7xl space-y-7 bg-background px-4 py-8 sm:px-6 lg:px-8">
-      <section className="rounded-3xl border border-border bg-card p-6 shadow-xs sm:p-9">
-        <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-border bg-muted/60 px-3.5 py-1 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-          OPEN PLAY · KẾT NỐI NGƯỜI CHƠI
-        </div>
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h1 className="text-3xl font-extrabold tracking-tight text-foreground sm:text-4xl">Tìm kèo hay. Gặp đồng đội mới.</h1>
-            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">Khám phá buổi chơi công khai theo môn thể thao, khu vực và trình độ.</p>
+    <div className="mx-auto max-w-[1440px] space-y-8 bg-background px-4 py-6 sm:px-6 lg:px-8 lg:py-9">
+      <section aria-labelledby="open-play-heading" className="grid overflow-hidden rounded-[1.75rem] bg-[#17241d] text-white md:grid-cols-[1.2fr_1fr]">
+        <div className="flex flex-col justify-center px-6 py-8 sm:px-10 lg:px-12 lg:py-12">
+          <p className="flex items-center gap-2 text-xs font-bold tracking-widest text-[#daf96c]">
+            <span className="size-2 rounded-full bg-current" aria-hidden="true" />SPORTHUB / OPEN PLAY
+          </p>
+          <h1 id="open-play-heading" className="mt-5 text-4xl leading-[.98] font-extrabold tracking-tight sm:text-5xl xl:text-7xl">
+            Đủ đam mê.<br /><span className="text-[#daf96c]">Thêm đồng đội.</span>
+          </h1>
+          <p className="mt-5 max-w-md text-sm leading-relaxed text-white/75">
+            Tìm buổi chơi hợp trình độ và rủ thêm người từ lịch đặt sân của bạn.
+          </p>
+          <div className="mt-6 flex flex-wrap gap-2">
+            <a href="#open-play-results" className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#daf96c] px-4 text-sm font-bold text-[#17241d] hover:bg-[#e6ff9a]">Khám phá kèo <ArrowDown className="size-4" aria-hidden="true" /></a>
+            <Link to={auth.isAuthenticated ? '/my-bookings' : '/login'} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-white/30 px-4 text-sm font-medium hover:bg-white/10">
+              <Plus className="size-4" aria-hidden="true" />{auth.isAuthenticated ? 'Mở kèo từ lượt đặt sân' : 'Đăng nhập để mở kèo'}
+            </Link>
           </div>
-          {auth.isAuthenticated && <Button onClick={() => setCreateOpen(true)}>Tạo buổi chơi</Button>}
+          <dl className="mt-7 flex flex-wrap gap-5 border-t border-white/20 pt-4">
+            <div className="flex items-center gap-2"><dt className="order-2 max-w-[5rem] text-xs leading-tight text-white/75">Kèo đang tìm người</dt>
+              <dd className="text-2xl font-bold tabular-nums">{loading ? '—' : availableCount}</dd></div>
+            <div className="flex items-center gap-2"><dt className="order-2 text-xs text-white/75">Môn thể thao</dt>
+              <dd className="text-2xl font-bold tabular-nums">{loading ? '—' : sportCount}</dd></div>
+          </dl>
         </div>
-        {!auth.isAuthenticated && <p className="mt-4 text-sm text-muted-foreground"><Link className="font-semibold underline" to="/login">Đăng nhập</Link> để tạo hoặc tham gia buổi chơi.</p>}
-        <div className="mt-5 flex flex-wrap gap-2 text-xs font-semibold">
-          <span className="rounded-full border border-border bg-muted/80 px-3.5 py-1.5 text-foreground">{availableCount} kèo còn chỗ</span>
-          <span className="rounded-full border border-border bg-muted/80 px-3.5 py-1.5 text-foreground">{joinedCount} kèo đã tham gia</span>
+        <div className="relative min-h-48 overflow-hidden md:min-h-full">
+          <img src={heroImage} alt={featured?.venue.name ?? ''} className="absolute inset-0 h-full w-full object-cover"
+            onError={event => { if (event.currentTarget.getAttribute('src') !== '/images/court_default.jpg') event.currentTarget.src = '/images/court_default.jpg'; }} />
+          <div className="pointer-events-none absolute inset-0 bg-linear-to-t from-black/80 via-black/15 to-transparent" />
+          {featured && <div className="absolute inset-x-0 bottom-0 p-6 sm:px-8">
+            <p className="text-[10px] font-bold tracking-widest text-[#daf96c]">CƠ SỞ CÓ KÈO OPEN PLAY</p>
+            <Link to={`/venues/${featured.venue.id}`} className="mt-1 inline-block text-xl font-bold hover:underline">{featured.venue.name}</Link>
+          </div>}
         </div>
       </section>
 
-      {notice && <p role="status" className="rounded-2xl border border-border bg-card p-3 text-sm font-semibold text-foreground">{notice}</p>}
-      {actionError && <p role="alert" className="rounded-2xl border border-destructive/40 bg-card p-3 text-sm text-destructive">{actionError}</p>}
+      <div id="open-play-results" className="scroll-mt-20">
+        <p className="text-[10px] font-bold tracking-widest text-muted-foreground">TÌM HỘI, VÀO TRẬN</p>
+        <h2 className="mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">Kèo hay đang chờ bạn.</h2>
+      </div>
 
-      <div className="grid gap-7 lg:grid-cols-[260px_minmax(0,1fr)]">
-        <aside>
+
+      <div className="grid items-start gap-5 lg:grid-cols-[240px_minmax(0,1fr)] xl:grid-cols-[260px_minmax(0,1fr)]">
+        <aside aria-label="Bộ lọc tìm kèo">
           <Card className="rounded-2xl border-border bg-card shadow-xs">
             <CardContent className="space-y-5 p-5">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-bold text-foreground">Bộ lọc tìm kèo</h2>
                 <button type="button" onClick={resetFilters} className="flex cursor-pointer items-center gap-1 text-xs text-muted-foreground hover:text-foreground"><RotateCcw className="size-3" /> Xóa lọc</button>
               </div>
+              <label className="grid gap-1.5 text-xs font-semibold text-foreground">Tìm kèo
+                <span className="relative">
+                  <Search className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-muted-foreground" aria-hidden="true" />
+                  <Input placeholder="Tên kèo, cơ sở, khu vực…" maxLength={100}
+                    value={search} onChange={event => setSearch(event.target.value)} className="h-9 rounded-xl pl-8 text-xs" />
+                </span>
+              </label>
               <div className="space-y-1.5">
                 <label className="grid gap-1.5 text-xs font-semibold text-foreground">Môn thể thao
                   <SearchableSelect ariaLabel="Môn thể thao" searchLabel="Tìm môn thể thao" value={sport}
@@ -557,20 +285,28 @@ export default function UserOpenPlayPage() {
                   {openPlayLevels.map(item => <option key={item}>{item}</option>)}
                 </select>
               </div>
-              <label className="flex cursor-pointer items-center gap-2 text-xs font-medium">
-                <input type="checkbox" className="accent-foreground" checked={onlyAvailable} onChange={event => setOnlyAvailable(event.target.checked)} />
-                Chỉ hiện kèo còn chỗ
-              </label>
+              <div className="space-y-2.5 border-t border-border pt-3">
+                <label className="flex cursor-pointer items-center gap-2 text-xs font-medium">
+                  <input type="checkbox" className="accent-foreground" checked={nearby.status === 'loading' || nearby.status === 'ready'}
+                    onChange={event => changeNearby(event.target.checked)} />
+                  Gần bạn
+                </label>
+                {nearby.status === 'loading' && <p role="status" className="text-xs text-muted-foreground">Đang lấy vị trí…</p>}
+                {nearby.status === 'error' && <p role="status" className="text-xs text-muted-foreground">Không lấy được vị trí. Hãy kiểm tra quyền vị trí hoặc chọn khu vực bằng bộ lọc.</p>}
+                <label className="flex cursor-pointer items-center gap-2 text-xs font-medium">
+                  <input type="checkbox" className="accent-foreground" checked={onlyAvailable} onChange={event => setOnlyAvailable(event.target.checked)} />
+                  Chỉ hiện kèo còn chỗ
+                </label>
+                {auth.isAuthenticated ? <label className="flex cursor-pointer items-center gap-2 text-xs font-medium">
+                  <input type="checkbox" className="accent-foreground" checked={ownedOnly} onChange={event => setOwnedOnly(event.target.checked)} />
+                  Kèo của tôi
+                </label> : <Link to="/login" className="block text-xs font-medium underline">Đăng nhập để xem kèo của tôi</Link>}
+              </div>
             </CardContent>
           </Card>
         </aside>
 
         <section className="min-w-0 space-y-5" aria-label="Danh sách kèo">
-          <div className="relative">
-            <Search className="absolute left-3 top-3 size-4 text-muted-foreground" />
-            <Input aria-label="Tìm kèo theo tên, sân hoặc khu vực" placeholder="Tìm tên kèo, tên sân, khu vực..."
-              value={search} onChange={event => setSearch(event.target.value)} className="h-10 rounded-full border-border bg-card pl-10 text-xs" />
-          </div>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex rounded-full border border-border bg-muted p-1">
               {[['all', 'Tất cả kèo'], ['joined', `Đã tham gia (${joinedCount})`]].map(([value, label]) => (
@@ -578,8 +314,10 @@ export default function UserOpenPlayPage() {
                   className={cn('cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-bold transition-all', tab === value ? 'bg-foreground text-background shadow-xs' : 'text-muted-foreground hover:text-foreground')}>{label}</button>
               ))}
             </div>
-            <select aria-label="Sắp xếp kèo" value={sort} onChange={event => setSort(event.target.value)} className="h-9 rounded-full border border-border bg-card px-3 text-xs">
-              <option value="date">Ngày chơi gần nhất</option><option value="price">Chi phí thấp nhất</option>
+            <select aria-label="Sắp xếp kèo" value={nearby.position ? 'distance' : sort} disabled={Boolean(nearby.position)}
+              onChange={event => setSort(event.target.value)} className="h-9 rounded-full border border-border bg-card px-3 text-xs">
+              {nearby.position && <option value="distance">Khoảng cách gần nhất</option>}
+              <option value="date">Ngày chơi gần nhất</option><option value="price">Phí mỗi người thấp nhất</option>
             </select>
           </div>
           {loading && <p role="status" className="rounded-2xl border bg-card p-5 text-sm">Đang tải các buổi Open Play…</p>}
@@ -597,47 +335,54 @@ export default function UserOpenPlayPage() {
                   <Button variant="outline" className="rounded-full text-xs font-bold" onClick={resetFilters}>Xóa bộ lọc</Button>
                 </div>
               ) : (
-                <div className="grid gap-5 sm:grid-cols-2">
-                  {filtered.map(session => {
+                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                  {filtered.map(({ session, distance }) => {
                     const hasJoined = isJoined(session);
                     const full = session.availableSlots <= 0;
+                    const available = !full && isOpen(session);
                     const image = session.venue.imageUrl || getDefaultSportImage(session.sport.name, session.sport.id);
-                    const isOpening = loadingDetailId === session.id;
+                    const address = venueAddress(session.venue);
+                    const fee = session.feePerPersonVnd ?? session.estimatedAmountPerPlayer;
                     return (
-                      <Card key={session.id} className="gap-0 overflow-hidden rounded-2xl border border-border bg-card py-0 shadow-xs transition-all hover:border-foreground/30 hover:shadow-md">
-                        <div className="relative h-36 bg-muted">
-                          <img src={image} alt={session.venue.name} loading="lazy" className="h-full w-full object-cover" />
-                          <span className="absolute left-3 top-3 rounded-full border border-white/20 bg-black/70 px-3 py-0.5 text-[11px] font-bold text-white">
-                            {session.sport.iconUrl ? <img src={session.sport.iconUrl} className="mr-1 inline size-4 object-contain" alt="" /> : null}{session.sport.name}
-                          </span>
-                          <span className={cn('absolute bottom-3 right-3 flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-bold shadow-md backdrop-blur-md',
-                            hasJoined ? 'border-emerald-400/40 bg-emerald-600 text-white' : full ? 'border-white/20 bg-black/70 text-white/90' : 'border-warning/60 bg-warning text-warning-foreground')}>
-                            {!hasJoined && !full && <Flame className="size-3.5 fill-current" />}
-                            {hasJoined ? 'Đã tham gia' : full ? 'Đã đủ người' : `Còn ${session.availableSlots} chỗ`}
-                          </span>
+                      <Card key={session.id} className="relative gap-0 overflow-hidden rounded-2xl border border-border bg-card py-0 ring-0 transition-colors hover:border-foreground/30">
+                        <div className="relative aspect-[16/9] overflow-hidden bg-muted">
+                          <img src={image} alt={session.venue.name} loading="lazy" className="h-full w-full object-cover"
+                            onError={event => { if (event.currentTarget.getAttribute('src') !== '/images/court_default.jpg') event.currentTarget.src = '/images/court_default.jpg'; }} />
+                          <div className="absolute inset-x-3 top-3 flex items-start justify-between gap-2">
+                            <span className="min-w-0 break-words rounded-md bg-card px-2 py-1 text-[11px] font-bold text-foreground shadow-sm">
+                              {session.sport.name}
+                            </span>
+                            <span className={cn('max-w-1/2 shrink-0 rounded-md px-2 py-1 text-right text-[11px] font-bold shadow-sm',
+                              !hasJoined && available ? 'bg-[#daf96c] text-[#17241d]' : 'bg-card text-foreground')}>
+                              {hasJoined ? 'Đã tham gia' : available ? 'Còn chỗ'
+                                : sessionLabels[session.effectiveStatus] ?? (full ? 'Đã đủ người' : 'Đã đóng đăng ký')}
+                            </span>
+                          </div>
                         </div>
-                        <CardContent className="space-y-4 p-5">
-                          <div>
-                            <span className="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{session.level}</span>
-                            <h2 className="mt-1 line-clamp-1 text-base font-bold leading-snug text-foreground">{session.title}</h2>
+                        <CardContent className="flex flex-1 flex-col gap-3 p-4">
+                          <div className="space-y-2">
+                            <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                              <span className="size-1.5 shrink-0 rounded-full bg-[#829d73]" aria-hidden="true" />{session.level}
+                            </p>
+                            <h2 className="line-clamp-2 break-words text-base font-bold leading-snug text-foreground">{session.title}</h2>
+                            <div className="space-y-1.5 text-xs text-muted-foreground">
+                              <VenueLocationRow location={session.venue.name}
+                                distanceLabel={Number.isFinite(distance) ? formatKilometers.format(distance) : ''} />
+                              {address && <p className="pl-5 leading-relaxed break-words">{address}</p>}
+                              {byDistance && !Number.isFinite(distance) && <p className="pl-5">Chưa có khoảng cách</p>}
+                              <p className="flex items-center gap-2"><Clock className="size-3.5 shrink-0" aria-hidden="true" />
+                                <span>{dateText(session.startsAt)} · {timeText(session.startsAt)}–{timeText(session.endsAt)}</span>
+                              </p>
+                            </div>
                           </div>
-                          <div className="space-y-1.5 text-xs text-muted-foreground">
-                            <p className="flex items-center gap-2"><MapPin className="size-3.5 shrink-0" />{session.venue.name} · {getDistrict(session.venue)}</p>
-                            <p className="flex items-center gap-2"><CalendarDays className="size-3.5 shrink-0" />{dateText(session.startsAt)}</p>
-                            <p className="flex items-center gap-2"><Clock className="size-3.5 shrink-0" />{timeText(session.startsAt)} – {timeText(session.endsAt)}</p>
-                            <p className="flex items-center gap-2"><Users className="size-3.5 shrink-0" />{session.participantCount}/{session.maxPlayers} người · Chủ kèo: {session.host.name}</p>
-                          </div>
-                          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-                            <p className="font-mono text-sm font-bold text-foreground">{formatVND(session.estimatedAmountPerPlayer)}<span className="font-sans text-xs font-normal text-muted-foreground"> / người (ước tính)</span></p>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              disabled={Boolean(loadingDetailId)}
-                              className="rounded-full border-border text-xs font-bold hover:bg-muted"
-                              onClick={() => openDetail(session.id)}
-                            >
-                              {isOpening ? 'Đang tải…' : <>Chi tiết <ArrowRight className="size-3" /></>}
-                            </Button>
+                          <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+                            <p className="text-xs font-bold text-foreground">
+                              {session.feePerPersonVnd === 0 ? 'Miễn phí' : <>
+                                {formatVND(fee)} <span className="text-[11px] font-normal text-muted-foreground">/người{session.feePerPersonVnd == null && ' (ước tính)'}</span>
+                              </>}
+                            </p>
+                            <Link to={`/open-play/${session.id}`} aria-label={`Xem chi tiết ${session.title}`}
+                              className="inline-flex min-h-8 shrink-0 items-center rounded-lg border border-border bg-muted/60 px-3 text-xs font-semibold hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring after:absolute after:inset-0 after:cursor-pointer after:content-['']">Xem chi tiết</Link>
                           </div>
                         </CardContent>
                       </Card>
@@ -651,180 +396,224 @@ export default function UserOpenPlayPage() {
         </section>
       </div>
 
-      <Dialog open={Boolean(selected)} onOpenChange={open => { if (!open) setSelected(null); }}>
-        <DialogContent className="max-h-[85vh] overflow-y-auto rounded-2xl border-border bg-card p-6 sm:max-w-lg">
-          {selected && <>
-            <DialogHeader>
-              <DialogTitle className="pr-6 text-xl font-bold text-foreground">{selected.title}</DialogTitle>
-              <DialogDescription className="text-xs text-muted-foreground">Open Play · Chủ kèo: {selected.host.name}</DialogDescription>
-            </DialogHeader>
-            <div className="space-y-3 text-sm">
-              <p className="flex items-center gap-2 text-xs"><CalendarDays className="size-4 text-muted-foreground" />{dateText(selected.startsAt)} · {timeText(selected.startsAt)} – {timeText(selected.endsAt)}</p>
-              <p className="flex items-center gap-2 text-xs"><Trophy className="size-4 text-muted-foreground" />{selected.sport.name} · {selected.level}</p>
-              <p className="flex items-center gap-2 text-xs"><Users className="size-4 text-muted-foreground" />{selected.participantCount}/{selected.maxPlayers} người · {selected.availableSlots} chỗ còn lại</p>
-              <div className="rounded-xl border border-border bg-muted/60 p-4">
-                <Link to={`/venues/${selected.venue.id}`} className="text-sm font-bold text-foreground hover:underline">{selected.venue.name}</Link>
-                <p className="text-xs text-muted-foreground">{selected.venue.address}, {getDistrict(selected.venue)}</p>
-                <p className="mt-1 text-xs text-muted-foreground">Sân: {selected.court.name}</p>
-              </div>
-              {selected.description && <p className="text-xs leading-relaxed text-muted-foreground">{selected.description}</p>}
-              <p className="text-xs text-muted-foreground">Hạn tham gia: {toVnDate(selected.joinDeadline).toLocaleString('vi-VN')}</p>
-              <p className="text-sm font-bold text-foreground">Chi phí ước tính: <span className="font-mono">{formatVND(selected.estimatedAmountPerPlayer)}</span> / người</p>
-              <div>
-                <h3 className="mb-2 text-sm font-bold">Người tham gia</h3>
-                {selected.participants.length === 0 && <p className="text-xs text-muted-foreground">Chưa có participant.</p>}
-                <ul className="grid gap-2">
-                  {selected.participants.map(participant => (
-                    <li key={participant.id} className="flex items-center gap-2 rounded-lg bg-muted/40 p-2 text-xs">
-                      {participant.avatarUrl && <img src={participant.avatarUrl} alt="" className="size-7 rounded-full object-cover" />}
-                      <span className="font-medium">{participant.name}</span>
-                      <span className="rounded-full border px-2 py-0.5 text-[10px]">{participant.type === 'GUEST' ? 'Guest' : 'Tài khoản'}</span>
-                      {participant.isHost && <span className="ml-auto text-muted-foreground">Chủ kèo</span>}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              {isSelectedJoined && selected.host.id === Number(auth.userId)
-                ? <>
-                  <p className="text-xs text-muted-foreground">
-                    Bạn là chủ kèo và đang giữ chỗ cho {selected.currentUserGroupSize || 1} người.
-                  </p>
-                  <Button
-                    className="w-full rounded-full font-bold"
-                    variant="outline"
-                    disabled={busy}
-                    onClick={() => toggleParticipation(selected)}
-                  >
-                    <Check className="mr-1 size-4" /> Rời buổi chơi
-                  </Button>
-                </>
-                : <>
-                  {isSelectedJoined
-                    ? <p className="text-xs font-semibold text-muted-foreground">
-                      Bạn đã tham gia ({selected.currentUserGroupSize || 1} người).
-                    </p>
-                    : <label className="grid gap-1 text-xs font-semibold">
-                      Số lượng người tham gia
-                      <Input
-                        type="number"
-                        min="1"
-                        max={selected.availableSlots}
-                        value={joinQuantity}
-                        onChange={event => setJoinQuantity(event.target.value)}
-                        disabled={selected.availableSlots <= 0}
-                      />
-                      <span className="font-normal text-muted-foreground">
-                        Chỉ cần đăng ký bằng tài khoản của bạn; người đi cùng sẽ được giữ chỗ trong cùng nhóm.
-                      </span>
-                    </label>}
-                  <Button
-                    className="w-full rounded-full font-bold"
-                    variant={isSelectedJoined ? 'outline' : 'default'}
-                    disabled={
-                      busy ||
-                      (!isSelectedJoined && (selected.registrationStatus === 'FULL' || selected.registrationStatus === 'CLOSED'
-                        || !Number.isInteger(Number(joinQuantity)) || Number(joinQuantity) < 1
-                        || Number(joinQuantity) > selected.availableSlots))
-                    }
-                    onClick={() => toggleParticipation(selected)}
-                  >
-                    {isSelectedJoined ? <><Check className="mr-1 size-4" /> Rời buổi chơi</>
-                      : selected.registrationStatus === 'FULL' ? 'Buổi chơi đã đủ người'
-                        : selected.registrationStatus === 'CLOSED' ? 'Đã đóng đăng ký' : 'Tham gia buổi chơi'}
-                  </Button>
-                </>}
-              {actionError && <p role="alert" className="text-xs text-destructive">{actionError}</p>}
-              {(selected.host.id === Number(auth.userId) || hasPermission(['MANAGE_OPEN_PLAY_PARTICIPANTS']))
-                && <ManagerGuestForm session={selected} onChanged={() => refreshSelected(selected.id)} />}
-            </div>
-          </>}
-        </DialogContent>
-      </Dialog>
-      <CreateOpenPlayDialog open={createOpen} onOpenChange={setCreateOpen} onCreated={onCreated} sports={sports} />
     </div>
   );
 }
 
-function ManagerGuestForm({ session, onChanged }) {
-  const [mode, setMode] = useState('user');
-  const [targetUser, setTargetUser] = useState(null);
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [quantity, setQuantity] = useState('1');
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
 
-  async function submit(event) {
-    event.preventDefault();
+function OpenPlayDetail({ id }) {
+  const auth = getAuthClaims();
+  const [session, setSession] = useState(null);
+  const [revision, setRevision] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const participationLock = useRef(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    getOpenPlaySession(id, controller.signal).then(result => {
+      if (!controller.signal.aborted) setSession(result);
+    }).catch(failure => {
+      if (!controller.signal.aborted) setError(describeApiError(failure));
+    }).finally(() => {
+      if (!controller.signal.aborted) setLoading(false);
+    });
+    return () => controller.abort();
+  }, [id, revision]);
+
+  function reload() {
+    setError('');
+    setLoading(true);
+    setRevision(value => value + 1);
+  }
+
+  async function copyLink() {
+    const url = new URL(`/open-play/${id}`, window.location.origin).href;
+    try {
+      await navigator.clipboard.writeText(url);
+      setNotice('Đã sao chép liên kết kèo.');
+    } catch {
+      setError(`Liên kết kèo: ${url}`);
+    }
+  }
+
+  const joined = session?.currentUserParticipationStatus === 'JOINED';
+  const host = auth.isAuthenticated && session?.host.id === Number(auth.userId);
+  const canEdit = host && session.editOptions && !expired(session);
+  const groupSize = session?.currentUserGroupSize || 1;
+  const open = session && isOpen(session);
+  const canJoin = open && session.availableSlots >= 1;
+  const canLeave = session && session.bookingStatus === 'CONFIRMED' && !session.closedAt && !expired(session)
+    && (session.existingGroupSize == null || (!host && toVnDate(session.joinDeadline).getTime() > Date.now()));
+
+  async function toggleParticipation() {
+    if (participationLock.current || loading || !auth.isAuthenticated || !(joined ? canLeave : canJoin)) return;
+    if (joined && groupSize > 1 && !window.confirm(
+      `Bạn đang giữ chỗ cho cả nhóm ${groupSize} người. Rời buổi chơi sẽ trả lại toàn bộ ${groupSize} chỗ cho kèo. Bạn có chắc chắn muốn rời không?`
+    )) return;
+    participationLock.current = true;
     setBusy(true);
     setError('');
+    setNotice('');
     try {
-      if (mode === 'user') {
-        if (!targetUser) {
-          setError('Vui lòng chọn tài khoản người chơi.');
-          return;
-        }
-        await addOpenPlayRegisteredUser(session.id, {
-          userId: targetUser.id,
-          username: targetUser.username,
-          quantity: Number(quantity),
-        });
-        setTargetUser(null);
-      } else {
-        await addOpenPlayGuest(session.id, {
-          guestName: name.trim(),
-          guestPhone: phone.trim(),
-          quantity: Number(quantity),
-        });
-        setName('');
-        setPhone('');
-      }
-      setQuantity('1');
-      await onChanged();
+      if (joined) await leaveOpenPlaySession(session.id);
+      else await joinOpenPlaySession(session.id, 1);
+      setNotice(joined
+        ? `Bạn đã rời buổi chơi${groupSize > 1 ? ` cùng nhóm ${groupSize} người` : ''}.`
+        : 'Bạn đã tham gia buổi chơi.');
+      reload();
     } catch (failure) {
       setError(describeApiError(failure));
+      if (failure.response?.status === 409) {
+        setLoading(true);
+        setRevision(value => value + 1);
+      }
     } finally {
+      participationLock.current = false;
       setBusy(false);
     }
   }
 
-  return (
-    <form className="grid gap-2 rounded-lg border p-3" onSubmit={submit}>
-      <h3 className="text-sm font-bold">Thêm người chơi</h3>
-      <div className="grid grid-cols-2 gap-2">
-        <Button type="button" variant={mode === 'user' ? 'default' : 'outline'} onClick={() => setMode('user')}>Tài khoản</Button>
-        <Button type="button" variant={mode === 'guest' ? 'default' : 'outline'} onClick={() => setMode('guest')}>Guest</Button>
+  const venue = session?.venue;
+  const address = venue && venueAddress(venue);
+  const mapTarget = venue && [venue.name, address].filter(Boolean).join(', ');
+  const directions = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(mapTarget ?? '')}`;
+  const mapSearch = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapTarget ?? '')}`;
+  const state = session?.effectiveStatus ?? session?.registrationStatus;
+  const status = session && (open ? `Còn ${session.availableSlots} chỗ`
+    : state === 'OPEN' ? (toVnDate(session.endsAt).getTime() <= Date.now() ? sessionLabels.ENDED : sessionLabels.EXPIRED)
+    : sessionLabels[state] ?? sessionLabels.EXPIRED);
+  const infoLabel = 'block text-[10px] font-bold uppercase tracking-wide text-muted-foreground';
+  const infoIcon = 'grid size-9 shrink-0 place-items-center rounded-lg border border-border bg-card text-[var(--primary-text)]';
+  const extraPlayers = session?.participants.filter(participant => !participant.isHost) ?? [];
+
+  function editSaved(updated) {
+    setSession(updated);
+    setEditing(false);
+    setError('');
+    setNotice('Đã cập nhật kèo.');
+  }
+
+  return <div className="mx-auto w-full max-w-[1160px] space-y-4 px-4 py-6 sm:px-6 lg:py-8">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <Link to="/open-play" className="inline-flex items-center gap-2 rounded-full border border-border bg-card py-1 pr-4 pl-1 text-sm font-semibold shadow-xs hover:bg-muted">
+        <span className="grid size-8 place-items-center rounded-full bg-muted"><ArrowLeft className="size-4" aria-hidden="true" /></span>
+        Tất cả kèo
+      </Link>
+      <Button variant="outline" size="sm" onClick={reload} disabled={loading || busy}><RotateCcw className="size-3.5" aria-hidden="true" />Tải lại</Button>
+    </div>
+    {loading && !session && <p role="status" className="rounded-2xl border border-border bg-card p-5">Đang tải chi tiết kèo…</p>}
+    {error && <p role="alert" className="break-words rounded-xl border border-destructive/30 bg-card p-3 text-sm text-destructive">{error}</p>}
+    {notice && <p role="status" className="rounded-xl border border-border bg-card p-3 text-sm">{notice}</p>}
+    {session && <article aria-labelledby="open-play-detail-title" className="grid overflow-hidden rounded-[1.4rem] border border-border bg-card shadow-sm md:grid-cols-[minmax(0,0.86fr)_minmax(0,1.14fr)]">
+      <div className="relative min-h-64 overflow-hidden bg-muted sm:min-h-80 md:min-h-full">
+        <img src={venue.imageUrl || getDefaultSportImage(session.sport.name, session.sport.id) || '/images/court_default.jpg'}
+          alt={venue.name} className="absolute inset-0 h-full w-full object-cover" onError={event => {
+            if (event.currentTarget.getAttribute('src') !== '/images/court_default.jpg') event.currentTarget.src = '/images/court_default.jpg';
+          }} />
+        <div className="pointer-events-none absolute inset-0 bg-linear-to-t from-black/80 via-black/5 to-black/25" />
+        <div className="absolute inset-x-0 top-0 flex flex-wrap justify-between gap-2 p-4 sm:p-5">
+          <span className="max-w-full break-words rounded-md bg-card px-2.5 py-1.5 text-xs font-bold">{session.sport.name}</span>
+          <span className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-bold ${open ? 'bg-primary text-primary-foreground' : 'bg-card text-foreground'}`}>
+            <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />{status}
+          </span>
+        </div>
+        <div className="absolute inset-x-0 bottom-0 flex items-end gap-3 p-4 text-white sm:p-5">
+          <time dateTime={session.startsAt} className="rounded-xl bg-white px-3 py-2 text-center text-[#17241d]">
+            <span className="block text-2xl leading-none font-extrabold">{session.startsAt.slice(8, 10)}</span>
+            <span className="text-[9px] font-bold uppercase">Tháng {Number(session.startsAt.slice(5, 7))}</span>
+          </time>
+          <span className="flex min-w-0 items-center gap-1 pb-1 text-sm font-semibold"><MapPin className="size-4 shrink-0" aria-hidden="true" />{venue.name}</span>
+        </div>
       </div>
-      {mode === 'user'
-        ? <OpenPlayUserCombobox
-          bookingId={session.id}
-          value={targetUser}
-          onChange={setTargetUser}
-          excludeUserIds={session.participants.filter(participant => participant.userId).map(participant => participant.userId)}
-          disabled={busy || session.availableSlots <= 0}
-        />
-        : <>
-          <Input aria-label="Tên Guest Open Play" placeholder="Họ tên" required minLength={2} maxLength={150} value={name} onChange={event => setName(event.target.value)} />
-          <Input aria-label="Số điện thoại Guest Open Play" placeholder="Số điện thoại" required minLength={8} maxLength={20} value={phone} onChange={event => setPhone(event.target.value)} />
-        </>}
-      <label className="grid gap-1 text-xs font-semibold">
-        Số lượng người
-        <Input
-          type="number"
-          min="1"
-          max={session.availableSlots}
-          required
-          value={quantity}
-          onChange={event => setQuantity(event.target.value)}
-          disabled={busy || session.availableSlots <= 0}
-        />
-      </label>
-      <Button type="submit" disabled={busy || session.availableSlots <= 0
-        || !Number.isInteger(Number(quantity)) || Number(quantity) < 1 || Number(quantity) > session.availableSlots
-        || (mode === 'user' ? !targetUser : !name.trim() || !phone.trim())}>
-        {busy ? 'Đang thêm…' : 'Thêm người chơi'}
-      </Button>
-      {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
-    </form>
-  );
+      <div className="min-w-0 space-y-4 p-4 sm:p-6">
+        <header>
+          <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><span className="size-1.5 rounded-full bg-success" aria-hidden="true" />{session.level}</p>
+          <h1 id="open-play-detail-title" className="mt-1.5 break-words text-2xl leading-tight font-extrabold tracking-tight lg:text-3xl">{session.title}</h1>
+        </header>
+        <div className="grid gap-2.5 sm:grid-cols-[minmax(0,.8fr)_minmax(0,1.2fr)]">
+          <div className="min-w-0 rounded-xl border border-border bg-primary/5 p-3">
+            <span className={infoLabel}>Môn thể thao</span>
+            <strong className="mt-1 block break-words text-base">{session.sport.name}</strong>
+            <span className="text-xs text-muted-foreground">{session.level}</span>
+          </div>
+          <div className="flex min-w-0 gap-2.5 rounded-xl border border-border bg-muted/45 p-3">
+            <span className={infoIcon}><Clock className="size-4.5" aria-hidden="true" /></span>
+            <div className="min-w-0"><span className={infoLabel}>Khung giờ đã đặt</span>
+              <strong className="mt-1 block text-sm tabular-nums">{dateText(session.startsAt)} · {timeText(session.startsAt)}–{timeText(session.endsAt)}</strong>
+              <span className="text-xs text-muted-foreground">Giờ Việt Nam (UTC+7)</span>
+            </div>
+          </div>
+          <div className="flex min-w-0 gap-2.5 rounded-xl border border-border bg-muted/30 p-3 sm:col-span-2">
+            <span className={infoIcon}><MapPin className="size-4.5" aria-hidden="true" /></span>
+            <div className="min-w-0 flex-1"><span className={infoLabel}>Địa điểm chơi</span>
+              <Link to={`/venues/${venue.id}`} className="mt-1 block break-words text-sm font-bold hover:underline">{venue.name} · {session.court.name}</Link>
+              {address && <a href={mapSearch} target="_blank" rel="noreferrer" className="mt-2 inline-flex max-w-full items-baseline gap-1 break-words text-xs text-muted-foreground underline underline-offset-2">
+                <span className="min-w-0">{address}</span><ExternalLink className="size-3 shrink-0" aria-hidden="true" />
+              </a>}
+            </div>
+            {mapTarget && <a href={directions} target="_blank" rel="noreferrer" aria-label="Chỉ đường đến sân"
+              className="grid size-9 shrink-0 self-start place-items-center rounded-lg bg-foreground text-background hover:opacity-85 sm:self-end">
+              <Navigation className="size-4" aria-hidden="true" />
+            </a>}
+          </div>
+        </div>
+        {session.description && <p className="text-sm leading-relaxed break-words whitespace-pre-wrap text-muted-foreground">{session.description}</p>}
+        {session.closedReason && <p className="break-words text-sm text-muted-foreground">{session.closedReason}</p>}
+        <div>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <strong className="inline-flex items-center gap-1.5"><Users className="size-4" aria-hidden="true" />{session.participantCount}/{session.maxPlayers} người</strong>
+            {session.existingGroupSize != null && <span className="text-muted-foreground">Nhóm có sẵn {session.existingGroupSize} (gồm chủ kèo)</span>}
+          </div>
+          <div role="progressbar" aria-label="Số chỗ đã dùng" aria-valuemin={0} aria-valuemax={session.maxPlayers}
+            aria-valuenow={Math.min(session.participantCount, session.maxPlayers)} className="h-1 overflow-hidden rounded-full bg-muted">
+            <div className="h-full rounded-full bg-[#91b956]" style={{ width: `${Math.min(100, session.participantCount / session.maxPlayers * 100)}%` }} />
+          </div>
+        </div>
+        <div className="flex items-center gap-2.5">
+          <UserAvatar src={session.host.avatarUrl} name={session.host.name} className="size-9 rounded-full object-cover text-xs" />
+          <div className="min-w-0"><span className="block text-xs text-muted-foreground">Chủ kèo</span><strong className="break-words text-sm">{session.host.name}</strong></div>
+        </div>
+        <div className="space-y-3 border-t border-dashed border-border pt-3">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div><span className="block text-xs text-muted-foreground">{session.feePerPersonVnd == null ? 'Chi phí ước tính' : 'Phí tham gia'}</span>
+              <strong className="mt-1 block text-sm">{feeLabel(session)}</strong></div>
+            <div className="flex flex-wrap items-end gap-2">
+              <Button type="button" variant="outline" size="icon" aria-label="Sao chép liên kết kèo" onClick={copyLink}><Copy className="size-4" aria-hidden="true" /></Button>
+              {canEdit && <Button type="button" disabled={busy || loading} onClick={() => setEditing(true)}>
+                <Pencil className="size-4" aria-hidden="true" /> Chỉnh sửa kèo
+              </Button>}
+              {auth.isAuthenticated && (!host || session.existingGroupSize == null) &&
+                <Button type="button" variant={joined ? 'outline' : 'default'}
+                  disabled={busy || loading || !(joined ? canLeave : canJoin)} onClick={toggleParticipation}>
+                  {busy ? 'Đang xử lý…' : joined ? 'Rời buổi chơi' : open ? 'Tham gia' : status}
+                </Button>}
+              {!auth.isAuthenticated && open && <Button asChild><Link to="/login">Đăng nhập để tham gia</Link></Button>}
+            </div>
+          </div>
+          <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><CalendarDays className="size-3.5" aria-hidden="true" />
+            Hạn tham gia: {dateText(session.joinDeadline)} {timeText(session.joinDeadline)} (giờ Việt Nam)</p>
+          {joined && <p className="text-xs text-muted-foreground">{host
+            ? `Bạn là chủ kèo và đang giữ chỗ cho ${groupSize} người.` : `Bạn đã tham gia (${groupSize} người).`}</p>}
+        </div>
+      </div>
+    </article>}
+    {extraPlayers.length > 0 &&
+      <section className="space-y-3 rounded-2xl border border-border bg-card p-4" aria-label="Người tham gia">
+        <details>
+          <summary className="cursor-pointer text-sm font-semibold">Người tham gia ({extraPlayers.length})</summary>
+          <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+            {extraPlayers.map(participant => <li key={participant.id} className="flex items-center gap-2 rounded-lg bg-muted/45 p-2 text-sm">
+              <UserAvatar src={participant.avatarUrl} name={participant.name} className="size-7 rounded-full object-cover text-xs" />
+              <span className="min-w-0 break-words">{participant.name}</span>
+            </li>)}
+          </ul>
+        </details>
+      </section>}
+    {editing && canEdit && <OpenPlayEditDialog session={session} onClose={() => setEditing(false)} onSaved={editSaved} onConflict={reload} />}
+  </div>;
 }

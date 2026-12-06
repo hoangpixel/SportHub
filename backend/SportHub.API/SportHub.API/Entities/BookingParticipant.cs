@@ -40,4 +40,8 @@ public sealed class BookingParticipant
 
     [Column("left_at")]
     public DateTime? LeftAt { get; set; }
+
+    public int? OpenPlayGroupLeaderId { get; set; }
+    public int? RemovedByUserId { get; set; }
+    public string? RemovalReason { get; set; }
 }

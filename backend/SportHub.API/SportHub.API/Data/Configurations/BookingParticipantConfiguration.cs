@@ -14,6 +14,7 @@ public sealed class BookingParticipantConfiguration : IEntityTypeConfiguration<B
                 "(user_id IS NULL AND guest_name IS NOT NULL AND guest_phone IS NOT NULL AND added_by_user_id IS NOT NULL))"));
         builder.Property(participant => participant.Status)
             .HasDefaultValue("JOINED");
+        builder.Property(participant => participant.RemovalReason).HasMaxLength(500);
         builder.HasIndex(participant => new { participant.BookingId, participant.UserId })
             .IsUnique().HasDatabaseName("uq_booking_participants_1");
         builder.HasIndex(participant => participant.BookingId)

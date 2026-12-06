@@ -23,6 +23,17 @@ process/CLI overrides. Mail settings remain separate; this change does not enabl
 - Frontend `VITE_SUPPORT_REALTIME_ENABLED`: build-time explicit opt-in; default disabled.
 - Existing `VITE_API_BASE_URL` and backend `Cors:AllowedOrigins` remain authoritative.
 
+Local example for a migrated database: set `SupportRealtime__Enabled=true` on the API,
+allow `http://localhost:5173` in `Cors__AllowedOrigins__0`, and set
+`VITE_API_BASE_URL=http://localhost:5170/api` and `VITE_SUPPORT_REALTIME_ENABLED=true`
+in the frontend environment. Restart the API and Vite after changing their settings.
+The browser will negotiate at `http://localhost:5170/hubs/support/negotiate`.
+With a same-origin deployment under `/sporthub`, use `VITE_API_BASE_URL=/sporthub/api` and
+forward both `/sporthub/api` and `/sporthub/hubs/support` to the app. Use the deployment's
+path-base handling consistently for both routes. Set `VITE_SUPPORT_HUB_URL` (HTTP(S), including
+the full hub path) only when the hub is routed separately. Rebuild the frontend for production
+settings. The proxy needs to pass `Authorization` and allow SignalR's held requests to finish.
+
 PasswordReset/PasswordResetSmtp behavior, config and OTP queue are unchanged.
 
 ## Data and delivery contract
@@ -60,9 +71,11 @@ the EventId. SendAsync completion alone is not SENT. Lost ACK may redeliver; bro
 dedup and authorized REST projections handle duplicates. Realtime retries are bounded, not an
 offline user's durable push inbox; opening/reconnecting always performs REST resynchronization.
 
-Non-message assignment/status/explicit reopen use a separate best-effort post-commit invalidation
-hint. They do not create fake messages or email jobs. Reconnect GET corrects missed hints. A hint
-failure cannot change the already committed workflow result.
+Creation, replies, assignment and status changes send a post-commit invalidation to currently
+authorized connections even when the worker is disabled. Message hints include an ID for recipients
+eligible for an unread indicator, shared with outbox deduplication. A former assignee outside the
+current scope receives only a general inbox refresh signal, with no conversation identifier.
+Reconnect GET corrects missed hints. A failed hint cannot change the committed workflow result.
 
 ## Browser transport and UI
 

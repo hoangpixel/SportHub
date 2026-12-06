@@ -16,5 +16,8 @@ public sealed class CourtConfiguration : IEntityTypeConfiguration<Court>
         builder
             .Property(court => court.Status)
             .HasDefaultValue("AVAILABLE");
+        builder.Property(court => court.OpenPlayEnabled).HasDefaultValue(true).HasSentinel(true);
+        builder.Property(court => court.OpenPlayMaxCapacity).HasDefaultValue(100);
+        builder.Property(court => court.OpenPlayCloseBeforeMinutes).HasDefaultValue(0);
     }
 }

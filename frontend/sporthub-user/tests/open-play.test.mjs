@@ -1,34 +1,37 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { act } from 'react';
 import { loadComponent, render, element, wrapper, icons } from './helpers/render-component.mjs';
+import * as venueMap from '../src/services/venue-map.mjs';
 
-function openPlayPage({ listSessions, getSession, joinSession = async () => {}, leaveSession = async () => {} }) {
+function openPlayPage({ id, listSessions, getSession, joinSession = async () => {}, leaveSession = async () => {}, updateSession, getVenues = async () => [] }) {
+  const levels = loadComponent('services/open-play.js', {});
+  const button = { Button: ({ children, ...props }) => element('button', props, children) };
+  const input = { Input: props => element('input', props) };
+  const editDialog = loadComponent('user/components/open-play-edit-dialog.jsx', {
+    '@/components/ui/button': button,
+    '@/components/ui/input': input,
+    '@/components/ui/dialog': {
+      Dialog: wrapper, DialogContent: ({ children }) => element('div', { role: 'dialog' }, children),
+      DialogDescription: wrapper, DialogHeader: wrapper, DialogTitle: wrapper,
+    },
+    '@/services/open-play': levels,
+    '@/services/openPlayService': { updateOpenPlay: updateSession },
+    '@/services/venueService': { apiError: error => error.message },
+  });
   const { default: Page } = loadComponent('user/pages/open-play.jsx', {
     'react-router-dom': {
       Link: ({ to, children, ...props }) => element('a', { href: to, ...props }, children),
-      useNavigate: () => () => {},
+      useParams: () => ({ id }),
     },
     'lucide-react': icons,
-    '@/components/ui/button': { Button: ({ children, ...props }) => element('button', props, children) },
-    '@/components/ui/input': { Input: props => element('input', props) },
+    '@/components/ui/button': button,
+    '@/components/ui/input': input,
     '@/components/ui/card': { Card: wrapper, CardContent: wrapper },
-    '@/components/ui/dialog': Object.fromEntries(
-      ['Dialog', 'DialogContent', 'DialogDescription', 'DialogHeader', 'DialogTitle'].map(name => [
-        name,
-        name === 'Dialog'
-          ? ({ open, children }) => open ? element('div', null, children) : null
-          : wrapper,
-      ]),
-    ),
+    '@/components/ui/user-avatar': { __esModule: true, default: ({ name }) => element('span', null, name) },
     '@/components/shared/AddressFilters': { __esModule: true, default: () => null },
-    '@/components/shared/OpenPlayUserCombobox': {
-      __esModule: true,
-      default: ({ value, onChange }) => element('button', {
-        type: 'button',
-        'aria-label': 'Chọn tài khoản',
-        onClick: () => onChange({ id: 9, username: 'nguoidung' }),
-      }, value?.username || 'Tìm username người chơi'),
-    },
+    '@/user/components/open-play-edit-dialog': editDialog,
+    '../components/venue-location-row': loadComponent('user/components/venue-location-row.jsx', { 'lucide-react': icons }),
     '@/components/shared/SearchableSelect': {
       __esModule: true,
       default: ({ ariaLabel, selectedLabel, value }) => element('button', { 'aria-label': ariaLabel }, selectedLabel ?? value),
@@ -40,24 +43,23 @@ function openPlayPage({ listSessions, getSession, joinSession = async () => {}, 
       getCourts: async () => [],
       getDefaultSportImage: () => '/sport.png',
       getSports: async () => [],
+      getVenues,
     },
     '@/services/authz': { hasPermission: () => false, getAuthClaims: () => ({ isAuthenticated: true, userId: 2 }) },
-    '@/services/pendingBookingRecovery': { rememberPendingBooking: () => {} },
     '@/services/openPlayService': {
-      addOpenPlayGuest: async () => {},
-      addOpenPlayRegisteredUser: async () => {},
       createOpenPlaySession: async () => {},
       getOpenPlaySession: getSession,
       joinOpenPlaySession: joinSession,
       leaveOpenPlaySession: leaveSession,
       listOpenPlaySessions: listSessions,
     },
-    '@/services/open-play': { openPlayDate: () => '2099-01-01', openPlayLevels: ['Mọi trình độ'] },
+    '@/services/open-play': levels,
     '@/services/venue-location': {
       getDistrict: venue => venue.district,
       getWard: () => '',
       sameLocation: (left, right) => left === right,
     },
+    '@/services/venue-map.mjs': venueMap,
     '@/services/utils': { cn: (...values) => values.filter(Boolean).join(' ') },
   });
   return render(Page);
@@ -72,11 +74,13 @@ function session(overrides = {}) {
     endsAt: startsAt.slice(0, 11) + '20:00:00',
     joinDeadline: startsAt.slice(0, 11) + '17:00:00',
     level: 'Mọi trình độ',
+    minPlayers: 2,
     participantCount: 1,
     maxPlayers: 4,
     availableSlots: 3,
     estimatedAmountPerPlayer: 50000,
     registrationStatus: 'OPEN',
+    bookingStatus: 'CONFIRMED',
     currentUserParticipationStatus: null,
     description: 'Mô tả buổi chơi',
     host: { id: 1, name: 'Chủ kèo' },
@@ -90,7 +94,50 @@ function session(overrides = {}) {
 
 const pageResult = items => ({ items, page: 1, totalPages: 1 });
 
-test('home Open Play preview shows only API sessions and their actual details', async () => {
+test('sidebar sorts by distance using venue coordinates and requests the current owner’s sessions', async () => {
+  const queries = [];
+  let venueReads = 0;
+  const view = await openPlayPage({ getVenues: async () => {
+    venueReads++;
+    return [{ id: 1, latitude: 10.77, longitude: 106.69 }];
+  }, listSessions: async query => {
+    queries.push(query);
+    if (query.page === 2) return { page: 2, totalPages: 2, items: [
+      session({ id: 21, venue: { id: 1, name: 'Sân gần' } }),
+    ] };
+    return { page: 1, totalPages: 2, items: [
+      session({ id: 22, venue: { id: 2, name: 'Sân xa', latitude: 10.95, longitude: 106.69 } }),
+      session({ id: 23, venue: { id: 3, name: 'Sân chưa có tọa độ' } }),
+    ] };
+  } });
+  try {
+    await view.flush();
+    Object.defineProperty(view.window.navigator, 'geolocation', { value: {
+      getCurrentPosition: success => success({ coords: { latitude: 10.77, longitude: 106.69 } }),
+    } });
+    const filters = view.container.querySelector('aside');
+    assert.ok(filters.querySelector('input[placeholder="Tên kèo, cơ sở, khu vực…"]'));
+    const checkbox = text => [...filters.querySelectorAll('label')]
+      .find(label => label.textContent.includes(text)).querySelector('input');
+    await act(async () => checkbox('Gần bạn').click());
+    assert.equal(venueReads, 1);
+    const cards = () => [...view.container.querySelectorAll('a[href^="/open-play/"]')];
+    assert.deepEqual(cards().map(card => card.getAttribute('href')), ['/open-play/21', '/open-play/22', '/open-play/23']);
+    const distanceRow = name => view.container.querySelector(`span[title="${name}"]`).parentElement;
+    assert.match(distanceRow('Sân gần').querySelector('strong').textContent, /0\s*km/);
+    assert.match(distanceRow('Sân xa').querySelector('strong').textContent, /20[,.]\d+\s*km/);
+    assert.match(view.container.textContent, /Chưa có khoảng cách/);
+    assert.equal(view.container.querySelector('[aria-label="Sắp xếp kèo"]').value, 'distance');
+    await act(async () => checkbox('Gần bạn').click());
+    assert.deepEqual(cards().map(card => card.getAttribute('href')), ['/open-play/22', '/open-play/23']);
+    assert.equal(distanceRow('Sân xa').querySelector('strong'), null);
+    await act(async () => checkbox('Kèo của tôi').click());
+    await view.flush();
+    assert.deepEqual(queries.at(-1), { page: 1, pageSize: 50, ownedOnly: true });
+  } finally { await view.cleanup(); }
+});
+
+test('home Open Play cards use API sessions and link directly to their detail pages', async () => {
   const reads = [];
   const venueService = {
     apiError: error => error.message,
@@ -102,10 +149,9 @@ test('home Open Play preview shows only API sessions and their actual details', 
     '@/services/venueService': venueService,
   });
   const { OpenPlayMarquee } = loadComponent('user/components/OpenPlayMarquee.jsx', {
-    'react-router-dom': { Link: wrapper },
+    'react-router-dom': { Link: ({ to, children, ...props }) => element('a', { href: to, ...props }, children) },
     'lucide-react': icons,
     '@/components/shared/venue-api': remote,
-    '@/components/ui/dialog': { Dialog: wrapper, DialogContent: wrapper, DialogHeader: wrapper, DialogTitle: wrapper },
     '@/services/openPlayService': { listOpenPlaySessions: async query => {
       reads.push(query);
       return pageResult([session()]);
@@ -118,15 +164,13 @@ test('home Open Play preview shows only API sessions and their actual details', 
     assert.deepEqual(reads, [{ page: 1, pageSize: 6, onlyAvailable: true }]);
     assert.match(view.container.textContent, /Khám phá kèo Open Play/);
     assert.match(view.container.textContent, /Xem tất cả kèo/);
-    const card = view.container.querySelector('button');
+    const card = view.container.querySelector('a[href="/open-play/21"]');
     assert.match(card.textContent, /Buổi cầu lông cuối tuần/);
     assert.match(card.textContent, /Còn 3 chỗ/);
     assert.match(card.textContent, /Mọi trình độ/);
     assert.match(card.textContent, /Xem kèo/);
     assert.equal(card.querySelector('img').getAttribute('src'), '/sport.png');
-    await view.event(card, 'click');
-    assert.match(view.container.textContent, /Mô tả buổi chơi/);
-    assert.match(view.container.textContent, /Đã đăng ký 1\/4 người/);
+    assert.equal(view.container.querySelector('[role="dialog"]'), null);
   } finally { await view.cleanup(); }
 });
 
@@ -185,19 +229,21 @@ test('Join updates the public session and never renders participant phone data',
   });
   const view = await openPlayPage({
     listSessions: async () => pageResult([session()]),
+    id: 21,
     getSession: async () => detail(),
     joinSession: async (_id, quantity) => { joinQuantities.push(quantity); joined = true; },
     leaveSession: async () => { joined = false; },
   });
   try {
     await view.flush();
-    const details = [...view.container.querySelectorAll('button')].find(button => button.textContent.includes('Chi tiết'));
-    await view.event(details, 'click');
-    await view.flush();
     assert.match(view.container.textContent, /Khách mời/);
+    assert.equal(view.container.querySelector('[role="dialog"]'), null);
+    assert.equal(view.container.querySelector('a[href="/open-play"]').textContent.trim(), 'Tất cả kèo');
+    assert.equal(view.container.querySelector('[aria-label="Số lượng người tham gia"]'), null);
     assert.doesNotMatch(view.container.textContent, /0912345678/);
+    assert.doesNotMatch(view.container.textContent, /Chỉnh sửa kèo/);
 
-    const join = [...view.container.querySelectorAll('button')].find(button => button.textContent.includes('Tham gia buổi chơi'));
+    const join = [...view.container.querySelectorAll('button')].find(button => button.textContent.trim() === 'Tham gia');
     await view.event(join, 'click');
     await view.flush();
     assert.equal(joined, true);
@@ -211,7 +257,38 @@ test('Join updates the public session and never renders participant phone data',
     await view.flush();
     assert.equal(joined, false);
     assert.match(view.container.textContent, /Bạn đã rời buổi chơi/);
-    assert.match(view.container.textContent, /Tham gia buổi chơi/);
+    assert.match(view.container.textContent, /Tham gia/);
+  } finally { await view.cleanup(); }
+});
+
+test('host edits the session and has no public participant form', async () => {
+  const detail = session({
+    host: { id: 2, name: 'Chủ kèo hiện tại' },
+    currentUserParticipationStatus: 'JOINED', existingGroupSize: 1,
+    editOptions: { maxCapacity: 8, feeLocked: true }, feePerPersonVnd: 20000,
+  });
+  const changes = [];
+  const view = await openPlayPage({
+    id: 21, getSession: async () => detail,
+    updateSession: async (id, request) => {
+      changes.push([id, request]);
+      return { ...detail, title: 'Kèo đã sửa' };
+    },
+  });
+  try {
+    await view.flush();
+    assert.doesNotMatch(view.container.textContent, /Thêm người chơi|Rời buổi chơi/);
+    const edit = [...view.container.querySelectorAll('button')].find(button => button.textContent.includes('Chỉnh sửa kèo'));
+    await view.event(edit, 'click');
+    const dialog = view.container.querySelector('[role="dialog"]');
+    assert.equal(dialog.querySelector('[name="title"]').value, detail.title);
+    assert.equal(dialog.querySelector('[name="feePerPersonVnd"]').disabled, true);
+    await view.event(dialog.querySelector('form'), 'submit');
+    assert.equal(changes.length, 1);
+    assert.equal(changes[0][0], 21);
+    assert.equal(changes[0][1].feePerPersonVnd, undefined);
+    assert.match(view.container.textContent, /Đã cập nhật kèo/);
+    assert.equal(view.container.querySelector('#open-play-detail-title').textContent, 'Kèo đã sửa');
   } finally { await view.cleanup(); }
 });
 
@@ -227,13 +304,11 @@ test('leaving a group asks to release all held slots', async () => {
   });
   const view = await openPlayPage({
     listSessions: async () => pageResult([session()]),
+    id: 21,
     getSession: async () => detail,
     leaveSession: async () => { leaveCalls++; },
   });
   try {
-    await view.flush();
-    const details = [...view.container.querySelectorAll('button')].find(button => button.textContent.includes('Chi tiết'));
-    await view.event(details, 'click');
     await view.flush();
     assert.match(view.container.textContent, /chủ kèo và đang giữ chỗ cho 2 người/);
 
@@ -266,15 +341,13 @@ test('join service sends the requested quantity in its API body', async () => {
 test('Join failures are visible and do not claim a successful registration', async () => {
   const view = await openPlayPage({
     listSessions: async () => pageResult([session()]),
+    id: 21,
     getSession: async () => session(),
     joinSession: async () => { throw new Error('Buổi chơi đã đủ người'); },
   });
   try {
     await view.flush();
-    const details = [...view.container.querySelectorAll('button')].find(button => button.textContent.includes('Chi tiết'));
-    await view.event(details, 'click');
-    await view.flush();
-    const join = [...view.container.querySelectorAll('button')].find(button => button.textContent.includes('Tham gia buổi chơi'));
+    const join = [...view.container.querySelectorAll('button')].find(button => button.textContent.trim() === 'Tham gia');
     await view.event(join, 'click');
     await view.flush();
     assert.match(view.container.querySelector('[role="alert"]').textContent, /Buổi chơi đã đủ người/);
@@ -283,3 +356,16 @@ test('Join failures are visible and do not claim a successful registration', asy
   } finally { await view.cleanup(); }
 });
 
+
+test('list links to the standalone detail route and retains its location filters', async () => {
+  const view = await openPlayPage({
+    listSessions: async () => pageResult([session()]),
+    getSession: () => { throw new Error('The list should not fetch session detail'); },
+  });
+  try {
+    await view.flush();
+    assert.equal(view.container.querySelector('a[href="/open-play/21"]').textContent, 'Xem chi tiết');
+    assert.match(view.container.querySelector('[aria-label="Danh sách kèo"]').textContent, /Đường A, Quận 1, TP HCM/);
+    assert.ok(view.container.querySelector('aside[aria-label="Bộ lọc tìm kèo"]'));
+  } finally { await view.cleanup(); }
+});

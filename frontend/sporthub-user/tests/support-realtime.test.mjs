@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSupportRealtime } from '../src/services/support-chat/support-realtime-core.js';
+import { supportHubUrl } from '../src/services/support-chat/support-hub-url.js';
+
+test('support hub URL shares the Axios host and preserves proxy path base', () => {
+  const page = 'https://sporthub.example.com/portal/admin';
+  assert.equal(supportHubUrl('http://localhost:5170/api/', null, page), 'http://localhost:5170/hubs/support');
+  assert.equal(supportHubUrl('/sporthub/api', null, page), 'https://sporthub.example.com/sporthub/hubs/support');
+  assert.equal(supportHubUrl('/api', 'https://chat.example.com/service/hubs/support', page), 'https://chat.example.com/service/hubs/support');
+});
 
 const event = (id = 1) => ({ eventId: id.toString(16).padStart(32, '0'), messageId: id, conversationId: 10, timestamp: '2026-11-28T00:00:00Z' });
 function fixture() {
@@ -34,13 +42,21 @@ test('realtime lifecycle hints resync status without unread or mutation dispatch
   const f = fixture(), seen = []; f.manager.subscribe('A', e => seen.push(e)); await f.flush();
   f.connections[0].callbacks.SupportConversationChanged({ conversationId: 10, version: 8 });
   f.connections[0].callbacks.SupportConversationChanged({ conversationId: 0, version: 8 });
-  assert.deepEqual(seen, [{ type: 'resync' }, { type: 'resync' }]); assert.equal(f.connections[0].calls.length, 0);
+  assert.deepEqual(seen, [{ type: 'resync' }, { type: 'changed', conversationId: 10 }]); assert.equal(f.connections[0].calls.length, 0);
 });
 test('realtime duplicate messages are delivered once and acknowledged again', async () => {
   const f = fixture(), seen = []; f.manager.subscribe('A', e => seen.push(e)); await f.flush();
   f.connections[0].callbacks.SupportMessageCreated(event()); f.connections[0].callbacks.SupportMessageCreated(event());
   assert.equal(seen.filter(e => e.type === 'message').length, 1); assert.equal(f.connections[0].calls.length, 2);
   assert.equal(f.connections[0].calls[0][0], 'Acknowledge');
+});
+test('realtime deduplicates the post-commit hint against the outbox delivery', async () => {
+  const f = fixture(), seen = []; f.manager.subscribe('A', e => seen.push(e)); await f.flush();
+  const { callbacks, calls } = f.connections[0];
+  callbacks.SupportConversationChanged({ conversationId: 10, version: 2, messageId: 1 });
+  callbacks.SupportMessageCreated(event());
+  assert.deepEqual(seen, [{ type: 'resync' }, { type: 'message', conversationId: 10, messageId: 1 }]);
+  assert.equal(calls.length, 1);
 });
 test('realtime A to B blocks old callback, reconnect callback, and token factory before passive cleanup', async () => {
   const f = fixture(), seen = []; f.manager.subscribe('A', e => seen.push(e)); await f.flush(); const a = f.connections[0]; f.switch('B');
