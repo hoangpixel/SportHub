@@ -17,6 +17,14 @@ before(async()=>{
   await server.ssrLoadModule('/src/admin/pages/tournaments.jsx');
 });
 after(async()=>{await server?.close();});
+test('schedule uses tournament minutes in Vietnam local time without crossing midnight',()=>{
+  assert.equal(logic.matchEndTime('23:20',5),'23:25');
+  assert.equal(logic.matchEndTime('08:55',30),'09:25');
+  assert.equal(logic.matchEndTime('23:58',5),'');
+  assert.equal(logic.matchEndTime('23:20',null),'');
+  assert.deepEqual(logic.matchScheduleInput('2026-12-06T23:20:00'),{date:'2026-12-06',time:'23:20'});
+  assert.deepEqual(logic.matchScheduleInput('2026-12-06T17:20:00Z'),{date:'2026-12-07',time:'00:20'});
+});
 test('start only uses the selected eligible frozen players from both sides',()=>{
   assert.deepEqual(logic.startCommand(state,[1,2]),{userIds:[1,2]});
   for(const users of [[],[1],[1,1,2],[1,3],[1,2,99]])assert.throws(()=>logic.startCommand(state,users));

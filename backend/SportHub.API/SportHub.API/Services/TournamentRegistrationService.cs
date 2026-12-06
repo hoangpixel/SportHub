@@ -23,12 +23,20 @@ public sealed record TournamentEligibleMember(int UserId, string Name, string Te
 public sealed record TournamentEligibleTeam(int Id, string Name, string RepresentativeRole, IReadOnlyList<TournamentEligibleMember> Members);
 public sealed record TournamentDefinition(int Id, int SportId, string Status, DateTime Start, DateTime End,
     DateTime? RegistrationStart, DateTime? RegistrationEnd, bool Ranked, int MaxTeams, string BracketType,
-    string? CancellationReason = null);
+    string? CancellationReason = null, int? MatchDurationMinutes = null);
 
 public sealed class TournamentRegistrationService(AppDbContext context, MatchIntegrationRepository sql, TimeProvider clock,
     IImageStorageService imageStorage)
 {
     public const string RegistrationPolicy = "REGISTER_OR_MANAGE_TOURNAMENT";
+    internal const string MatchDurationLockedSql = """
+        SELECT 1 FROM matches WHERE tournament_id={0} AND (
+            court_id IS NOT NULL OR scheduled_start_at IS NOT NULL OR scheduled_end_at IS NOT NULL
+            OR actual_start_at IS NOT NULL OR actual_end_at IS NOT NULL OR status <> 'SCHEDULED')
+        """;
+
+    internal static bool MayEditMatchDuration(string status) =>
+        status is "DRAFT" or "UPCOMING" or "REGISTRATION_OPEN" or "REGISTRATION_CLOSED" or "ONGOING" or "PAUSED";
     private DateTime Now { get { var value = clock.GetUtcNow().UtcDateTime; return new(value.Ticks - value.Ticks % 10, DateTimeKind.Utc); } }
     private DateTime Today => clock.GetUtcNow().UtcDateTime.AddHours(7).Date;
 
@@ -54,7 +62,7 @@ public sealed class TournamentRegistrationService(AppDbContext context, MatchInt
     {
         await context.Database.OpenConnectionAsync(token);
         await using var command = sql.Command("""
-            SELECT id,sport_id,status,start_date,end_date,registration_start,registration_end,is_ranked,max_teams,bracket_type,cancellation_reason
+            SELECT id,sport_id,status,start_date,end_date,registration_start,registration_end,is_ranked,max_teams,bracket_type,cancellation_reason,match_duration_minutes
             FROM tournaments WHERE id=@id
             """ + (locked ? " FOR UPDATE" : ""), ("@id", tournamentId));
         await using var reader = await command.ExecuteReaderAsync(token);
@@ -62,7 +70,7 @@ public sealed class TournamentRegistrationService(AppDbContext context, MatchInt
         return new(reader.GetInt32(0), reader.GetInt32(1), reader.GetString(2), reader.GetDateTime(3), reader.GetDateTime(4),
             reader.IsDBNull(5) ? null : reader.GetDateTime(5), reader.IsDBNull(6) ? null : reader.GetDateTime(6),
             reader.GetBoolean(7), reader.IsDBNull(8) ? 0 : reader.GetInt32(8), reader.GetString(9),
-            reader.IsDBNull(10) ? null : reader.GetString(10));
+            reader.IsDBNull(10) ? null : reader.GetString(10), reader.IsDBNull(11) ? null : reader.GetInt32(11));
     }
 
     private void ValidateDefinition(CreateTournamentRequest request)
@@ -91,14 +99,19 @@ public sealed class TournamentRegistrationService(AppDbContext context, MatchInt
         {
             await RankSeasonWriteLock.AcquireAsync(context, request.SportId, token);
             await RequireManager(actor, token);
-            if (!await context.Sports.AnyAsync(s => s.Id == request.SportId && s.Status == "ACTIVE", token)) throw new ConflictException("Sport must be ACTIVE.");
+            var duration = await context.Sports.AsNoTracking()
+                .Where(s => s.Id == request.SportId && s.Status == "ACTIVE")
+                .Select(s => (int?)s.DefaultMatchDurationMinutes).SingleOrDefaultAsync(token);
+            if (duration is null) throw new ConflictException("Sport must be ACTIVE.");
+            if (duration is < 1 or > 1440)
+                throw new ConflictException("Thời lượng trận của môn thể thao phải từ 1 đến 1440 phút.");
             await ValidateVenue(request.VenueId, token);
             await sql.ExecuteAsync("""
                 INSERT INTO tournaments(sport_id,created_by,name,description,venue_id,start_date,end_date,registration_start,registration_end,
                     max_teams,entry_fee,match_duration_minutes,bracket_type,is_ranked,status,auto_generate_bracket,created_at,format_options)
                 VALUES(@sport,@actor,@name,@description,@venue,@start,@end,@regStart,@regEnd,@max,@fee,@duration,'SINGLE_ELIMINATION',@ranked,'DRAFT',0,@now,@options)
                 """, ("@sport", request.SportId), ("@actor", actor), ("@name", request.Name.Trim()),
-                ("@description", request.Description), ("@venue", request.VenueId), ("@fee", request.EntryFee), ("@duration", request.MatchDurationMinutes),
+                ("@description", request.Description), ("@venue", request.VenueId), ("@fee", request.EntryFee), ("@duration", duration),
                 ("@start", request.StartDate!.Value.Date), ("@end", request.EndDate!.Value.Date),
                 ("@regStart", request.RegistrationStart!.Value.Date), ("@regEnd", request.RegistrationEnd!.Value.Date),
                 ("@max", request.MaxTeams), ("@options", System.Text.Json.JsonSerializer.Serialize(request.Options)), ("@ranked", request.IsRanked), ("@now", Now));
@@ -116,9 +129,11 @@ public sealed class TournamentRegistrationService(AppDbContext context, MatchInt
         {
             await RequireManager(actor, token);
             if (tournament.Status != "DRAFT" || tournament.SportId != request.SportId) throw new ConflictException("Only DRAFT fields may change; Sport is fixed.");
+            if (request.MatchDurationMinutes is int duration && duration != tournament.MatchDurationMinutes)
+                await RequireEditableMatchDuration(tournament, token);
             await ValidateVenue(request.VenueId, token);
             await sql.ExecuteAsync("""
-                UPDATE tournaments SET name=@name,description=@description,venue_id=@venue,entry_fee=@fee,match_duration_minutes=@duration,
+                UPDATE tournaments SET name=@name,description=@description,venue_id=@venue,entry_fee=@fee,match_duration_minutes=COALESCE(@duration,match_duration_minutes),
                     start_date=@start,end_date=@end,registration_start=@regStart,
                     registration_end=@regEnd,max_teams=@max,format_options=@options,is_ranked=@ranked,updated_at=@now WHERE id=@id
                 """, ("@name", request.Name.Trim()), ("@start", request.StartDate!.Value.Date), ("@end", request.EndDate!.Value.Date),
@@ -127,6 +142,33 @@ public sealed class TournamentRegistrationService(AppDbContext context, MatchInt
                 ("@max", request.MaxTeams), ("@options", System.Text.Json.JsonSerializer.Serialize(request.Options)), ("@ranked", request.IsRanked), ("@now", Now), ("@id", id));
             return (await ReadAsync(id, token: token))!;
         }, token);
+    }
+
+    public Task UpdateMatchDurationAsync(int id, UpdateTournamentMatchDurationRequest request, int actor, CancellationToken token = default)
+    {
+        RequestValidation.Validate(request);
+        return WriteAsync(id, async tournament =>
+        {
+            await RequireManager(actor, token);
+            if (request.MatchDurationMinutes != tournament.MatchDurationMinutes)
+            {
+                await RequireEditableMatchDuration(tournament, token);
+                await sql.ExecuteAsync("UPDATE tournaments SET match_duration_minutes=@duration,updated_at=@now WHERE id=@id",
+                    ("@duration", request.MatchDurationMinutes), ("@now", Now), ("@id", id));
+            }
+            return true;
+        }, token);
+    }
+
+    private async Task RequireEditableMatchDuration(TournamentDefinition tournament, CancellationToken token)
+    {
+        if (!MayEditMatchDuration(tournament.Status))
+            throw new ConflictException("Trạng thái hiện tại của giải không cho phép đổi thời lượng trận.");
+
+        // WriteAsync holds the Sport lock also used by match scheduling and results.
+        await using var command = sql.Command(string.Format(MatchDurationLockedSql, "@id") + " LIMIT 1", ("@id", tournament.Id));
+        if (await command.ExecuteScalarAsync(token) is not null)
+            throw new ConflictException("Không thể đổi thời lượng vì giải đã có trận được xếp sân, xếp giờ hoặc xử lý kết quả.");
     }
 
     public Task<TournamentDefinition> ExtendAsync(int id, DateTime? requestedEndDate, int actor, CancellationToken token = default)

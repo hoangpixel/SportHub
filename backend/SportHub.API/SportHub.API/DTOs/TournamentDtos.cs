@@ -19,7 +19,8 @@ public class TournamentDto
     public DateTime EndDate { get; set; }
     public string Status { get; set; } = "UPCOMING";
     public string BracketType { get; set; } = "SINGLE_ELIMINATION";
-    public int MatchDurationMinutes { get; set; } = 90;
+    public int? MatchDurationMinutes { get; set; }
+    public bool CanEditMatchDuration { get; set; }
     public decimal EntryFee { get; set; }
     public int MaxTeams { get; set; } = 8;
     public int RegisteredTeamsCount { get; set; }

@@ -3,6 +3,28 @@ export const tournamentStates={DRAFT:'Bản nháp',REGISTRATION_OPEN:'Đang đă
 export const registrationStates = { PENDING: 'Chờ duyệt', APPROVED: 'Đã duyệt và chốt', REJECTED: 'Đã từ chối' };
 const tournamentFeeFormat = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 2 });
 export const formatTournamentFee = amount => tournamentFeeFormat.format(amount);
+export const isMatchDuration = value => Number.isInteger(Number(value)) && Number(value) >= 1 && Number(value) <= 1440;
+export const formatMatchDuration = value => isMatchDuration(value) ? `${value} phút/trận` : 'Chưa cấu hình';
+
+export function matchEndTime(startTime, duration) {
+  if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(startTime) || !isMatchDuration(duration)) return '';
+  const [hours, minutes] = startTime.split(':').map(Number);
+  const end = hours * 60 + minutes + Number(duration);
+  if (end >= 1440) return '';
+  return [Math.floor(end / 60), end % 60].map(value => String(value).padStart(2, '0')).join(':');
+}
+
+export function matchScheduleInput(value = new Date()) {
+  // Schedule rows without an offset already contain Vietnam wall-clock time.
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(value))
+    return { date: value.slice(0, 10), time: value.slice(11, 16) };
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(new Date(value));
+  const get = type => parts.find(part => part.type === type).value;
+  return { date: `${get('year')}-${get('month')}-${get('day')}`, time: `${get('hour')}:${get('minute')}` };
+}
 export function registrationIsOpen(tournament, date = new Date()) {
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
   const start = tournament.registrationStart?.slice(0, 10);

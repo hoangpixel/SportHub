@@ -155,6 +155,32 @@ public sealed class TournamentBracketTests
     }
 
     [MySqlVerificationFact]
+    public async Task SchedulingFiveMinuteMatchLocksTournamentDuration()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var tournament = await fixture.CreateTournamentAsync(status: "ONGOING");
+        var match = await fixture.AddMatchAsync(tournament, 1);
+        var service = new TournamentRegistrationService(fixture.Context, new(fixture.Context), TimeProvider.System, null!);
+        Assert.True((await fixture.Store.GetTournamentByIdAsync(tournament))!.CanEditMatchDuration);
+        await service.UpdateMatchDurationAsync(tournament, new() { MatchDurationMinutes = 5 }, fixture.OwnerId);
+
+        fixture.Context.CourtSchedules.Add(new CourtSchedule
+        {
+            CourtId = fixture.Court.Id, DayOfWeek = 7, OpenTime = TimeSpan.FromHours(23),
+            CloseTime = new TimeSpan(23, 59, 0), IsActive = true
+        });
+        await fixture.Context.SaveChangesAsync();
+        var start = Fixture.Day.AddHours(23).AddMinutes(20);
+        Assert.IsType<BadRequestObjectResult>(await fixture.ScheduleAsync(match, start, start.AddMinutes(10)));
+        Assert.IsType<OkObjectResult>(await fixture.ScheduleAsync(match, start, start.AddMinutes(5)));
+        Assert.False((await fixture.Store.GetTournamentByIdAsync(tournament))!.CanEditMatchDuration);
+        await Assert.ThrowsAsync<SportHub.API.Exceptions.ConflictException>(() =>
+            service.UpdateMatchDurationAsync(tournament, new() { MatchDurationMinutes = 10 }, fixture.OwnerId));
+        Assert.Equal(5, (await fixture.Store.GetTournamentByIdAsync(tournament))!.MatchDurationMinutes);
+        Assert.Equal(start.AddMinutes(5), (await fixture.ReadMatchAsync(tournament, match)).ScheduledEndAt);
+    }
+
+    [MySqlVerificationFact]
     public async Task MatchCanBeScheduledOnNewCourtWithoutPrices()
     {
         await using var fixture = await Fixture.CreateAsync();

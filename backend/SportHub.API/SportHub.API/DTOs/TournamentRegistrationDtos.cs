@@ -31,6 +31,11 @@ public sealed class ExtendTournamentRequest
     [Required] public DateTime? EndDate { get; set; }
 }
 
+public sealed class UpdateTournamentMatchDurationRequest
+{
+    [Range(1, 1440)] public int MatchDurationMinutes { get; set; }
+}
+
 public sealed class TournamentRegistrationRequest
 {
     [Range(1, int.MaxValue)] public int TeamId { get; set; }
