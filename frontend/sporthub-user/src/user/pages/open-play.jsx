@@ -8,13 +8,14 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import AddressFilters from '@/components/shared/AddressFilters';
+import OpenPlayUserCombobox from '@/components/shared/OpenPlayUserCombobox';
 import SearchableSelect from '@/components/shared/SearchableSelect';
 import { apiError, formatVND, getAvailability, getCourts, getDefaultSportImage, getSports } from '@/services/venueService';
 import { hasPermission, getAuthClaims } from '@/services/authz';
 import { rememberPendingBooking } from '@/services/pendingBookingRecovery';
 import {
   addOpenPlayGuest, createOpenPlaySession, getOpenPlaySession, joinOpenPlaySession,
-  leaveOpenPlaySession, listOpenPlaySessions,
+  addOpenPlayRegisteredUser, leaveOpenPlaySession, listOpenPlaySessions,
 } from '@/services/openPlayService';
 import { openPlayDate, openPlayLevels } from '@/services/open-play';
 import { getDistrict, getWard, sameLocation } from '@/services/venue-location';
@@ -43,6 +44,7 @@ function CreateOpenPlayDialog({ open, onOpenChange, onCreated, sports = [] }) {
   const [level, setLevel] = useState('Mọi trình độ');
   const [minPlayers, setMinPlayers] = useState('2');
   const [maxPlayers, setMaxPlayers] = useState('6');
+  const [initialPlayers, setInitialPlayers] = useState('1');
   const [joinDeadline, setJoinDeadline] = useState('');
   const [description, setDescription] = useState('');
   const [loadingCourts, setLoadingCourts] = useState(false);
@@ -62,6 +64,7 @@ function CreateOpenPlayDialog({ open, onOpenChange, onCreated, sports = [] }) {
     setLevel('Mọi trình độ');
     setMinPlayers('2');
     setMaxPlayers('6');
+    setInitialPlayers('1');
     setJoinDeadline('');
     setDescription('');
     setSlots([]);
@@ -162,6 +165,11 @@ function CreateOpenPlayDialog({ open, onOpenChange, onCreated, sports = [] }) {
       setError('Số người tối thiểu không được lớn hơn sức chứa tối đa.');
       return;
     }
+    if (!Number.isInteger(Number(initialPlayers)) || Number(initialPlayers) < 1
+      || Number(initialPlayers) > Number(maxPlayers)) {
+      setError('Số người có sẵn phải từ 1 đến sức chứa tối đa.');
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -175,6 +183,7 @@ function CreateOpenPlayDialog({ open, onOpenChange, onCreated, sports = [] }) {
         level,
         minPlayers: Number(minPlayers),
         maxPlayers: Number(maxPlayers),
+        initialPlayers: Number(initialPlayers),
         joinDeadline: `${joinDeadline}:00`,
         note: description.trim() || null,
       });
@@ -250,7 +259,7 @@ function CreateOpenPlayDialog({ open, onOpenChange, onCreated, sports = [] }) {
               ))}
             </div>
           </fieldset>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             <label className="grid gap-1 text-xs font-semibold">Trình độ
               <select value={level} onChange={event => setLevel(event.target.value)} className="h-9 rounded-xl border border-border bg-background px-2">
                 {openPlayLevels.map(item => <option key={item}>{item}</option>)}
@@ -275,6 +284,19 @@ function CreateOpenPlayDialog({ open, onOpenChange, onCreated, sports = [] }) {
                 value={maxPlayers}
                 onChange={event => setMaxPlayers(event.target.value)}
               />
+            </label>
+            <label className="grid gap-1 text-xs font-semibold">Số người có sẵn
+              <Input
+                type="number"
+                min="1"
+                max={maxPlayers || '1'}
+                required
+                value={initialPlayers}
+                onChange={event => setInitialPlayers(event.target.value)}
+              />
+              <span className="font-normal text-muted-foreground">
+                Đã bao gồm bạn (chủ kèo). Nếu có sẵn bạn đi cùng, hệ thống sẽ tự giữ chỗ trước.
+              </span>
             </label>
           </div>
           <label className="grid gap-1 text-xs font-semibold">Hạn tham gia
@@ -334,6 +356,7 @@ export default function UserOpenPlayPage() {
   const [notice, setNotice] = useState('');
   const [actionError, setActionError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [joinQuantity, setJoinQuantity] = useState('1');
   const [createOpen, setCreateOpen] = useState(false);
   const [revision, setRevision] = useState(0);
 
@@ -408,6 +431,7 @@ export default function UserOpenPlayPage() {
   async function openDetail(sessionId) {
     if (loadingDetailId) return;
     setLoadingDetailId(sessionId);
+    setJoinQuantity('1');
     setSelected(null);
     setActionError('');
     try {
@@ -430,9 +454,24 @@ export default function UserOpenPlayPage() {
     setNotice('');
     try {
       const joined = isJoined(session);
+      const groupSize = Number(session.currentUserGroupSize || 1);
+      if (joined && groupSize > 1
+        && !window.confirm(`Bạn đang giữ chỗ cho cả nhóm ${groupSize} người. Rời buổi chơi sẽ trả lại toàn bộ ${groupSize} chỗ cho kèo. Bạn có chắc chắn muốn rời không?`)) {
+        return;
+      }
       if (joined) await leaveOpenPlaySession(session.id);
-      else await joinOpenPlaySession(session.id);
-      setNotice(joined ? 'Bạn đã rời buổi chơi.' : 'Bạn đã tham gia buổi chơi.');
+      else {
+        const quantity = Number(joinQuantity);
+        if (!Number.isInteger(quantity) || quantity < 1 || quantity > session.availableSlots) {
+          setActionError('Số lượng người tham gia vượt quá số chỗ còn lại.');
+          return;
+        }
+        await joinOpenPlaySession(session.id, quantity);
+      }
+      setJoinQuantity('1');
+      setNotice(joined
+        ? `Bạn đã rời buổi chơi${groupSize > 1 ? ` cùng nhóm ${groupSize} người` : ''}.`
+        : `Bạn đã tham gia buổi chơi${Number(joinQuantity) > 1 ? ` (${joinQuantity} người)` : ''}.`);
       await refreshSelected(session.id);
     } catch (failure) {
       setActionError(describeApiError(failure));
@@ -646,22 +685,57 @@ export default function UserOpenPlayPage() {
                 </ul>
               </div>
               {isSelectedJoined && selected.host.id === Number(auth.userId)
-                ? <p className="text-xs text-muted-foreground">Bạn là chủ kèo và được tính vào tổng số người tham gia.</p>
-                : <Button
-                  className="w-full rounded-full font-bold"
-                  variant={isSelectedJoined ? 'outline' : 'default'}
-                  disabled={
-                    busy ||
-                    (!isSelectedJoined && (selected.registrationStatus === 'FULL' || selected.registrationStatus === 'CLOSED'))
-                  }
-                  onClick={() => toggleParticipation(selected)}
-                >
-                  {isSelectedJoined ? <><Check className="mr-1 size-4" /> Rời buổi chơi</>
-                    : selected.registrationStatus === 'FULL' ? 'Buổi chơi đã đủ người'
-                      : selected.registrationStatus === 'CLOSED' ? 'Đã đóng đăng ký' : 'Tham gia buổi chơi'}
-                </Button>}
+                ? <>
+                  <p className="text-xs text-muted-foreground">
+                    Bạn là chủ kèo và đang giữ chỗ cho {selected.currentUserGroupSize || 1} người.
+                  </p>
+                  <Button
+                    className="w-full rounded-full font-bold"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => toggleParticipation(selected)}
+                  >
+                    <Check className="mr-1 size-4" /> Rời buổi chơi
+                  </Button>
+                </>
+                : <>
+                  {isSelectedJoined
+                    ? <p className="text-xs font-semibold text-muted-foreground">
+                      Bạn đã tham gia ({selected.currentUserGroupSize || 1} người).
+                    </p>
+                    : <label className="grid gap-1 text-xs font-semibold">
+                      Số lượng người tham gia
+                      <Input
+                        type="number"
+                        min="1"
+                        max={selected.availableSlots}
+                        value={joinQuantity}
+                        onChange={event => setJoinQuantity(event.target.value)}
+                        disabled={selected.availableSlots <= 0}
+                      />
+                      <span className="font-normal text-muted-foreground">
+                        Chỉ cần đăng ký bằng tài khoản của bạn; người đi cùng sẽ được giữ chỗ trong cùng nhóm.
+                      </span>
+                    </label>}
+                  <Button
+                    className="w-full rounded-full font-bold"
+                    variant={isSelectedJoined ? 'outline' : 'default'}
+                    disabled={
+                      busy ||
+                      (!isSelectedJoined && (selected.registrationStatus === 'FULL' || selected.registrationStatus === 'CLOSED'
+                        || !Number.isInteger(Number(joinQuantity)) || Number(joinQuantity) < 1
+                        || Number(joinQuantity) > selected.availableSlots))
+                    }
+                    onClick={() => toggleParticipation(selected)}
+                  >
+                    {isSelectedJoined ? <><Check className="mr-1 size-4" /> Rời buổi chơi</>
+                      : selected.registrationStatus === 'FULL' ? 'Buổi chơi đã đủ người'
+                        : selected.registrationStatus === 'CLOSED' ? 'Đã đóng đăng ký' : 'Tham gia buổi chơi'}
+                  </Button>
+                </>}
               {actionError && <p role="alert" className="text-xs text-destructive">{actionError}</p>}
-              {hasPermission(['MANAGE_OPEN_PLAY_PARTICIPANTS']) && <ManagerGuestForm session={selected} onChanged={() => refreshSelected(selected.id)} />}
+              {(selected.host.id === Number(auth.userId) || hasPermission(['MANAGE_OPEN_PLAY_PARTICIPANTS']))
+                && <ManagerGuestForm session={selected} onChanged={() => refreshSelected(selected.id)} />}
             </div>
           </>}
         </DialogContent>
@@ -672,8 +746,11 @@ export default function UserOpenPlayPage() {
 }
 
 function ManagerGuestForm({ session, onChanged }) {
+  const [mode, setMode] = useState('user');
+  const [targetUser, setTargetUser] = useState(null);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
+  const [quantity, setQuantity] = useState('1');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -682,9 +759,27 @@ function ManagerGuestForm({ session, onChanged }) {
     setBusy(true);
     setError('');
     try {
-      await addOpenPlayGuest(session.id, { guestName: name.trim(), guestPhone: phone.trim() });
-      setName('');
-      setPhone('');
+      if (mode === 'user') {
+        if (!targetUser) {
+          setError('Vui lòng chọn tài khoản người chơi.');
+          return;
+        }
+        await addOpenPlayRegisteredUser(session.id, {
+          userId: targetUser.id,
+          username: targetUser.username,
+          quantity: Number(quantity),
+        });
+        setTargetUser(null);
+      } else {
+        await addOpenPlayGuest(session.id, {
+          guestName: name.trim(),
+          guestPhone: phone.trim(),
+          quantity: Number(quantity),
+        });
+        setName('');
+        setPhone('');
+      }
+      setQuantity('1');
       await onChanged();
     } catch (failure) {
       setError(describeApiError(failure));
@@ -695,10 +790,40 @@ function ManagerGuestForm({ session, onChanged }) {
 
   return (
     <form className="grid gap-2 rounded-lg border p-3" onSubmit={submit}>
-      <h3 className="text-sm font-bold">Thêm Guest (quản lý cơ sở)</h3>
-      <Input aria-label="Tên Guest Open Play" placeholder="Họ tên" required minLength={2} maxLength={150} value={name} onChange={event => setName(event.target.value)} />
-      <Input aria-label="Số điện thoại Guest Open Play" placeholder="Số điện thoại" required minLength={8} maxLength={20} value={phone} onChange={event => setPhone(event.target.value)} />
-      <Button type="submit" disabled={busy || !name.trim() || !phone.trim()}>{busy ? 'Đang thêm…' : 'Thêm Guest'}</Button>
+      <h3 className="text-sm font-bold">Thêm người chơi</h3>
+      <div className="grid grid-cols-2 gap-2">
+        <Button type="button" variant={mode === 'user' ? 'default' : 'outline'} onClick={() => setMode('user')}>Tài khoản</Button>
+        <Button type="button" variant={mode === 'guest' ? 'default' : 'outline'} onClick={() => setMode('guest')}>Guest</Button>
+      </div>
+      {mode === 'user'
+        ? <OpenPlayUserCombobox
+          bookingId={session.id}
+          value={targetUser}
+          onChange={setTargetUser}
+          excludeUserIds={session.participants.filter(participant => participant.userId).map(participant => participant.userId)}
+          disabled={busy || session.availableSlots <= 0}
+        />
+        : <>
+          <Input aria-label="Tên Guest Open Play" placeholder="Họ tên" required minLength={2} maxLength={150} value={name} onChange={event => setName(event.target.value)} />
+          <Input aria-label="Số điện thoại Guest Open Play" placeholder="Số điện thoại" required minLength={8} maxLength={20} value={phone} onChange={event => setPhone(event.target.value)} />
+        </>}
+      <label className="grid gap-1 text-xs font-semibold">
+        Số lượng người
+        <Input
+          type="number"
+          min="1"
+          max={session.availableSlots}
+          required
+          value={quantity}
+          onChange={event => setQuantity(event.target.value)}
+          disabled={busy || session.availableSlots <= 0}
+        />
+      </label>
+      <Button type="submit" disabled={busy || session.availableSlots <= 0
+        || !Number.isInteger(Number(quantity)) || Number(quantity) < 1 || Number(quantity) > session.availableSlots
+        || (mode === 'user' ? !targetUser : !name.trim() || !phone.trim())}>
+        {busy ? 'Đang thêm…' : 'Thêm người chơi'}
+      </Button>
       {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
     </form>
   );

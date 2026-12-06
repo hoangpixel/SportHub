@@ -32,6 +32,7 @@ public sealed class OpenPlaySessionDto
     public int MaxPlayers { get; init; }
     public int ParticipantCount { get; init; }
     public int AvailableSlots { get; init; }
+    public int CurrentUserGroupSize { get; init; }
     public bool MinimumReached { get; init; }
     public string? CurrentUserParticipationStatus { get; init; }
     public decimal TotalAmount { get; init; }
@@ -51,10 +52,13 @@ public sealed record OpenPlayVenueDto(
     string? City = null, string? ImageUrl = null);
 
 public sealed record OpenPlayParticipantDto(
-    int Id, string Type, string Name, string? AvatarUrl, string Status, bool IsHost);
+    int Id, string Type, string Name, string? AvatarUrl, string Status, bool IsHost, int? UserId = null);
 
 public sealed record ManagedOpenPlayParticipantDto(
-    int Id, string Type, string Name, string? Phone, string? AddedByName, string Status, DateTime JoinedAt, DateTime? LeftAt);
+    int Id, string Type, string Name, string? Phone, string? AddedByName, string Status, DateTime JoinedAt, DateTime? LeftAt,
+    int? UserId = null);
+
+public sealed record OpenPlayUserOptionDto(int Id, string Username, string? FullName, string? AvatarUrl);
 
 public sealed class AddOpenPlayGuestRequest
 {
@@ -65,10 +69,25 @@ public sealed class AddOpenPlayGuestRequest
     [System.ComponentModel.DataAnnotations.Required]
     [System.ComponentModel.DataAnnotations.StringLength(20, MinimumLength = 8)]
     public string GuestPhone { get; set; } = string.Empty;
+
+    [System.ComponentModel.DataAnnotations.Range(1, 100)]
+    public int Quantity { get; set; } = 1;
 }
 
 public sealed class AddOpenPlayUserRequest
 {
     [System.ComponentModel.DataAnnotations.Range(1, int.MaxValue)]
-    public int UserId { get; set; }
+    public int? UserId { get; set; }
+
+    [System.ComponentModel.DataAnnotations.StringLength(50, MinimumLength = 2)]
+    public string? Username { get; set; }
+
+    [System.ComponentModel.DataAnnotations.Range(1, 100)]
+    public int Quantity { get; set; } = 1;
+}
+
+public sealed class JoinOpenPlayRequest
+{
+    [System.ComponentModel.DataAnnotations.Range(1, 100)]
+    public int Quantity { get; set; } = 1;
 }

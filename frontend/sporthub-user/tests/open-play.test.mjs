@@ -21,6 +21,14 @@ function openPlayPage({ listSessions, getSession, joinSession = async () => {}, 
       ]),
     ),
     '@/components/shared/AddressFilters': { __esModule: true, default: () => null },
+    '@/components/shared/OpenPlayUserCombobox': {
+      __esModule: true,
+      default: ({ value, onChange }) => element('button', {
+        type: 'button',
+        'aria-label': 'Chọn tài khoản',
+        onClick: () => onChange({ id: 9, username: 'nguoidung' }),
+      }, value?.username || 'Tìm username người chơi'),
+    },
     '@/components/shared/SearchableSelect': {
       __esModule: true,
       default: ({ ariaLabel, selectedLabel, value }) => element('button', { 'aria-label': ariaLabel }, selectedLabel ?? value),
@@ -37,6 +45,7 @@ function openPlayPage({ listSessions, getSession, joinSession = async () => {}, 
     '@/services/pendingBookingRecovery': { rememberPendingBooking: () => {} },
     '@/services/openPlayService': {
       addOpenPlayGuest: async () => {},
+      addOpenPlayRegisteredUser: async () => {},
       createOpenPlaySession: async () => {},
       getOpenPlaySession: getSession,
       joinOpenPlaySession: joinSession,
@@ -164,6 +173,7 @@ test('joined-session tab is requested as an account-specific server filter', asy
 
 test('Join updates the public session and never renders participant phone data', async () => {
   let joined = false;
+  const joinQuantities = [];
   const detail = () => session({
     currentUserParticipationStatus: joined ? 'JOINED' : null,
     participantCount: joined ? 2 : 1,
@@ -176,7 +186,7 @@ test('Join updates the public session and never renders participant phone data',
   const view = await openPlayPage({
     listSessions: async () => pageResult([session()]),
     getSession: async () => detail(),
-    joinSession: async () => { joined = true; },
+    joinSession: async (_id, quantity) => { joinQuantities.push(quantity); joined = true; },
     leaveSession: async () => { joined = false; },
   });
   try {
@@ -191,6 +201,7 @@ test('Join updates the public session and never renders participant phone data',
     await view.event(join, 'click');
     await view.flush();
     assert.equal(joined, true);
+    assert.deepEqual(joinQuantities, [1]);
     assert.match(view.container.textContent, /Bạn đã tham gia buổi chơi/);
     assert.match(view.container.textContent, /Rời buổi chơi/);
     assert.doesNotMatch(view.container.textContent, /0912345678/);
@@ -202,6 +213,54 @@ test('Join updates the public session and never renders participant phone data',
     assert.match(view.container.textContent, /Bạn đã rời buổi chơi/);
     assert.match(view.container.textContent, /Tham gia buổi chơi/);
   } finally { await view.cleanup(); }
+});
+
+test('leaving a group asks to release all held slots', async () => {
+  let leaveCalls = 0;
+  let confirmation = '';
+  const detail = session({
+    host: { id: 2, name: 'Chủ kèo hiện tại' },
+    currentUserParticipationStatus: 'JOINED',
+    currentUserGroupSize: 2,
+    participantCount: 3,
+    availableSlots: 1,
+  });
+  const view = await openPlayPage({
+    listSessions: async () => pageResult([session()]),
+    getSession: async () => detail,
+    leaveSession: async () => { leaveCalls++; },
+  });
+  try {
+    await view.flush();
+    const details = [...view.container.querySelectorAll('button')].find(button => button.textContent.includes('Chi tiết'));
+    await view.event(details, 'click');
+    await view.flush();
+    assert.match(view.container.textContent, /chủ kèo và đang giữ chỗ cho 2 người/);
+
+    const leave = [...view.container.querySelectorAll('button')].find(button => button.textContent.includes('Rời buổi chơi'));
+    view.window.confirm = message => { confirmation = message; return false; };
+    await view.event(leave, 'click');
+    await view.flush();
+    assert.equal(leaveCalls, 0);
+    assert.match(confirmation, /cả nhóm 2 người/);
+    assert.match(confirmation, /toàn bộ 2 chỗ/);
+
+    view.window.confirm = message => { confirmation = message; return true; };
+    await view.event(leave, 'click');
+    await view.flush();
+    assert.equal(leaveCalls, 1);
+  } finally { await view.cleanup(); }
+});
+
+test('join service sends the requested quantity in its API body', async () => {
+  const requests = [];
+  const service = loadComponent('services/openPlayService.js', {
+    '@/config/axiosClient': {
+      post: async (...args) => { requests.push(args); return { data: {} }; },
+    },
+  });
+  await service.joinOpenPlaySession(21, 3);
+  assert.deepEqual(requests, [['/open-play/21/join', { quantity: 3 }]]);
 });
 
 test('Join failures are visible and do not claim a successful registration', async () => {

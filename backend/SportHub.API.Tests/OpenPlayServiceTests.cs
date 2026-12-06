@@ -5,6 +5,7 @@ using SportHub.API.Data;
 using SportHub.API.DTOs.OpenPlay;
 using SportHub.API.Entities;
 using SportHub.API.Enums;
+using SportHub.API.Helpers;
 using SportHub.API.Services;
 using Xunit;
 
@@ -48,6 +49,7 @@ public sealed class OpenPlayServiceTests
                     Id = 10, UserId = 1, BookingCode = "OPEN-10", BookingDate = PlayDate, BookingType = "OPEN_PLAY",
                     Status = BookingStatus.Confirmed, OpenPlayTitle = "Evening game", OpenPlayLevel = "Mọi trình độ",
                     MinPlayers = 2, MaxPlayers = MaxPlayers, JoinDeadline = PlayDate.AddHours(17), TotalAmount = 120000,
+                    ContactPhone = "0912345678",
                     BookingDetails = [new BookingDetail { Id = 100, CourtId = 1, TimeSlotId = 1, Date = PlayDate, Price = 120000 }],
                     Participants = [new BookingParticipant { Id = 200, UserId = 1, Status = "JOINED", JoinedAt = LocalNow }]
                 },
@@ -68,10 +70,13 @@ public sealed class OpenPlayServiceTests
     }
 
     private static ClaimsPrincipal AdminPrincipal() => new(new ClaimsIdentity(
-        [new Claim(ClaimTypes.Role, "ADMIN")], "test"));
+        [new Claim(ClaimTypes.Role, "ADMIN"), new Claim("permission", Permissions.ManageOpenPlayParticipants)], "test"));
 
     private static ClaimsPrincipal UserPrincipal() => new(new ClaimsIdentity(
         [new Claim(ClaimTypes.Role, "USER")], "test"));
+
+    private static ClaimsPrincipal HostPrincipal() => new(new ClaimsIdentity(
+        [new Claim(ClaimTypes.NameIdentifier, "1")], "test"));
 
     private static async Task<int> JoinedCountAsync(AppDbContext context, int bookingId) =>
         await context.BookingParticipants.CountAsync(row => row.BookingId == bookingId && row.Status == "JOINED");
@@ -138,6 +143,44 @@ public sealed class OpenPlayServiceTests
     }
 
     [Fact]
+    public async Task JoiningAndLeavingWithAGroupCreatesAndReleasesOneRecordPerSlot()
+    {
+        var fixture = new Fixture(maxPlayers: 4);
+        await fixture.SeedAsync();
+        await using var context = fixture.Context();
+        var service = fixture.Service(context);
+
+        await service.JoinAsync(10, 2, quantity: 3, CancellationToken.None);
+        Assert.Equal(4, await JoinedCountAsync(context, 10));
+        var companions = await context.BookingParticipants.Where(row =>
+            row.BookingId == 10 && row.UserId == null && row.AddedByUserId == 2).OrderBy(row => row.Id).ToListAsync();
+        Assert.Collection(companions,
+            guest => Assert.Equal("Bạn đi cùng player-two #1", guest.GuestName),
+            guest => Assert.Equal("Bạn đi cùng player-two #2", guest.GuestName));
+        Assert.All(companions, guest => Assert.Equal("0912345678", guest.GuestPhone));
+        Assert.Equal(3, (await service.GetAsync(10, currentUserId: 2, CancellationToken.None)).CurrentUserGroupSize);
+
+        await service.LeaveAsync(10, 2, CancellationToken.None);
+        Assert.Equal(1, await JoinedCountAsync(context, 10));
+        Assert.All(companions, guest => Assert.Equal("LEFT", guest.Status));
+        Assert.All(companions, guest => Assert.NotNull(guest.LeftAt));
+    }
+
+    [Fact]
+    public async Task GroupJoinRejectsMorePlayersThanRemainingSlotsWithoutPartialWrites()
+    {
+        var fixture = new Fixture(maxPlayers: 3);
+        await fixture.SeedAsync();
+        await using var context = fixture.Context();
+        var service = fixture.Service(context);
+
+        Assert.Equal(409, (await Assert.ThrowsAsync<BookingRequestException>(() =>
+            service.JoinAsync(10, 2, quantity: 3, CancellationToken.None))).StatusCode);
+        Assert.Equal(1, await JoinedCountAsync(context, 10));
+        Assert.DoesNotContain(await context.BookingParticipants.ToListAsync(), participant => participant.UserId == 2);
+    }
+
+    [Fact]
     public async Task ConcurrentJoinsCannotExceedTheLastAvailableSlot()
     {
         var fixture = new Fixture(maxPlayers: 2);
@@ -200,24 +243,57 @@ public sealed class OpenPlayServiceTests
             new AddOpenPlayGuestRequest { GuestName = "Guest", GuestPhone = "0901234567" }, UserPrincipal(),
             CancellationToken.None))).StatusCode);
 
-        await service.AddRegisteredUserAsync(10, 4, 2, AdminPrincipal(), CancellationToken.None);
+        await service.AddRegisteredUserAsync(10, 4, new AddOpenPlayUserRequest { UserId = 2, Quantity = 2 },
+            AdminPrincipal(), CancellationToken.None);
         var participant = await context.BookingParticipants.SingleAsync(row => row.BookingId == 10 && row.UserId == 2);
         Assert.Equal(4, participant.AddedByUserId);
         Assert.Null(participant.GuestName);
         Assert.Null(participant.GuestPhone);
+        var companion = await context.BookingParticipants.SingleAsync(row =>
+            row.BookingId == 10 && row.UserId == null && row.AddedByUserId == 2);
+        Assert.Equal("Bạn đi cùng player-two #1", companion.GuestName);
+        Assert.Equal("0912345678", companion.GuestPhone);
+        Assert.Equal(2, (await service.GetAsync(10, currentUserId: 2, CancellationToken.None)).CurrentUserGroupSize);
+
+        await service.LeaveAsync(10, 2, CancellationToken.None);
+        Assert.Equal("LEFT", participant.Status);
+        Assert.Equal("LEFT", companion.Status);
         Assert.Empty(await context.UserSportRanks.ToListAsync());
     }
 
     [Fact]
-    public async Task HostCannotLeaveAndJoinAfterDeadlineIsRejected()
+    public async Task HostCanUseParticipantManagementOnTheirOwnOpenPlay()
+    {
+        var fixture = new Fixture();
+        await fixture.SeedAsync();
+        await using var context = fixture.Context();
+
+        await fixture.Service(context).AddGuestAsync(10, 1, new AddOpenPlayGuestRequest
+        {
+            GuestName = "Host guest", GuestPhone = "0901234567", Quantity = 2
+        }, HostPrincipal(), CancellationToken.None);
+
+        var guests = await context.BookingParticipants.Where(row =>
+            row.BookingId == 10 && row.UserId == null && row.AddedByUserId == 1).ToListAsync();
+        Assert.Equal(2, guests.Count);
+        Assert.Contains(guests, guest => guest.GuestName == "Host guest (1/2)");
+        Assert.Contains(guests, guest => guest.GuestName == "Host guest (2/2)");
+
+        await fixture.Service(context).LeaveAsync(10, 1, CancellationToken.None);
+        Assert.Equal(0, await JoinedCountAsync(context, 10));
+        Assert.All(guests, guest => Assert.Equal("LEFT", guest.Status));
+    }
+
+    [Fact]
+    public async Task HostCanLeaveAndJoinAfterDeadlineIsRejected()
     {
         var fixture = new Fixture();
         await fixture.SeedAsync();
         await using var context = fixture.Context();
         var service = fixture.Service(context);
 
-        Assert.Equal(409, (await Assert.ThrowsAsync<BookingRequestException>(() =>
-            service.LeaveAsync(10, 1, CancellationToken.None))).StatusCode);
+        await service.LeaveAsync(10, 1, CancellationToken.None);
+        Assert.Equal("LEFT", (await context.BookingParticipants.SingleAsync(row => row.BookingId == 10 && row.UserId == 1)).Status);
         fixture.Clock.Now = fixture.Clock.Now.AddDays(2);
         Assert.Equal(409, (await Assert.ThrowsAsync<BookingRequestException>(() =>
             service.JoinAsync(10, 2, CancellationToken.None))).StatusCode);
