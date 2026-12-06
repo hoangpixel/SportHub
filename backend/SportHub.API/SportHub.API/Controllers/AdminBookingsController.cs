@@ -22,8 +22,14 @@ public sealed class AdminBookingsController(AppDbContext context, PendingBooking
 {
     private sealed record Operation(string Type, int CourtId, int? SessionId, int? VenueId = null, DateOnly? Day = null);
 
-    private bool CanCreateForCustomer => VenueAccess.IsAdmin(User) && VenueAccess.UserId(User).HasValue
+    private bool CanCreateForCustomer => (VenueAccess.IsAdmin(User) || VenueAccess.HasRole(User, "OWNER")) && VenueAccess.UserId(User).HasValue
         && User.HasClaim("permission", Permissions.ManageBookings) && User.HasClaim("permission", Permissions.CreateBooking);
+
+    private Task<bool> CourtIsInScopeAsync(int courtId)
+    {
+        var venues = VenueAccess.OperationalVenues(context, User);
+        return context.Courts.AnyAsync(court => court.Id == courtId && venues.Any(venue => venue.Id == court.VenueId));
+    }
 
     [HttpGet("create-options")]
     public async Task<IActionResult> CreateOptions(string? search = null)
@@ -49,6 +55,8 @@ public sealed class AdminBookingsController(AppDbContext context, PendingBooking
     public async Task<IActionResult> Quote(AdminCreateBookingRequest request, [FromServices] PrivateBookingWriter writer)
     {
         if (!CanCreateForCustomer) return Forbid();
+        if (!await CourtIsInScopeAsync(request.CourtId))
+            return NotFound(new { message = "Không tìm thấy sân trong phạm vi quản lý." });
         try { return Ok(await writer.QuoteAsync(request.CustomerId, request)); }
         catch (BookingRequestException exception) { return StatusCode(exception.StatusCode, new { message = exception.Message }); }
     }
@@ -58,6 +66,8 @@ public sealed class AdminBookingsController(AppDbContext context, PendingBooking
     {
         if (!CanCreateForCustomer) return Forbid();
         if (!request.ExpectedTotal.HasValue) return BadRequest(new { message = "Cần xác nhận báo giá trước khi tạo phiếu." });
+        if (!await CourtIsInScopeAsync(request.CourtId))
+            return NotFound(new { message = "Không tìm thấy sân trong phạm vi quản lý." });
         try
         {
             var result = await writer.CreateAsync(request.CustomerId, request, VenueAccess.UserId(User)!.Value);

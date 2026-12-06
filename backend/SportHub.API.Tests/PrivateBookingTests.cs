@@ -30,12 +30,12 @@ namespace SportHub.API.Tests;
 
 public class PrivateBookingTests
 {
-    private static AdminBookingsController AdminController(AppDbContext context, int actorId, bool canCreate = true)
+    private static AdminBookingsController AdminController(AppDbContext context, int actorId, bool canCreate = true, string role = "ADMIN")
     {
         var claims = new List<Claim>
         {
             new(ClaimTypes.NameIdentifier, actorId.ToString()),
-            new(ClaimTypes.Role, "ADMIN"), new("permission", Permissions.ManageBookings)
+            new(ClaimTypes.Role, role), new("permission", Permissions.ManageBookings)
         };
         if (canCreate) claims.Add(new("permission", Permissions.CreateBooking));
         return new(context, PendingBookingPolicy.Default)
@@ -78,6 +78,54 @@ public class PrivateBookingTests
         var otherActor = AdminController(context, fixture.SecondUserId);
         Assert.Equal(409, Assert.IsType<ObjectResult>(await otherActor.Create(request, writer)).StatusCode);
         Assert.Single(await context.Bookings.ToListAsync());
+    }
+
+    [Fact]
+    public async Task OwnerCreatesForCustomerOnlyWithinOwnedVenues()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await using var context = fixture.Context();
+        var controller = AdminController(context, fixture.FirstUserId, role: "OWNER");
+        var writer = new PrivateBookingWriter(context, new FakeExternalUsage(context), new(context));
+        var source = fixture.Request();
+        var request = new AdminCreateBookingRequest
+        {
+            CustomerId = fixture.SecondUserId, CourtId = source.CourtId, Date = source.Date,
+            TimeSlotIds = source.TimeSlotIds, RequestId = source.RequestId, ExpectedTotal = source.ExpectedTotal
+        };
+        var otherCourt = new Court { Name = "Other owner's court", Venue = new Venue
+            { OwnerId = fixture.SecondUserId, Name = "Other venue", Address = "Test" } };
+        context.Courts.Add(otherCourt);
+        await context.SaveChangesAsync();
+        var options = Assert.IsType<OkObjectResult>(await controller.CreateOptions());
+        var optionData = JsonSerializer.SerializeToElement(options.Value);
+        Assert.Single(optionData.GetProperty("venues").EnumerateArray());
+        var ownCourt = request.CourtId;
+        request.CourtId = otherCourt.Id;
+        Assert.IsType<NotFoundObjectResult>(await controller.Quote(request, writer));
+        Assert.IsType<NotFoundObjectResult>(await controller.Create(request, writer));
+        Assert.Empty(await context.Bookings.ToListAsync());
+        request.CourtId = ownCourt;
+        Assert.IsType<OkObjectResult>(await controller.Quote(request, writer));
+        Assert.Equal(201, Assert.IsType<ObjectResult>(await controller.Create(request, writer)).StatusCode);
+        var booking = await context.Bookings.SingleAsync();
+        Assert.Equal(fixture.SecondUserId, booking.UserId);
+        Assert.Equal(fixture.FirstUserId, booking.CreatedByUserId);
+    }
+
+    [Theory]
+    [InlineData("USER")]
+    [InlineData("STAFF")]
+    public async Task OtherRolesCannotUseManagedCustomerCreation(string role)
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await using var context = fixture.Context();
+        var controller = AdminController(context, fixture.FirstUserId, role: role);
+        var writer = new PrivateBookingWriter(context, new FakeExternalUsage(context), new(context));
+        Assert.IsType<ForbidResult>(await controller.CreateOptions());
+        Assert.IsType<ForbidResult>(await controller.Quote(new(), writer));
+        Assert.IsType<ForbidResult>(await controller.Create(new(), writer));
+        Assert.Empty(await context.Bookings.ToListAsync());
     }
 
     [Fact]

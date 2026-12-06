@@ -15,6 +15,9 @@ public sealed record LatestPublicReview(int Id, int Rating, string? Comment, Dat
 public sealed record ManagedReviewReceipt(int Id, int BookingId, int CourtId, string CourtName, string VenueName,
     int Rating, string? Comment, bool IsHidden, string? ModerationReason, DateTime? ModeratedAtUtc)
 {
+    public string Author { get; init; } = "Người chơi SportHub";
+    public DateTime CreatedAt { get; init; }
+    public string? BookingCode { get; init; }
     public DateTime? UpdatedAtUtc { get; init; }
 }
 public sealed record ReviewVenueOption(int Id, string Name);
@@ -75,49 +78,60 @@ public sealed class ReviewDirectoryService(AppDbContext context, TimeProvider cl
         return new(venues, courts);
     }
 
-    public async Task<ResultPage<ManagedReviewReceipt>> ManagedAsync(int skip, int take,
-        int? venueId = null, int? courtId = null, int? rating = null)
+    public Task<ResultPage<ManagedReviewReceipt>> ManagedAsync(int skip, int take,
+        int? venueId = null, int? courtId = null, int? rating = null, string? search = null, bool? isHidden = null)
+        => ManagedScopedAsync(null, skip, take, venueId, courtId, rating, search, isHidden);
+
+    public Task<ResultPage<ManagedReviewReceipt>> OwnerManagedAsync(int ownerId, int skip, int take,
+        int? venueId = null, int? courtId = null, int? rating = null, string? search = null, bool? isHidden = null)
+        => ManagedScopedAsync(ownerId, skip, take, venueId, courtId, rating, search, isHidden);
+
+    private async Task<ResultPage<ManagedReviewReceipt>> ManagedScopedAsync(int? ownerId, int skip, int take,
+        int? venueId, int? courtId, int? rating, string? search, bool? isHidden)
     {
         VoucherAdminService.ValidatePage(skip, take);
         if (venueId is <= 0 || courtId is <= 0 || rating is < 1 or > 5)
             throw new BookingRequestException(400, "Bo loc co so/san phai la ID duong; so sao tu 1 den 5.");
+        var term = search?.Trim();
+        if (term?.Length > 200)
+            throw new BookingRequestException(400, "Từ khóa tìm kiếm tối đa 200 ký tự.");
+        var normalized = term?.ToLowerInvariant();
+        var bookingId = int.TryParse(term?.TrimStart('#'), out var parsedId) ? parsedId : 0;
         var query = from review in context.Reviews.AsNoTracking()
                     join court in context.Courts on review.CourtId equals court.Id
                     join venue in context.Venues on court.VenueId equals venue.Id
-                    select new { Review = review, Court = court, Venue = venue };
+                    join user in context.Users on review.UserId equals user.Id into users
+                    from user in users.DefaultIfEmpty()
+                    join profile in context.UserProfiles on review.UserId equals profile.UserId into profiles
+                    from profile in profiles.DefaultIfEmpty()
+                    join booking in context.Bookings on review.BookingId equals booking.Id into bookings
+                    from booking in bookings.DefaultIfEmpty()
+                    select new { Review = review, Court = court, Venue = venue,
+                        Author = profile != null && profile.FullName != null && profile.FullName.Trim() != ""
+                            ? profile.FullName.Trim()
+                            : user != null && user.Username.Trim() != "" ? user.Username : "Người chơi SportHub",
+                        BookingCode = booking != null ? booking.BookingCode : null };
+        if (ownerId.HasValue) query = query.Where(row => row.Venue.OwnerId == ownerId.Value);
         if (venueId.HasValue) query = query.Where(row => row.Venue.Id == venueId.Value);
         if (courtId.HasValue) query = query.Where(row => row.Court.Id == courtId.Value);
         if (rating.HasValue) query = query.Where(row => row.Review.Rating == rating.Value);
+        if (isHidden.HasValue) query = query.Where(row => row.Review.IsHidden == isHidden.Value);
+        if (!string.IsNullOrEmpty(normalized))
+            query = query.Where(row => row.Author.ToLower().Contains(normalized)
+                || (row.Review.Comment != null && row.Review.Comment.ToLower().Contains(normalized))
+                || (row.BookingCode != null && row.BookingCode.ToLower().Contains(normalized))
+                || (bookingId > 0 && row.Review.BookingId == bookingId));
         var total = await query.CountAsync();
         var items = await query.OrderByDescending(row => row.Review.Id).Skip(skip).Take(take)
             .Select(row => new ManagedReviewReceipt(row.Review.Id, row.Review.BookingId, row.Court.Id,
                 row.Court.Name, row.Venue.Name, row.Review.Rating, row.Review.Comment, row.Review.IsHidden,
                 row.Review.ModerationReason, row.Review.ModeratedAtUtc)
-                { UpdatedAtUtc = row.Review.UpdatedAtUtc.HasValue ? DateTime.SpecifyKind(row.Review.UpdatedAtUtc.Value, DateTimeKind.Utc) : null }).ToListAsync();
-        return new(items, total, skip, take);
-    }
-
-    public Task<ResultPage<ManagedReviewReceipt>> OwnerManagedAsync(int ownerId, int skip, int take, int? venueId = null, int? courtId = null, int? rating = null)
-    {
-        return ManagedScopedAsync(ownerId, skip, take, venueId, courtId, rating);
-    }
-
-    private async Task<ResultPage<ManagedReviewReceipt>> ManagedScopedAsync(int ownerId, int skip, int take, int? venueId, int? courtId, int? rating)
-    {
-        VoucherAdminService.ValidatePage(skip, take);
-        var query = from review in context.Reviews.AsNoTracking()
-                    join court in context.Courts on review.CourtId equals court.Id
-                    join venue in context.Venues on court.VenueId equals venue.Id
-                    where venue.OwnerId == ownerId
-                    select new { Review = review, Court = court, Venue = venue };
-        if (venueId.HasValue) query = query.Where(row => row.Venue.Id == venueId.Value);
-        if (courtId.HasValue) query = query.Where(row => row.Court.Id == courtId.Value);
-        if (rating.HasValue) query = query.Where(row => row.Review.Rating == rating.Value);
-        var total = await query.CountAsync();
-        var items = await query.OrderByDescending(row => row.Review.Id).Skip(skip).Take(take)
-            .Select(row => new ManagedReviewReceipt(row.Review.Id, row.Review.BookingId, row.Court.Id, row.Court.Name, row.Venue.Name,
-                row.Review.Rating, row.Review.Comment, row.Review.IsHidden, row.Review.ModerationReason, row.Review.ModeratedAtUtc)
-                { UpdatedAtUtc = row.Review.UpdatedAtUtc.HasValue ? DateTime.SpecifyKind(row.Review.UpdatedAtUtc.Value, DateTimeKind.Utc) : null }).ToListAsync();
+                {
+                    Author = row.Author, BookingCode = row.BookingCode,
+                    CreatedAt = DateTime.SpecifyKind(row.Review.CreatedAt, DateTimeKind.Utc),
+                    ModeratedAtUtc = row.Review.ModeratedAtUtc.HasValue ? DateTime.SpecifyKind(row.Review.ModeratedAtUtc.Value, DateTimeKind.Utc) : null,
+                    UpdatedAtUtc = row.Review.UpdatedAtUtc.HasValue ? DateTime.SpecifyKind(row.Review.UpdatedAtUtc.Value, DateTimeKind.Utc) : null
+                }).ToListAsync();
         return new(items, total, skip, take);
     }
 

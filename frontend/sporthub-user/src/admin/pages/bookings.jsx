@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { CalendarClock, CheckCircle2, Hourglass, Info, RotateCw, XCircle } from 'lucide-react';
 import { PageHeader, StatCard } from '@/components/shared';
 import { Button } from '@/components/ui/button';
@@ -26,6 +27,7 @@ function loadFailure(error) {
 }
 
 export default function BookingsPage() {
+  const createdBooking = useLocation().state?.createdBooking;
   const [RecurringInbox, setRecurringInbox] = useState(null);
   useEffect(() => {
     if (typeof window === 'undefined' || !window.localStorage?.getItem('accessToken')) return undefined;
@@ -35,9 +37,10 @@ export default function BookingsPage() {
     }).catch(() => {});
     return () => { active = false; };
   }, []);
-  const [filters, setFilters] = useState(defaultFilters);
+  const [filters, setFilters] = useState(() => createdBooking
+    ? { from: createdBooking.date, to: createdBooking.date, today: false } : defaultFilters());
   const [draft, setDraft] = useState({ from: '', to: '', venueId: '' });
-  const [detailId, setDetailId] = useState(null);
+  const [detailId, setDetailId] = useState(createdBooking?.id ?? null);
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState(null);
   const [venues, setVenues] = useState([]);

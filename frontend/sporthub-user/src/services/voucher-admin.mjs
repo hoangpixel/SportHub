@@ -14,6 +14,7 @@ export function voucherStatus(voucher, now = Date.now()) {
   if (!voucher.isActive) return 'stopped';
   if (voucherDate(voucher.expiryDate).getTime() <= now) return 'expired';
   if (voucher.usageLimit === 0 || voucher.used >= voucher.usageLimit) return 'exhausted';
+  if (voucher.startDate && voucherDate(voucher.startDate).getTime() > now) return 'scheduled';
   return 'active';
 }
 

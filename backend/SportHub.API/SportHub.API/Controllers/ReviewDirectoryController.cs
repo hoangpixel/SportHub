@@ -16,13 +16,13 @@ public sealed class ReviewDirectoryController(ReviewDirectoryService reviews) : 
     [AllowAnonymous, HttpGet("courts/{courtId:int}/reviews")]
     public Task<IActionResult> Public(int courtId, int skip = 0, int take = 10) => Execute(async () => await reviews.PublicAsync(courtId, skip, take));
     [Authorize(Policy = Permissions.ModerateReviews), HttpGet("admin/reviews")]
-    public Task<IActionResult> Managed(int skip = 0, int take = 20, int? venueId = null, int? courtId = null, int? rating = null) =>
-        Execute(async () => await reviews.ManagedAsync(skip, take, venueId, courtId, rating));
+    public Task<IActionResult> Managed(int skip = 0, int take = 20, int? venueId = null, int? courtId = null, int? rating = null, string? search = null, bool? isHidden = null) =>
+        Execute(async () => await reviews.ManagedAsync(skip, take, venueId, courtId, rating, search, isHidden));
     [Authorize(Policy = Permissions.ModerateReviews), HttpGet("owner/reviews")]
-    public Task<IActionResult> OwnerManaged(int skip = 0, int take = 20, int? venueId = null, int? courtId = null, int? rating = null) => Execute(async () =>
+    public Task<IActionResult> OwnerManaged(int skip = 0, int take = 20, int? venueId = null, int? courtId = null, int? rating = null, string? search = null, bool? isHidden = null) => Execute(async () =>
     {
         var userId = VenueAccess.UserId(User); if (!userId.HasValue || !VenueAccess.HasRole(User, "OWNER")) throw new BookingRequestException(403, "Chi owner moi co the xem review cua venue.");
-        return await reviews.OwnerManagedAsync(userId.Value, skip, take, venueId, courtId, rating);
+        return await reviews.OwnerManagedAsync(userId.Value, skip, take, venueId, courtId, rating, search, isHidden);
     });
     [Authorize(Policy = Permissions.ModerateReviews), HttpGet("admin/reviews/filters")]
     public Task<IActionResult> Filters() => Execute(async () => await reviews.FilterOptionsAsync());

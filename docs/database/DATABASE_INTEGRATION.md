@@ -128,7 +128,11 @@ adapting it for Linux.
 On the current branch, `dotnet ef database update` includes
 `20261121120000_AddCourtBookingSchema`, which creates `vouchers`, `bookings`,
 and `booking_details` if absent. The earlier ranked-schema migration already
-creates `matches`. Use the [current setup in README](../../README.md#development-dotenv)
+creates `matches`. The later `20261206120000_ConsolidateBookingDetails` migration
+imports any supplemental detail rows into the canonical EF `BookingDetails` table
+and removes `booking_details`. Imported rows retain their creation timestamps and
+legacy IDs, while existing canonical IDs and foreign keys are preserved. Runtime
+booking and contract queries use the EF table. Use the [current setup in README](../../README.md#development-dotenv)
 for new databases and apply pending migrations to update existing EF databases.
 
 ## Recreate the historical integrated database

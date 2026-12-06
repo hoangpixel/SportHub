@@ -98,6 +98,46 @@ public sealed class VoucherAdministrationTests
         Assert.Equal(26, (await service.ListAsync(0, 20, "  ")).Total);
     }
     [Fact]
+    public async Task CombinesStatusTypeAndCodeFiltersBeforeCountingAndPaging()
+    {
+        await using var context = Context();
+        var now = CourtUsageReader.LocalNow;
+        var vouchers = Enumerable.Range(1, 9).Select(id => new Voucher
+        {
+            Id = id, Code = "PROMO_" + id, DiscountType = DiscountType.Percent,
+            UsageLimit = 5, ExpiryDate = now.AddDays(10)
+        }).ToArray();
+        vouchers[2].DiscountType = DiscountType.FixedAmount;
+        vouchers[3].StartDate = now.AddDays(1);
+        vouchers[4].ExpiryDate = now.AddDays(-1);
+        vouchers[4].UsageLimit = 0;
+        vouchers[5].IsActive = false;
+        vouchers[5].ExpiryDate = now.AddDays(-1);
+        vouchers[6].UsageLimit = 1;
+        vouchers[6].StartDate = now.AddDays(1);
+        vouchers[7].UsageLimit = 0;
+        vouchers[8].Code = "OTHER";
+        context.Vouchers.AddRange(vouchers);
+        context.VoucherUsages.Add(new VoucherUsage { VoucherId = 7, BookingId = 1, UserId = 1 });
+        await context.SaveChangesAsync();
+        var service = new VoucherAdminService(context);
+
+        var first = await service.ListAsync(0, 1, " promo ", " ACTIVE ", " percent ");
+        Assert.Equal(2, first.Total);
+        Assert.Equal(2, Assert.Single(first.Items).Id);
+        var second = await service.ListAsync(1, 1, "promo", "active", "PERCENT");
+        Assert.Equal(2, second.Total);
+        Assert.Equal(1, Assert.Single(second.Items).Id);
+        Assert.Equal(3, Assert.Single((await service.ListAsync(0, 20, status: "active", discountType: "FIXED_AMOUNT")).Items).Id);
+        Assert.Equal(4, Assert.Single((await service.ListAsync(0, 20, status: "scheduled")).Items).Id);
+        Assert.Equal(5, Assert.Single((await service.ListAsync(0, 20, status: "expired")).Items).Id);
+        Assert.Equal(6, Assert.Single((await service.ListAsync(0, 20, status: "stopped")).Items).Id);
+        Assert.Equal(new[] { 8, 7 }, (await service.ListAsync(0, 20, status: "exhausted")).Items.Select(item => item.Id));
+        Assert.Equal(9, (await service.ListAsync(0, 20, status: "all", discountType: "all")).Total);
+        Assert.Equal(400, (await Assert.ThrowsAsync<BookingRequestException>(() => service.ListAsync(0, 20, status: "invalid"))).StatusCode);
+        Assert.Equal(400, (await Assert.ThrowsAsync<BookingRequestException>(() => service.ListAsync(0, 20, discountType: "invalid"))).StatusCode);
+    }
+    [Fact]
     public async Task NormalizesCreatesEditsDisablesAndPreservesBookedSnapshotAndUsage()
     {
         await using var context = Context(); var service = new VoucherAdminService(context);

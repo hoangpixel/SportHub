@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Plus, TicketPercent } from 'lucide-react';
+import { Plus, Search, TicketPercent, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { PageHeader } from '@/components/shared';
@@ -18,12 +17,13 @@ const vietnamNow = () => new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString()
 const fresh = () => ({ code: '', discountType: 'PERCENT', discountValue: '20', minAmount: '0', expiryDate: '', startDate: '', maxDiscount: '', perUserLimit: '', usageLimit: '10', isActive: true });
 const statuses = {
   active: { label: 'Đang áp dụng', style: 'border-green-300 bg-green-50 text-green-800 dark:border-green-700 dark:bg-green-950 dark:text-green-200' },
+  scheduled: { label: 'Chưa có hiệu lực', style: 'border-blue-200 bg-blue-50 text-blue-800 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-200' },
   exhausted: { label: 'Hết lượt', style: 'border-orange-300 bg-orange-50 text-orange-800 dark:border-orange-700 dark:bg-orange-950 dark:text-orange-200' },
   expired: { label: 'Hết hạn', style: 'border-red-300 bg-red-50 text-red-800 dark:border-red-700 dark:bg-red-950 dark:text-red-200' },
   stopped: { label: 'Đã ngừng', style: 'border-gray-300 bg-gray-100 text-gray-700 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200' },
 };
 
-function VoucherNumberInput({ value, onChange, grouped = true, ...props }) {
+function VoucherNumberInput({ value, onChange, grouped = true, inputMode = 'decimal', ...props }) {
   const input = useRef(null);
   const caret = useRef(null);
   useLayoutEffect(() => {
@@ -55,7 +55,7 @@ function VoucherNumberInput({ value, onChange, grouped = true, ...props }) {
     onChange({ target: { name: props.name, value: next } });
   };
   return <Input
-    {...props} ref={input} type="text" inputMode="decimal"
+    {...props} ref={input} type="text" inputMode={inputMode}
     value={formatVoucherNumber(value, grouped)} onChange={change}
     onFocus={event => { if (String(value) === '0') event.target.select(); }}
     onClick={event => { if (String(value) === '0') event.currentTarget.select(); }}
@@ -67,21 +67,22 @@ function VoucherField({ name, label, suffix, hint, error, numeric = false, ...pr
   const errorId = error ? `voucher-${name}-error` : undefined;
   const FieldInput = numeric ? VoucherNumberInput : Input;
   return (
-    <div className="space-y-1 text-sm">
-      <label htmlFor={`voucher-${name}`}>{label}</label>
-      <div className="flex items-center gap-2">
+    <div className="min-w-0 space-y-1.5 text-sm">
+      <label htmlFor={`voucher-${name}`} className="block font-medium">{label}</label>
+      <div className="relative">
         <FieldInput
           id={`voucher-${name}`}
           name={name}
           required
           aria-invalid={error ? true : undefined}
           aria-describedby={[hintId, errorId].filter(Boolean).join(' ') || undefined}
+          className={`h-10 rounded-lg px-3 ${suffix ? 'pr-14' : ''}`}
           {...props}
         />
-        {suffix && <span className="shrink-0" aria-hidden="true">{suffix}</span>}
+        {suffix && <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-muted-foreground" aria-hidden="true">{suffix}</span>}
       </div>
-      {hint && <p id={hintId} className="text-muted-foreground">{hint}</p>}
-      {error && <p id={errorId} role="alert" className="text-destructive">{error}</p>}
+      {hint && <p id={hintId} className="text-xs leading-relaxed text-muted-foreground">{hint}</p>}
+      {error && <p id={errorId} role="alert" className="text-xs leading-relaxed text-destructive">{error}</p>}
     </div>
   );
 }
@@ -127,6 +128,8 @@ export default function VouchersPage() {
   const [page, setPage] = useState({ items: [], total: 0 });
   const [skip, setSkip] = useState(0);
   const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [discountTypeFilter, setDiscountTypeFilter] = useState('all');
   const [listLoading, setListLoading] = useState(false);
   const listRequest = useRef(0);
   const historyRequest = useRef(0);
@@ -146,7 +149,7 @@ export default function VouchersPage() {
     setListLoading(true);
     setError('');
     try {
-      const data = await listAdminVouchers(skip, voucherPageSize, search);
+      const data = await listAdminVouchers(skip, voucherPageSize, search, { status: statusFilter, discountType: discountTypeFilter });
       if (request === listRequest.current) {
         const lastSkip = Math.max(0, Math.ceil(data.total / voucherPageSize) - 1) * voucherPageSize;
         if (skip > lastSkip) setSkip(lastSkip);
@@ -161,7 +164,7 @@ export default function VouchersPage() {
   useEffect(() => {
     load();
     return () => { listRequest.current++; };
-  }, [skip, search]);
+  }, [skip, search, statusFilter, discountTypeFilter]);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => { clearInterval(timer); historyRequest.current++; };
@@ -271,110 +274,184 @@ export default function VouchersPage() {
   const isPercent = form?.discountType === 'PERCENT';
   const currentPage = skip / voucherPageSize + 1;
   const totalPages = Math.max(1, Math.ceil(page.total / voucherPageSize));
+  const hasFilters = Boolean(search || statusFilter !== 'all' || discountTypeFilter !== 'all');
   return <>
-    <PageHeader title="Mã giảm giá" description="Tạo mã giảm giá và theo dõi số lượt khách đã sử dụng.">
+    <PageHeader title="Mã giảm giá" description="Quản lý ưu đãi cho đơn đặt sân và theo dõi lượt sử dụng.">
       {canWrite && <Button disabled={busy} onClick={() => edit(null)}><Plus className="size-4" /> Tạo mã giảm giá</Button>}
     </PageHeader>
     {error && <p role="alert" className="text-destructive mb-4">{error}</p>}
     {success && <p role="status" className="mb-4 text-sm font-medium">{success}</p>}
-    {form && <Dialog open onOpenChange={open => { if (!open && !busy) setForm(null); }}><DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl"><DialogHeader><DialogTitle>{editingId ? 'Sửa mã giảm giá #' + editingId : 'Tạo mã giảm giá'}</DialogTitle></DialogHeader>
-      <form onSubmit={save} noValidate aria-busy={saving}>
-        <fieldset disabled={busy} className="grid gap-4 sm:grid-cols-2">
-          <VoucherField name="code" label="Mã (3–50 ký tự)" maxLength={50} value={form.code} error={formErrors.code} onChange={updateField} />
-          <div className="space-y-1 text-sm">
-            <label htmlFor="voucher-discountType">Hình thức giảm</label>
-            <select id="voucher-discountType" name="discountType" className="block h-8 w-full rounded-lg border border-input px-2 bg-background" value={form.discountType} onChange={updateField}>
-              <option value="PERCENT">Theo phần trăm</option>
-              <option value="FIXED_AMOUNT">Theo số tiền</option>
-            </select>
+    {form && <Dialog open onOpenChange={open => { if (!open && !busy) setForm(null); }}>
+      <DialogContent className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+        <DialogHeader className="shrink-0 border-b px-5 py-5 pr-14 sm:px-6 sm:pr-14">
+          <DialogTitle>{editingId ? 'Chỉnh sửa mã giảm giá' : 'Tạo mã giảm giá'}</DialogTitle>
+          <DialogDescription>Thiết lập ưu đãi áp dụng cho đơn đặt sân.</DialogDescription>
+        </DialogHeader>
+        <form onSubmit={save} noValidate aria-busy={saving} className="flex min-h-0 flex-col">
+          <div className="min-h-0 overflow-y-auto px-5 py-4 sm:px-6">
+            <fieldset disabled={busy} className="min-w-0 space-y-4">
+              <div className="grid items-start gap-x-5 gap-y-3 sm:grid-cols-2">
+                <VoucherField
+                  name="code" label="Mã giảm giá" maxLength={50} placeholder="VD. GIAM30K"
+                  hint="3–50 ký tự, gồm chữ, số, dấu - hoặc _."
+                  autoComplete="off" spellCheck={false}
+                  value={form.code} error={formErrors.code} onChange={updateField}
+                />
+                <div className="min-w-0 space-y-1.5 text-sm">
+                  <label htmlFor="voucher-discountType" className="block font-medium">Hình thức giảm</label>
+                  <select id="voucher-discountType" name="discountType" className="block h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50" value={form.discountType} onChange={updateField}>
+                    <option value="PERCENT">Theo phần trăm</option>
+                    <option value="FIXED_AMOUNT">Theo số tiền</option>
+                  </select>
+                </div>
+                <VoucherField
+                  name="discountValue" label={isPercent ? 'Phần trăm giảm' : 'Số tiền giảm'} suffix={isPercent ? '%' : '₫'}
+                  numeric grouped={!isPercent} placeholder={isPercent ? 'VD. 20' : 'VD. 30.000'}
+                  value={form.discountValue} error={formErrors.discountValue} onChange={updateField}
+                />
+                <VoucherField
+                  name="maxDiscount" label="Mức giảm tối đa mỗi đơn" suffix="₫" numeric required={false}
+                  placeholder="Không giới hạn"
+                  value={form.maxDiscount} error={formErrors.maxDiscount} onChange={updateField}
+                />
+              </div>
+              <div className="space-y-3 border-t pt-4">
+                <h3 className="text-sm font-semibold">Điều kiện sử dụng</h3>
+                <div className="grid items-start gap-x-4 gap-y-4 sm:grid-cols-3">
+                  <VoucherField
+                    name="minAmount" label="Đơn tối thiểu" suffix="₫"
+                    hint="Nhập 0 để áp dụng cho mọi giá trị đơn."
+                    numeric
+                    value={form.minAmount} error={formErrors.minAmount} onChange={updateField}
+                  />
+                  <VoucherField
+                    name="usageLimit" label="Tổng lượt tối đa"
+                    hint={Number(form.usageLimit) === 0 ? 'Mã có 0 lượt sẽ ở trạng thái hết lượt.' : 'Dùng chung cho tất cả khách hàng.'}
+                    numeric suffix="lượt" inputMode="numeric"
+                    value={form.usageLimit} error={formErrors.usageLimit} onChange={updateField}
+                  />
+                  <VoucherField
+                    name="perUserLimit" label="Lượt dùng mỗi khách" suffix="lượt" numeric required={false} inputMode="numeric"
+                    placeholder="Không giới hạn" hint="Tính riêng cho từng tài khoản."
+                    value={form.perUserLimit} error={formErrors.perUserLimit} onChange={updateField}
+                  />
+                </div>
+              </div>
+              <div className="space-y-3 border-t pt-4">
+                <div className="flex flex-wrap items-center justify-between gap-1">
+                  <h3 className="text-sm font-semibold">Thời gian áp dụng</h3>
+                  <span className="text-xs text-muted-foreground">Giờ Việt Nam (UTC+7)</span>
+                </div>
+                <div className="grid items-start gap-x-5 gap-y-4 sm:grid-cols-2">
+                  <VoucherField
+                    name="startDate" label="Bắt đầu"
+                    hint="Để trống nếu không hẹn giờ bắt đầu."
+                    type="datetime-local" max={form.expiryDate || undefined} step={60} required={false}
+                    value={form.startDate} error={formErrors.startDate} onChange={updateField}
+                  />
+                  <VoucherField
+                    name="expiryDate" label="Hết hạn"
+                    type="datetime-local" min={vietnamNow()} step={60}
+                    value={form.expiryDate} error={formErrors.expiryDate} onChange={updateField}
+                  />
+                </div>
+              </div>
+              {editingId && <p className="rounded-lg bg-muted/50 p-3 text-xs leading-relaxed text-muted-foreground">Thay đổi áp dụng cho những lần sử dụng tiếp theo. Tổng lượt sử dụng phải từ {Number(form.used ?? 0).toLocaleString('vi-VN')} lượt trở lên, tương ứng với số lượt khách đã dùng.</p>}
+            </fieldset>
           </div>
-          <VoucherField
-            name="discountValue" label={isPercent ? 'Mức giảm' : 'Số tiền giảm'} suffix={isPercent ? '%' : '₫'}
-            numeric grouped={!isPercent}
-            value={form.discountValue} error={formErrors.discountValue} onChange={updateField}
-          />
-          <VoucherField
-            name="minAmount" label="Giá trị đơn tối thiểu (₫)" suffix="₫"
-            hint="Nhập 0 để áp dụng cho đơn ở mọi mức giá."
-            numeric
-            value={form.minAmount} error={formErrors.minAmount} onChange={updateField}
-          />
-          <VoucherField
-            name="usageLimit" label="Số lượt sử dụng tối đa" hint="Nhập 0 nếu muốn mã hết lượt ngay."
-            numeric suffix="lượt"
-            value={form.usageLimit} error={formErrors.usageLimit} onChange={updateField}
-          />
-          <VoucherField
-            name="expiryDate" label="Có hiệu lực đến (giờ Việt Nam)"
-            type="datetime-local" min={vietnamNow()} step={60}
-            value={form.expiryDate} error={formErrors.expiryDate} onChange={updateField}
-          />
-          <VoucherField
-            name="startDate" label="Bắt đầu (không bắt buộc, giờ Việt Nam)"
-            type="datetime-local" max={form.expiryDate || undefined} step={60} required={false}
-            value={form.startDate} error={formErrors.startDate} onChange={updateField}
-          />
-          <VoucherField
-            name="maxDiscount" label="Giảm tối đa (không bắt buộc)" suffix="₫" numeric required={false}
-            value={form.maxDiscount} error={formErrors.maxDiscount} onChange={updateField}
-          />
-          <VoucherField
-            name="perUserLimit" label="Số lượt tối đa mỗi người (để trống = không giới hạn)" suffix="lượt" numeric required={false}
-            value={form.perUserLimit} error={formErrors.perUserLimit} onChange={updateField}
-          />
-          {editingId && <p className="sm:col-span-2 text-sm text-muted-foreground">Thay đổi chỉ áp dụng cho các lần dùng mã sau. Số lượt tối đa phải bằng hoặc lớn hơn số lượt đã dùng.</p>}
-          <div className="space-y-2 sm:col-span-2">
-            <div className="flex gap-2">
-              <Button type="submit" disabled={busy}>{saving ? 'Đang lưu…' : editingId ? 'Lưu thay đổi' : 'Lưu mã giảm giá'}</Button>
-              <Button type="button" variant="outline" onClick={() => setForm(null)}>Đóng</Button>
-            </div>
+          <div className="shrink-0 space-y-3 border-t bg-muted/20 px-5 py-4 sm:px-6">
             {formErrors.save && <p role="alert" className="text-sm text-destructive">{formErrors.save}</p>}
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" className="h-10 px-4" disabled={busy} onClick={() => setForm(null)}>Hủy</Button>
+              <Button type="submit" className="h-10 px-4" disabled={busy}>{saving ? 'Đang lưu…' : editingId ? 'Lưu thay đổi' : 'Lưu mã giảm giá'}</Button>
+            </div>
           </div>
-        </fieldset>
-      </form>
-    </DialogContent></Dialog>}
-    <div className="mb-4 space-y-1">
-      <label htmlFor="voucher-search" className="text-sm">Tìm theo mã giảm giá</label>
-      <div className="flex gap-2">
-        <Input id="voucher-search" type="search" value={search} disabled={busy} onChange={event => { setSearch(event.target.value); setSkip(0); }} />
-        {search && <Button variant="outline" disabled={busy} onClick={() => { setSearch(''); setSkip(0); }}>Xóa tìm kiếm</Button>}
+        </form>
+      </DialogContent>
+    </Dialog>}
+    <div className="overflow-hidden rounded-xl border bg-card text-card-foreground">
+      <div className="flex flex-wrap items-center gap-2 border-b p-3 sm:px-4">
+        <div className="relative w-full sm:w-64">
+          <label htmlFor="voucher-search" className="sr-only">Tìm theo mã giảm giá</label>
+          <Search className="pointer-events-none absolute left-2.5 top-2 size-4 text-muted-foreground" aria-hidden="true" />
+          <Input id="voucher-search" type="search" placeholder="Tìm mã, ví dụ GIAM30K" className="pl-8 pr-8 [&::-webkit-search-cancel-button]:hidden" value={search} disabled={busy} onChange={event => { setSearch(event.target.value); setSkip(0); }} />
+          {search && <Button variant="ghost" size="icon-xs" className="absolute right-1 top-1" disabled={busy} onClick={() => { setSearch(''); setSkip(0); }}><X className="size-3.5" /><span className="sr-only">Xóa tìm kiếm</span></Button>}
+        </div>
+        <label htmlFor="voucher-status-filter" className="sr-only">Lọc theo trạng thái</label>
+        <select id="voucher-status-filter" className="h-8 w-[calc(50%-0.25rem)] min-w-0 rounded-lg border border-input bg-background px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-40" disabled={busy} value={statusFilter} onChange={event => { setStatusFilter(event.target.value); setSkip(0); }}>
+          <option value="all">Tất cả trạng thái</option>
+          {Object.entries(statuses).map(([value, status]) => <option key={value} value={value}>{status.label}</option>)}
+        </select>
+        <label htmlFor="voucher-type-filter" className="sr-only">Lọc theo hình thức giảm</label>
+        <select id="voucher-type-filter" className="h-8 w-[calc(50%-0.25rem)] min-w-0 rounded-lg border border-input bg-background px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-40" disabled={busy} value={discountTypeFilter} onChange={event => { setDiscountTypeFilter(event.target.value); setSkip(0); }}>
+          <option value="all">Tất cả hình thức</option>
+          <option value="PERCENT">Theo phần trăm</option>
+          <option value="FIXED_AMOUNT">Theo số tiền</option>
+        </select>
+        {hasFilters && <Button size="sm" variant="ghost" disabled={busy} onClick={() => { setSearch(''); setStatusFilter('all'); setDiscountTypeFilter('all'); setSkip(0); }}>Xóa bộ lọc</Button>}
+        {listLoading && <p className="text-xs text-muted-foreground sm:ml-auto" role="status">Đang tải…</p>}
       </div>
-    </div>
-    {listLoading && <p role="status" className="mb-4 text-sm">Đang tải mã giảm giá…</p>}
-    <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-3" aria-label="Danh sách mã giảm giá" aria-busy={listLoading}>
-      {page.items.map(voucher => {
-        const status = statuses[voucherStatus(voucher, now)];
-        return <Card key={voucher.id}><CardHeader><CardTitle className="font-mono flex gap-2"><TicketPercent className="size-5" />{voucher.code}</CardTitle>
-        <span className={`mt-2 inline-flex w-fit rounded-md border px-2 py-1 text-xs font-semibold ${status.style}`}>{status.label}</span>
-        </CardHeader><CardContent className="space-y-3 text-sm">
-        <p>Giảm {voucher.discountType === 'PERCENT' ? voucher.discountValue + ' %' : money(voucher.discountValue)}</p>
-        <p>{Number(voucher.minAmount) === 0 ? 'Áp dụng cho mọi giá trị đơn' : `Áp dụng cho đơn từ ${money(voucher.minAmount)}`}</p>
-        <p>{voucher.maxDiscount == null ? 'Giảm tối đa: Không giới hạn' : `Giảm tối đa: ${money(voucher.maxDiscount)}`}</p>
-        <p>{voucher.perUserLimit == null ? 'Mỗi khách: Không giới hạn' : `Mỗi khách: ${voucher.perUserLimit} lượt`}</p>
-        <p>Đã dùng {Number(voucher.used).toLocaleString('vi-VN')}/{Number(voucher.usageLimit).toLocaleString('vi-VN')} lượt</p>
-        <p>Hạn: {formatVoucherDate(voucher.expiryDate)} (giờ Việt Nam)</p>
-        <div className="flex gap-2 flex-wrap">{canWrite && <><Button size="sm" variant="outline" disabled={busy} onClick={() => edit(voucher)}>Sửa</Button><Button size="sm" variant="outline" disabled={busy} onClick={() => act(async () => { await setVoucherActive(voucher.id, !voucher.isActive); await load(); })}>{voucher.isActive ? 'Ngừng áp dụng' : 'Bật lại'}</Button></>}
-        <Button size="sm" variant="ghost" className="text-slate-700 dark:text-slate-100" onClick={() => openHistory(voucher)}>Lịch sử sử dụng</Button></div>
-      </CardContent></Card>;
-      })}
-    </section>
-    {!listLoading && !error && !page.items.length && <p className="py-4">Không tìm thấy mã phù hợp</p>}
-    <nav aria-label="Phân trang mã giảm giá" className="mt-6 flex flex-col gap-3 pb-6 sm:flex-row sm:items-center sm:justify-between">
-      <p className="text-sm" aria-live="polite">
-        Hiển thị {page.total ? skip + 1 : 0}–{Math.min(skip + voucherPageSize, page.total)} trong {page.total} mã
-      </p>
-      {totalPages > 1 && <div className="flex flex-wrap items-center gap-1">
-        <Button variant="outline" disabled={currentPage <= 1 || busy || listLoading} onClick={() => setSkip(skip - voucherPageSize)}>Trước</Button>
-        {voucherPageNumbers(currentPage, totalPages).map((number, index) => number === '…'
-          ? <span key={`ellipsis-${index}`} className="px-1" aria-hidden="true">…</span>
-          : <Button
-              key={number} variant={number === currentPage ? 'default' : 'outline'}
-              aria-label={`Trang ${number}`} aria-current={number === currentPage ? 'page' : undefined}
-              disabled={busy || listLoading} onClick={() => setSkip((number - 1) * voucherPageSize)}
-            >{number}</Button>)}
-        <Button variant="outline" disabled={currentPage >= totalPages || busy || listLoading} onClick={() => setSkip(skip + voucherPageSize)}>Sau</Button>
+      <section className="divide-y" aria-label="Danh sách mã giảm giá" aria-busy={listLoading}>
+        {page.items.map(voucher => {
+          const status = statuses[voucherStatus(voucher, now)];
+          const usagePercent = voucher.usageLimit > 0 ? Math.min(100, voucher.used / voucher.usageLimit * 100) : 0;
+          return <article key={voucher.id} className="grid min-w-0 items-start gap-x-4 gap-y-3 px-3 py-3 text-sm sm:grid-cols-2 sm:px-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1.1fr)_minmax(0,1fr)_auto]">
+            <div className="min-w-0 space-y-1.5">
+              <div className="flex items-start gap-2">
+                <TicketPercent className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <h2 className="min-w-0 break-all font-mono text-sm font-bold leading-snug">{voucher.code}</h2>
+              </div>
+              <span className={`inline-flex rounded-md border px-2 py-0.5 text-xs font-medium ${status.style}`}>{status.label}</span>
+              <div className="space-y-1 text-xs leading-relaxed text-muted-foreground">
+                {voucher.startDate && <p>Bắt đầu {formatVoucherDate(voucher.startDate)}</p>}
+                <p>Hết hạn {formatVoucherDate(voucher.expiryDate)}</p>
+              </div>
+            </div>
+            <div className="min-w-0 space-y-1">
+              <p className="break-words text-lg font-bold tracking-tight">Giảm {voucher.discountType === 'PERCENT' ? Number(voucher.discountValue).toLocaleString('vi-VN') + '%' : money(voucher.discountValue)}</p>
+              <p className="text-xs leading-relaxed text-muted-foreground">{Number(voucher.minAmount) === 0 ? 'Không yêu cầu đơn tối thiểu' : `Đơn từ ${money(voucher.minAmount)}`}</p>
+              {voucher.maxDiscount != null && <p className="text-xs leading-relaxed text-muted-foreground">Tối đa {money(voucher.maxDiscount)}/đơn</p>}
+            </div>
+            <div className="min-w-0 space-y-1.5">
+              <p className="text-xs leading-relaxed">Đã dùng <span className="font-semibold tabular-nums">{Number(voucher.used).toLocaleString('vi-VN')}/{Number(voucher.usageLimit).toLocaleString('vi-VN')}</span> lượt</p>
+              <div className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true"><div className="h-full rounded-full bg-primary" style={{ width: `${usagePercent}%` }} /></div>
+              <p className="text-xs leading-relaxed text-muted-foreground">{voucher.perUserLimit == null ? 'Không giới hạn lượt mỗi khách' : `Tối đa ${Number(voucher.perUserLimit).toLocaleString('vi-VN')} lượt/khách`}</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 border-t pt-2 sm:border-t-0 sm:pt-0 xl:w-44 xl:justify-end">
+              {canWrite && <>
+                <Button size="sm" variant="outline" disabled={busy} onClick={() => edit(voucher)}>Sửa</Button>
+                <Button size="sm" variant="outline" disabled={busy} onClick={() => act(async () => { await setVoucherActive(voucher.id, !voucher.isActive); await load(); })}>{voucher.isActive ? 'Ngừng áp dụng' : 'Bật lại'}</Button>
+              </>}
+              <Button size="sm" variant="ghost" className="text-muted-foreground xl:ml-auto" onClick={() => openHistory(voucher)}>Lịch sử sử dụng</Button>
+            </div>
+          </article>;
+        })}
+      </section>
+      {!listLoading && !error && !page.items.length && <div className="flex flex-col items-center gap-2 px-5 py-14 text-center">
+        <TicketPercent className="mb-1 size-8 text-muted-foreground" aria-hidden="true" />
+        <p className="text-sm font-medium">{hasFilters ? 'Không tìm thấy mã phù hợp' : 'Chưa có mã giảm giá'}</p>
+        <p className="text-xs text-muted-foreground">{hasFilters ? 'Thử đổi điều kiện hoặc xóa bộ lọc.' : 'Các mã ưu đãi cho đơn đặt sân sẽ hiển thị tại đây.'}</p>
       </div>}
-    </nav>
+      <nav aria-label="Phân trang mã giảm giá" className="flex flex-col gap-2 border-t bg-muted/20 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-4">
+        <div className="flex flex-wrap gap-x-3 gap-y-1">
+          <p className="text-xs text-muted-foreground" aria-live="polite">
+            Hiển thị {page.total ? skip + 1 : 0}–{Math.min(skip + voucherPageSize, page.total)} trong {page.total} mã
+          </p>
+          <p className="text-xs text-muted-foreground">Giờ Việt Nam (UTC+7)</p>
+        </div>
+        {totalPages > 1 && <div className="flex flex-wrap items-center gap-1">
+          <Button variant="outline" disabled={currentPage <= 1 || busy || listLoading} onClick={() => setSkip(skip - voucherPageSize)}>Trước</Button>
+          {voucherPageNumbers(currentPage, totalPages).map((number, index) => number === '…'
+            ? <span key={`ellipsis-${index}`} className="px-1 text-muted-foreground" aria-hidden="true">…</span>
+            : <Button
+                key={number} variant={number === currentPage ? 'default' : 'ghost'} className="min-w-8"
+                aria-label={`Trang ${number}`} aria-current={number === currentPage ? 'page' : undefined}
+                disabled={busy || listLoading} onClick={() => setSkip((number - 1) * voucherPageSize)}
+              >{number}</Button>)}
+          <Button variant="outline" disabled={currentPage >= totalPages || busy || listLoading} onClick={() => setSkip(skip + voucherPageSize)}>Sau</Button>
+        </div>}
+      </nav>
+    </div>
     <Dialog open={Boolean(usage)} onOpenChange={open => { if (!open) closeHistory(); }}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl dark:bg-slate-900 dark:text-slate-100">
         <DialogHeader>

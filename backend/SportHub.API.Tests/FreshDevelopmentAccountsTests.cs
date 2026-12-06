@@ -155,7 +155,7 @@ public sealed class FreshDevelopmentAccountsTests
     [Fact]
     public void FreshnessRequiresEveryBusinessTableIncludingSupplementalTablesToBeEmpty()
     {
-        var tables = Tables(); Assert.Equal(75, tables.Length);
+        var tables = Tables(); Assert.Equal(74, tables.Length);
         Assert.DoesNotContain(tables, string.IsNullOrWhiteSpace);
         var counts = tables.Except(["Roles", "Permissions", "RolePermissions", "__EFMigrationsHistory"], StringComparer.OrdinalIgnoreCase)
             .ToDictionary(t => t, _ => 0L, StringComparer.OrdinalIgnoreCase);

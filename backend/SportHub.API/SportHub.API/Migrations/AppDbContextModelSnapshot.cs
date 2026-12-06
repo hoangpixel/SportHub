@@ -393,8 +393,14 @@ namespace SportHub.API.Migrations
                     b.Property<int>("CourtId")
                         .HasColumnType("int");
 
+                    b.Property<DateTime?>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
                     b.Property<DateTime>("Date")
                         .HasColumnType("datetime(6)");
+
+                    b.Property<int?>("LegacyDetailId")
+                        .HasColumnType("int");
 
                     b.Property<decimal>("Price")
                         .HasColumnType("decimal(18,2)");
@@ -405,6 +411,9 @@ namespace SportHub.API.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("BookingId");
+
+                    b.HasIndex("LegacyDetailId")
+                        .IsUnique();
 
                     b.ToTable("BookingDetails");
                 });

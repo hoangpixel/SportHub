@@ -110,4 +110,41 @@ public sealed class ReviewDirectoryTests
         Assert.Equal(400, (await Assert.ThrowsAsync<BookingRequestException>(() =>
             service.ManagedAsync(0, 20, venueId, courtId, rating))).StatusCode);
     }
+
+    [Fact]
+    public async Task ManagedReturnsReviewerTimeAndBookingCodeAndFiltersBeforePagingWithinOwnerScope()
+    {
+        await using var context = Context();
+        var created = new DateTime(2026, 12, 7, 2, 30, 0, DateTimeKind.Unspecified);
+        context.Users.AddRange(new User { Id = 1, Username = "reviewer-one" }, new User { Id = 2, Username = "reviewer-two" });
+        context.UserProfiles.Add(new UserProfile { UserId = 1, FullName = "  Nguyễn Minh An  " });
+        context.Venues.AddRange(new Venue { Id = 1, OwnerId = 10, Name = "First", Address = "Demo" },
+            new Venue { Id = 2, OwnerId = 20, Name = "Other", Address = "Demo" });
+        context.Courts.AddRange(new Court { Id = 1, VenueId = 1, Name = "Court A" }, new Court { Id = 2, VenueId = 2, Name = "Court B" });
+        context.Bookings.AddRange(Enumerable.Range(1, 4).Select(id => new Booking { Id = id, UserId = id == 4 ? 2 : 1, BookingCode = $"SH-DEC-{id:000}" }));
+        context.Reviews.AddRange(Enumerable.Range(1, 4).Select(id => new Review
+        {
+            Id = id, BookingId = id, CourtId = id == 3 ? 2 : 1, UserId = id == 4 ? 2 : 1,
+            Rating = 4, IsHidden = id != 1, Comment = "Sân sạch, phục vụ tốt", CreatedAt = created
+        }));
+        await context.SaveChangesAsync();
+        var service = new ReviewDirectoryService(context, TimeProvider.System);
+        var byAuthor = await service.ManagedAsync(1, 1, search: "  NGUYỄN MINH AN  ", isHidden: true);
+        Assert.Equal(2, byAuthor.Total);
+        var item = Assert.Single(byAuthor.Items);
+        Assert.Equal(2, item.Id); Assert.Equal("Nguyễn Minh An", item.Author); Assert.Equal("SH-DEC-002", item.BookingCode);
+        Assert.Equal(created, item.CreatedAt); Assert.Equal(DateTimeKind.Utc, item.CreatedAt.Kind);
+        Assert.Equal(1, (await service.ManagedAsync(0, 20, search: "Minh An", isHidden: false)).Total);
+        Assert.Equal(4, (await service.ManagedAsync(0, 20, search: "PHỤC VỤ")).Total);
+        Assert.Equal(4, Assert.Single((await service.ManagedAsync(0, 20, search: "reviewer-two")).Items).Id);
+        Assert.Equal(2, Assert.Single((await service.ManagedAsync(0, 20, search: "sh-dec-002")).Items).Id);
+        Assert.Equal(2, Assert.Single((await service.ManagedAsync(0, 20, search: "#2")).Items).Id);
+        Assert.Empty((await service.ManagedAsync(0, 20, search: "%")).Items);
+        var own = await service.OwnerManagedAsync(10, 0, 1, venueId: 1, courtId: 1, rating: 4, search: "Minh An", isHidden: true);
+        Assert.Equal(1, own.Total); Assert.Equal(2, Assert.Single(own.Items).Id);
+        Assert.Empty((await service.OwnerManagedAsync(10, 0, 20, search: "SH-DEC-003")).Items);
+        Assert.Equal(4, (await service.ManagedAsync(0, 20, search: "  ")).Total);
+        Assert.Equal(400, (await Assert.ThrowsAsync<BookingRequestException>(() => service.ManagedAsync(0, 20, search: new string('a', 201)))).StatusCode);
+        Assert.Equal(400, (await Assert.ThrowsAsync<BookingRequestException>(() => service.OwnerManagedAsync(10, 0, 20, rating: 6))).StatusCode);
+    }
 }

@@ -65,6 +65,7 @@ async function schedule({ waitForSlots = false, legacy = false, daySpecific = fa
   const scrolls = [];
   const writes = [];
   const reads = [];
+  const navigation = [];
   let legacyData = legacy;
   const datedSlots = (id, date) => id === 3
     ? [slot(201, '06:00', '07:00'), slot(202, '12:00', '13:00', 200)]
@@ -76,13 +77,17 @@ async function schedule({ waitForSlots = false, legacy = false, daySpecific = fa
   const ready = waitForSlots ? new Promise(resolve => { resolveSlots = resolve; }) : Promise.resolve();
   const { ScheduleGrid } = loadComponent('admin/components/schedule/schedule-grid.jsx', {
     '@/services/court-contract.mjs': contract,
-    'react-router-dom': { useSearchParams: () => {
+    'react-router-dom': { useNavigate: () => (...args) => navigation.push(args), useSearchParams: () => {
       const [params, setParams] = useState(() => new URLSearchParams('venueId=1'));
       const update = useCallback(value => setParams(previous => typeof value === 'function' ? value(previous) : value), []);
       return [params, update];
     } },
     'lucide-react': icons,
     '@/admin/components/schedule/time-slot-manager': { TimeSlotManager: () => null },
+    '@/admin/components/bookings/create-customer-booking': { CustomerBookingDialog: ({ open, initialSelection, onCreated, onOpenBooking }) => open
+      ? element('div', { role: 'dialog', 'data-prefill': JSON.stringify(initialSelection) },
+        element('button', { onClick: () => onCreated({ id: 99 }, initialSelection.date) }, 'Lưu phiếu mẫu'),
+        element('button', { onClick: () => onOpenBooking({ id: 99 }, initialSelection.date) }, 'Mở chi tiết phiếu')) : null },
     '@/components/ui/button': { Button: ({ children, variant, size, ...props }) => element('button', props, children) },
     '@/components/ui/card': { Card: wrapper, CardContent: ({ children, ref, ...props }) => element('div', {
       ...props, ref: node => { if (ref) ref.current = node;
@@ -111,7 +116,7 @@ async function schedule({ waitForSlots = false, legacy = false, daySpecific = fa
     '@/services/utils': { cn: (...values) => values.filter(Boolean).join(' ') },
   });
   const view = await render(ScheduleGrid);
-  return { ...view, scrolls, writes, reads, resolveSlots, configurePeak: () => { legacyData = false; },
+  return { ...view, scrolls, writes, reads, navigation, resolveSlots, configurePeak: () => { legacyData = false; },
     async tick(time) { clock = Date.parse(time); await act(async () => tick()); },
     async cleanup() { await view.cleanup(); Date.now = oldNow; globalThis.setInterval = oldInterval; globalThis.clearInterval = oldClear; },
   };
@@ -165,6 +170,25 @@ test('actual ScheduleGrid recalculates date/venue focus and follows current slot
     await view.event(venue, 'change');
     assert.equal(view.scrolls.at(-1).left, 200);
     assert.deepEqual([...view.container.querySelectorAll('[role="columnheader"][data-time-slot-id]')].map(node => node.dataset.timeSlotId), ['201', '-2', '202']);
+    assert.deepEqual(view.writes, []);
+  } finally { await view.cleanup(); }
+});
+
+test('schedule opens the shared dialog with selected real slots and routes the saved receipt to booking management', async () => {
+  const view = await schedule();
+  try {
+    await view.flush();
+    await view.event(view.container.querySelector('button[aria-label="Đặt Sân 1 lúc 13:00 - 13:30"]'), 'click');
+    await view.event(view.container.querySelector('button[aria-label="Đặt Sân 1 lúc 13:30 - 14:00"]'), 'click');
+    const create = [...view.container.querySelectorAll('button')].find(button => button.textContent.includes('Tạo phiếu đặt sân ('));
+    await view.event(create, 'click');
+    const dialog = view.container.querySelector('[role="dialog"]');
+    assert.deepEqual(JSON.parse(dialog.dataset.prefill), { venueId: 1, courtId: 1, date: '2026-11-19', slotIds: [114, 115] });
+    await view.event([...dialog.querySelectorAll('button')].find(button => button.textContent === 'Lưu phiếu mẫu'), 'click');
+    await view.flush();
+    assert.deepEqual(JSON.parse(view.container.querySelector('[role="dialog"]').dataset.prefill).slotIds, [114, 115]);
+    await view.event([...dialog.querySelectorAll('button')].find(button => button.textContent === 'Mở chi tiết phiếu'), 'click');
+    assert.deepEqual(view.navigation, [['/admin/bookings', { state: { createdBooking: { id: 99, date: '2026-11-19' } } }]]);
     assert.deepEqual(view.writes, []);
   } finally { await view.cleanup(); }
 });

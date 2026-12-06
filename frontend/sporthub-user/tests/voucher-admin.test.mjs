@@ -11,6 +11,8 @@ test('voucher status uses real activation, Vietnam expiry and quota including ze
   assert.equal(voucherStatus({ ...voucher, used: 11 }, now), 'exhausted');
   assert.equal(voucherStatus({ ...voucher, expiryDate: '2026-11-22T12:00:00', usageLimit: 0 }, now), 'expired');
   assert.equal(voucherStatus({ ...voucher, isActive: false }, now), 'stopped');
+  assert.equal(voucherStatus({ ...voucher, startDate: '2026-11-22T12:01:00' }, now), 'scheduled');
+  assert.equal(voucherStatus({ ...voucher, startDate: '2026-11-22T12:00:00' }, now), 'active');
   assert.equal(formatVoucherDate('2026-12-31T13:37:00'), '31/12/2026, 13:37');
   assert.equal(formatVoucherDate('2026-12-31T06:37:00Z'), '31/12/2026, 13:37');
 });

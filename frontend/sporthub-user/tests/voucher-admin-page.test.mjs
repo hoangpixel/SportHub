@@ -228,3 +228,44 @@ test('an out-of-range voucher page moves to the last valid page after a refresh'
     assert.equal(nav.querySelector('[aria-current="page"]').textContent,'2');
   } finally { await view.cleanup(); }
 });
+
+test('status and discount filters reset the page, combine with code search and clear together', async () => {
+  const calls = [];
+  const view = await voucherPage({
+    listAdminVouchers: async (skip, take, search, filters) => {
+      calls.push({ skip, take, search, ...filters });
+      const total = filters.status === 'all' ? 24 : 13;
+      return { items: Array.from({ length: total }, (_, index) => voucher(index + 1)).slice(skip, skip + take), total };
+    },
+  });
+  const nav = () => view.container.querySelector('nav[aria-label="Phân trang mã giảm giá"]');
+  const select = async (id, value) => {
+    const field = view.container.querySelector('#' + id);
+    field.value = value;
+    await view.event(field, 'change');
+    await view.flush();
+  };
+  try {
+    await view.flush();
+    await view.event(nav().querySelector('[aria-label="Trang 2"]'), 'click');
+    await select('voucher-status-filter', 'scheduled');
+    assert.deepEqual(calls.at(-1), { skip: 0, take: 12, search: '', status: 'scheduled', discountType: 'all' });
+    await view.event(nav().querySelector('[aria-label="Trang 2"]'), 'click');
+    await select('voucher-type-filter', 'PERCENT');
+    assert.deepEqual(calls.at(-1), { skip: 0, take: 12, search: '', status: 'scheduled', discountType: 'PERCENT' });
+    await view.event(nav().querySelector('[aria-label="Trang 2"]'), 'click');
+    await view.flush();
+    assert.equal(calls.at(-1).skip, 12);
+    const search = view.container.querySelector('#voucher-search');
+    search.value = 'GIAM';
+    await view.event(search, 'input');
+    await view.flush();
+    assert.deepEqual(calls.at(-1), { skip: 0, take: 12, search: 'GIAM', status: 'scheduled', discountType: 'PERCENT' });
+    const clear = [...view.container.querySelectorAll('button')].find(button => button.textContent === 'Xóa bộ lọc');
+    await view.event(clear, 'click');
+    await view.flush();
+    assert.deepEqual(calls.at(-1), { skip: 0, take: 12, search: '', status: 'all', discountType: 'all' });
+    assert.equal(view.container.querySelector('#voucher-status-filter').value, 'all');
+    assert.equal(view.container.querySelector('#voucher-type-filter').value, 'all');
+  } finally { await view.cleanup(); }
+});

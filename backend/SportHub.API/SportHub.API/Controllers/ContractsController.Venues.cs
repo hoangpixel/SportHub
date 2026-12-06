@@ -24,10 +24,10 @@ public sealed partial class ContractsController
     public Task<IActionResult> ContractCustomers(int venueId, [FromQuery] string? keyword = null) => Run("OWNER", async () =>
     {
         Check(await db.Venues.AnyAsync(venue => venue.Id == venueId && venue.OwnerId == Actor), "Không tìm thấy cơ sở.", 404);
-        var customerIds = db.Database.SqlQuery<int>($"""
-            SELECT DISTINCT b.user_id AS Value FROM bookings b JOIN booking_details d ON d.booking_id=b.id
-            JOIN courts c ON c.id=d.court_id WHERE c.venue_id={venueId}
-            """);
+        var customerIds = (from detail in db.BookingDetails
+                           join court in db.Courts on detail.CourtId equals court.Id
+                           where court.VenueId == venueId
+                           select detail.Booking.UserId).Distinct();
         var customers = db.Users.Where(user => user.Status == UserStatus.Active && customerIds.Contains(user.Id));
         if (!string.IsNullOrWhiteSpace(keyword))
             customers = customers.Where(user => user.Username.Contains(keyword) ||
@@ -55,13 +55,26 @@ public sealed partial class ContractsController
             && (!VenueAccess.HasRole(User, "STAFF") || !await ContractVenueScope.StaffVenues(db, Actor, Now).ContainsAsync(id)))
             return Forbid();
 
-        return Ok(await Rows("""
-            SELECT d.id,d.booking_date,c.name AS court_name,t.start_time,t.end_time,b.status,
-                   b.user_id AS customer_id,COALESCE(NULLIF(p.FullName,''),u.Username) AS customer_name
-            FROM booking_details d JOIN bookings b ON b.id=d.booking_id JOIN courts c ON c.id=d.court_id
-            JOIN time_slots t ON t.id=d.time_slot_id JOIN Users u ON u.Id=b.user_id
-            LEFT JOIN UserProfiles p ON p.UserId=u.Id
-            WHERE c.venue_id=@p0 ORDER BY d.booking_date DESC,d.id DESC LIMIT 50 OFFSET @p1
-            """, id, 50L * (page - 1)));
+        var details = from detail in db.BookingDetails.AsNoTracking()
+                      join court in db.Courts on detail.CourtId equals court.Id
+                      join slot in db.TimeSlots on detail.TimeSlotId equals slot.Id
+                      where court.VenueId == id
+                      let customer = detail.Booking.User
+                      let profile = customer.Profile
+                      orderby detail.Date descending, detail.Id descending
+                      select new
+                      {
+                          id = detail.Id,
+                          booking_date = DateTime.SpecifyKind(detail.Date, DateTimeKind.Utc),
+                          court_name = court.Name,
+                          start_time = slot.StartTime,
+                          end_time = slot.EndTime,
+                          status = (int)detail.Booking.Status,
+                          customer_id = detail.Booking.UserId,
+                          customer_name = profile != null && profile.FullName != null && profile.FullName != ""
+                              ? profile.FullName : customer.Username
+                      };
+        var offset = (int)Math.Min(50L * (page - 1), int.MaxValue);
+        return Ok(await details.Skip(offset).Take(50).ToListAsync());
     });
 }

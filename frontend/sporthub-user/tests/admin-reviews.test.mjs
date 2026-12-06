@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { loadComponent, render, element, icons } from './helpers/render-component.mjs';
 
-const row = (id, extra = {}) => ({ id, bookingId: id + 100, courtId: id, venueId: id === 3 ? 2 : 1, courtName: `Sân ${id}`, venueName: `Cơ sở ${id}`, rating: 4, comment: `[DEMO] Bình luận ${id}`, isHidden: false, moderationReason: null, ...extra });
+const row = (id, extra = {}) => ({ id, author: `Người chơi ${id}`, createdAt: '2026-12-07T02:30:00Z', bookingId: id + 100, courtId: id, venueId: id === 3 ? 2 : 1, courtName: `Sân ${id}`, venueName: `Cơ sở ${id}`, rating: 4, comment: `[DEMO] Bình luận ${id}`, isHidden: false, moderationReason: null, ...extra });
 const tag = type => ({ children, ...props }) => element(type, props, children);
 const button = (root, name) => [...root.querySelectorAll('button')].find(node => node.textContent.trim() === name);
 const dialog = view => view.container.querySelector('[role="dialog"]');
@@ -16,6 +16,7 @@ async function setup({ rows = [row(1, { rating: 5 }), row(2), row(3, { rating: 3
     '@/components/ui/table': Object.fromEntries([['Table','table'],['TableHeader','thead'],['TableBody','tbody'],['TableRow','tr'],['TableHead','th'],['TableCell','td']].map(([name,type]) => [name,tag(type)])),
     '@/components/ui/dialog': { Dialog: ({ open, children }) => open ? element('section', { role: 'dialog' }, children) : null, DialogContent: ({ children }) => element('div', null, children), DialogHeader: tag('header'), DialogTitle: tag('h2'), DialogDescription: tag('p'), DialogFooter: tag('footer') },
     '@/components/ui/label': { Label: tag('label') },
+    '@/components/ui/input': { Input: ({ onChange, ...props }) => element('input', { ...props, onInput: onChange }) },
     '@/components/ui/textarea': { Textarea: ({ onChange, ...props }) => element('textarea', { ...props, onInput: onChange }) },
     '@/components/ui/select': {
       Select: ({ value, onValueChange, disabled, children }) => element('select', { id: children[0].props.id, value, disabled, onChange: event => onValueChange(event.target.value) }, children[1].props.children),
@@ -33,7 +34,7 @@ async function setup({ rows = [row(1, { rating: 5 }), row(2), row(3, { rating: 3
       getManagedReviews: async (skip, take, filters = {}) => {
         calls.push({ skip, take, ...filters });
         if (read) return read(skip, take, filters);
-        const filtered = rows.filter(r => (filters.venueId == null || r.venueId === filters.venueId) && (filters.courtId == null || r.courtId === filters.courtId) && (filters.rating == null || r.rating === filters.rating));
+        const filtered = rows.filter(r => (filters.venueId == null || r.venueId === filters.venueId) && (filters.courtId == null || r.courtId === filters.courtId) && (filters.rating == null || r.rating === filters.rating) && (filters.isHidden == null || r.isHidden === filters.isHidden) && (!filters.search || [r.author, r.comment, r.bookingCode, '#' + r.bookingId].some(value => value?.toLowerCase().includes(filters.search.toLowerCase()))));
         return { items: filtered.slice(skip, skip + take), total: filtered.length };
       },
       setReviewVisibility: async (id, isHidden, reason) => { writes.push({ id, isHidden, reason }); if (write) await write(id, isHidden, reason); rows = rows.map(r => r.id === id ? { ...r, isHidden, moderationReason: reason } : r); }, reviewError: error => error.message,
@@ -45,13 +46,57 @@ async function inputReason(view, reason) { const field = dialog(view).querySelec
 async function openFirst(view, name = 'Ẩn đánh giá') { await view.event(button(view.container.querySelector('tbody'), name), 'click'); }
 async function submit(view) { await view.event(dialog(view).querySelector('form'), 'submit'); await view.flush(); }
 
-test('three demo rows use five columns, star ratings, public badges and the server total', async () => {
+test('reviewer names and local submission times appear in a compact five-column table', async () => {
   const v = await setup(); try {
-    assert.deepEqual([...v.container.querySelectorAll('th')].map(n => n.textContent), ['Cơ sở / Sân','Đánh giá','Mã đặt sân','Trạng thái','Thao tác']);
+    assert.deepEqual([...v.container.querySelectorAll('th')].map(n => n.textContent), ['Người đánh giá','Cơ sở / Sân','Đánh giá','Trạng thái','Thao tác']);
+    assert.match(v.container.querySelector('tbody').textContent, /Người chơi 1/);
+    assert.match(v.container.querySelector('time').textContent, /09:30/);
     assert.equal(v.container.querySelectorAll('tbody tr').length, 3); assert.equal(v.container.querySelectorAll('[data-tone="success"]').length, 3);
-    assert.ok(v.container.querySelector('[aria-label="5 trên 5 sao"]')); assert.match(v.container.textContent, /3 đánh giá/); assert.match(v.container.textContent, /#101/);
+    assert.ok(v.container.querySelector('[aria-label="5 trên 5 sao"]')); assert.match(v.container.textContent, /3 đánh giá/); assert.doesNotMatch(v.container.querySelector('tbody').textContent, /Đặt sân #101/);
     assert.doesNotMatch(v.container.textContent, /MODERATE_REVIEWS/); assert.equal(v.container.querySelector('textarea'), null); assert.deepEqual(v.calls, [{ skip: 0, take: 20 }]);
     assert.equal(button(v.container, 'Trước').disabled, true); assert.equal(button(v.container, 'Sau').disabled, true);
+  } finally { await v.cleanup(); }
+});
+
+test('search submits trimmed terms with visibility and clearing restores all reviews', async () => {
+  const v = await setup({ rows: [row(1), row(2, { isHidden: true }), row(3, { isHidden: true })] }); try {
+    await chooseFilter(v, 'visibility', 'hidden');
+    assert.equal(v.container.querySelectorAll('tbody tr').length, 2);
+    const field = v.container.querySelector('#review-search'); field.value = '  Người chơi 2  ';
+    await v.event(field, 'input');
+    assert.deepEqual(v.calls.at(-1), { skip: 0, take: 20, isHidden: true });
+    await v.event(v.container.querySelector('form[role="search"]'), 'submit'); await v.flush();
+    assert.deepEqual(v.calls.at(-1), { skip: 0, take: 20, isHidden: true, search: 'Người chơi 2' });
+    assert.equal(v.container.querySelectorAll('tbody tr').length, 1);
+    await v.event(button(v.container, 'Xóa bộ lọc'), 'click'); await v.flush();
+    assert.deepEqual(v.calls.at(-1), { skip: 0, take: 20 }); assert.equal(field.value, '');
+    assert.equal(v.container.querySelector('#review-visibility-filter').value, 'all');
+    assert.equal(v.container.querySelectorAll('tbody tr').length, 3);
+    await chooseFilter(v, 'visibility', 'public');
+    assert.deepEqual(v.calls.at(-1), { skip: 0, take: 20, isHidden: false });
+    assert.equal(v.container.querySelectorAll('tbody tr').length, 1);
+  } finally { await v.cleanup(); }
+});
+
+test('moderating the final filtered row returns to the previous page and retains visibility', async () => {
+  const v = await setup({ rows: Array.from({ length: 21 }, (_, i) => row(i + 1)) }); try {
+    await chooseFilter(v, 'visibility', 'public');
+    await v.event(button(v.container, 'Sau'), 'click'); await v.flush();
+    await openFirst(v); assert.match(dialog(v).textContent, /Người chơi 21/); assert.match(dialog(v).textContent, /Bình luận 21/);
+    await inputReason(v, 'Nội dung cần kiểm tra'); await submit(v);
+    assert.equal(v.calls.at(-1).skip, 0); assert.equal(v.calls.at(-1).isHidden, false);
+    assert.match(v.container.textContent, /Trang 1/); assert.equal(v.container.querySelectorAll('tbody tr').length, 20);
+    assert.doesNotMatch(v.container.querySelector('tbody').textContent, /Người chơi 21/);
+  } finally { await v.cleanup(); }
+});
+
+test('refresh reloads current filters and selected court statistics', async () => {
+  const v = await setup(); try {
+    await chooseFilter(v, 'court', '1'); await chooseFilter(v, 'visibility', 'public');
+    const previousCalls = v.calls.length, previousPublicCalls = v.publicCalls.length;
+    await v.event(button(v.container, 'Làm mới'), 'click'); await v.flush();
+    assert.equal(v.calls.length, previousCalls + 1); assert.equal(v.publicCalls.length, previousPublicCalls + 1);
+    assert.deepEqual(v.calls.at(-1), { skip: 0, take: 20, courtId: 1, isHidden: false });
   } finally { await v.cleanup(); }
 });
 test('long comments expand and collapse independently', async () => {
@@ -118,7 +163,7 @@ test('VIP A plus 4 stars has one result, plus 5 stars has the requested empty st
   const v = await setup(); try {
     await chooseFilter(v, 'venue', '1'); await chooseFilter(v, 'court', '2'); await chooseFilter(v, 'rating', '4');
     assert.deepEqual(v.calls.at(-1), { skip: 0, take: 20, venueId: 1, courtId: 2, rating: 4 });
-    assert.equal(v.container.querySelectorAll('tbody tr').length, 1); assert.match(v.container.querySelector('tbody').textContent, /#102/);
+    assert.equal(v.container.querySelectorAll('tbody tr').length, 1); assert.ok(v.container.querySelector('#review-comment-2'));
     await chooseFilter(v, 'rating', '5'); assert.match(v.container.querySelector('tbody').textContent, /Không có đánh giá phù hợp/);
     assert.match(v.container.textContent, /0 đánh giá/); assert.equal(button(v.container, 'Sau').disabled, true);
   } finally { await v.cleanup(); }

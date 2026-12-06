@@ -1,6 +1,7 @@
 import { buildCourtTimeline, courtTimelineSlots, slotMinutes, pricedSelection, gridCellState, venueDate, venueTime, shiftVenueDate, isCurrentVenueSlot, timelineFocusIndex, configuredPeakSlotIds } from '@/services/court-contract.mjs';
 import { useState, useEffect, useRef, useMemo } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { CustomerBookingDialog } from '@/admin/components/bookings/create-customer-booking';
 import { ChevronLeft, ChevronRight, Lock, Clock, Check, } from 'lucide-react';
 import { TimeSlotManager } from '@/admin/components/schedule/time-slot-manager';
 import { Button } from '@/components/ui/button';
@@ -10,14 +11,11 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { StatusBadge, bookingStatusMeta } from '@/components/shared';
-import { apiError, getAssignedVenues, getOperationalCourts, getOwnerVenues, getOwnerCourts, getAvailability, getCourtBaseSlots, getCourtSchedule, reserveCourt, formatVND } from '@/services/venueService';
+import { apiError, getAssignedVenues, getOperationalCourts, getOwnerVenues, getOwnerCourts, getAvailability, getCourtBaseSlots, getCourtSchedule, formatVND } from '@/services/venueService';
 import { showToast } from '@/services/toast';
 import { cn } from '@/services/utils';
 
@@ -30,6 +28,7 @@ function formatDateDisplay(date) {
 }
 
 export function ScheduleGrid({ staffOnly = false }) {
+  const navigate = useNavigate();
   const [venuesList, setVenuesList] = useState([]);
   const [searchParams, setSearchParams] = useSearchParams();
   const venueId = searchParams.get('venueId') || '';
@@ -57,12 +56,11 @@ export function ScheduleGrid({ staffOnly = false }) {
   const [courtPeakSlots, setCourtPeakSlots] = useState({});
   const [courtPeakUnknownSlots, setCourtPeakUnknownSlots] = useState({});
   const [availabilityDate, setAvailabilityDate] = useState('');
-  const [bookingsMap, setBookingsMap] = useState({});
 
   // Chọn khung giờ liên tiếp (Single click hoặc Drag)
   const [selectedCourt, setSelectedCourt] = useState(null);
   const [selectedSlotIndices, setSelectedSlotIndices] = useState([]); // mảng các index trong timeSlotsList
-  const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
+  const [bookingDraft, setBookingDraft] = useState(null);
 
   // Kéo thả chuột (Drag-to-select)
   const [isDragging, setIsDragging] = useState(false);
@@ -70,10 +68,6 @@ export function ScheduleGrid({ staffOnly = false }) {
   const [dragStartIndex, setDragStartIndex] = useState(null);
   const [dragCurrentIndex, setDragCurrentIndex] = useState(null);
 
-  // Form tạo phiếu
-  const [customerInfo, setCustomerInfo] = useState('');
-  const [voucherCode, setVoucherCode] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [isTimeSlotModalOpen, setIsTimeSlotModalOpen] = useState(false);
   const [colWidth, setColWidth] = useState(100); // 100px mỗi ô 30p để hiển thị trọn vẹn "06:00 - 06:30"
   const timelineScrollRef = useRef(null);
@@ -162,7 +156,6 @@ export function ScheduleGrid({ staffOnly = false }) {
     setCourtPeakSlots({});
     setCourtPeakUnknownSlots({});
     setAvailabilityDate('');
-    setBookingsMap({});
     if (isLoadingVenues || !venuesList.some(item => String(item.id) === venueId)
       || !Number.isInteger(Number(venueId)) || Number(venueId) <= 0) return;
     let active = true;
@@ -202,7 +195,6 @@ export function ScheduleGrid({ staffOnly = false }) {
     setCourtPeakSlots({});
     setCourtPeakUnknownSlots({});
     setAvailabilityDate('');
-    setBookingsMap({});
 
     setGridErrors(errors => ({ ...errors, availability: '' }));
     const promises = courtsList.map(async (court) => {
@@ -272,9 +264,6 @@ export function ScheduleGrid({ staffOnly = false }) {
 
   // Helper tìm thông tin đặt sân cho 1 ô (court, slot)
   const cellFor = (court, slot) => {
-    const key = `${dateIso}_${court.id}_${slot.id}`;
-    if (bookingsMap[key]) return bookingsMap[key];
-
     return gridCellState(slot, availabilityDate === dateIso ? courtAvailability[court.id] : null,
       dateIso, now, courtSchedules[court.id]);
   };
@@ -458,53 +447,16 @@ export function ScheduleGrid({ staffOnly = false }) {
   const estimatedPrice = selectedSlots.reduce((sum, slot) => sum +
     (courtAvailability[selectedCourt?.id]?.find(item => item.timeSlotId === slot.id)?.price ?? 0), 0);
 
-  // Xử lý tạo phiếu đặt sân & giữ chỗ cho toàn bộ dải khung giờ liên tiếp
-  const handleCreateBooking = async () => {
+  function openCustomerBooking() {
     if (!selectedCourt || selectedSlots.length === 0) return;
-    if (selectedSlots.some((slot) => cellFor(selectedCourt, slot))) {
-      showToast('Khung giờ không còn khả dụng. Vui lòng chọn lại.', 'error');
-      return;
-    }
-    setIsSubmitting(true);
-
-    const cust = customerInfo.trim() || 'Khách vãng lai';
-
     try {
-      const pricedSlots = pricedSelection(selectedSlots, courtAvailability[selectedCourt.id], dateIso);
-      const validSlotIds = pricedSlots.map(slot => slot.id);
-      const receipt = await reserveCourt(selectedCourt.id, {
-        date: `${dateIso}T00:00:00`,
-        timeSlotIds: validSlotIds,
-        note: customerInfo ? `Khách: ${customerInfo}` : 'Đặt trực tiếp tại quầy',
-        requestId: crypto.randomUUID(),
-        expectedTotal: estimatedPrice,
-      });
-
-      setBookingsMap((prev) => {
-        const next = { ...prev };
-        selectedSlots.forEach((slot) => {
-          const key = `${dateIso}_${selectedCourt.id}_${slot.id}`;
-          next[key] = {
-            id: receipt.bookingCode,
-            customerName: cust,
-            status: receipt.status.toLowerCase(),
-            timeRange: selectedRangeText,
-          };
-        });
-        return next;
-      });
-
-      showToast(`Đã tạo phiếu đặt sân ${selectedCourt.name} (${selectedRangeText}) thành công!`, 'success');
-      setIsBookingModalOpen(false);
-      setSelectedSlotIndices([]);
-      setSelectedCourt(null);
-      setCustomerInfo('');
+      const slots = pricedSelection(selectedSlots, courtAvailability[selectedCourt.id], dateIso);
+      setBookingDraft({ venueId: Number(venueId), courtId: selectedCourt.id, date: dateIso, slotIds: slots.map(slot => slot.id) });
     } catch (error) {
       showToast(apiError(error), 'error');
-    } finally {
-      setIsSubmitting(false);
+      reloadSlots();
     }
-  };
+  }
 
   return (
     <div className="schedule-board flex min-w-0 flex-col gap-4">
@@ -757,7 +709,7 @@ export function ScheduleGrid({ staffOnly = false }) {
             <Button
               type="button"
               size="sm"
-              onClick={() => setIsBookingModalOpen(true)}
+              onClick={openCustomerBooking}
               className="bg-primary hover:bg-primary/90 text-primary-foreground font-bold cursor-pointer shadow-xs"
             >
               Tạo phiếu đặt sân ({selectedRangeText})
@@ -766,65 +718,12 @@ export function ScheduleGrid({ staffOnly = false }) {
         </div>
       )}
 
-      {/* Dialog: Tạo phiếu đặt sân cho dải khung giờ liên tiếp */}
-      <Dialog open={isBookingModalOpen} onOpenChange={setIsBookingModalOpen}>
-        <DialogContent className="sm:max-w-lg max-w-lg w-full">
-          <DialogHeader>
-            <DialogTitle>Tạo phiếu đặt sân</DialogTitle>
-            <DialogDescription>
-              {selectedCourt?.name} · {venue?.name} · Ca: {selectedRangeText} ({totalMinutes} phút) · {dateIso}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-4 py-2">
-            <div className="grid gap-2">
-              <Label htmlFor="customer">Khách hàng</Label>
-              <Input
-                id="customer"
-                value={customerInfo}
-                onChange={(e) => setCustomerInfo(e.target.value)}
-                placeholder="Số điện thoại hoặc tên khách..."
-                autoFocus
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="grid gap-2">
-                <Label>Khung giờ liên tiếp</Label>
-                <div className="h-9 px-3 rounded-md border border-input bg-muted/50 font-mono text-xs flex items-center text-foreground font-bold">
-                  {selectedRangeText} ({totalMinutes}p)
-                </div>
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="voucher">Mã giảm giá</Label>
-                <Input
-                  id="voucher"
-                  value={voucherCode}
-                  onChange={(e) => setVoucherCode(e.target.value)}
-                  placeholder="WELCOME10"
-                  className="font-mono uppercase"
-                />
-              </div>
-            </div>
-            <div className="flex items-center justify-between rounded-md bg-muted px-3 py-2 text-sm">
-              <span className="text-muted-foreground">Tạm tính ({selectedSlots.length} ô liên tiếp)</span>
-              <span className="font-mono font-semibold text-primary text-base">
-                {formatVND(estimatedPrice)}
-              </span>
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsBookingModalOpen(false)}>
-              Hủy
-            </Button>
-            <Button
-              onClick={handleCreateBooking}
-              disabled={isSubmitting}
-              className="bg-primary hover:bg-primary/90 text-primary-foreground cursor-pointer font-bold"
-            >
-              {isSubmitting ? 'Đang xử lý...' : `Tạo phiếu & giữ sân (${selectedRangeText})`}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <CustomerBookingDialog
+        open={Boolean(bookingDraft)} initialSelection={bookingDraft}
+        onOpenChange={open => { if (!open) setBookingDraft(null); }}
+        onCreated={reloadSlots}
+        onOpenBooking={(receipt, date) => navigate('/admin/bookings', { state: { createdBooking: { id: receipt.id, date } } })}
+      />
 
       {/* Dialog: Quản lý khung giờ linh hoạt */}
       <Dialog open={isTimeSlotModalOpen} onOpenChange={setIsTimeSlotModalOpen}>

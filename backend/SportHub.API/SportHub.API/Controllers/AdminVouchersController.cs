@@ -13,7 +13,8 @@ public sealed record VoucherActiveRequest(bool IsActive);
 public sealed class AdminVouchersController(VoucherAdminService vouchers) : ControllerBase
 {
     [HttpGet]
-    public Task<IActionResult> List(int skip = 0, int take = 20, string? search = null) => Execute(async () => await vouchers.ListAsync(skip, take, search));
+    public Task<IActionResult> List(int skip = 0, int take = 20, string? search = null,
+        string? status = null, string? discountType = null) => Execute(async () => await vouchers.ListAsync(skip, take, search, status, discountType));
     [HttpGet("{id:int}/usages")]
     public Task<IActionResult> Usages(int id, int skip = 0, int take = 20) => Execute(async () => await vouchers.UsagesAsync(id, skip, take, VenueAccess.IsAdmin(User)));
     [HttpPost, Authorize(Policy = Permissions.ManageVouchers)]

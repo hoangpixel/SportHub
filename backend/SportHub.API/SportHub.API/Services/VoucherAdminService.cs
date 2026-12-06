@@ -18,7 +18,8 @@ public sealed record ResultPage<T>(IReadOnlyList<T> Items, int Total, int Skip, 
 public sealed class VoucherAdminService(AppDbContext context)
 {
     private static readonly SemaphoreSlim MemoryGate = new(1, 1);
-    public async Task<ResultPage<VoucherAdminReceipt>> ListAsync(int skip, int take, string? search = null)
+    public async Task<ResultPage<VoucherAdminReceipt>> ListAsync(int skip, int take, string? search = null,
+        string? status = null, string? discountType = null)
     {
         ValidatePage(skip, take);
         var query = context.Vouchers.AsNoTracking();
@@ -27,6 +28,27 @@ public sealed class VoucherAdminService(AppDbContext context)
             var keyword = search.Trim().ToUpperInvariant();
             query = query.Where(voucher => voucher.Code.ToUpper().Contains(keyword));
         }
+        var now = CourtUsageReader.LocalNow;
+        query = status?.Trim().ToLowerInvariant() switch
+        {
+            null or "" or "all" => query,
+            "stopped" => query.Where(voucher => !voucher.IsActive),
+            "expired" => query.Where(voucher => voucher.IsActive && voucher.ExpiryDate <= now),
+            "exhausted" => query.Where(voucher => voucher.IsActive && voucher.ExpiryDate > now
+                && voucher.VoucherUsages.Count >= voucher.UsageLimit),
+            "scheduled" => query.Where(voucher => voucher.IsActive && voucher.ExpiryDate > now
+                && voucher.VoucherUsages.Count < voucher.UsageLimit && voucher.StartDate > now),
+            "active" => query.Where(voucher => voucher.IsActive && voucher.ExpiryDate > now
+                && voucher.VoucherUsages.Count < voucher.UsageLimit && (voucher.StartDate == null || voucher.StartDate <= now)),
+            _ => throw new BookingRequestException(400, "Trang thai voucher khong hop le.")
+        };
+        query = discountType?.Trim().ToUpperInvariant() switch
+        {
+            null or "" or "ALL" => query,
+            "PERCENT" => query.Where(voucher => voucher.DiscountType == DiscountType.Percent),
+            "FIXED_AMOUNT" => query.Where(voucher => voucher.DiscountType == DiscountType.FixedAmount),
+            _ => throw new BookingRequestException(400, "Loai giam khong hop le.")
+        };
         var total = await query.CountAsync();
         var items = await query.OrderByDescending(voucher => voucher.Id).Skip(skip).Take(take).Select(voucher => new VoucherAdminReceipt(voucher.Id, voucher.Code,
             voucher.DiscountType == DiscountType.Percent ? "PERCENT" : "FIXED_AMOUNT", voucher.DiscountValue,

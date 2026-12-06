@@ -15,5 +15,8 @@ namespace SportHub.API.Entities
 
         public DateTime Date { get; set; }
         public decimal Price { get; set; }
+        public DateTime? CreatedAt { get; set; }
+        // Keeps imports from the retired booking_details table identifiable on retries.
+        public int? LegacyDetailId { get; set; }
     }
 }

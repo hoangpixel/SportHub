@@ -12,8 +12,8 @@ export const getLatestPublicReviews = async (take = 3) => {
 export const getCourtReviews = (courtId, skip = 0, take = 10) => axiosClient.get('/courts/' + courtId + '/reviews', { params: { skip, take } }).then(response => response.data);
 export const getManagedVenueReviews = (venueId, skip, take, signal) =>
   axiosClient.get(`/management/venues/${venueId}/reviews`, { params: { skip, take }, signal }).then(response => response.data);
-export const getManagedReviews = (skip = 0, take = 20, { venueId, courtId, rating } = {}) => axiosClient.get(ownerScoped() ? '/owner/reviews' : '/admin/reviews', {
-  params: { skip, take, ...(venueId != null ? { venueId } : {}), ...(courtId != null ? { courtId } : {}), ...(rating != null ? { rating } : {}) },
+export const getManagedReviews = (skip = 0, take = 20, { venueId, courtId, rating, search, isHidden } = {}) => axiosClient.get(ownerScoped() ? '/owner/reviews' : '/admin/reviews', {
+  params: { skip, take, ...(venueId != null ? { venueId } : {}), ...(courtId != null ? { courtId } : {}), ...(rating != null ? { rating } : {}), ...(search?.trim() ? { search: search.trim() } : {}), ...(isHidden != null ? { isHidden } : {}) },
 }).then(response => response.data);
 export const getManagedReviewFilters = () => axiosClient.get(ownerScoped() ? '/owner/reviews/filters' : '/admin/reviews/filters').then(response => response.data);
 export const setReviewVisibility = (id, isHidden, reason) => axiosClient.patch((ownerScoped() ? '/owner/reviews/' : '/admin/reviews/') + id + '/visibility', { isHidden, reason }).then(response => response.data);

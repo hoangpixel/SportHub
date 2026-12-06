@@ -14,5 +14,9 @@ test('review API serializes combined filters, keeps unfiltered requests compatib
     assert.equal(calls[0].url, '/admin/reviews'); assert.deepEqual(calls[0].params, { skip: 20, take: 20, venueId: 1, courtId: 2, rating: 4 });
     await service.getManagedReviews(); assert.deepEqual(calls[1].params, { skip: 0, take: 20 });
     await service.getManagedReviewFilters(); assert.equal(calls[2].url, '/admin/reviews/filters');
+    await service.getManagedReviews(0, 20, { search: '  Minh An  ', isHidden: false, rating: 4 });
+    assert.deepEqual(calls[3].params, { skip: 0, take: 20, rating: 4, search: 'Minh An', isHidden: false });
+    await service.getManagedReviews(0, 20, { search: '  ', isHidden: true });
+    assert.deepEqual(calls[4].params, { skip: 0, take: 20, isHidden: true });
   } finally { await server.close(); delete globalThis.localStorage; }
 });
