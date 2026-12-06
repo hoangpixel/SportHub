@@ -7,10 +7,36 @@ const venues = [{ id: 7, name: 'Cơ sở được phép' }];
 const response = { from: '2026-11-23', to: '2026-11-23', allVenues: true, venues, items: [] };
 const failed = (status, data = '') => ({ response: { status, data } });
 
-async function bookingsPage(listAdminBookings, { search = '', state = null } = {}) {
+test('admin and owner discover recurring requests at the top and use separate list scopes', async () => {
+  for (const [role, scope] of [['ADMIN', 'admin'], ['OWNER', 'owner']]) {
+    let reads = 0;
+    const view = await bookingsPage(async () => { reads++; return response; }, { search: '?tab=recurring', role });
+    try {
+      assert.equal(reads, 0);
+      assert.equal(view.container.querySelector('[data-recurring-scope]').dataset.recurringScope, scope);
+      assert.equal(view.container.querySelector('a[aria-current=page]').textContent, 'Yêu cầu cố định');
+      assert.equal(view.container.querySelector('form'), null);
+    } finally { await view.cleanup(); }
+  }
+});
+
+test('staff stays on normal bookings while admin sees a recurring navigation link', async () => {
+  for (const role of ['STAFF', 'ADMIN']) {
+    const view = await bookingsPage(async () => response, { role });
+    try {
+      assert.ok(view.container.querySelector('table'));
+      assert.equal(Boolean(view.container.querySelector('a[href="/admin/bookings?tab=recurring"]')), role === 'ADMIN');
+      assert.equal(view.container.querySelector('[data-recurring-scope]'), null);
+    } finally { await view.cleanup(); }
+  }
+});
+
+async function bookingsPage(listAdminBookings, { search = '', state = null, role = 'STAFF' } = {}) {
   const { default: Page } = loadComponent('admin/pages/bookings.jsx', {
     'lucide-react': icons,
-    'react-router-dom': { useLocation: () => ({ search, state }) },
+    'react-router-dom': { useLocation: () => ({ search, state }), Link: ({ to, ...props }) => element('a', { ...props, href: to }) },
+    '@/services/authz': { hasRole: roles => roles.includes(role) },
+    '@/admin/components/bookings/recurring-request-inbox': { RecurringRequestInbox: ({ scope }) => element('section', { 'data-recurring-scope': scope }, 'Yêu cầu đặt sân cố định') },
     '@/services/adminBookingsService': { listAdminBookings },
     '@/services/court-contract.mjs': { venueDate },
     '@/admin/components/bookings/create-customer-booking': { CreateCustomerBooking: () => null },

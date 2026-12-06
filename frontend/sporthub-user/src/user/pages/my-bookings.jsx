@@ -13,6 +13,7 @@ import { BookingHold } from '@/components/shared/booking-hold';
 import { cn } from '@/services/utils';
 import { groupPaymentSlots } from '@/services/payment-slots.mjs';
 import { RecurringHistory } from '@/user/components/recurring-history';
+import { BookingHistoryDate as BookingDate } from '@/components/shared/booking-history-date';
 
 const PAGE_SIZE = 10;
 const statusLabels = { PENDING: 'Chờ thanh toán', CONFIRMED: 'Đã xác nhận', PAID: 'Đã thanh toán', COMPLETED: 'Hoàn tất', CANCELLED: 'Đã hủy', EXPIRED: 'Hết hạn', REJECTED: 'Từ chối' };
@@ -25,16 +26,6 @@ const statusStyles = {
 };
 const currency = value => Number(value ?? 0).toLocaleString('vi-VN');
 const money = value => currency(value) + 'đ';
-
-function BookingDate({ value }) {
-  const [year, month, day] = (value || '').slice(0, 10).split('-');
-  if (!day) return <span className="rounded-lg bg-muted p-2 text-xs text-muted-foreground">Chưa có ngày</span>;
-  return <time dateTime={`${year}-${month}-${day}`} className="block w-[76px] overflow-hidden rounded-xl border border-border bg-muted text-center">
-    <span className="block border-b border-border bg-accent px-2 py-1.5 text-[10px] font-bold uppercase">Tháng {Number(month)}</span>
-    <span className="block pt-2 text-3xl font-extrabold tabular-nums">{day}</span>
-    <span className="block pb-2 text-[11px] text-muted-foreground">{year}</span>
-  </time>;
-}
 
 export default function UserMyBookingsPage() {
   const [activeTab, setActiveTab] = useState('all');
@@ -107,7 +98,7 @@ export default function UserMyBookingsPage() {
         <header className="flex flex-wrap items-center justify-between gap-4 pb-2">
           <div>
             <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-success">SportHub / Lịch của bạn</p>
-            <h1 className="mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">Lịch đặt của tôi<span className="text-success">.</span></h1>
+            <h1 id="my-bookings-title" className="mt-2 scroll-mt-24 text-3xl font-extrabold tracking-tight sm:text-4xl">Lịch đặt của tôi<span className="text-success">.</span></h1>
             <p className="mt-2 text-sm text-muted-foreground">Giữ lịch chơi trong tầm tay. Sẵn sàng cho buổi hẹn trên sân.</p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
@@ -163,8 +154,8 @@ export default function UserMyBookingsPage() {
             </label>
           </section>
         </>}
-        {loading && <p role="status" className="text-sm text-muted-foreground">Đang tải lịch đặt…</p>}
-        {error && <p role="alert" className="rounded-xl border border-destructive/20 bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
+        {bookingMode === 'single' && loading && <p role="status" className="text-sm text-muted-foreground">Đang tải lịch đặt…</p>}
+        {bookingMode === 'single' && error && <p role="alert" className="rounded-xl border border-destructive/20 bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
 
         {bookingMode === 'recurring' ? (
           <RecurringHistory />

@@ -16,6 +16,7 @@ namespace SportHub.API.DTOs
         public string Status { get; set; } = "AVAILABLE";
         public string? CourtType { get; set; }
         public int? Capacity { get; set; }
+        public bool RecurringEnabled { get; set; }
         public bool OpenPlayEnabled { get; set; }
         public int OpenPlayMaxCapacity { get; set; }
         public int OpenPlayCloseBeforeMinutes { get; set; }

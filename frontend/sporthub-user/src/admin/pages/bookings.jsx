@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { useSearchParams } from 'react-router-dom';
 import { CalendarClock, CheckCircle2, ChevronLeft, ChevronRight, Hourglass, Info, RotateCw, XCircle } from 'lucide-react';
 import { PageHeader, StatCard } from '@/components/shared';
@@ -8,6 +9,8 @@ import { BookingsTable, formatBookingDate, formatBookingMoney } from '@/admin/co
 import { listAdminBookings } from '@/services/adminBookingsService';
 import { venueDate } from '@/services/court-contract.mjs';
 import { CreateCustomerBooking } from '@/admin/components/bookings/create-customer-booking';
+import { RecurringRequestInbox } from '@/admin/components/bookings/recurring-request-inbox';
+import { hasRole } from '@/services/authz';
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '@/components/ui/tooltip';
 
 const PAGE_SIZE = 20;
@@ -63,20 +66,64 @@ function loadFailure(error) {
 }
 
 export default function BookingsPage() {
+  const { search, state } = useLocation();
+  const [searchParams] = useSearchParams();
+  const createdBooking = state?.createdBooking;
+  const urlType = searchParams.get('type');
+
+  const isAdmin = hasRole(['ADMIN']);
+  const canViewRecurring = isAdmin || hasRole(['OWNER']);
+  const recurring = canViewRecurring && searchParams.get('tab') === 'recurring';
+
+  const [initial] = useState(() => {
+    const base = defaultFilters(urlType);
+
+    if (createdBooking) {
+      return {
+        filters: {
+          ...base,
+          dateFrom: createdBooking.date,
+          dateTo: createdBooking.date,
+          page: 1,
+        },
+        bookingId: createdBooking.id,
+      };
+    }
+
+    const fromDashboard = typeof dashboardSelection === 'function' ? dashboardSelection(search) : null;
+    if (fromDashboard?.filters) {
+      const { from, to, venueId } = fromDashboard.filters;
+      return {
+        filters: {
+          ...base,
+          ...(from ? { dateFrom: from } : {}),
+          ...(to ? { dateTo: to } : {}),
+          ...(venueId ? { venueId: String(venueId) } : {}),
+          page: 1,
+        },
+        bookingId: fromDashboard.bookingId ?? null,
+      };
+    }
+
+    return { filters: base, bookingId: null };
+  });
+
+  const [filters, setFilters] = useState(initial.filters);
+  const [draft, setDraft] = useState(initial.filters);
+  const [detailId, setDetailId] = useState(initial.bookingId);
   const [RecurringInbox, setRecurringInbox] = useState(null);
+
   useEffect(() => {
     if (typeof window === 'undefined' || !window.localStorage?.getItem('accessToken')) return undefined;
     let active = true;
-    Promise.all([import('@/services/authz'), import('@/admin/components/bookings/recurring-request-inbox')]).then(([authz, module]) => {
+    Promise.all([
+      import('@/services/authz'),
+      import('@/admin/components/bookings/recurring-request-inbox'),
+    ]).then(([authz, module]) => {
       if (active && authz.hasRole(['OWNER'])) setRecurringInbox(() => module.RecurringRequestInbox);
     }).catch(() => {});
     return () => { active = false; };
   }, []);
-
-  const [searchParams] = useSearchParams();
-  const urlType = searchParams.get('type');
-  const [filters, setFilters] = useState(() => defaultFilters(urlType));
-  const [draft, setDraft] = useState(() => defaultFilters(urlType));
 
   useEffect(() => {
     if (!urlType) return;
@@ -84,7 +131,7 @@ export default function BookingsPage() {
     setDraft(current => (current.type === normalized ? current : { ...current, type: normalized }));
     setFilters(current => (current.type === normalized ? current : { ...current, type: normalized, page: 1 }));
   }, [urlType]);
-  const [detailId, setDetailId] = useState(null);
+
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState(null);
   const [venues, setVenues] = useState([]);
@@ -98,6 +145,7 @@ export default function BookingsPage() {
   const loading = settled?.filters !== filters || settled.revision !== revision;
 
   useEffect(() => {
+    if (recurring) return;
     const controller = new AbortController();
     listAdminBookings(filters, controller.signal).then(res => {
       if (!controller.signal.aborted) {
@@ -120,7 +168,7 @@ export default function BookingsPage() {
       if (!controller.signal.aborted) setSettled({ filters, revision });
     });
     return () => controller.abort();
-  }, [filters, revision]);
+  }, [filters, revision, recurring]);
 
   const refresh = () => setRevision(value => value + 1);
   const items = data?.items ?? [];
@@ -184,9 +232,15 @@ export default function BookingsPage() {
   return (
     <>
       <PageHeader title="Quản lý đặt sân">
-        {data?.canCreateForCustomer && <CreateCustomerBooking onOpenBooking={openCreatedBooking} />}
-        <Button variant="outline" onClick={refresh} disabled={loading}><RotateCw /> Làm mới</Button>
+        {!recurring && data?.canCreateForCustomer && <CreateCustomerBooking onOpenBooking={openCreatedBooking} />}
+        {!recurring && <Button variant="outline" onClick={refresh} disabled={loading}><RotateCw /> Làm mới</Button>}
       </PageHeader>
+      {canViewRecurring && <nav aria-label="Loại đặt sân" className="inline-flex flex-wrap gap-1 rounded-xl border bg-muted/50 p-1">
+        <Link to="/admin/bookings" aria-current={!recurring ? 'page' : undefined} className={'rounded-lg px-4 py-2 text-sm font-semibold ' + (!recurring ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground')}>Đơn đặt sân</Link>
+        <Link to="/admin/bookings?tab=recurring" aria-current={recurring ? 'page' : undefined} className={'rounded-lg px-4 py-2 text-sm font-semibold ' + (recurring ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground')}>Yêu cầu cố định</Link>
+      </nav>}
+      {recurring ? <RecurringRequestInbox scope={isAdmin ? 'admin' : 'owner'} /> : <>
+      <form className="flex flex-wrap items-end gap-3" onSubmit={applyFilters}>
 
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" variant="outline" size="sm" disabled={loading} onClick={() => navigateMonth(-1)}>
@@ -357,7 +411,7 @@ export default function BookingsPage() {
           </nav>
         </>
       )}
-      {RecurringInbox && <RecurringInbox />}
+      </>}
     </>
   );
 }

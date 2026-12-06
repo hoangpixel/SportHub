@@ -81,7 +81,7 @@ before(async () => {
       if (id === '\0payment-test-router') return 'export const useLocation=()=>globalThis.__paymentTest.location; export const Link=()=>null;';
     },
   }] });
-  ({ default: Payment } = await server.ssrLoadModule('/src/user/pages/payment.jsx'));
+  ({ SinglePaymentPage: Payment } = await server.ssrLoadModule('/src/user/pages/payment.jsx'));
   ({ default: client } = await server.ssrLoadModule('/src/config/axiosClient.js'));
   service = await server.ssrLoadModule('/src/services/paymentService.js');
   hold = await server.ssrLoadModule('/src/components/shared/booking-hold.jsx');

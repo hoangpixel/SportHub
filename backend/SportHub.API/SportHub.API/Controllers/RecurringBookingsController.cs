@@ -27,13 +27,44 @@ public sealed class RecurringBookingsController(RecurringBookingService recurrin
     public Task<IActionResult> Submit(RecurringSubmitRequest request) => Execute(async userId => await recurring.SubmitAsync(userId, request.Selection, request.Contact, request.Note), 201);
 
     [HttpGet("recurring-booking-requests")]
-    public Task<IActionResult> CustomerRequests(int skip = 0, int take = 20, string? status = null) =>
-        Execute(async userId => await recurring.CustomerRequestsAsync(userId, skip, take, status));
+    public Task<IActionResult> CustomerRequests(int skip = 0, int take = 20, string? status = null, string? search = null) =>
+        Execute(async userId => await recurring.CustomerRequestsAsync(userId, skip, take, status, search: search));
 
     [HttpGet("owner/recurring-booking-requests")]
     [Authorize(Policy = Permissions.ManageBookings)]
     public Task<IActionResult> OwnerRequests(int skip = 0, int take = 20, string? status = null) =>
         Execute(async userId => await recurring.OwnerRequestsAsync(userId, skip, take, status));
+
+    [HttpGet("admin/recurring-booking-requests")]
+    [Authorize(Policy = Permissions.ManageBookings)]
+    public Task<IActionResult> AdminRequests(int skip = 0, int take = 20, string? status = null) =>
+        !VenueAccess.IsAdmin(User) ? Task.FromResult<IActionResult>(Forbid())
+            : Execute(async _ => await recurring.AdminRequestsAsync(skip, take, status));
+
+    [HttpPost("admin/recurring-booking-requests/{id:int}/approve")]
+    [Authorize(Policy = Permissions.ManageBookings)]
+    public Task<IActionResult> Approve(int id, RecurringDecisionRequest request) =>
+        !VenueAccess.IsAdmin(User) && !VenueAccess.HasRole(User, "OWNER") ? Task.FromResult<IActionResult>(Forbid())
+            : Execute(async userId => await recurring.ApproveAsync(userId, id, request.Version, VenueAccess.IsAdmin(User)));
+
+    [HttpPost("admin/recurring-booking-requests/{id:int}/reject")]
+    [Authorize(Policy = Permissions.ManageBookings)]
+    public Task<IActionResult> ManagerReject(int id, RecurringDecisionRequest request) =>
+        !VenueAccess.IsAdmin(User) && !VenueAccess.HasRole(User, "OWNER") ? Task.FromResult<IActionResult>(Forbid())
+            : Execute(async userId => await recurring.RejectAsync(userId, id, request.Version, request.Reason, true, isAdmin: VenueAccess.IsAdmin(User)));
+
+    [HttpPost("admin/recurring-booking-requests/{id:int}/quote")]
+    [Authorize(Policy = Permissions.ManageBookings)]
+    public Task<IActionResult> OfferQuote(int id, RecurringOfferPreviewRequest request) =>
+        !VenueAccess.IsAdmin(User) && !VenueAccess.HasRole(User, "OWNER") ? Task.FromResult<IActionResult>(Forbid())
+            : Execute(async userId => await recurring.OfferQuoteAsync(userId, id, request.Selection, request.DiscountPercent, request.Version, VenueAccess.IsAdmin(User)));
+
+    [HttpPost("admin/recurring-booking-requests/{id:int}/offer")]
+    [Authorize(Policy = Permissions.ManageBookings)]
+    public Task<IActionResult> ManagerOffer(int id, RecurringOfferRequest request) =>
+        !VenueAccess.IsAdmin(User) && !VenueAccess.HasRole(User, "OWNER") ? Task.FromResult<IActionResult>(Forbid())
+            : Execute(async userId => await recurring.OfferAsync(userId, id, request.Selection, request.DiscountPercent,
+                request.ExpiresAt, request.Note, request.Version, request.Revision, isAdmin: VenueAccess.IsAdmin(User)));
 
     [HttpGet("recurring-booking-requests/{id:int}")]
     public Task<IActionResult> GetRequest(int id) => Execute(async userId =>
@@ -74,5 +105,6 @@ public sealed class RecurringBookingsController(RecurringBookingService recurrin
 }
 
 public sealed record RecurringSubmitRequest(RecurringSelection Selection, string Contact, string? Note);
-public sealed record RecurringOfferRequest(RecurringSelection Selection, int DiscountPercent, DateTime ExpiresAt, string? Note, int Version, string Revision);
+public sealed record RecurringOfferPreviewRequest(RecurringSelection Selection, int DiscountPercent, int Version);
+public sealed record RecurringOfferRequest(RecurringSelection Selection, int DiscountPercent, DateTime? ExpiresAt, string? Note, int Version, string Revision);
 public sealed record RecurringDecisionRequest(int Version, string? Reason);

@@ -258,6 +258,9 @@ test('A2 late messages after logout cannot refill protected UI', async () => {
 test('A2 old subtree render from mutation finally cannot expose data before parent session observer', async () => {
   const gate = deferred(); overrides.sendMessage = () => gate.promise;
   await mount(); await select(); await fill('Nội dung trả lời', 'private draft A'); await reply(); commits = [];
+  // The next session must not be seeded with the previous session's inbox fixture
+  // if its observer runs while this test is waiting for React under parallel load.
+  overrides.getConversations = () => page();
   storage.set('accessToken', 'fixture-B');
   // No storage/focus event: only the OLD child's pending-state cleanup triggers a commit.
   await act(async () => gate.resolve({ conversation: conversation(), message: message(99, 10, 'old private success') }));

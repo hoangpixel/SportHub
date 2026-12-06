@@ -2,6 +2,21 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bookingPage, slot, court } from './helpers/booking-page.mjs';
 
+test('recurring booking is discoverable only for enabled courts with guidance matching the policy', async () => {
+  for (const enabled of [true, false]) {
+    const view = await bookingPage([slot(1, '13:00:00', '14:00:00')], { courts: [{ ...court, recurringEnabled: enabled }] });
+    try {
+      const link = [...view.container.querySelectorAll('a')].find(node => node.textContent === 'Đặt sân cố định');
+      assert.equal(!!link, enabled);
+      if (enabled) {
+        assert.equal(link.getAttribute('href'), '/court-booking/1?mode=recurring&date=2026-11-19');
+        assert.match(view.container.textContent, /gửi nhu cầu cho chủ sân/);
+        assert.doesNotMatch(view.container.textContent, /vui lòng liên hệ trực tiếp/i);
+      } else assert.match(view.container.textContent, /chưa mở đặt lịch cố định trực tuyến/);
+    } finally { await view.cleanup(); }
+  }
+});
+
 test('90-minute follow-up: two whole 60-minute slots cannot silently become a 120-minute preset', async () => {
   const view = await bookingPage([slot(61, '13:00:00', '14:00:00'), slot(62, '14:00:00', '15:00:00')]);
   try {

@@ -538,6 +538,21 @@ public sealed class Module2Tests : IDisposable
         Assert.Equal(1, Assert.Single(result.Items).Id);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CourtDetailAndListsExposeTheConfiguredRecurringAvailability(bool enabled)
+    {
+        (await context.Courts.FindAsync(1))!.RecurringEnabled = enabled;
+        await context.SaveChangesAsync();
+        var detail = Assert.IsType<CourtDetailDto>(Assert.IsType<OkObjectResult>((await courts.GetCourt(1)).Result).Value);
+        Assert.Equal(enabled, detail.RecurringEnabled);
+        var page = Assert.IsType<PagedResponse<CourtSummaryDto>>(Assert.IsType<OkObjectResult>((await courts.GetCourts(new() { VenueId = 1 })).Result).Value);
+        Assert.Equal(enabled, Assert.Single(page.Items).RecurringEnabled);
+        var managed = Assert.IsAssignableFrom<IEnumerable<CourtSummaryDto>>(Assert.IsType<OkObjectResult>(await courts.GetManagedCourts(1)).Value);
+        Assert.Equal(enabled, Assert.Single(managed).RecurringEnabled);
+    }
+
     [Fact]
     public async Task PriceRangeMustMatchOnePriceNotTwoDifferentPrices()
     {

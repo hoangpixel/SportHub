@@ -11,12 +11,22 @@ import { getMyBooking } from '@/services/reviewService';
 import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { groupPaymentSlots } from '@/services/payment-slots.mjs';
 import { bookingReturnTarget } from '@/services/booking-return.mjs';
-import { recurringApi } from '@/services/recurringBookingService';
+import { GroupPaymentPage } from '@/user/components/group-payment';
 
 export default function UserPaymentPage() {
-  const query = new URLSearchParams(useLocation().search);
-  const groupId = Number(query.get('bookingGroupId'));
-  if (Number.isSafeInteger(groupId) && groupId > 0) return <GroupPaymentPage groupId={groupId} />;
+  const location = useLocation();
+  const query = new URLSearchParams(location.search);
+  if (query.has('bookingGroupId')) {
+    const rawId = query.get('bookingGroupId');
+    const groupId = Number(rawId);
+    if (/^[1-9]\d*$/.test(rawId || '') && Number.isSafeInteger(groupId) && groupId <= 2147483647)
+      return <GroupPaymentPage key={groupId} groupId={groupId} />;
+    return <div className="mx-auto max-w-xl space-y-3 px-4 py-12"><p role="alert">Mã nhóm đặt sân không hợp lệ.</p><Link to="/my-bookings?tab=recurring" className="text-sm font-semibold underline">Về lịch đặt cố định</Link></div>;
+  }
+  return <SinglePaymentPage />;
+}
+
+export function SinglePaymentPage() {
   const location = useLocation();
   const queryId = new URLSearchParams(location.search).get('bookingId');
   const bookingId = Number(queryId ?? location.state?.bookingId);
@@ -219,17 +229,4 @@ export default function UserPaymentPage() {
       </>}
     </div>
   );
-}
-
-function GroupPaymentPage({ groupId }) {
-  const [group, setGroup] = useState(null);
-  const [payment, setPayment] = useState(null);
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  useEffect(() => { let active = true; Promise.all([recurringApi.group(groupId), recurringApi.groupPayment(groupId)]).then(([nextGroup, nextPayment]) => { if (active) { setGroup(nextGroup); setPayment(nextPayment); } }).catch(e => { if (active) setError(e.response?.data?.message || 'Không tải được nhóm đặt sân.'); }); const timer = setInterval(() => recurringApi.groupPayment(groupId).then(next => { if (active) setPayment(next); }).catch(() => {}), 3000); return () => { active = false; clearInterval(timer); }; }, [groupId]);
-  async function pay() { setBusy(true); setError(''); try { setPayment(await recurringApi.payGroup(groupId)); } catch (e) { setError(e.response?.data?.message || 'Chưa tạo được QR payOS.'); } finally { setBusy(false); } }
-  if (error && !group) return <div className="mx-auto max-w-xl px-4 py-12"><p role="alert" className="text-destructive">{error}</p></div>;
-  if (!group) return <p role="status" className="mx-auto max-w-xl px-4 py-12">Đang tải nhóm đặt sân…</p>;
-  const done = group.group.status === 'CONFIRMED' || payment?.status === 'SUCCESS';
-  return <div className="mx-auto max-w-3xl space-y-5 px-4 py-8"><Link to="/my-bookings" className="text-sm font-semibold text-primary">← Lịch đặt của tôi</Link><Card><CardContent className="space-y-4 p-6"><h1 className="text-2xl font-bold">Thanh toán Booking Group</h1><p className="text-sm">{group.group.courtName} · {group.group.sessionCount} buổi · {group.group.startDate?.slice(0, 10)} – {group.group.endDate?.slice(0, 10)}</p><p className="text-xl font-black">{Number(group.group.totalAmount).toLocaleString('vi-VN')} ₫</p>{error && <p role="alert" className="text-sm text-destructive">{error}</p>}{done ? <p role="status" className="rounded-lg bg-emerald-500/10 p-3 text-sm font-semibold">Đã xác nhận thanh toán cho toàn bộ nhóm.</p> : payment?.checkoutUrl ? <><PayOSCheckout payment={payment} onRefresh={() => recurringApi.groupPayment(groupId).then(setPayment)} busy={busy} /><a className="block rounded-lg bg-primary px-4 py-3 text-center font-bold text-primary-foreground" href={payment.checkoutUrl} target="_blank" rel="noreferrer">Mở Hosted Checkout payOS</a></> : <Button disabled={busy} onClick={pay}>{busy ? 'Đang tạo QR…' : 'Tạo QR payOS cho cả nhóm'}</Button>}</CardContent></Card></div>;
 }
