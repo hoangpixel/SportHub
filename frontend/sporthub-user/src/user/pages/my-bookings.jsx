@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Search, Calendar, MapPin, ChevronRight, X } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -8,9 +8,19 @@ import { getMyBookings, getMyBooking, reviewError } from '@/services/reviewServi
 import { cancelPendingBooking } from '@/services/pendingBookingService';
 import { BookingHold } from '@/components/shared/booking-hold';
 import { cn } from '@/services/utils';
+import { RecurringHistory } from '@/user/components/recurring-history';
 
 export default function UserMyBookingsPage() {
   const [activeTab, setActiveTab] = useState('all');
+  const [params, setParams] = useSearchParams();
+  const recurring = params.get('tab') === 'recurring' || params.has('recurringRequest');
+  const selectTab = key => {
+    if (key === 'recurring') setParams({ tab: 'recurring' });
+    else {
+      setActiveTab(key);
+      if (recurring) setParams({});
+    }
+  };
   const [searchCode, setSearchCode] = useState('');
   const [bookings, setBookings] = useState([]);
   const [selectedBooking, setSelectedBooking] = useState(null);
@@ -65,12 +75,13 @@ export default function UserMyBookingsPage() {
         </div>
         <div className="flex flex-col sm:flex-row gap-4 justify-between border-b border-border pb-4">
           <div className="flex flex-wrap gap-2">
-            {[['all', 'Tất cả'], ['CONFIRMED', 'Sắp tới'], ['PENDING', 'Chờ thanh toán'], ['EXPIRED', 'Hết hạn'], ['COMPLETED', 'Hoàn tất'], ['CANCELLED', 'Đã hủy'], ['REJECTED', 'Từ chối']].map(([key, label]) => (
-              <button key={key} onClick={() => setActiveTab(key)} className={cn('rounded-full px-3 py-2 text-xs font-bold cursor-pointer', activeTab === key ? 'bg-foreground text-background' : 'bg-muted text-muted-foreground')}>{label}</button>
+            {[['all', 'Tất cả'], ['recurring', 'Đặt sân cố định'], ['CONFIRMED', 'Sắp tới'], ['PENDING', 'Chờ thanh toán'], ['EXPIRED', 'Hết hạn'], ['COMPLETED', 'Hoàn tất'], ['CANCELLED', 'Đã hủy'], ['REJECTED', 'Từ chối']].map(([key, label]) => (
+              <button key={key} onClick={() => selectTab(key)} className={cn('rounded-full px-3 py-2 text-xs font-bold cursor-pointer', (recurring ? 'recurring' : activeTab) === key ? 'bg-foreground text-background' : 'bg-muted text-muted-foreground')}>{label}</button>
             ))}
           </div>
-          <div className="relative"><Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" /><Input aria-label="Tìm mã booking" className="pl-9" placeholder="Tìm mã booking" value={searchCode} onChange={event => setSearchCode(event.target.value)} /></div>
+          <div className={cn("relative", recurring && "hidden")}><Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" /><Input aria-label="Tìm mã booking" className="pl-9" placeholder="Tìm mã booking" value={searchCode} onChange={event => setSearchCode(event.target.value)} /></div>
         </div>
+        {recurring ? <RecurringHistory /> : <>
         {loading && <p role="status">Đang tải lịch đặt…</p>}
         {error && <p role="alert" className="text-destructive">{error}</p>}
         {!loading && !filtered.length && <p className="text-sm text-muted-foreground">Chưa có đơn phù hợp trong dữ liệu đã tải.</p>}
@@ -102,6 +113,7 @@ export default function UserMyBookingsPage() {
           </Card>)}
         </div>
         {hasMore && <Button variant="outline" disabled={loading} onClick={loadMore}>Tải thêm đơn</Button>}
+        </>}
         {selectedBooking && <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
           <Card className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl"><CardContent className="p-6 space-y-4">
             <div className="flex justify-between gap-3"><h2 className="font-bold text-xl">Đơn #{selectedBooking.id}</h2><Button variant="ghost" size="sm" aria-label="Đóng chi tiết" onClick={() => setSelectedBooking(null)}><X className="size-4" /></Button></div>

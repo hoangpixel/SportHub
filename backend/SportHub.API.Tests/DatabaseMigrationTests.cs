@@ -59,9 +59,15 @@ public sealed class DatabaseMigrationTests
             "20261201124648_AddBankHubSandbox",
             "20261202055020_AddSePayWebhooks",
             "20261202072246_AddSePayOwnerReceivers",
-            "20261202124137_CompleteBankHubOwnerOnboarding", "20261202151304_AddPaymentRevenueAttribution"
+            "20261202124137_CompleteBankHubOwnerOnboarding",
+            "20261202151304_AddPaymentRevenueAttribution",
+            "20261202155841_AddOpenPlayGuestParticipants",
+            "20261204084643_RepairOpenPlayBookingColumns",
+            "20261205013815_AddRecurringBookingAndGroupPayment",
+            "20261205014756_AddRecurringVoucherPolicies",
+            "20261205023633_AddVoucherReservations"
         }, context.Database.GetMigrations().Where(name => !name.EndsWith("_AddRankSeasonsAndSeasonResults") && !name.EndsWith("_AddSeasonEnrollmentsAndResultSequence") && !name.EndsWith("_AddSeasonEnrollmentActivationProof") && !name.EndsWith("_AddRankSeasonVoidLifecycle") && !name.EndsWith("_AddRankSeasonLifecycleAudits") && !name.EndsWith("_AddRankSeasonFinalizationAudit") && !name.EndsWith("_ManageSupplementalRankedSchema")));
-        Assert.Equal("20261202151304_AddPaymentRevenueAttribution", context.Database.GetMigrations().Last());
+        Assert.Equal("20261205023633_AddVoucherReservations", context.Database.GetMigrations().Last());
     }
 
     [Fact]

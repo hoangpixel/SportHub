@@ -26,8 +26,14 @@ public sealed class PendingBookingService(AppDbContext context, PendingBookingPo
     {
         await using var scope = await BookingMutationLock.BeginAsync(context, bookingId);
         var booking = await OwnedAsync(userId, bookingId);
+        if (booking.BookingGroupId.HasValue) throw new BookingRequestException(409, "Hay huy ca nhom dat san co dinh.");
         if (await HasSuccess(bookingId)) throw new BookingRequestException(409, "Don da thanh toan; can luong huy/hoan tien rieng.");
-        if (booking.Status == BookingStatus.Cancelled) return Receipt(booking);
+        if (booking.Status == BookingStatus.Cancelled)
+        {
+            await ReleaseVoucherReservationAsync(context, booking.Id);
+            await context.SaveChangesAsync(); await scope.CommitAsync();
+            return Receipt(booking);
+        }
         if (booking.Status != BookingStatus.Pending) throw new BookingRequestException(409, "Chi huy don PENDING chua thanh toan.");
         await CloseAsync(booking, policy.IsExpired(booking) ? "HOLD_EXPIRED" : "CUSTOMER_CANCELLED");
         await context.SaveChangesAsync(); await scope.CommitAsync(); return Receipt(booking);
@@ -35,7 +41,7 @@ public sealed class PendingBookingService(AppDbContext context, PendingBookingPo
     public async Task<int> SweepAsync(CancellationToken cancellationToken = default)
     {
         var now = policy.UtcNow;
-        var ids = await context.Bookings.AsNoTracking().Where(booking => booking.Status == BookingStatus.Pending
+        var ids = await context.Bookings.AsNoTracking().Where(booking => booking.BookingGroupId == null && booking.Status == BookingStatus.Pending
             && booking.HoldExpiresAtUtc <= now && !booking.Payments.Any(payment => payment.Status == PaymentStatus.Success))
             .OrderBy(booking => booking.HoldExpiresAtUtc).Select(booking => booking.Id).Take(100).ToListAsync(cancellationToken);
         var completed = 0;
@@ -53,17 +59,24 @@ public sealed class PendingBookingService(AppDbContext context, PendingBookingPo
     {
         booking.Status = BookingStatus.Cancelled; booking.CancellationReason = reason; booking.CancelledAtUtc = policy.UtcNow;
         await InvalidateAttemptsAsync(context, booking.Id, reason);
+        await ReleaseVoucherReservationAsync(context, booking.Id);
     }
     public static async Task InvalidateAttemptsAsync(AppDbContext context, int bookingId, string reason)
     {
         var attempts = await context.Payments.Where(payment => payment.BookingId == bookingId && payment.Status == PaymentStatus.Pending).ToListAsync();
         foreach (var attempt in attempts) { attempt.Status = PaymentStatus.Failed; attempt.InvalidationReason = reason; }
     }
+    public static async Task ReleaseVoucherReservationAsync(AppDbContext context, int bookingId)
+    {
+        var reservations = context.VoucherReservations.Where(reservation => reservation.BookingId == bookingId);
+        if (context.Database.IsRelational()) await reservations.ExecuteDeleteAsync();
+        else context.VoucherReservations.RemoveRange(await reservations.ToListAsync());
+    }
     public async Task<PendingVoucherQuote> QuoteAsync(int userId, int bookingId, string? code)
     {
         await using var scope = await BookingMutationLock.BeginAsync(context, bookingId);
         var booking = await OwnedAsync(userId, bookingId); await RequireEditableAsync(booking);
-        var quote = await PriceAsync(booking, code);
+        var quote = await PriceAsync(userId, booking, code);
         return new(booking.Id, booking.PriceRevision, quote.Subtotal, quote.Discount, quote.TotalAmount, quote.VoucherCode, booking.HoldExpiresAtUtc);
     }
     public async Task<PendingBookingReceipt> ChangeVoucherAsync(int userId, int bookingId, string? code, int revision, decimal expectedTotal)
@@ -76,13 +89,15 @@ public sealed class PendingBookingService(AppDbContext context, PendingBookingPo
             if (revision == booking.PriceRevision - 1 && normalized == booking.VoucherCode && expectedTotal == booking.TotalAmount) return Receipt(booking);
             throw new BookingRequestException(409, "Phien ban gia da thay doi. Hay bao gia va xac nhan lai.");
         }
-        var quote = await PriceAsync(booking, normalized);
+        var quote = await PriceAsync(userId, booking, normalized);
         if (quote.TotalAmount != expectedTotal) throw new BookingRequestException(409, "Tong moi da thay doi, can xac nhan lai.", quote.TotalAmount);
         policy.RequireLive(booking);
         if (quote.VoucherId == booking.VoucherId && quote.VoucherCode == booking.VoucherCode && quote.TotalAmount == booking.TotalAmount && quote.Discount == booking.Discount) return Receipt(booking);
         await InvalidateAttemptsAsync(context, booking.Id, "PRICE_CHANGED");
+        await ReleaseVoucherReservationAsync(context, booking.Id);
         booking.Subtotal = quote.Subtotal; booking.Discount = quote.Discount; booking.TotalAmount = quote.TotalAmount;
         booking.VoucherId = quote.VoucherId; booking.VoucherCode = quote.VoucherCode; booking.PriceRevision++;
+        await BookingVoucherPricing.ReserveAsync(context, booking, policy.UtcNow);
         await context.SaveChangesAsync(); await scope.CommitAsync(); return Receipt(booking);
     }
     private async Task RequireEditableAsync(Booking booking)
@@ -90,7 +105,7 @@ public sealed class PendingBookingService(AppDbContext context, PendingBookingPo
         if (await HasSuccess(booking.Id)) throw new BookingRequestException(409, "Don da thanh toan, khong the sua voucher.");
         policy.RequireLive(booking);
     }
-    private async Task<BookingQuote> PriceAsync(Booking booking, string? code)
+    private async Task<BookingQuote> PriceAsync(int userId, Booking booking, string? code)
     {
         var prices = await context.BookingDetails.Where(detail => detail.BookingId == booking.Id).Select(detail => detail.Price).ToListAsync();
         if (prices.Count == 0 || prices.Any(price => price < 0)) throw new BookingRequestException(409, "Chi tiet gia goc khong hop le.");
@@ -100,7 +115,7 @@ public sealed class PendingBookingService(AppDbContext context, PendingBookingPo
             var ids = await context.Vouchers.Where(voucher => voucher.Code.ToUpper() == normalized).Select(voucher => voucher.Id).Order().ToListAsync();
             foreach (var id in ids) await context.Vouchers.FromSqlInterpolated($"SELECT * FROM Vouchers WHERE Id = {id} FOR UPDATE").AsNoTracking().ToListAsync();
         }
-        return await BookingVoucherPricing.QuoteAsync(context, prices.Sum(), normalized);
+        return await BookingVoucherPricing.QuoteAsync(context, prices.Sum(), normalized, userId, booking.Id);
     }
     private PendingBookingReceipt Receipt(Booking booking) => new(booking.Id, policy.Status(booking), booking.HoldExpiresAtUtc.HasValue ? DateTime.SpecifyKind(booking.HoldExpiresAtUtc.Value, DateTimeKind.Utc) : null,
         booking.DeadlineSource, booking.PriceRevision, booking.Subtotal, booking.Discount, booking.TotalAmount, booking.VoucherCode, booking.CancellationReason, policy.UtcNow);

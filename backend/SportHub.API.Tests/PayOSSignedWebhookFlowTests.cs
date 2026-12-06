@@ -25,6 +25,7 @@ public sealed class PayOSSignedWebhookFlowTests
         public Task<PayOSLink> CreateAsync(long orderCode,long amount,DateTime expiry,int bookingId) =>
             Task.FromResult(new PayOSLink("fixture-"+orderCode,orderCode,amount,"https://pay.payos.vn/web/fixture","fixture-qr",expiry));
         public Task<WebhookData> VerifyAsync(Webhook webhook)=>client.Webhooks.VerifyAsync(webhook);
+        public Task<System.Text.Json.JsonElement> LookupAsync(long orderCode) => throw new NotSupportedException();
         public Webhook Signed(PaymentAttemptReceipt p,long? amount=null)=>new(){Code="00",Success=true,
             Data=new(){OrderCode=p.OrderCode!.Value,PaymentLinkId=p.PaymentLinkId!,Amount=amount??(long)p.Amount,Code="00",Currency="VND",Reference="fixture-ref-"+p.Id,TransactionDateTime="2026-12-02 12:00:00"}};
         public void Sign(Webhook webhook)=>webhook.Signature=client.Crypto.CreateSignatureFromObject(webhook.Data,Key)!;

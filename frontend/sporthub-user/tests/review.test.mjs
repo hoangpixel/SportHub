@@ -32,7 +32,7 @@ before(async () => {
     resolveId(id) { if (id.startsWith('review-test-')) return '\0' + id; },
     load(id) {
       if (id === '\0review-test-hooks') return 'export const useState=initial=>globalThis.__reviewTest.useState(initial); export const useRef=initial=>globalThis.__reviewTest.useRef(initial); export const useEffect=(callback,deps)=>globalThis.__reviewTest.useEffect(callback,deps);';
-      if (id === '\0review-test-router') return 'export const useLocation=()=>globalThis.__reviewTest.location; export const Link=()=>null;';
+      if (id === '\0review-test-router') return 'export const useLocation=()=>globalThis.__reviewTest.location; export const useSearchParams=()=>[new URLSearchParams(globalThis.__reviewTest.location.search),()=>{}]; export const Link=()=>null;';
     },
   }] });
   ({ default: Review } = await server.ssrLoadModule('/src/user/pages/reviews.jsx'));

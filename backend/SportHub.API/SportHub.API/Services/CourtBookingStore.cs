@@ -103,6 +103,11 @@ public class CourtBookingStore(AppDbContext context, PendingBookingPolicy? pendi
         if (booking.HoldExpiresAtUtc <= policy.UtcNow) throw new BookingRequestException(409, "Da toi gio slot dau, khong the tao hold moi.");
         context.Bookings.Add(booking);
         await context.SaveChangesAsync();
+        if (quote.VoucherId.HasValue)
+        {
+            await BookingVoucherPricing.ReserveAsync(context, booking, policy.UtcNow);
+            await context.SaveChangesAsync();
+        }
         return Receipt(booking);
     }
 
@@ -129,7 +134,11 @@ public class CourtBookingStore(AppDbContext context, PendingBookingPolicy? pendi
         if (next == BookingStatus.Confirmed)
             throw new BookingRequestException(409, "Booking PRIVATE chi duoc CONFIRMED khi thanh toan SUCCESS. Hay thanh toan tren don dang cho.");
         if (await context.Payments.AnyAsync(payment => payment.BookingId == id && payment.Status == PaymentStatus.Success)) return false;
-        if (next == BookingStatus.Rejected) await PendingBookingService.InvalidateAttemptsAsync(context, id, "BOOKING_REJECTED");
+        if (next == BookingStatus.Rejected)
+        {
+            await PendingBookingService.InvalidateAttemptsAsync(context, id, "BOOKING_REJECTED");
+            await PendingBookingService.ReleaseVoucherReservationAsync(context, id);
+        }
         booking.Status = next;
         await context.SaveChangesAsync();
         return true;

@@ -27,6 +27,7 @@ public sealed class PayOSPaymentTests
         public long? LastOrder;
         public long? LastAmount;
         public bool BadSignature;
+        public System.Text.Json.JsonElement? LookupResult;
         public Task<PayOSLink> CreateAsync(long order, long amount, DateTime deadline, int id)
         {
             Calls++; LastOrder = order; LastAmount = amount;
@@ -35,6 +36,8 @@ public sealed class PayOSPaymentTests
         }
         public Task<WebhookData> VerifyAsync(Webhook webhook) => BadSignature
             ? throw new InvalidOperationException("bad signature") : Task.FromResult(webhook.Data);
+        public Task<System.Text.Json.JsonElement> LookupAsync(long orderCode) =>
+            Task.FromResult(LookupResult ?? throw new NotSupportedException());
     }
     private sealed class Fixture : IAsyncDisposable
     {
@@ -77,6 +80,16 @@ public sealed class PayOSPaymentTests
             Data = new WebhookData { OrderCode = p.OrderCode!.Value, PaymentLinkId = link ?? p.PaymentLinkId!,
                 Amount = amount ?? (long)p.Amount, Code = code, Currency = "VND", Reference = reference, TransactionDateTime = "2026-11-27 12:00:00" }
         };
+        public void SetLookup(PaymentAttemptReceipt receipt, string? link = null, decimal? received = null)
+        {
+            var amount = received ?? receipt.Amount;
+            Gateway.LookupResult = System.Text.Json.JsonSerializer.SerializeToElement(new
+            {
+                orderCode = receipt.OrderCode, id = link ?? receipt.PaymentLinkId, amount = receipt.Amount,
+                status = amount == receipt.Amount ? "PAID" : "UNDERPAID",
+                transactions = new[] { new { amount, reference = "bank-ref" } }
+            });
+        }
         public async Task Send(Webhook e) { await using var db = Db(); await Service(db).HandleWebhookAsync(e); }
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
@@ -163,8 +176,73 @@ public sealed class PayOSPaymentTests
     }
 
     [Theory]
+    [InlineData(false, false, "CONFIRMED")]
+    [InlineData(false, true, "AMOUNT_MISMATCH")]
+    [InlineData(true, false, "LATE_PAYMENT")]
+    public async Task ReconciliationRecordsTransfersWithoutWebhook(bool expired, bool wrongAmount, string outcome)
+    {
+        await using var fixture = new Fixture();
+        await fixture.Seed();
+        var receipt = (await fixture.Start()).Payment!;
+        var received = wrongAmount ? receipt.Amount - 1000 : receipt.Amount;
+        fixture.SetLookup(receipt, received: received);
+        if (expired)
+        {
+            fixture.Clock.Now += TimeSpan.FromMinutes(16);
+            await using var sweepDb = fixture.Db();
+            var sweeper = new PendingBookingService(sweepDb, new(fixture.Clock, new()));
+            Assert.Equal(1, await sweeper.SweepAsync());
+            Assert.Equal(PaymentStatus.Failed, (await sweepDb.Payments.SingleAsync()).Status);
+        }
+
+        var confirmed = outcome == "CONFIRMED";
+        await using (var pollingDb = fixture.Db())
+            Assert.Equal(confirmed ? 1 : 0, await fixture.Service(pollingDb).ReconcilePendingAsync());
+        await using (var pollingDb = fixture.Db())
+            Assert.Equal(0, await fixture.Service(pollingDb).ReconcilePendingAsync());
+
+        await using var check = fixture.Db();
+        var payment = await check.Payments.SingleAsync();
+        var booking = await check.Bookings.SingleAsync();
+        Assert.Equal(received, payment.ReceivedAmount);
+        Assert.Equal(confirmed ? PaymentStatus.Success : expired ? PaymentStatus.Failed : PaymentStatus.Pending, payment.Status);
+        Assert.Equal(confirmed ? BookingStatus.Confirmed : expired ? BookingStatus.Cancelled : BookingStatus.Pending, booking.Status);
+        Assert.Equal(confirmed ? null : outcome, payment.ReconciliationReason);
+        Assert.Equal(outcome, (await check.PayOSWebhookEvents.SingleAsync()).Outcome);
+    }
+
+    [Fact]
+    public async Task SharedChannelLinkMismatchCannotConfirmOrBlockLocalPayment()
+    {
+        await using var fixture = new Fixture();
+        await fixture.Seed();
+        var receipt = (await fixture.Start()).Payment!;
+
+        await fixture.Send(Fixture.Event(receipt, link: "another-database-link"));
+        fixture.SetLookup(receipt, link: "another-database-link");
+        await using (var check = fixture.Db())
+        {
+            Assert.Equal(0, await fixture.Service(check).ReconcilePendingAsync());
+            var foreign = await check.PayOSWebhookEvents.SingleAsync();
+            Assert.Equal("LINK_MISMATCH", foreign.Outcome);
+            Assert.Null(foreign.PaymentId);
+            var payment = await check.Payments.SingleAsync();
+            Assert.Equal(PaymentStatus.Pending, payment.Status);
+            Assert.Equal(0, payment.ReceivedAmount);
+            Assert.Null(payment.ReconciliationReason);
+        }
+
+        fixture.SetLookup(receipt);
+        await using (var check = fixture.Db())
+            Assert.Equal(1, await fixture.Service(check).ReconcilePendingAsync());
+        await using var final = fixture.Db();
+        Assert.Equal(BookingStatus.Confirmed, (await final.Bookings.SingleAsync()).Status);
+        Assert.Equal(receipt.Amount, (await final.Payments.SingleAsync()).ReceivedAmount);
+        Assert.Equal("CONFIRMED", (await final.PayOSWebhookEvents.SingleAsync(item => item.PaymentId == receipt.Id)).Outcome);
+    }
+
+    [Theory]
     [InlineData("amount", "AMOUNT_MISMATCH")]
-    [InlineData("link", "LINK_MISMATCH")]
     [InlineData("result", "PROVIDER_NOT_SUCCESS")]
     [InlineData("expired", "LATE_PAYMENT")]
     [InlineData("revision", "ATTEMPT_INVALIDATED")]
@@ -181,7 +259,7 @@ public sealed class PayOSPaymentTests
             if (scenario == "cancelled") b.Status = BookingStatus.Cancelled;
             await db.SaveChangesAsync();
         }
-        await f.Send(Fixture.Event(p, scenario == "amount" ? 1950 : null, scenario == "link" ? "wrong-link" : null, scenario == "result" ? "01" : "00"));
+        await f.Send(Fixture.Event(p, scenario == "amount" ? 1950 : null, code: scenario == "result" ? "01" : "00"));
         await using var check = f.Db(); Assert.NotEqual(PaymentStatus.Success, (await check.Payments.SingleAsync()).Status);
         Assert.Equal(outcome, (await check.PayOSWebhookEvents.SingleAsync()).Outcome);
         Assert.Equal(outcome, (await check.Payments.SingleAsync()).ReconciliationReason);

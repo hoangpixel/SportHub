@@ -90,7 +90,7 @@ public sealed class PrivateBookingReviewService(AppDbContext context, BookingLif
         finally { if (memory) MemoryGate.Release(); }
     }
 
-    public async Task<PrivateReviewReceipt> UpdateAsync(int userId, int bookingId, int rating, string? comment)
+    public async Task<PrivateReviewReceipt> UpdateAsync(int userId, int bookingId, int rating, string? comment, DateTime? expectedUpdatedAtUtc = null)
     {
         if (rating is < 1 or > 5 || comment?.Length > Review.MaxCommentLength)
             throw new BookingRequestException(400, "Danh gia can 1-5 sao, nhan xet toi da 2000 ky tu.");
@@ -106,6 +106,8 @@ public sealed class PrivateBookingReviewService(AppDbContext context, BookingLif
             if (review == null) throw new BookingRequestException(404, "Don chua co danh gia de chinh sua.");
             if (!memory) await context.Entry(review).ReloadAsync();
             if (review.UserId != userId) throw new BookingRequestException(403, "Ban khong so huu danh gia nay.");
+            if (expectedUpdatedAtUtc.HasValue && (!review.UpdatedAtUtc.HasValue || DateTime.SpecifyKind(expectedUpdatedAtUtc.Value, DateTimeKind.Utc) != DateTime.SpecifyKind(review.UpdatedAtUtc.Value, DateTimeKind.Utc)))
+                throw new BookingRequestException(409, "Review da thay doi. Hay tai lai truoc khi sua.");
             var normalized = string.IsNullOrWhiteSpace(comment) ? null : comment.Trim();
             if (review.Rating != rating || review.Comment != normalized)
             {
