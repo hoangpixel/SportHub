@@ -3,6 +3,7 @@ using System.Diagnostics.Metrics;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using SportHub.API.Data;
+using SportHub.API.DTOs.Rank;
 using SportHub.API.Enums;
 using SportHub.API.Exceptions;
 
@@ -17,7 +18,10 @@ public sealed class SeasonLifecycleSchedulerOptions
     public int[]? SeasonIds {get;set;}
     public bool IsValid()=>PollIntervalSeconds is >=10 and <=3600 && BatchSize is >=1 and <=100;
 }
-public sealed record SeasonTickItem(int SeasonId,int SportId,string Action,string Outcome,bool Changed,int? AuditId=null,int? Version=null);
+public sealed record SeasonTickItem(int SeasonId,int SportId,string Action,string Outcome,bool Changed,int? AuditId=null,int? Version=null)
+{
+    public IReadOnlyList<string> Blockers { get; init; } = [];
+}
 public sealed record SeasonTickReport(string InstanceId,DateTime StartedAtUtc,DateTime CompletedAtUtc,bool Enabled,bool Cancelled,IReadOnlyList<SeasonTickItem> Items);
 public sealed class SeasonLifecycleMonitor:IDisposable
 {
@@ -36,7 +40,7 @@ public sealed class SeasonLifecycleMonitor:IDisposable
 // Each instance uses independent DbContexts. The cursor provides fairness; only DB locks decide transitions.
 public interface ISeasonLifecycleTickRunner
 {Task<SeasonTickReport> RunOnceAsync(CancellationToken token=default);}
-public sealed class SeasonLifecycleTickService(IServiceScopeFactory scopes,IOptions<SeasonLifecycleSchedulerOptions> options,TimeProvider clock,SeasonLifecycleMonitor monitor,ILogger<SeasonLifecycleTickService> logger):ISeasonLifecycleTickRunner
+public sealed class SeasonLifecycleTickService(IServiceScopeFactory scopes,IOptions<SeasonLifecycleSchedulerOptions> options,TimeProvider clock,SeasonLifecycleMonitor monitor,ILogger<SeasonLifecycleTickService> logger,RankSeasonRuntimePolicy? runtime=null):ISeasonLifecycleTickRunner
 {
     private int cursor;
     Task<SeasonTickReport> ISeasonLifecycleTickRunner.RunOnceAsync(CancellationToken token)=>RunOnceAsync(token);
@@ -50,8 +54,10 @@ public sealed class SeasonLifecycleTickService(IServiceScopeFactory scopes,IOpti
             {
                 var now=SeasonEnrollmentService.UtcNow(clock);
                 using var readScope=scopes.CreateScope();var db=readScope.ServiceProvider.GetRequiredService<AppDbContext>();
-                var due=db.RankSeasons.AsNoTracking().Where(s=>s.Status==RankSeasonStatus.UPCOMING && s.StartAt<=now || s.Status==RankSeasonStatus.ACTIVE && s.EndAt<=now);
-                if(settings.SeasonIds is not null)due=due.Where(s=>settings.SeasonIds.Contains(s.Id));
+                var automaticFinalization = runtime?.GlobalAutomation == true;
+                var due=db.RankSeasons.AsNoTracking().Where(s=>s.Status==RankSeasonStatus.UPCOMING && s.StartAt<=now
+                    || s.EndAt<=now && (s.Status==RankSeasonStatus.ACTIVE || automaticFinalization && s.Status==RankSeasonStatus.CLOSING));
+                if(!automaticFinalization && settings.SeasonIds is not null)due=due.Where(s=>settings.SeasonIds.Contains(s.Id));
                 if(sportIds is not null)due=due.Where(s=>sportIds.Contains(s.SportId));
                 var position=Volatile.Read(ref cursor);
                 var candidates=await due.Where(s=>s.Id>position).OrderBy(s=>s.Id).Select(s=>new{s.Id,s.SportId,s.Status,s.EndAt,s.Version}).Take(settings.BatchSize).ToListAsync(token);
@@ -59,21 +65,33 @@ public sealed class SeasonLifecycleTickService(IServiceScopeFactory scopes,IOpti
                 foreach(var candidate in candidates)
                 {
                     token.ThrowIfCancellationRequested();Volatile.Write(ref cursor,candidate.Id);
-                    var action=candidate.Status==RankSeasonStatus.UPCOMING?"ACTIVATE":"CLOSE";
+                    var action=candidate.Status switch { RankSeasonStatus.UPCOMING=>"ACTIVATE",RankSeasonStatus.ACTIVE=>"CLOSE",_=>"FINALIZE" };
                     if(candidate.Status==RankSeasonStatus.UPCOMING && now>=candidate.EndAt)
-                    {items.Add(new(candidate.Id,candidate.SportId,action,"OVERDUE_REQUIRES_REVIEW",false));logger.LogWarning("SeasonId={SeasonId} requires overdue review; scheduler leaves UPCOMING unchanged",candidate.Id);continue;}
+                    {items.Add(new(candidate.Id,candidate.SportId,action,"OVERDUE_REQUIRES_REVIEW",false));continue;}
                     try
                     {
-                        using var commandScope=scopes.CreateScope();var commands=commandScope.ServiceProvider.GetRequiredService<SeasonLifecycleService>();
+                        using var commandScope=scopes.CreateScope();
+                        if(action=="FINALIZE")
+                        {
+                            var finalizer=commandScope.ServiceProvider.GetRequiredService<RankSeasonFinalizeService>();
+                            var finalized=await finalizer.FinalizeScheduledAsync(candidate.Id,token);
+                            var changed=finalized.Outcome==SeasonFinalizeOutcome.Finalized;
+                            var outcome=finalized.Outcome is SeasonFinalizeOutcome.Finalized or SeasonFinalizeOutcome.AlreadyFinalized
+                                ? finalized.Outcome.ToString() : $"BLOCKED_{finalized.Outcome}";
+                            items.Add(new(candidate.Id,candidate.SportId,action,outcome,changed,finalized.AuditId) { Blockers=finalized.Blockers });
+                            if(changed)logger.LogInformation("Scheduler finalized SeasonId={SeasonId} with AuditId={AuditId}",candidate.Id,finalized.AuditId);
+                            continue;
+                        }
+                        var commands=commandScope.ServiceProvider.GetRequiredService<SeasonLifecycleService>();
                         var result=await commands.AdvanceAsync(candidate.Id,action=="ACTIVATE"?RankSeasonStatus.ACTIVE:RankSeasonStatus.CLOSING,SeasonLifecycleActor.Scheduler,candidate.Version,token);
                         items.Add(new(candidate.Id,candidate.SportId,action,result.Code,result.Changed,result.AuditId,result.Version));
                     }
                     catch(OperationCanceledException)when(token.IsCancellationRequested){throw;}
                     catch(ConflictException e)
-                    {var code=e.Message=="OVERDUE_REQUIRES_REVIEW"?e.Message:"BLOCKED_PRECONDITION";items.Add(new(candidate.Id,candidate.SportId,action,code,false));logger.LogWarning("SeasonId={SeasonId} lifecycle action={Action} blocked: {Blocker}",candidate.Id,action,e.Message);}
+                    {var code=e.Message=="OVERDUE_REQUIRES_REVIEW"?e.Message:"BLOCKED_PRECONDITION";items.Add(new(candidate.Id,candidate.SportId,action,code,false) { Blockers=[e.Message] });}
                     catch(KeyNotFoundException){items.Add(new(candidate.Id,candidate.SportId,action,"BLOCKED_NOT_FOUND",false));}
                     catch(Exception e)
-                    {items.Add(new(candidate.Id,candidate.SportId,action,"BLOCKED_ERROR",false));logger.LogError("SeasonId={SeasonId} lifecycle action={Action} failed with {ErrorType}; next tick may retry after review",candidate.Id,action,e.GetType().Name);}
+                    {items.Add(new(candidate.Id,candidate.SportId,action,"BLOCKED_ERROR",false));logger.LogDebug("SeasonId={SeasonId} lifecycle action={Action} failed with {ErrorType}",candidate.Id,action,e.GetType().Name);}
                 }
             }
         }

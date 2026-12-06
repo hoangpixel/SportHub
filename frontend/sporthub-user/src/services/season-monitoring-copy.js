@@ -29,7 +29,7 @@ export const readinessCopy = {
   BLOCKED_PENDING_MATCH: ['Có trận chưa hoàn tất', 'Cần xử lý các trận đấu còn tồn đọng.'],
   BLOCKED_EMPTY_SEASON_POLICY: ['Cần xem xét mùa rỗng', 'Quản trị viên cần đánh giá hoạt động và quyết định cách xử lý mùa rỗng.'],
   NOT_YET_READY: ['Chưa đủ điều kiện dữ liệu', 'Còn điều kiện dữ liệu chưa được đáp ứng. Xem các ghi nhận kiểm tra để xử lý.'],
-  EVIDENCE_CONSISTENT: ['Dữ liệu xác minh nhất quán', 'Các dữ liệu được kiểm tra đã khớp; thao tác chốt mùa vẫn đang khóa.'],
+  EVIDENCE_CONSISTENT: ['Dữ liệu xác minh nhất quán', 'Các dữ liệu được kiểm tra đã khớp. Xem chi tiết mùa để kiểm tra điều kiện chốt hiện tại.'],
   BLOCKED_OR_UNPROVEN: ['Cần xử lý hoặc xác minh thêm', 'Chưa đủ cơ sở để xác nhận dữ liệu mùa giải.']
 };
 
@@ -48,6 +48,7 @@ export const lifecycleCopy = {
   OVERDUE_REQUIRES_REVIEW: 'Quá hạn, cần xem xét',
   DUE_FOR_LOCKED_CLOSING_RECHECK: 'Đến hạn chuyển sang đối soát',
   ACTIVE: 'Đang diễn ra',
+  CLOSING: 'Đang đối soát',
   CLOSING_REQUIRES_ADMIN_REVIEW: 'Đang đối soát, cần quản trị viên kiểm tra',
   TERMINAL: 'Mùa đã kết thúc hoặc đã hủy'
 };
@@ -61,12 +62,16 @@ export const installationCopy = {
 export const outcomeCopy = {
   Transitioned: ['Đã chuyển trạng thái', 'Đã thực hiện bước chuyển theo lịch.'],
   AlreadyActive: ['Mùa đã bắt đầu trước đó', 'Không cần kích hoạt lại mùa.'],
+  Finalized: ['Đã chốt mùa', 'Đã lưu thành tích cuối mùa và áp dụng reset Elo.'],
+  AlreadyFinalized: ['Mùa đã được chốt', 'Đã có bản ghi chốt mùa.'],
+  BLOCKED_MatchCompletionBlocked: ['Chưa đủ điều kiện chốt mùa', 'Hệ thống sẽ kiểm tra lại trong lượt sau.'],
+  BLOCKED_IntegrityConflict: ['Dữ liệu chốt mùa không nhất quán', 'Hãy kiểm tra thành tích và dữ liệu xếp hạng của mùa.'],
   AlreadyClosing: ['Mùa đang đối soát', 'Không cần chuyển sang đối soát lần nữa.'],
   OVERDUE_REQUIRES_REVIEW: ['Mùa đã quá hạn, cần quản trị viên kiểm tra', 'Mùa được giữ nguyên để quản trị viên xem xét.'],
 
   BLOCKED_PRECONDITION: [
     'Chưa đủ điều kiện để thực hiện',
-    'Xem trang kiểm tra điều kiện mùa giải; lượt kiểm tra không cung cấp lý do chi tiết.'
+    'Xem lý do bên dưới hoặc mở trang kiểm tra điều kiện mùa giải.'
   ],
 
   BLOCKED_NOT_FOUND: ['Không tìm thấy mùa giải', 'Kiểm tra lại danh sách mùa giải hiện tại.'],
@@ -75,7 +80,8 @@ export const outcomeCopy = {
 
 export const actionCopy = {
   ACTIVATE: 'Bắt đầu mùa giải',
-  CLOSE: 'Chuyển sang đối soát'
+  CLOSE: 'Chuyển sang đối soát',
+  FINALIZE: 'Chốt mùa và reset Elo'
 };
 
 export const unknownCopy = [

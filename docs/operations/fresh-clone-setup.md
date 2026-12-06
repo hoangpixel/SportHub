@@ -108,7 +108,7 @@ Phân tách hai identity:
 
 Sau deployment review DEFINER, SQL_MODE, trigger body/side effects và FK inbound/outbound, kể cả cross-schema metadata. Định nghĩa không ghi DEFINER sử dụng identity tạo trigger; không mặc nhiên approve DBA definer vì body match source. Giữ private metadata local.
 
-**Một chiến lược cho database mới:** EF migrations 1–19, gồm `PersistCourtPricePeakHours` và migration cuối `20261119120000_ManageSupplementalRankedSchema` embed đúng V003 → V004 → V005, pin hash. Supplemental migration từng là thứ 18 trước integration; dùng exact ID thay vì suy từ số thứ tự. Không chạy SQL bổ sung riêng, không dùng legacy manual ExportSchema (chỉ xuất 17). Không xóa 4 historical migrations bị csproj loại khỏi compile, không tự add migration mới khi clone.
+**Database mới:** Chạy chuỗi EF migrations hiện tại từ đầu đến cuối. Migration supplemental embed V003 → V004 → V005, không chạy các SQL này riêng. Xem [vận hành mùa giải](rank-season-automation.md) cho migration audit và cấu hình scheduler.
 
 Owner có thể cho DBA dùng EF CLI trong process riêng với deployment connection nhập kín; không lưu deployment credential thành runtime User Secret:
 
@@ -120,7 +120,7 @@ $env:DOTNET_ENVIRONMENT = 'Development'
 $env:ASPNETCORE_ENVIRONMENT = 'Development'
 $env:ConnectionStrings__DefaultConnection = Read-SportHubPrivateText 'Deployment connection đã được DBA duyệt'
 try {
-    dotnet ef database update 20261119120000_ManageSupplementalRankedSchema --configuration Release --no-build --context AppDbContext --project $api --startup-project $api
+    dotnet ef database update --configuration Release --no-build --context AppDbContext --project $api --startup-project $api
     if ($LASTEXITCODE -ne 0) { throw 'STOP: migration failed; review durable DDL state, do not retry blindly' }
 } finally { Remove-Item Env:ConnectionStrings__DefaultConnection -ErrorAction SilentlyContinue }
 ```

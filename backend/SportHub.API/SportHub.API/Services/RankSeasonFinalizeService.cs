@@ -26,7 +26,10 @@ public sealed class RankSeasonFinalizeService(
             throw new ArgumentException("Explicit version, fingerprint and acknowledgement required.");
         return RunAsync(seasonId,command,cancellationToken,complete:true);
     }
-    private async Task<SeasonFinalizeResult> RunAsync(int seasonId,SeasonFinalizationCommand? command,CancellationToken cancellationToken,bool complete=false)
+    internal Task<SeasonFinalizeResult> FinalizeScheduledAsync(int seasonId, CancellationToken token) =>
+        RunAsync(seasonId, null, token, scheduled:true);
+
+    private async Task<SeasonFinalizeResult> RunAsync(int seasonId,SeasonFinalizationCommand? command,CancellationToken cancellationToken,bool complete=false,bool scheduled=false)
     {
         if (!context.Database.IsRelational())
             throw new InvalidOperationException("Finalization requires a relational database transaction.");
@@ -34,7 +37,8 @@ public sealed class RankSeasonFinalizeService(
             throw new InvalidOperationException("Finalization requires its own clean unit of work.");
         // Never reuse stale tracked ranks/season values from earlier operations in this scope.
         context.ChangeTracker.Clear();
-        if (command is null && completionGate is ControlledSeasonCompletionGate)
+        if (scheduled && completionGate is not ControlledSeasonCompletionGate { AllowsScheduler: true } ||
+            !scheduled && command is null && completionGate is ControlledSeasonCompletionGate)
             return new(seasonId, null, SeasonFinalizeOutcome.ProductionUnavailable);
         if(command is not null && !await SeasonFinalizationAuthorization.HasAsync(context,command.ActorUserId,Permissions.FinalizeRankSeasons,cancellationToken))
             return new(seasonId,null,SeasonFinalizeOutcome.Forbidden);
@@ -57,24 +61,29 @@ public sealed class RankSeasonFinalizeService(
             if (season is null) return new(seasonId, sportId, SeasonFinalizeOutcome.NotFound);
             if (season.SportId != sportId)
                 return new(seasonId, sportId, SeasonFinalizeOutcome.IntegrityConflict);
-            // Production stays unavailable; controlled E2E additionally requires an explicitly scoped Season.
-            if(command is not null && (completionGate is UnavailableSeasonMatchCompletionGate || inspector is null || completionGate is ControlledSeasonCompletionGate scopedGate && !scopedGate.Allows(seasonId,season.SportId)))
+            if((command is not null || scheduled) && (completionGate is UnavailableSeasonMatchCompletionGate || inspector is null || completionGate is ControlledSeasonCompletionGate scopedGate && !scopedGate.Allows(seasonId,season.SportId)))
                 return new(seasonId,sportId,SeasonFinalizeOutcome.ProductionUnavailable);
             if(completionGate is ControlledSeasonCompletionGate controlled)await controlled.ValidateEffectiveTargetAsync(cancellationToken);
             if (season.Status == RankSeasonStatus.CLOSED)
             {
-                if(command is not null)
+                if(command is not null || scheduled)
                 {
-                    if(complete && !await SeasonFinalizationAuthorization.LockAsync(context,command.ActorUserId,Permissions.ManageRankSeasons,cancellationToken))return new(seasonId,sportId,SeasonFinalizeOutcome.Forbidden);
-                    if(!await SeasonFinalizationAuthorization.LockAsync(context,command.ActorUserId,Permissions.FinalizeRankSeasons,cancellationToken))return new(seasonId,sportId,SeasonFinalizeOutcome.Forbidden);
+                    if(command is not null)
+                    {
+                        if(complete && !await SeasonFinalizationAuthorization.LockAsync(context,command.ActorUserId,Permissions.ManageRankSeasons,cancellationToken))return new(seasonId,sportId,SeasonFinalizeOutcome.Forbidden);
+                        if(!await SeasonFinalizationAuthorization.LockAsync(context,command.ActorUserId,Permissions.FinalizeRankSeasons,cancellationToken))return new(seasonId,sportId,SeasonFinalizeOutcome.Forbidden);
+                    }
                     var audit=await context.RankSeasonFinalizationAudits.AsNoTracking().SingleOrDefaultAsync(a=>a.SeasonId==seasonId,cancellationToken);
                     var saved=await context.UserSeasonRankResults.AsNoTracking().Where(r=>r.SeasonId==seasonId).OrderBy(r=>r.FinalPosition).ToArrayAsync(cancellationToken);
                     if(audit is null||audit.SportId!=sportId||audit.NewVersion!=season.Version||audit.FinalizedAt!=season.ClosedAt||audit.PolicyId!=RankSeasonFinalizationAudit.Policy||audit.Outcome!="FINALIZED"||
                         audit.SnapshotCount!=saved.Length||SeasonFinalizationInspector.SnapshotHash(saved)!=audit.SnapshotFingerprint)
                         return new(seasonId,sportId,SeasonFinalizeOutcome.AuditConflict);
-                    if(!MatchesOriginalVersion(command.ExpectedVersion,audit.PreviousVersion,complete))return new(seasonId,sportId,SeasonFinalizeOutcome.StaleVersion);
-                    if(!string.Equals(command.ExpectedEvidenceFingerprint,audit.EvidenceFingerprint,StringComparison.OrdinalIgnoreCase))return new(seasonId,sportId,SeasonFinalizeOutcome.StaleEvidence);
-                    return new(seasonId,sportId,SeasonFinalizeOutcome.AlreadyFinalized,audit.SnapshotCount,audit.FinalizedAt,audit.Id,audit.EvidenceFingerprint);
+                    if(command is not null)
+                    {
+                        if(!MatchesOriginalVersion(command.ExpectedVersion,audit.PreviousVersion,complete))return new(seasonId,sportId,SeasonFinalizeOutcome.StaleVersion);
+                        if(!string.Equals(command.ExpectedEvidenceFingerprint,audit.EvidenceFingerprint,StringComparison.OrdinalIgnoreCase))return new(seasonId,sportId,SeasonFinalizeOutcome.StaleEvidence);
+                    }
+                    return new(seasonId,sportId,SeasonFinalizeOutcome.AlreadyFinalized,audit.SnapshotCount,audit.FinalizedAt,audit.Id,audit.EvidenceFingerprint) { AuditSource=audit.Source };
                 }
                 var count = await context.UserSeasonRankResults.CountAsync(r => r.SeasonId == seasonId, cancellationToken);
                 return new(seasonId, sportId, SeasonFinalizeOutcome.AlreadyFinalized, count, season.ClosedAt);
@@ -90,7 +99,7 @@ public sealed class RankSeasonFinalizeService(
                 captured=await inspector!.CaptureAsync(season,1,1,cancellationToken,closeIfActive:true);
                 if(!string.Equals(command.ExpectedEvidenceFingerprint,captured.EvidenceFingerprint,StringComparison.OrdinalIgnoreCase))
                     return new(seasonId,sportId,SeasonFinalizeOutcome.StaleEvidence);
-                if(!captured.CandidateGatePassed)return new(seasonId,sportId,SeasonFinalizeOutcome.MatchCompletionBlocked);
+                if(!captured.CandidateGatePassed)return new(seasonId,sportId,SeasonFinalizeOutcome.MatchCompletionBlocked) { Blockers=captured.Blockers };
                 var activeVersion=season.Version;
                 await SeasonLifecycleService.CloseLockedCoreAsync(context,season,clock,cancellationToken);
                 context.RankSeasonLifecycleAudits.Add(new(season,RankSeasonStatus.ACTIVE,activeVersion,"MANUAL",command.ActorUserId,season.UpdatedAt!.Value));
@@ -100,12 +109,12 @@ public sealed class RankSeasonFinalizeService(
                 return new(seasonId, sportId, SeasonFinalizeOutcome.InvalidState);
             if (await context.UserSeasonRankResults.AnyAsync(r => r.SeasonId == seasonId, cancellationToken))
                 return new(seasonId, sportId, SeasonFinalizeOutcome.IntegrityConflict);
-            if(command is not null && !complete)
+            if(scheduled || command is not null && !complete)
             {
-                if(season.Version!=command.ExpectedVersion)return new(seasonId,sportId,SeasonFinalizeOutcome.StaleVersion);
+                if(command is not null && season.Version!=command.ExpectedVersion)return new(seasonId,sportId,SeasonFinalizeOutcome.StaleVersion);
                 captured=await inspector!.CaptureAsync(season,1,1,cancellationToken);
-                if(!string.Equals(command.ExpectedEvidenceFingerprint,captured.EvidenceFingerprint,StringComparison.OrdinalIgnoreCase))return new(seasonId,sportId,SeasonFinalizeOutcome.StaleEvidence);
-                if(!captured.CandidateGatePassed)return new(seasonId,sportId,SeasonFinalizeOutcome.MatchCompletionBlocked);
+                if(command is not null && !string.Equals(command.ExpectedEvidenceFingerprint,captured.EvidenceFingerprint,StringComparison.OrdinalIgnoreCase))return new(seasonId,sportId,SeasonFinalizeOutcome.StaleEvidence);
+                if(!captured.CandidateGatePassed)return new(seasonId,sportId,SeasonFinalizeOutcome.MatchCompletionBlocked) { Blockers=captured.Blockers };
             }
             if (!await completionGate.IsCompleteAsync(new(season.Id, season.SportId, season.StartAt, season.EndAt, season.Version), cancellationToken))
                 return new(seasonId, sportId, SeasonFinalizeOutcome.MatchCompletionBlocked);
@@ -145,13 +154,13 @@ public sealed class RankSeasonFinalizeService(
             season.TransitionTo(RankSeasonStatus.CLOSED, closedAt);
             await context.SaveChangesAsync(cancellationToken);
             RankSeasonFinalizationAudit? decision=null;
-            if(command is not null)
+            if(command is not null || scheduled)
             {
-                decision=new(seasonId,sportId.Value,command.ActorUserId,previousVersion,captured!.EvidenceFingerprint,SeasonFinalizationInspector.SnapshotHash(plan.Snapshots),plan.Snapshots.Count,closedAt);
+                decision=new(seasonId,sportId.Value,command?.ActorUserId,previousVersion,captured!.EvidenceFingerprint,SeasonFinalizationInspector.SnapshotHash(plan.Snapshots),plan.Snapshots.Count,closedAt);
                 context.RankSeasonFinalizationAudits.Add(decision);
                 await context.SaveChangesAsync(cancellationToken);
             }
-            return new(seasonId, sportId, SeasonFinalizeOutcome.Finalized, plan.Snapshots.Count, closedAt,decision?.Id,decision?.EvidenceFingerprint);
+            return new(seasonId, sportId, SeasonFinalizeOutcome.Finalized, plan.Snapshots.Count, closedAt,decision?.Id,decision?.EvidenceFingerprint) { AuditSource=decision?.Source };
         },()=>context.ChangeTracker.Clear(),cancellationToken);
     }
     public static bool MatchesOriginalVersion(int expectedVersion,int auditedClosingVersion,bool complete) =>

@@ -63,5 +63,14 @@ public sealed class RankSeasonsController(RankSeasonVoidService service,SeasonLi
 
     [HttpGet("scheduler")]
     public async Task<IActionResult> Scheduler(CancellationToken token)
-    {if(Actor is not int actor)return Unauthorized();if(!await service.CanManageAsync(actor,token))return Forbid();return Ok(new{schedulerOptions.Value.Enabled,schedulerOptions.Value.PollIntervalSeconds,schedulerOptions.Value.BatchSize,ScopeSeasonIds=schedulerOptions.Value.SeasonIds,monitor.InstanceId,monitor.LastTick,ControlledFinalizeEnabled=runtime?.ControlledEnabled==true,ProductionFinalizeEnabled=false});}
+    {
+        if(Actor is not int actor)return Unauthorized();
+        if(!await service.CanManageAsync(actor,token))return Forbid();
+        var settings=schedulerOptions.Value;
+        return Ok(new {settings.Enabled,settings.PollIntervalSeconds,settings.BatchSize,ScopeSeasonIds=settings.SeasonIds,
+            monitor.InstanceId,monitor.LastTick,RuntimeMode=runtime?.Mode ?? "Disabled",
+            AutomaticFinalizeEnabled=settings.Enabled && runtime?.GlobalAutomation==true,
+            ControlledFinalizeEnabled=runtime is { ControlledEnabled:true, ProductionFinalizeEnabled:false },
+            ProductionFinalizeEnabled=runtime?.ProductionFinalizeEnabled==true});
+    }
 }

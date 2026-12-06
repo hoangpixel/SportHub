@@ -26,7 +26,22 @@ public static class RankingServiceCollectionExtensions
         services.AddScoped<Repositories.IPersonalMatchHistoryRepository, Repositories.PersonalMatchHistoryRepository>();
         services.AddScoped<PersonalMatchHistoryReader>();
         services.AddScoped<SeasonLifecycleService>();services.AddScoped<RankSeasonAdminReader>();
-        services.AddOptions<SeasonLifecycleSchedulerOptions>().BindConfiguration(SeasonLifecycleSchedulerOptions.Section).Validate(o=>o.IsValid(),"Poll interval must be 10..3600 seconds and batch size 1..100.").ValidateOnStart();
+        services.AddOptions<SeasonLifecycleSchedulerOptions>()
+            .Configure<IConfiguration, RankSeasonRuntimePolicy>((options, configuration, runtime) =>
+            {
+                var section = configuration.GetSection(SeasonLifecycleSchedulerOptions.Section);
+                options.Enabled = section.GetValue<bool>(nameof(options.Enabled));
+                options.PollIntervalSeconds = section.GetValue(nameof(options.PollIntervalSeconds), options.PollIntervalSeconds);
+                options.BatchSize = section.GetValue(nameof(options.BatchSize), options.BatchSize);
+                if (runtime.Mode == RankSeasonRuntimePolicy.ControlledE2EMode)
+                    options.SeasonIds = section.GetSection(nameof(options.SeasonIds)).Get<int[]>();
+            })
+            .PostConfigure<RankSeasonRuntimePolicy>((options, runtime) =>
+            {
+                options.Enabled &= runtime.SchedulerAllowed;
+                if (runtime.GlobalAutomation) options.SeasonIds = null;
+            })
+            .Validate(o=>o.IsValid(),"Poll interval must be 10..3600 seconds and batch size 1..100.").ValidateOnStart();
         services.AddSingleton<SeasonLifecycleMonitor>();services.AddSingleton<SeasonLifecycleTickService>();services.AddHostedService<SeasonLifecycleWorker>();
         services.AddSingleton<ISeasonLifecycleTickRunner>(p=>p.GetRequiredService<SeasonLifecycleTickService>());
         services.AddAuthorization(o => o.AddPolicy(Helpers.Permissions.ManageRankSeasons,

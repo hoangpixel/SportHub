@@ -57,7 +57,7 @@ public sealed class RankSeasonRuntimePolicyTests
     [Theory][InlineData("sporthub")][InlineData("sporthub_rs_e2e")][InlineData("arbitrary_database")]
     public void FormerlyRestrictedTargetsAreAccepted(string value)=>
         Assert.Equal(value,new RankSeasonRuntimePolicy(Config(database:value),new Host("Development")).Database);
-    [Fact] public void ProductionAlwaysRefused()=>Assert.Throws<InvalidOperationException>(()=>new RankSeasonRuntimePolicy(Config(),new Host("Production")));
+    [Fact] public void ControlledModeIsRefusedInProduction()=>Assert.Throws<InvalidOperationException>(()=>new RankSeasonRuntimePolicy(Config(),new Host("Production")));
     [Fact] public void EmptyScopeRefused()=>Assert.ThrowsAny<Exception>(()=>new RankSeasonRuntimePolicy(Config(ids:null),new Host("Development")));
     [Theory][InlineData("remote.example",3306)][InlineData("localhost",3307)]
     public void RemoteServersAndDifferentPortsAreAccepted(string server,int port)
@@ -67,9 +67,9 @@ public sealed class RankSeasonRuntimePolicyTests
         }).Build();
         RankSeasonRuntimePolicy.ValidateStartup(c,new Host("Development"));
     }
-    [Fact] public void EnabledSchedulerRequiresItsOwnExplicitScope()
+    [Fact] public void ControlledSchedulerRequiresItsOwnExplicitScope()
     {
-        IConfiguration C(string? scope,string database="sporthub_rs_e2e_phase143b")=>new ConfigurationBuilder().AddConfiguration(Config(mode:"Disabled",database:database)).AddInMemoryCollection(new Dictionary<string,string?>{
+        IConfiguration C(string? scope,string database="sporthub_rs_e2e_phase143b")=>new ConfigurationBuilder().AddConfiguration(Config(database:database)).AddInMemoryCollection(new Dictionary<string,string?>{
             ["RankSeasons:LifecycleScheduler:Enabled"]="true",["RankSeasons:LifecycleScheduler:SeasonIds:0"]=scope
         }).Build();
         Assert.ThrowsAny<Exception>(()=>RankSeasonRuntimePolicy.ValidateStartup(C(null),new Host("Development")));
@@ -77,6 +77,35 @@ public sealed class RankSeasonRuntimePolicyTests
         RankSeasonRuntimePolicy.ValidateStartup(C("42","sporthub"),new Host("Development"));
         Assert.Throws<InvalidOperationException>(()=>RankSeasonRuntimePolicy.ValidateStartup(C("42"),new Host("Production")));
     }
+    [Theory]
+    [InlineData("LocalDevelopment", "Development", false)]
+    [InlineData("Production", "Production", true)]
+    public void GlobalSchedulerIgnoresLegacyScopes(string mode, string environment, bool production)
+    {
+        var config = new ConfigurationBuilder().AddConfiguration(Config(mode:mode, ids:"legacy"))
+            .AddInMemoryCollection(new Dictionary<string,string?>
+            {
+                ["RankSeasons:LifecycleScheduler:Enabled"]="true",
+                ["RankSeasons:LifecycleScheduler:SeasonIds:0"]="legacy",
+                ["RankSeasons:Finalization:SportId"]="legacy"
+            }).Build();
+        RankSeasonRuntimePolicy.ValidateStartup(config,new Host(environment));
+        var policy = new RankSeasonRuntimePolicy(config,new Host(environment));
+        Assert.True(policy.SchedulerAllowed);
+        Assert.Equal(production,policy.ProductionFinalizeEnabled);
+        Assert.Empty(policy.SeasonIds);
+        Assert.True(policy.Allows(6,7));
+        Assert.False(policy.Allows(0,7));
+    }
+    [Fact] public void DisabledRefusesSchedulerEvenWhenConfigured()
+    {
+        var config = new ConfigurationBuilder().AddConfiguration(Config(mode:"Disabled"))
+            .AddInMemoryCollection(new Dictionary<string,string?> { ["RankSeasons:LifecycleScheduler:Enabled"]="true" }).Build();
+        RankSeasonRuntimePolicy.ValidateStartup(config,new Host("Production"));
+        Assert.False(new RankSeasonRuntimePolicy(config,new Host("Production")).SchedulerAllowed);
+    }
+    [Fact] public void ProductionModeRequiresProductionEnvironment() =>
+        Assert.Throws<InvalidOperationException>(()=>new RankSeasonRuntimePolicy(Config(mode:"Production"),new Host("Development")));
     [Fact] public void DuplicateOrNonpositiveScopeRefused()
     {
         var duplicate=new ConfigurationBuilder().AddConfiguration(Config()).AddInMemoryCollection(new Dictionary<string,string?>{["RankSeasons:Finalization:SeasonIds:1"]="42"}).Build();

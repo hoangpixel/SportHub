@@ -22,4 +22,8 @@ public sealed record SeasonFinalizeResult(
     int SnapshotCount = 0,
     DateTime? ClosedAt = null,
     int? AuditId = null,
-    string? EvidenceFingerprint = null);
+    string? EvidenceFingerprint = null)
+{
+    public string? AuditSource { get; init; }
+    public IReadOnlyList<string> Blockers { get; init; } = [];
+}

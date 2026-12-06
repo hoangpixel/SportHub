@@ -123,7 +123,7 @@ internal static class Phase11HttpChecks
                 if(!controlled)
                 {
                     var result=await Send(HttpMethod.Post,path+"/finalize?EnableFinalize=true",actorToken,body);
-                    suite.Check(result.Code==HttpStatusCode.ServiceUnavailable&&result.Json.Contains("PRODUCTION_FINALIZE_UNAVAILABLE"),"Default DI/config/header bypassed unavailable gate.");
+                    suite.Check(result.Code==HttpStatusCode.ServiceUnavailable&&result.Json.Contains("FINALIZATION_UNAVAILABLE"),"Default DI/config/header bypassed unavailable gate.");
                     await using var c=suite.Context();suite.Check(!await c.RankSeasonFinalizationAudits.AnyAsync(a=>a.SeasonId==f.Group.SeasonId)&&!await c.UserSeasonRankResults.AnyAsync(a=>a.SeasonId==f.Group.SeasonId),"Production attempt mutated audit/snapshots.");
                 }
                 else

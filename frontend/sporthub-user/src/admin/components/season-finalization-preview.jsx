@@ -38,7 +38,7 @@ export function completionActionState(p,{loading=false,error=null,busy=false,int
   if(p.canFinalize===true)return {disabled:false,title:'Đủ điều kiện hoàn tất',reason:null};
   if(p.blockers?.includes('END_NOT_REACHED'))return {disabled:true,title:'Chưa đến thời điểm kết thúc',reason:previewBlockers.END_NOT_REACHED};
   if(!p.hasFinalizePermission)return {disabled:true,title:'Chưa có quyền hoàn tất mùa',reason:'Cần quyền FINALIZE_RANK_SEASONS riêng để xác nhận thao tác.'};
-  if(!p.controlledFinalizeEnabled)return {disabled:true,title:'Chưa được phép hoàn tất trên runtime này',reason:'Cấu hình vận hành chưa cho phép hoàn tất mùa này. Liên hệ quản trị vận hành.'};
+  if(!p.controlledFinalizeEnabled && !p.productionFinalizeEnabled)return {disabled:true,title:'Chưa được phép hoàn tất trên runtime này',reason:'Cấu hình vận hành chưa cho phép hoàn tất mùa này. Liên hệ quản trị vận hành.'};
   return {disabled:true,title:'Chưa đủ điều kiện hoàn tất',reason:p.blockers?.map(code=>previewBlockers[code]||'Cần đối soát dữ liệu từ máy chủ.').join(' ')||'Máy chủ chưa xác nhận đủ điều kiện. Hãy tải lại bản xem trước.'};
 }
 export function CompletionActions({data:p,sportName,loading,error,busy,intent,onConfirm}) {
@@ -143,7 +143,7 @@ export function SeasonFinalizationPreview({ id, sportName, revision=0, onFinaliz
     <AdminReadState loading={read.loading} error={read.error} retry={read.retry}/>
     {read.data ? <PreviewProjection data={read.data} sportName={sportName} onPage={setPage} refresh={refresh} loading={read.loading} error={read.error}/> : (read.loading || read.error) && <PreviewKpiSummary loading={read.loading} error={read.error}/>}
     {message && <p role="status" className="rounded-lg border p-3 text-sm">{message}</p>}
-    {intent && !busy && <div className="space-y-3 rounded-lg border p-3"><p role="alert">Kết quả ghi chưa được xác nhận. Đọc lại trạng thái hoặc gửi lại đúng yêu cầu đã xác nhận; không tạo yêu cầu chốt mới.</p><Button variant="outline" disabled={busy} onClick={()=>{onFinalized?.();refresh();}}>Đọc lại trạng thái</Button>{read.data?.controlledFinalizeEnabled && read.data?.hasFinalizePermission && <Button disabled={busy} onClick={()=>submit(intent)}>Gửi lại yêu cầu đã xác nhận</Button>}</div>}
+    {intent && !busy && <div className="space-y-3 rounded-lg border p-3"><p role="alert">Kết quả ghi chưa được xác nhận. Đọc lại trạng thái hoặc gửi lại đúng yêu cầu đã xác nhận; không tạo yêu cầu chốt mới.</p><Button variant="outline" disabled={busy} onClick={()=>{onFinalized?.();refresh();}}>Đọc lại trạng thái</Button>{(read.data?.controlledFinalizeEnabled || read.data?.productionFinalizeEnabled) && read.data?.hasFinalizePermission && <Button disabled={busy} onClick={()=>submit(intent)}>Gửi lại yêu cầu đã xác nhận</Button>}</div>}
     <CompletionConfirmation id={id} confirm={confirm} typed={typed} busy={busy} onTyped={setTyped} onCancel={()=>setConfirm(null)} onSubmit={submit} onOpenChange={open=>{if(!open&&!busy)setConfirm(null);}}/>
   </CardContent></Card>;
 }
