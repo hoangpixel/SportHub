@@ -134,7 +134,7 @@ public sealed class SupportContactGrantAdminService(AppDbContext db, ISupportAct
             DbUpdateException update when update is not DbUpdateConcurrencyException && update.InnerException is MySqlException error => error,
             _ => null
         };
-        // Actual EF index name from unchanged SupportDomainConfiguration. Other keys, PRIMARY,
+        // Actual EF index name from SupportContactGrantConfiguration. Other keys, PRIMARY,
         // unknown formats, FK/provider errors and wrapped unsafe outcomes are NOT pair conflicts.
         if (provider is not { Number: 1062 }) return false;
         var message = provider.Message.TrimEnd();
