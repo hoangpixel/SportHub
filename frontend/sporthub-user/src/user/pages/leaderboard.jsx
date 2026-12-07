@@ -14,6 +14,17 @@ import { getRankAsset } from '@/services/rank-assets';
 import ProfileSeasonHistory from '@/user/components/profile-season-history';
 
 export function LeaderboardView({ data, currentUserId }) {
+  if (data.dataStatus === 'NO_CURRENT_SEASON') {
+    return (
+      <div className="space-y-2">
+        <DataNotice status={data.dataStatus} />
+        <p className="text-sm text-muted-foreground">
+          Bảng xếp hạng theo mùa sẽ xuất hiện khi mùa giải được kích hoạt.
+          Xếp hạng cá nhân và thống kê tích lũy được hiển thị riêng.
+        </p>
+      </div>
+    );
+  }
   return <div className="space-y-5">{data.season && <SeasonSummary season={data.season}/>}<DataNotice status={data.dataStatus}/>
     <p className="text-xs leading-relaxed text-muted-foreground">{data.dataStatus === 'FINAL' ? 'Thứ hạng cuối mùa lấy từ bản ghi kết quả đã chốt và không thay đổi.' : 'Xếp theo Elo giảm dần; khi bằng điểm, ưu tiên mã người chơi nhỏ hơn. Thống kê trận chỉ tính riêng mùa này, đã đối chiếu dữ liệu đầu mùa tại máy chủ.'}</p>
     <Standings items={data.items} historical={data.dataStatus === 'FINAL'} currentUserId={currentUserId}/>{data.items.length === 0 && <p className="text-sm text-muted-foreground">Chưa có kết quả để hiển thị.</p>}

@@ -65,6 +65,7 @@ export default function SportsPage() {
         name: '',
         description: '',
         defaultMatchDurationMinutes: '',
+        status: 'ACTIVE',
     };
 
     const [sportForm, setSportForm] = useState(emptySportForm);
@@ -169,6 +170,7 @@ export default function SportsPage() {
             description: sport.description || '',
             defaultMatchDurationMinutes:
                 sport.defaultMatchDurationMinutes || '',
+            status: sport.status === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE',
         });
 
         setIconFile(null);
@@ -239,7 +241,7 @@ export default function SportsPage() {
                 iconUrl: editingSport?.iconUrl || null,
 
                 defaultMatchDurationMinutes: duration,
-                status: editingSport?.status || 'ACTIVE',
+                status: sportForm.status,
             };
 
             let savedSport;
@@ -258,19 +260,30 @@ export default function SportsPage() {
 
             const sportId = editingSport?.id || savedSport?.id || savedSport?.data?.id;
 
-            // Có chọn ảnh mới thì upload sau khi sport đã tồn tại
+            let iconUploadFailed = false;
             if (iconFile && sportId) {
-                await updateSportIcon(
-                    sportId,
-                    iconFile
-                );
+                try {
+                    await updateSportIcon(sportId, iconFile);
+                } catch {
+                    iconUploadFailed = true;
+                }
             }
 
-            showToast(
-                editingSport
-                    ? 'Cập nhật môn thể thao thành công'
-                    : 'Thêm môn thể thao thành công'
-            );
+            let message = editingSport
+                ? 'Cập nhật môn thể thao thành công.'
+                : 'Tạo môn thể thao thành công.';
+            const ranks = savedSport?.rankInitialization;
+            if (savedSport?.status === 'ACTIVE' && Number.isInteger(ranks?.created)) {
+                if (ranks.deferred) {
+                    message += ' Việc bổ sung Rank đang được hoãn do trạng thái mùa giải.';
+                } else {
+                    message += ` Đã khởi tạo Rank mặc định cho ${ranks.created} người chơi.`;
+                }
+            }
+            if (iconUploadFailed) {
+                message += ' Chưa tải được ảnh. Bạn có thể thử lại khi sửa môn.';
+            }
+            showToast(message, iconUploadFailed || ranks?.deferred ? 'warning' : 'success');
 
             setFormOpen(false);
             setEditingSport(null);
@@ -705,6 +718,22 @@ export default function SportsPage() {
                                 }
                                 placeholder="VD: 90"
                             />
+                        </div>
+
+                        <div className="space-y-1.5">
+                            <Label htmlFor="sport-status">Trạng thái</Label>
+                            <select
+                                id="sport-status"
+                                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                                value={sportForm.status}
+                                onChange={(event) => setSportForm((current) => ({
+                                    ...current,
+                                    status: event.target.value,
+                                }))}
+                            >
+                                <option value="ACTIVE">Hoạt động</option>
+                                <option value="INACTIVE">Ngừng hoạt động</option>
+                            </select>
                         </div>
 
                         {/* ICON */}

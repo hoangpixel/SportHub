@@ -1,4 +1,5 @@
 using SportHub.API.Entities;
+using SportHub.API.Services;
 
 namespace SportHub.API.Repositories.Interfaces
 {
@@ -24,6 +25,6 @@ namespace SportHub.API.Repositories.Interfaces
 
         void Remove(Sport sport);
 
-        Task SaveChangesAsync();
+        Task<RankInitializationResult?> SaveChangesAsync();
     }
 }

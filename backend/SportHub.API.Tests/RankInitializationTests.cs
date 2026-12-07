@@ -50,7 +50,11 @@ public sealed class RankInitializationTests : IDisposable
         db.Users.AddRange(accounts); await db.SaveChangesAsync();
         var sports = new SportService(new SportRepository(db));
         foreach(var name in new[]{"Football","Basketball","Volleyball","Badminton","Tennis","Pickleball"})
-            await sports.CreateAsync(new CreateSportRequest{Name=name});
+        {
+            var created = await sports.CreateAsync(new CreateSportRequest { Name = name });
+            Assert.Equal(new SportRankInitializationResponse(21, 0, false), created.RankInitialization);
+            Assert.Null((await sports.GetByIdAsync(created.Id))!.RankInitialization);
+        }
         Assert.Equal(6,await db.Sports.CountAsync(s=>s.Status=="ACTIVE"));
         Assert.Equal(126,await db.UserSportRanks.CountAsync());
         Assert.All(await db.UserSportRanks.ToArrayAsync(),r=>{
@@ -83,9 +87,14 @@ public sealed class RankInitializationTests : IDisposable
 
     [Fact] public async Task AccountWithoutActiveSportsSucceedsAndActivationCatchesUpOnlyMissingPairs()
     {
-        var sport=await Sport("INACTIVE");var user=await Player();
+        var user = await Player();
+        var sports = new SportService(new SportRepository(db));
+        var sport = await sports.CreateAsync(new CreateSportRequest { Name = "New sport", Status = "INACTIVE" });
+        Assert.Empty(await db.UserSportRanks.ToArrayAsync());
         Assert.Equal(0,(await Initializer.CatchUpAsync()).Created);
-        sport.Status="ACTIVE";await new SportRepository(db).SaveChangesAsync();
+
+        var activated = await sports.UpdateAsync(sport.Id, new UpdateSportRequest { Name = sport.Name, Status = "ACTIVE" });
+        Assert.Equal(new SportRankInitializationResponse(1, 0, false), activated!.RankInitialization);
         Assert.Equal(user.Id,(await db.UserSportRanks.SingleAsync()).UserId);
         Assert.Equal(0,(await Initializer.CatchUpAsync()).Created);
     }

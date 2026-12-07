@@ -24,7 +24,7 @@ namespace SportHub.API.Services
             var sports = await _sportRepository.GetAllAsync();
 
             return sports
-                .Select(MapSport)
+                .Select(sport => MapSport(sport))
                 .ToList();
         }
 
@@ -50,7 +50,7 @@ namespace SportHub.API.Services
                 Size = size,
                 TotalItems = result.TotalCount,
                 TotalPages = (int)Math.Ceiling(result.TotalCount / (double)size),
-                Items = result.Sports.Select(MapSport).ToList()
+                Items = result.Sports.Select(sport => MapSport(sport)).ToList()
             };
         }
 
@@ -124,9 +124,9 @@ namespace SportHub.API.Services
             };
 
             await _sportRepository.AddAsync(sport);
-            await _sportRepository.SaveChangesAsync();
+            var rankInitialization = await _sportRepository.SaveChangesAsync();
 
-            return MapSport(sport);
+            return MapSport(sport, rankInitialization);
         }
 
         // Cập nhật thông tin môn thể thao
@@ -172,9 +172,9 @@ namespace SportHub.API.Services
             sport.Status = status;
             sport.UpdatedAt = DateTime.Now;
 
-            await _sportRepository.SaveChangesAsync();
+            var rankInitialization = await _sportRepository.SaveChangesAsync();
 
-            return MapSport(sport);
+            return MapSport(sport, rankInitialization);
         }
 
         // Xóa môn thể thao
@@ -215,7 +215,8 @@ namespace SportHub.API.Services
 
         // Chuyển Entity Sport thành SportResponse DTO
         private static SportResponse MapSport(
-            Sport sport)
+            Sport sport,
+            RankInitializationResult? rankInitialization = null)
         {
             return new SportResponse
             {
@@ -226,7 +227,11 @@ namespace SportHub.API.Services
                 IconUrl = sport.IconUrl,
                 Status = sport.Status,
                 CreatedAt = sport.CreatedAt,
-                UpdatedAt = sport.UpdatedAt
+                UpdatedAt = sport.UpdatedAt,
+                RankInitialization = rankInitialization is null ? null : new(
+                    rankInitialization.Created,
+                    rankInitialization.AlreadyPresent,
+                    rankInitialization.DeferredSportIds.Contains(sport.Id))
             };
         }
     }

@@ -3,6 +3,7 @@ using SportHub.API.Data;
 using SportHub.API.Entities;
 using SportHub.API.Helpers;
 using SportHub.API.Repositories.Interfaces;
+using SportHub.API.Services;
 
 namespace SportHub.API.Repositories
 {
@@ -98,12 +99,17 @@ namespace SportHub.API.Repositories
         }
 
         // Lưu thay đổi xuống database
-        public async Task SaveChangesAsync()
+        public async Task<RankInitializationResult?> SaveChangesAsync()
         {
             var changed = _context.ChangeTracker.Entries<Sport>().Where(e => e.State == EntityState.Added
                 || (e.State == EntityState.Modified && e.Property(s => s.Status).IsModified)).Select(e => e.Entity).ToArray();
-            if (!_initializeRanks || changed.Length == 0) await DatabaseErrors.SaveAsync(_context);
-            else await new Services.RankInitializationService(_context, TimeProvider.System).PersistSportsAsync(changed);
+            if (!_initializeRanks || changed.Length == 0)
+            {
+                await DatabaseErrors.SaveAsync(_context);
+                return null;
+            }
+
+            return await new RankInitializationService(_context, TimeProvider.System).PersistSportsAsync(changed);
         }
     }
 }
