@@ -270,6 +270,7 @@ public sealed class Module2MySqlTests
         var outOfScopeCourt = new Court { Venue = otherVenue, Sport = sport, Name = "Other court" };
         context.Courts.Add(outOfScopeCourt);
         await context.SaveChangesAsync();
+        await VerifyManagedStaffBookingAsync(context, staff, owner, court, outOfScopeCourt, slot, date.AddDays(6));
         var deniedMove = await new TournamentBracketStore(context).ScheduleMatchAsync(scheduledMatch, outOfScopeCourt.Id,
             matchDate.AddHours(8), matchDate.AddHours(9), staff.Id);
         Assert.Equal(403, deniedMove.StatusCode);
@@ -328,6 +329,55 @@ public sealed class Module2MySqlTests
         createdSlot.Status = "INACTIVE";
         slot.Status = originalSlotStatus;
         await context.SaveChangesAsync();
+    }
+
+    private static async Task VerifyManagedStaffBookingAsync(
+        AppDbContext context,
+        User staff,
+        User customer,
+        Court assignedCourt,
+        Court unassignedCourt,
+        TimeSlot slot,
+        DateTime date)
+    {
+        var manageBookings = SportHub.API.Helpers.Permissions.ManageBookings;
+        var createBooking = SportHub.API.Helpers.Permissions.CreateBooking;
+        var controller = new AdminBookingsController(context, PendingBookingPolicy.Default);
+        var usage = new CourtUsageReader(context, NullLogger<CourtUsageReader>.Instance);
+        var writer = new PrivateBookingWriter(context, usage, new CourtBookingStore(context));
+        var request = new AdminCreateBookingRequest
+        {
+            CourtId = assignedCourt.Id,
+            CustomerId = customer.Id,
+            Date = date,
+            TimeSlotIds = [slot.Id],
+            ExpectedTotal = 100,
+            RequestId = Guid.NewGuid()
+        };
+
+        Login(controller, staff.Id, "STAFF");
+        var identity = Assert.IsType<ClaimsIdentity>(controller.User.Identity);
+        identity.AddClaim(new Claim("permission", manageBookings));
+        Assert.IsType<ForbidResult>(await controller.CreateOptions());
+        Assert.IsType<ForbidResult>(await controller.Quote(request, writer));
+        Assert.IsType<ForbidResult>(await controller.Create(request, writer));
+
+        identity.AddClaim(new Claim("permission", createBooking));
+        var options = Assert.IsType<OkObjectResult>(await controller.CreateOptions());
+        var venue = Assert.Single(JsonSerializer.SerializeToElement(options.Value).GetProperty("venues").EnumerateArray());
+        Assert.Equal(assignedCourt.VenueId, venue.GetProperty("Id").GetInt32());
+        Assert.Equal(assignedCourt.Id, Assert.Single(venue.GetProperty("Courts").EnumerateArray()).GetProperty("Id").GetInt32());
+
+        request.CourtId = unassignedCourt.Id;
+        Assert.IsType<NotFoundObjectResult>(await controller.Quote(request, writer));
+        Assert.IsType<NotFoundObjectResult>(await controller.Create(request, writer));
+        Assert.False(await context.Bookings.AnyAsync(item => item.CreatedByUserId == staff.Id));
+
+        request.CourtId = assignedCourt.Id;
+        Assert.IsType<OkObjectResult>(await controller.Quote(request, writer));
+        Assert.Equal(201, Assert.IsType<ObjectResult>(await controller.Create(request, writer)).StatusCode);
+        var saved = await context.Bookings.SingleAsync(item => item.CreatedByUserId == staff.Id);
+        Assert.Equal(customer.Id, saved.UserId);
     }
 
     private static void Login(ControllerBase controller, int userId, string role) => controller.ControllerContext = new()

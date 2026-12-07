@@ -113,14 +113,12 @@ public class PrivateBookingTests
         Assert.Equal(fixture.FirstUserId, booking.CreatedByUserId);
     }
 
-    [Theory]
-    [InlineData("USER")]
-    [InlineData("STAFF")]
-    public async Task OtherRolesCannotUseManagedCustomerCreation(string role)
+    [Fact]
+    public async Task UserCannotUseManagedCustomerCreationEvenWithPermissions()
     {
         await using var fixture = await Fixture.CreateAsync();
         await using var context = fixture.Context();
-        var controller = AdminController(context, fixture.FirstUserId, role: role);
+        var controller = AdminController(context, fixture.FirstUserId, role: "USER");
         var writer = new PrivateBookingWriter(context, new FakeExternalUsage(context), new(context));
         Assert.IsType<ForbidResult>(await controller.CreateOptions());
         Assert.IsType<ForbidResult>(await controller.Quote(new(), writer));
