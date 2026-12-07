@@ -23,6 +23,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import UserAvatar from '@/components/ui/user-avatar';
 import AddressFilters from '@/components/shared/AddressFilters';
 import SearchableSelect from '@/components/shared/SearchableSelect';
+import { PublicListPagination, usePublicListPage } from '@/components/shared/public-list-pagination';
 import { apiError, formatVND, getDefaultSportImage, getSports, getVenues } from '@/services/venueService';
 import { getAuthClaims } from '@/services/authz';
 import {
@@ -92,10 +93,7 @@ function OpenPlayList() {
   const auth = getAuthClaims();
   const [sessions, setSessions] = useState([]);
   const [sports, setSports] = useState([]);
-  const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
   const [sport, setSport] = useState("all");
   const [city, setCity] = useState("all");
@@ -107,7 +105,6 @@ function OpenPlayList() {
   const [ownedOnly, setOwnedOnly] = useState(false);
   const [nearby, setNearby] = useState({ status: "idle" });
   const locationRequest = useRef(0);
-  const nextPageRequest = useRef(null);
   const byDistance = Boolean(nearby.position);
   const [tab, setTab] = useState("all");
   const [sort, setSort] = useState("date");
@@ -142,16 +139,30 @@ function OpenPlayList() {
     let active = true;
     const controller = new AbortController();
     setLoading(true);
-    setLoadingMore(false);
     setError("");
     async function fetchSessions() {
-      let result = await listOpenPlaySessions(query, controller.signal);
-      const items = [...result.items];
-      while (byDistance && active && result.page < result.totalPages) {
-        result = await listOpenPlaySessions({ ...query, page: result.page + 1 }, controller.signal);
-        items.push(...result.items);
+      const first = await listOpenPlaySessions(query, controller.signal);
+      let lastPage = first.totalPages;
+      if (!Number.isSafeInteger(lastPage) || lastPage < 0 || first.page !== query.page) {
+        throw new Error("Dữ liệu phân trang Open Play không hợp lệ.");
       }
+
+      // Price, distance and the final visibility checks need the whole filtered result.
+      const sessionsById = new Map(first.items.map((session) => [session.id, session]));
+      for (let page = query.page + 1; active && page <= lastPage; page++) {
+        const result = await listOpenPlaySessions({ ...query, page }, controller.signal);
+        if (!active) return;
+        if (!Number.isSafeInteger(result.totalPages) || result.totalPages < 0 || result.page !== page) {
+          throw new Error("Dữ liệu phân trang Open Play không hợp lệ.");
+        }
+        for (const session of result.items) {
+          sessionsById.set(session.id, session);
+        }
+        lastPage = Math.min(lastPage, result.totalPages);
+      }
+
       if (!active) return;
+      const items = [...sessionsById.values()];
       let resolved = items;
       if (byDistance && items.some(({ venue }) => venue?.id && !venuePosition(venue))) {
         const venues = await getVenues({}, controller.signal).catch(() => []);
@@ -166,8 +177,6 @@ function OpenPlayList() {
         });
       }
       setSessions(resolved);
-      setPage(result.page);
-      setTotalPages(result.totalPages);
     }
     fetchSessions()
       .catch((failure) => {
@@ -182,7 +191,6 @@ function OpenPlayList() {
     return () => {
       active = false;
       controller.abort();
-      nextPageRequest.current?.abort();
     };
   }, [query, revision, byDistance]);
 
@@ -201,6 +209,7 @@ function OpenPlayList() {
   }, []);
 
   const resetFilters = () => {
+    setPage(1);
     setSearch("");
     setSport("all");
     setCity("all");
@@ -266,25 +275,11 @@ function OpenPlayList() {
       return first.startsAt.localeCompare(second.startsAt);
     });
 
-  async function loadMore() {
-    if (loadingMore || page >= totalPages) return;
-    const controller = new AbortController();
-    nextPageRequest.current = controller;
-    setLoadingMore(true);
-    setError("");
-    try {
-      const result = await listOpenPlaySessions({ ...query, page: page + 1 }, controller.signal);
-      if (controller.signal.aborted) return;
-      setSessions((previous) => [...previous, ...result.items]);
-      setPage(result.page);
-      setTotalPages(result.totalPages);
-    } catch (failure) {
-      if (!controller.signal.aborted) setError(describeApiError(failure));
-    } finally {
-      if (!controller.signal.aborted) setLoadingMore(false);
-      if (nextPageRequest.current === controller) nextPageRequest.current = null;
-    }
-  }
+  const { items, currentPage, totalPages, setPage } = usePublicListPage(filtered);
+
+  useEffect(() => {
+    setPage(1);
+  }, [query, sort, byDistance, setPage]);
 
   const joinedCount = sessions.filter(isJoined).length;
   const availableCount = sessions.filter((session) => isOpen(session)).length;
@@ -574,7 +569,7 @@ function OpenPlayList() {
                 </div>
               ) : (
                 <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                  {filtered.map(({ session, distance }) => {
+                  {items.map(({ session, distance }) => {
                     const hasJoined = isJoined(session);
                     const full = session.availableSlots <= 0;
                     const available = !full && isOpen(session);
@@ -678,13 +673,12 @@ function OpenPlayList() {
                   })}
                 </div>
               )}
-              {page < totalPages && (
-                <div className="text-center">
-                  <Button variant="outline" disabled={loadingMore} onClick={loadMore}>
-                    {loadingMore ? "Đang tải…" : "Tải thêm"}
-                  </Button>
-                </div>
-              )}
+              <PublicListPagination
+                label="Phân trang danh sách Open Play"
+                currentPage={currentPage}
+                totalPages={totalPages}
+                setPage={setPage}
+              />
             </>
           )}
         </section>

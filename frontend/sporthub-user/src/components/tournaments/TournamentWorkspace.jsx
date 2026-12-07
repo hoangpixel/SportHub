@@ -5,6 +5,7 @@ import { Trophy, CalendarDays, MapPin, Users, Clock, ChevronRight, ArrowLeft } f
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { RemoteState, selectClass, useRemote } from '@/components/shared/venue-api';
+import { PublicListPagination, usePublicListPage } from '@/components/shared/public-list-pagination';
 import { tournamentService as api } from '@/services/tournamentService';
 import { getTournamentBracket, apiError } from '@/services/venueService';
 import { getAuthClaims } from '@/services/authz';
@@ -770,7 +771,13 @@ function TournamentList() {
       (!filters.sport || String(t.sportId) === filters.sport) &&
       (!filters.status || t.status === filters.status)
   );
+  const { items, currentPage, totalPages, setPage } = usePublicListPage(results ?? []);
   const change = (key) => (event) => setDraft((previous) => ({ ...previous, [key]: event.target.value }));
+  const resetFilters = () => {
+    setDraft(emptyFilters);
+    setFilters(emptyFilters);
+    setPage(1);
+  };
   return (
     <section className="space-y-6">
       <RemoteState resource={resource} />
@@ -781,6 +788,7 @@ function TournamentList() {
             onSubmit={(event) => {
               event.preventDefault();
               setFilters(draft);
+              setPage(1);
             }}
           >
             <input
@@ -816,9 +824,14 @@ function TournamentList() {
                 </option>
               ))}
             </Select2>
-            <Button type="submit" className={actionClass + " h-10"}>
-              Lọc giải đấu
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" className={actionClass + " h-10"}>
+                Lọc giải đấu
+              </Button>
+              <Button type="button" variant="outline" className="h-10" onClick={resetFilters}>
+                Đặt lại
+              </Button>
+            </div>
           </form>
           {!results.length && (
             <p className="rounded-3xl border bg-card p-6 text-muted-foreground">
@@ -826,7 +839,7 @@ function TournamentList() {
             </p>
           )}
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {results.map((t) => (
+            {items.map((t) => (
               <article
                 key={t.id}
                 className="flex min-w-0 flex-col overflow-hidden rounded-3xl border bg-card pt-4 shadow-xs"
@@ -867,6 +880,12 @@ function TournamentList() {
               </article>
             ))}
           </div>
+          <PublicListPagination
+            label="Phân trang danh sách giải đấu"
+            currentPage={currentPage}
+            totalPages={totalPages}
+            setPage={setPage}
+          />
         </>
       )}
     </section>
