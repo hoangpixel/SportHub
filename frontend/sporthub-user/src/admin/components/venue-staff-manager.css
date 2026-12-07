@@ -1,25 +1,141 @@
-.venue-operations-panel .venue-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
-.venue-operations-panel .venue-section-heading h2 { font-size: 16px; font-weight: 600; }
-.venue-operations-panel .venue-section-heading p { color: var(--muted-foreground); font-size: 12px; margin-top: 3px; }
-.venue-detail-panel.venue-operations-panel { border: 1px solid var(--border); border-radius: 20px; background: var(--card); }
-.venue-operations-panel { min-width: 0; padding: 24px; display: grid; gap: 18px; }
-.venue-operations-panel .venue-section-heading { margin-bottom: 0; flex-wrap: wrap; }
-.venue-operations-panel h2 { display: flex; align-items: center; gap: 8px; }
-.venue-operations-panel h2 svg { color: var(--primary-text); flex-shrink: 0; }
-.venue-operations-panel form, .venue-operations-panel fieldset { min-width: 0; }
-.venue-operations-panel label { display: grid; gap: 7px; min-width: 0; font-size: 12px; font-weight: 500; }
-.venue-operations-panel input, .venue-operations-panel select { width: 100%; min-width: 0; height: 38px; border: 1px solid var(--border); border-radius: 9px; background: var(--card); padding: 7px 10px; color: var(--foreground); font-size: 13px; }
-.venue-operations-panel input:focus-visible, .venue-operations-panel select:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.venue-operations-panel :disabled { cursor: not-allowed; opacity: .6; }
-.venue-staff-assignment-form { display: grid; gap: 12px; }
-.venue-staff-assignment-form > button { justify-self: start; }
-.venue-people-picker { min-width: 0; display: grid; gap: 12px; padding: 14px; border: 1px solid var(--border); background: var(--muted); border-radius: 12px; }
-.venue-operations-filters { min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--muted); }
-.venue-staff-list { display: grid; gap: 10px; }
-.venue-staff-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 14px; border: 1px solid var(--border); border-radius: 12px; }
-.venue-staff-row > div { min-width: 0; overflow-wrap: anywhere; }
-.venue-staff-row strong { font-size: 13px; }
-.venue-staff-row p, .venue-operations-notice { font-size: 12px; color: var(--muted-foreground); line-height: 1.65; }
-.venue-operations-success { font-size: 13px; color: var(--success); }
-.venue-operations-empty { border: 1px dashed var(--border); border-radius: 12px; padding: 28px 14px; text-align: center; font-size: 13px; color: var(--muted-foreground); }
-@media (max-width: 760px) { .venue-operations-panel { padding: 16px; } .venue-operations-filters { grid-template-columns: minmax(0, 1fr); } }
+.venue-operations-panel .venue-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.venue-operations-panel .venue-section-heading h2 {
+  font-size: 16px;
+  font-weight: 600;
+}
+.venue-operations-panel .venue-section-heading p {
+  color: var(--muted-foreground);
+  font-size: 12px;
+  margin-top: 3px;
+}
+.venue-detail-panel.venue-operations-panel {
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--card);
+}
+.venue-operations-panel {
+  min-width: 0;
+  padding: 24px;
+  display: grid;
+  gap: 18px;
+}
+.venue-operations-panel .venue-section-heading {
+  margin-bottom: 0;
+  flex-wrap: wrap;
+}
+.venue-operations-panel h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.venue-operations-panel h2 svg {
+  color: var(--primary-text);
+  flex-shrink: 0;
+}
+.venue-operations-panel form, .venue-operations-panel fieldset {
+  min-width: 0;
+}
+.venue-operations-panel label {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 500;
+}
+.venue-operations-panel input, .venue-operations-panel select {
+  width: 100%;
+  min-width: 0;
+  height: 38px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--card);
+  padding: 7px 10px;
+  color: var(--foreground);
+  font-size: 13px;
+}
+.venue-operations-panel input:focus-visible, .venue-operations-panel select:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.venue-operations-panel :disabled {
+  cursor: not-allowed;
+  opacity: .6;
+}
+.venue-staff-assignment-form {
+  display: grid;
+  gap: 12px;
+}
+.venue-staff-assignment-form > button {
+  justify-self: start;
+}
+.venue-people-picker {
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  background: var(--muted);
+  border-radius: 12px;
+}
+.venue-operations-filters {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--muted);
+}
+.venue-staff-list {
+  display: grid;
+  gap: 10px;
+}
+.venue-staff-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.venue-staff-row > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.venue-staff-row strong {
+  font-size: 13px;
+}
+.venue-staff-row p, .venue-operations-notice {
+  font-size: 12px;
+  color: var(--muted-foreground);
+  line-height: 1.65;
+}
+.venue-operations-success {
+  font-size: 13px;
+  color: var(--success);
+}
+.venue-operations-empty {
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+  padding: 28px 14px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+@media (max-width: 760px) {
+  .venue-operations-panel {
+    padding: 16px;
+  }
+  .venue-operations-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

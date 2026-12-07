@@ -8,7 +8,13 @@ public sealed class MessageConfiguration : IEntityTypeConfiguration<Message>
 {
     public void Configure(EntityTypeBuilder<Message> builder)
     {
-        builder.HasIndex(x => new { x.ConversationId, x.IsDeleted, x.SentAt, x.Id });
+        builder.HasIndex(x => new
+        {
+            x.ConversationId,
+            x.IsDeleted,
+            x.SentAt,
+            x.Id
+        });
         builder.HasIndex(x => x.ConversationId);
 
         builder

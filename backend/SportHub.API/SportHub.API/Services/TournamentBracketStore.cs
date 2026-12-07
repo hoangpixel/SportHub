@@ -8,8 +8,11 @@ using MatchSportsmanshipConfirmation = SportHub.API.Entities.MatchSportsmanshipC
 
 namespace SportHub.API.Services;
 
-public class TournamentBracketStore(AppDbContext context, RankedMatchService? matchService = null,
-    CourtUsageReader? usage = null, SportHub.API.Services.Interfaces.IImageStorageService? imageStorage = null)
+public class TournamentBracketStore(
+    AppDbContext context,
+    RankedMatchService? matchService = null,
+    CourtUsageReader? usage = null,
+    SportHub.API.Services.Interfaces.IImageStorageService? imageStorage = null)
 {
     private DbCommand CreateCommand(string sql, params (string Name, object? Value)[] parameters)
     {
@@ -66,11 +69,19 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
                 Status = reader.IsDBNull(9) ? "UPCOMING" : reader.GetString(9),
                 BracketType = reader.IsDBNull(10) ? "SINGLE_ELIMINATION" : reader.GetString(10),
                 MatchDurationMinutes = reader.IsDBNull(11) ? null : reader.GetInt32(11),
-                CanEditMatchDuration = !reader.IsDBNull(9) && TournamentRegistrationService.MayEditMatchDuration(reader.GetString(9)) && reader.GetBoolean(22),
+                CanEditMatchDuration = !reader.IsDBNull(9)
+                    && TournamentRegistrationService.MayEditMatchDuration(reader.GetString(9))
+                    && reader.GetBoolean(22),
                 EntryFee = reader.GetDecimal(12),
                 MaxTeams = reader.GetInt32(13),
                 RegisteredTeamsCount = reader.GetInt32(14),
-                MatchesCount = reader.GetInt32(15), RegistrationStart = reader.IsDBNull(16) ? null : reader.GetDateTime(16), RegistrationEnd = reader.IsDBNull(17) ? null : reader.GetDateTime(17), ApprovedTeamsCount = reader.GetInt32(18), IsRanked = reader.GetBoolean(20), CancellationReason = reader.IsDBNull(21) ? null : reader.GetString(21), Options = reader.IsDBNull(19) ? null : System.Text.Json.JsonSerializer.Deserialize<TournamentOptions>(reader.GetString(19))
+                MatchesCount = reader.GetInt32(15),
+                RegistrationStart = reader.IsDBNull(16) ? null : reader.GetDateTime(16),
+                RegistrationEnd = reader.IsDBNull(17) ? null : reader.GetDateTime(17),
+                ApprovedTeamsCount = reader.GetInt32(18),
+                IsRanked = reader.GetBoolean(20),
+                CancellationReason = reader.IsDBNull(21) ? null : reader.GetString(21),
+                Options = reader.IsDBNull(19) ? null : System.Text.Json.JsonSerializer.Deserialize<TournamentOptions>(reader.GetString(19))
             });
         }
         return list;
@@ -93,8 +104,10 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
             """, ("@id", id));
 
         await using var reader = await cmd.ExecuteReaderAsync();
-        if (!await reader.ReadAsync()) return null;
-
+        if (!await reader.ReadAsync())
+        {
+            return null;
+        }
         var imageUrl = reader.IsDBNull(23) ? null : reader.GetString(23);
         return new TournamentDto
         {
@@ -112,11 +125,19 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
             Status = reader.IsDBNull(9) ? "UPCOMING" : reader.GetString(9),
             BracketType = reader.IsDBNull(10) ? "SINGLE_ELIMINATION" : reader.GetString(10),
             MatchDurationMinutes = reader.IsDBNull(11) ? null : reader.GetInt32(11),
-            CanEditMatchDuration = !reader.IsDBNull(9) && TournamentRegistrationService.MayEditMatchDuration(reader.GetString(9)) && reader.GetBoolean(22),
+            CanEditMatchDuration = !reader.IsDBNull(9)
+                && TournamentRegistrationService.MayEditMatchDuration(reader.GetString(9))
+                && reader.GetBoolean(22),
             EntryFee = reader.GetDecimal(12),
             MaxTeams = reader.GetInt32(13),
             RegisteredTeamsCount = reader.GetInt32(14),
-            MatchesCount = reader.GetInt32(15), RegistrationStart = reader.IsDBNull(16) ? null : reader.GetDateTime(16), RegistrationEnd = reader.IsDBNull(17) ? null : reader.GetDateTime(17), ApprovedTeamsCount = reader.GetInt32(18), IsRanked = reader.GetBoolean(20), CancellationReason = reader.IsDBNull(21) ? null : reader.GetString(21), Options = reader.IsDBNull(19) ? null : System.Text.Json.JsonSerializer.Deserialize<TournamentOptions>(reader.GetString(19))
+            MatchesCount = reader.GetInt32(15),
+            RegistrationStart = reader.IsDBNull(16) ? null : reader.GetDateTime(16),
+            RegistrationEnd = reader.IsDBNull(17) ? null : reader.GetDateTime(17),
+            ApprovedTeamsCount = reader.GetInt32(18),
+            IsRanked = reader.GetBoolean(20),
+            CancellationReason = reader.IsDBNull(21) ? null : reader.GetString(21),
+            Options = reader.IsDBNull(19) ? null : System.Text.Json.JsonSerializer.Deserialize<TournamentOptions>(reader.GetString(19))
         };
     }
 
@@ -230,16 +251,32 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
         await context.Database.OpenConnectionAsync();
         await using var routing = CreateCommand("SELECT sport_id FROM tournaments WHERE id=@id", ("@id", tournamentId));
         var value = await routing.ExecuteScalarAsync();
-        if (value is null || value == DBNull.Value) return false;
+        if (value is null || value == DBNull.Value)
+        {
+            return false;
+        }
         await using var transaction = await context.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted);
         var sport = await RankSeasonWriteLock.FindAsync(context, Convert.ToInt32(value));
-        if (sport?.Status != "ACTIVE") return false;
+        if (sport?.Status != "ACTIVE")
+        {
+            return false;
+        }
         await using var lifecycle = CreateCommand("SELECT status FROM tournaments WHERE id=@id AND bracket_type='SINGLE_ELIMINATION' FOR UPDATE", ("@id", tournamentId));
-        if (Convert.ToString(await lifecycle.ExecuteScalarAsync()) != "REGISTRATION_CLOSED") return false;
-        if (!await context.Users.AnyAsync(u => u.Id == userId && u.Status == Enums.UserStatus.Active &&
-            u.UserRoles.Any(ur => ur.Role.RolePermissions.Any(p => p.Permission.Name == Helpers.Permissions.ManageTournaments)))) return false;
+        if (Convert.ToString(await lifecycle.ExecuteScalarAsync()) != "REGISTRATION_CLOSED")
+        {
+            return false;
+        }
+        if (!await context.Users.AnyAsync(u => u.Id == userId && u.Status == Enums.UserStatus.Active
+            &&
+            u.UserRoles.Any(ur => ur.Role.RolePermissions.Any(p => p.Permission.Name == Helpers.Permissions.ManageTournaments))))
+        {
+            return false;
+        }
         await using var existing = CreateCommand("SELECT COUNT(*) FROM matches WHERE tournament_id=@id", ("@id", tournamentId));
-        if (Convert.ToInt32(await existing.ExecuteScalarAsync()) != 0) return false;
+        if (Convert.ToInt32(await existing.ExecuteScalarAsync()) != 0)
+        {
+            return false;
+        }
         var teams = new List<int>();
         await using var teamsCommand = CreateCommand("""
             SELECT id FROM tournament_teams
@@ -247,15 +284,28 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
             ORDER BY seed_number IS NULL, seed_number, id
             """, ("@id", tournamentId));
         await using (var reader = await teamsCommand.ExecuteReaderAsync())
-            while (await reader.ReadAsync()) teams.Add(reader.GetInt32(0));
-        if (!TournamentEngine.Supports(teams.Count)) return false;
+            while (await reader.ReadAsync())
+            {
+                teams.Add(reader.GetInt32(0));
+            }
+        if (!TournamentEngine.Supports(teams.Count))
+        {
+            return false;
+        }
         await using var capacity = CreateCommand("SELECT max_teams FROM tournaments WHERE id=@id", ("@id", tournamentId));
-        if (teams.Count > Convert.ToInt32(await capacity.ExecuteScalarAsync())) return false;
-
+        if (teams.Count > Convert.ToInt32(await capacity.ExecuteScalarAsync()))
+        {
+            return false;
+        }
         var options = await ReadOptionsAsync(tournamentId);
-        await using var mark = CreateCommand("UPDATE tournaments SET format_options=@options WHERE id=@id", ("@options", System.Text.Json.JsonSerializer.Serialize(options)), ("@id", tournamentId));
+        await using var mark = CreateCommand(
+            "UPDATE tournaments SET format_options=@options WHERE id=@id",
+            ("@options", System.Text.Json.JsonSerializer.Serialize(options)),
+            ("@id", tournamentId));
         await mark.ExecuteNonQueryAsync();
-        await InsertTournamentPlanAsync(tournamentId, TournamentEngine.Create(teams.Select((id, index) => new Team(id, index)), options));
+        await InsertTournamentPlanAsync(tournamentId, TournamentEngine.Create(teams.Select((
+            id,
+            index) => new Team(id, index)), options));
         await transaction.CommitAsync();
         return true;
     }
@@ -263,7 +313,9 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
     internal async Task InsertTournamentPlanAsync(int tournamentId, TournamentPlan plan)
     {
         if (context.Database.CurrentTransaction is null)
+        {
             throw new InvalidOperationException("Persisting a tournament plan requires a transaction.");
+        }
         foreach (var team in plan.Groups.SelectMany(group => group.Teams))
         {
             await using var lot = CreateCommand("UPDATE tournament_teams SET draw_lot=@lot WHERE id=@id",
@@ -275,7 +327,9 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
         {
             var round = await InsertRoundAsync(tournamentId, ++number, group.Name, group.Name);
             foreach (var match in group.Matches)
+            {
                 await InsertMatchAsync(tournamentId, round, match.Id, match.HomeTeamId, match.AwayTeamId);
+            }
         }
         await InsertBracketAsync(tournamentId, number, plan.Bracket);
     }
@@ -302,7 +356,10 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
         await using var lotCommand = CreateCommand("SELECT id,draw_lot FROM tournament_teams WHERE tournament_id=@id", ("@id", id));
         var lots = new Dictionary<int, int?>();
         await using (var reader = await lotCommand.ExecuteReaderAsync())
-            while (await reader.ReadAsync()) lots.Add(reader.GetInt32(0), reader.IsDBNull(1) ? null : reader.GetInt32(1));
+            while (await reader.ReadAsync())
+            {
+                lots.Add(reader.GetInt32(0), reader.IsDBNull(1) ? null : reader.GetInt32(1));
+            }
         var groups = new List<TournamentGroup>();
         var names = new Dictionary<int, string?>();
         var scores = new Dictionary<int, MatchScore>();
@@ -322,13 +379,23 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
                 names[away] = row.Team2Name;
                 matches.Add(new(row.Id, MatchStage.Group, row.MatchNumber, home, away, grouping.Key));
                 if (row.Status == "COMPLETED")
+                {
                     scores.Add(row.Id, new(row.Team1Score ?? (row.WinnerTeamId == home ? 1 : 0),
                         row.Team2Score ?? (row.WinnerTeamId == away ? 1 : 0),
                         HomeCards: row.CompetitiveScore?.HomeCards, AwayCards: row.CompetitiveScore?.AwayCards,
                         HomeSportsmanshipPenalty: sportsmanship.GetValueOrDefault(row.Id)?.Team1Penalty ?? 0,
                         AwaySportsmanshipPenalty: sportsmanship.GetValueOrDefault(row.Id)?.Team2Penalty ?? 0));
+                }
             }
-            groups.Add(new(grouping.Key, teams.Select(team => new Team(team, team, lots.GetValueOrDefault(team))).ToArray(), matches));
+            groups.Add(new(
+                grouping.Key,
+                teams
+                .Select(team => new Team(
+                team,
+                team,
+                lots.GetValueOrDefault(team)))
+                .ToArray(),
+                matches));
         }
         return (new(groups, [], format), scores, names);
     }
@@ -336,10 +403,14 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
     public async Task<IReadOnlyList<TournamentStandingDto>> GetRoundRobinStandingsAsync(int tournamentId)
     {
         var (plan, scores, names) = await ReadGroupsAsync(tournamentId);
-        return plan.Groups.SelectMany(group => StandingsCalculator.Rank(group, scores, plan.Options.TieBreaker)
-            .Select((row, index) => new TournamentStandingDto(row.Team.Id, names[row.Team.Id], row.Played, row.Wins,
+        return plan.Groups
+            .SelectMany(group => StandingsCalculator.Rank(group, scores, plan.Options.TieBreaker)
+            .Select((
+                row,
+                index) => new TournamentStandingDto(row.Team.Id, names[row.Team.Id], row.Played, row.Wins,
                 row.Draws, row.Losses, row.GoalDifference, row.Points, index + 1, row.GoalsFor, row.GoalsAgainst,
-                row.FairPlay, group.Name, row.Team.DrawLot))).ToArray();
+                row.FairPlay, group.Name, row.Team.DrawLot)))
+            .ToArray();
     }
 
     internal async Task AdvanceGroupsAsync(int id)
@@ -347,19 +418,34 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
         await using var existing = CreateCommand("""
             SELECT COUNT(*) FROM tournament_rounds WHERE tournament_id=@id AND group_name IS NULL
             """, ("@id", id));
-        if (Convert.ToInt32(await existing.ExecuteScalarAsync()) != 0) return;
+        if (Convert.ToInt32(await existing.ExecuteScalarAsync()) != 0)
+        {
+            return;
+        }
         var (plan, scores, _) = await ReadGroupsAsync(id);
-        if (plan.Groups.Count == 0 || plan.Groups.Sum(group => group.Matches.Count) != scores.Count) return;
+        if (plan.Groups.Count == 0 || plan.Groups.Sum(group => group.Matches.Count) != scores.Count)
+        {
+            return;
+        }
         await InsertBracketAsync(id, plan.Groups.Count, TournamentEngine.Advance(plan, scores));
     }
 
-    private async Task InsertBracketAsync(int tournamentId, int previousRounds, IReadOnlyList<BracketNode> nodes)
+    private async Task InsertBracketAsync(
+        int tournamentId,
+        int previousRounds,
+        IReadOnlyList<BracketNode> nodes)
     {
         var ids = new Dictionary<int, int>();
         foreach (var stage in nodes.GroupBy(node => node.Round).OrderByDescending(group => group.Key))
         {
             var remaining = nodes.Max(node => node.Round) - stage.Key;
-            var name = remaining switch { 0 => "Chung kết", 1 => "Bán kết", 2 => "Tứ kết", _ => "Vòng 16" };
+            var name = remaining switch
+            {
+                0 => "Chung kết",
+                1 => "Bán kết",
+                2 => "Tứ kết",
+                _ => "Vòng 16"
+            };
             var round = await InsertRoundAsync(tournamentId, previousRounds + stage.Key, name);
             var number = 0;
             foreach (var node in stage)
@@ -376,8 +462,14 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
         {
             foreach (var target in nodes)
             {
-                if (Matches(target.Home)) return (ids[target.Id], "TEAM1");
-                if (Matches(target.Away)) return (ids[target.Id], "TEAM2");
+                if (Matches(target.Home))
+                {
+                    return (ids[target.Id], "TEAM1");
+                }
+                if (Matches(target.Away))
+                {
+                    return (ids[target.Id], "TEAM2");
+                }
             }
             return (null, null);
 
@@ -396,15 +488,34 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
         return await LastGeneratedIdAsync();
     }
 
-    private async Task<int> InsertMatchAsync(int tournament, int round, int number, int? home, int? away,
-        int? next = null, string? slot = null, int? loserNext = null, string? loserSlot = null, bool thirdPlace = false)
+    private async Task<int> InsertMatchAsync(
+        int tournament,
+        int round,
+        int number,
+        int? home,
+        int? away,
+        int? next = null,
+        string? slot = null,
+        int? loserNext = null,
+        string? loserSlot = null,
+        bool thirdPlace = false)
     {
-        await using var command = CreateCommand("""
+        await using var command = CreateCommand(
+            """
             INSERT INTO matches (tournament_id,round_id,match_number,tournament_team1_id,tournament_team2_id,
                 next_match_id,next_match_slot,loser_next_match_id,loser_next_match_slot,is_third_place,status,created_at)
             VALUES (@tournament,@round,@number,@home,@away,@next,@slot,@loserNext,@loserSlot,@third,'SCHEDULED',UTC_TIMESTAMP())
-            """, ("@tournament", tournament), ("@round", round), ("@number", number), ("@home", home), ("@away", away),
-            ("@next", next), ("@slot", slot), ("@loserNext", loserNext), ("@loserSlot", loserSlot), ("@third", thirdPlace));
+            """,
+            ("@tournament", tournament),
+            ("@round", round),
+            ("@number", number),
+            ("@home", home),
+            ("@away", away),
+            ("@next", next),
+            ("@slot", slot),
+            ("@loserNext", loserNext),
+            ("@loserSlot", loserSlot),
+            ("@third", thirdPlace));
         await command.ExecuteNonQueryAsync();
         return await LastGeneratedIdAsync();
     }
@@ -415,43 +526,76 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
         return Convert.ToInt32(await command.ExecuteScalarAsync());
     }
 
-    public async Task<(int StatusCode, string? ErrorMessage)> ScheduleMatchAsync(int matchId, int courtId, DateTime startAt, DateTime endAt, int userId = 0)
+    public async Task<(int StatusCode, string? ErrorMessage)> ScheduleMatchAsync(
+        int matchId,
+        int courtId,
+        DateTime startAt,
+        DateTime endAt,
+        int userId = 0)
     {
         // Unspecified values are Vietnam wall-clock time, as used by booking and match rows.
         startAt = ToCourtLocalTime(startAt);
         endAt = ToCourtLocalTime(endAt);
         if (startAt >= endAt)
+        {
             return (400, "Thời gian bắt đầu trận đấu phải trước thời gian kết thúc.");
+        }
         if (startAt.Date != endAt.Date)
+        {
             return (400, "Lịch thi đấu phải bắt đầu và kết thúc trong cùng một ngày.");
-
-        if (!await context.Users.AnyAsync(u => u.Id == userId && u.Status == Enums.UserStatus.Active &&
+        }
+        if (!await context.Users.AnyAsync(u => u.Id == userId && u.Status == Enums.UserStatus.Active
+            &&
             u.UserRoles.Any(ur => ur.Role.RolePermissions.Any(p => p.Permission.Name == Helpers.Permissions.ManageMatches))))
+        {
             return (403, null);
-
+        }
         var repository = new Repositories.MatchIntegrationRepository(context);
         var match = await repository.FindAsync(matchId, false);
-        if (match is null) return (404, "Không tìm thấy trận đấu.");
+        if (match is null)
+        {
+            return (404, "Không tìm thấy trận đấu.");
+        }
         await using var transaction = await context.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted);
         var courtSportId = await context.Courts.Where(court => court.Id == courtId)
             .Select(court => (int?)court.SportId).SingleOrDefaultAsync();
-        if (courtSportId is null) return (404, "Không tìm thấy sân thi đấu.");
+        if (courtSportId is null)
+        {
+            return (404, "Không tìm thấy sân thi đấu.");
+        }
         foreach (var sportId in new[] { match.SportId, courtSportId.Value }.Distinct().Order())
         {
             var sport = await RankSeasonWriteLock.FindAsync(context, sportId);
-            if (sport?.Status != "ACTIVE") return (409, "Môn thể thao đang ngừng hoạt động.");
+            if (sport?.Status != "ACTIVE")
+            {
+                return (409, "Môn thể thao đang ngừng hoạt động.");
+            }
         }
         if (!await ContractVenueScope.CanOperateMatch(context, userId, matchId, DateTime.UtcNow))
+        {
             return (403, null);
-        var courts = await context.Courts.FromSqlInterpolated($"SELECT * FROM courts WHERE id={courtId} FOR UPDATE").AsNoTracking().ToListAsync();
+        }
+        var courts = await context.Courts
+            .FromSqlInterpolated($"SELECT * FROM courts WHERE id={courtId} FOR UPDATE")
+            .AsNoTracking()
+            .ToListAsync();
         var court = courts.SingleOrDefault();
-        if (court is null) return (404, "Không tìm thấy sân thi đấu.");
+        if (court is null)
+        {
+            return (404, "Không tìm thấy sân thi đấu.");
+        }
         if (!await ContractVenueScope.CanOperateVenue(context, userId, court.VenueId, DateTime.UtcNow))
+        {
             return (403, null);
-        if (court.SportId != courtSportId) return (409, "Môn của sân vừa thay đổi. Vui lòng thử lại.");
+        }
+        if (court.SportId != courtSportId)
+        {
+            return (409, "Môn của sân vừa thay đổi. Vui lòng thử lại.");
+        }
         if (court.Status != "AVAILABLE")
+        {
             return (409, "Sân thi đấu không ở trạng thái sẵn sàng.");
-
+        }
         await using var tournamentSettings = CreateCommand(
             "SELECT venue_id, match_duration_minutes FROM tournaments WHERE id=@id FOR UPDATE",
             ("@id", match.TournamentId));
@@ -459,32 +603,48 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
         await using (var settings = await tournamentSettings.ExecuteReaderAsync())
         {
             if (!await settings.ReadAsync() || settings.IsDBNull(0))
+            {
                 return (409, "Giải đấu chưa chọn cơ sở thi đấu.");
+            }
             if (settings.GetInt32(0) != court.VenueId)
+            {
                 return (400, "Sân thi đấu phải thuộc cơ sở đã chọn của giải đấu.");
+            }
             minutes = settings.IsDBNull(1) ? 0 : settings.GetInt32(1);
         }
         if (minutes is < 1 or > 1440)
+        {
             return (409, "Giải đấu chưa có thời lượng trận hợp lệ.");
+        }
         if (endAt - startAt != TimeSpan.FromMinutes(minutes))
+        {
             return (400, $"Thời lượng trận đấu phải đúng {minutes} phút theo cấu hình giải.");
-
+        }
         var day = startAt.DayOfWeek == DayOfWeek.Sunday ? 7 : (int)startAt.DayOfWeek;
         var schedule = await context.CourtSchedules.AsNoTracking()
             .FirstOrDefaultAsync(s => s.CourtId == courtId && s.DayOfWeek == day && s.IsActive);
         if (schedule is null)
+        {
             return (409, "Sân không có lịch mở cửa đang hoạt động vào ngày thi đấu.");
+        }
         if (startAt.TimeOfDay < schedule.OpenTime || endAt.TimeOfDay > schedule.CloseTime)
+        {
             return (409, "Khung giờ thi đấu nằm ngoài giờ mở cửa của sân.");
-
+        }
         // Share pending hold, legacy/ranked match and live-session occupancy with booking.
         var reader = usage ?? new CourtUsageReader(context,
             Microsoft.Extensions.Logging.Abstractions.NullLogger<CourtUsageReader>.Instance);
         var occupancy = await reader.ReadAsync(courtId, startAt, endAt);
-        if (!occupancy.IsKnown) return (503, "OccupancyUnknown");
-        if (occupancy.Reservations.Any(window => window.MatchId != matchId && window.Start < endAt && window.End > startAt))
+        if (!occupancy.IsKnown)
+        {
+            return (503, "OccupancyUnknown");
+        }
+        if (occupancy.Reservations.Any(window => window.MatchId != matchId
+            && window.Start < endAt
+            && window.End > startAt))
+        {
             return (409, "Sân đã có lượt đặt, trận đấu hoặc phiên sử dụng trong khung giờ này.");
-
+        }
         // 5. Update match schedule
         await using var updateCmd = CreateCommand("""
             UPDATE matches
@@ -497,8 +657,10 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
             """, ("@courtId", courtId), ("@startAt", startAt), ("@endAt", endAt), ("@matchId", matchId));
 
         var affected = await updateCmd.ExecuteNonQueryAsync();
-        if (affected == 0) return (409, "Trận đấu không còn đủ điều kiện để xếp lịch.");
-
+        if (affected == 0)
+        {
+            return (409, "Trận đấu không còn đủ điều kiện để xếp lịch.");
+        }
         await transaction.CommitAsync();
         return (200, null);
     }
@@ -507,25 +669,52 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
         ? time
         : DateTime.SpecifyKind(time.ToUniversalTime().AddHours(7), DateTimeKind.Unspecified);
 
-    private RankedMatchService MatchService => matchService ?? new RankedMatchService(context,
-        new SportHub.API.Repositories.MatchIntegrationRepository(context), new TeamEloPolicyV1(new EloRatingService()), TimeProvider.System);
+    private RankedMatchService MatchService =>
+        matchService ?? new RankedMatchService(
+        context,
+        new SportHub.API.Repositories.MatchIntegrationRepository(context),
+        new TeamEloPolicyV1(new EloRatingService()),
+        TimeProvider.System);
 
-    public Task<object> ReadStartRosterAsync(int id,int actor,CancellationToken token=default)=>MatchService.ReadStartRosterAsync(id,actor,token);
+    public Task<object> ReadStartRosterAsync(
+        int id,
+        int actor,
+        CancellationToken token = default) =>
+        MatchService.ReadStartRosterAsync(
+        id,
+        actor,
+        token);
 
-    public Task<SportHub.API.DTOs.Rank.MatchIntegrationResult> StartMatchAsync(int matchId, IReadOnlyCollection<int> users, int actor,
+    public Task<SportHub.API.DTOs.Rank.MatchIntegrationResult> StartMatchAsync(
+        int matchId,
+        IReadOnlyCollection<int> users,
+        int actor,
         CancellationToken token = default) => MatchService.StartAsync(matchId, users, actor, token);
 
-    public Task<SportHub.API.DTOs.Rank.MatchIntegrationResult> ConfirmSportsmanshipAsync(int matchId, int team1Penalty,
-        int team2Penalty, int actor, CancellationToken token = default) =>
+    public Task<SportHub.API.DTOs.Rank.MatchIntegrationResult> ConfirmSportsmanshipAsync(
+        int matchId,
+        int team1Penalty,
+        int team2Penalty,
+        int actor,
+        CancellationToken token = default) =>
         MatchService.ConfirmSportsmanshipAsync(matchId, team1Penalty, team2Penalty, actor, token);
 
-    public async Task<(bool Success, string? ErrorMessage)> RecordResultAsync(int matchId, int team1Score, int team2Score, int? explicitWinnerId, int userId)
+    public async Task<(bool Success, string? ErrorMessage)> RecordResultAsync(
+        int matchId,
+        int team1Score,
+        int team2Score,
+        int? explicitWinnerId,
+        int userId)
     {
         var result = await MatchService.RecordResultAsync(matchId, team1Score, team2Score, explicitWinnerId, userId);
         return (result.Success, result.Success ? null : result.Code);
     }
 
-    public async Task<(bool Success, string? ErrorMessage)> RecordResultAsync(int id, SportHub.API.DTOs.Rank.MatchResultCommand command, int actor, CancellationToken token = default)
+    public async Task<(bool Success, string? ErrorMessage)> RecordResultAsync(
+        int id,
+        SportHub.API.DTOs.Rank.MatchResultCommand command,
+        int actor,
+        CancellationToken token = default)
     {
         var result = await MatchService.RecordResultAsync(id, command, actor, token);
         return (result.Success, result.Success ? null : result.Code);

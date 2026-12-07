@@ -8,7 +8,11 @@ public sealed class MatchSportsmanshipConfirmationConfiguration : IEntityTypeCon
 {
     public void Configure(EntityTypeBuilder<MatchSportsmanshipConfirmation> builder)
     {
-        builder.HasOne<User>().WithMany().HasForeignKey(row => row.ConfirmedBy).OnDelete(DeleteBehavior.Restrict);
+        builder
+            .HasOne<User>()
+            .WithMany()
+            .HasForeignKey(row => row.ConfirmedBy)
+            .OnDelete(DeleteBehavior.Restrict);
         builder.ToTable("match_sportsmanship", table =>
             table.HasCheckConstraint("CK_match_sportsmanship_penalties", "`team1_penalty` >= 0 AND `team2_penalty` >= 0"));
     }

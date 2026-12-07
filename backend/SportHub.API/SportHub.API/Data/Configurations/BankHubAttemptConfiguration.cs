@@ -9,6 +9,10 @@ public sealed class BankHubAttemptConfiguration : IEntityTypeConfiguration<BankH
     public void Configure(EntityTypeBuilder<BankHubAttempt> builder)
     {
         builder.HasIndex(x => x.Code).IsUnique();
-        builder.HasOne(x => x.Payment).WithOne().HasForeignKey<BankHubAttempt>(x => x.PaymentId).OnDelete(DeleteBehavior.Restrict);
+        builder
+            .HasOne(x => x.Payment)
+            .WithOne()
+            .HasForeignKey<BankHubAttempt>(x => x.PaymentId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

@@ -7,16 +7,33 @@ public sealed class RankSeason
 {
     private RankSeason() { }
 
-    public RankSeason(int sportId, int seasonNumber, string name, DateTime startAt, DateTime endAt, DateTime createdAt)
+    public RankSeason(
+        int sportId,
+        int seasonNumber,
+        string name,
+        DateTime startAt,
+        DateTime endAt,
+        DateTime createdAt)
     {
-        if (sportId <= 0) throw new ArgumentOutOfRangeException(nameof(sportId));
-        if (seasonNumber <= 0) throw new ArgumentOutOfRangeException(nameof(seasonNumber));
+        if (sportId <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(sportId));
+        }
+        if (seasonNumber <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(seasonNumber));
+        }
         if (string.IsNullOrWhiteSpace(name) || name.Trim().Length > 150)
+        {
             throw new ArgumentException("Season name must contain 1 to 150 characters.", nameof(name));
+        }
         RankSeasonRules.RequireUtc(startAt, nameof(startAt));
         RankSeasonRules.RequireUtc(endAt, nameof(endAt));
         RankSeasonRules.RequireUtc(createdAt, nameof(createdAt));
-        if (startAt >= endAt) throw new ArgumentException("StartAt must precede EndAt.");
+        if (startAt >= endAt)
+        {
+            throw new ArgumentException("StartAt must precede EndAt.");
+        }
         SportId = sportId;
         SeasonNumber = seasonNumber;
         Name = name.Trim();
@@ -43,7 +60,10 @@ public sealed class RankSeason
     public DateTime? EnrollmentActivatedAt { get; private set; }
     public void ActivateWithEnrollments(DateTime now)
     {
-        if(EnrollmentActivatedAt is not null) throw new InvalidOperationException("Enrollment activation proof already exists.");
+        if (EnrollmentActivatedAt is not null)
+        {
+            throw new InvalidOperationException("Enrollment activation proof already exists.");
+        }
         TransitionTo(RankSeasonStatus.ACTIVE, now);
         EnrollmentActivatedAt = now;
     }
@@ -52,7 +72,9 @@ public sealed class RankSeason
     public RankSeason ProjectClosing(DateTime now)
     {
         if (Status != RankSeasonStatus.ACTIVE || now < EndAt || EnrollmentActivatedAt is null)
+        {
             throw new InvalidOperationException("Season cannot close yet or has no activation proof.");
+        }
         var copy = (RankSeason)MemberwiseClone();
         copy.TransitionTo(RankSeasonStatus.CLOSING, now);
         return copy;
@@ -66,7 +88,9 @@ public sealed class RankSeason
         RankSeasonRules.RequireUtc(changedAt, nameof(changedAt));
         RankSeasonRules.ValidateTransition(Status, next);
         if (next == RankSeasonStatus.VOIDED && !CanVoidAt(changedAt))
+        {
             throw new InvalidOperationException("VOID requires an ended season with consistent activation evidence.");
+        }
         var nextVersion = checked(Version + 1);
         Status = next;
         UpdatedAt = changedAt;

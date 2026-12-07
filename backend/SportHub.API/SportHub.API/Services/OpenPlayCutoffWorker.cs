@@ -35,7 +35,9 @@ public sealed class OpenPlayCutoffService(
         {
             token.ThrowIfCancellationRequested();
             if (await ProcessOneAsync(bookingId, token))
+            {
                 processed++;
+            }
         }
 
         return processed;
@@ -79,7 +81,9 @@ public sealed class OpenPlayCutoffService(
             await PendingBookingService.InvalidateAttemptsAsync(context, booking.Id, "OPEN_PLAY_MIN_NOT_MET");
             await PendingBookingService.ReleaseVoucherReservationAsync(context, booking.Id);
 
-            var successPayments = booking.Payments.Where(p => p.Status == PaymentStatus.Success).ToList();
+            var successPayments = booking.Payments
+                .Where(p => p.Status == PaymentStatus.Success)
+                .ToList();
             if (successPayments.Count > 0)
             {
                 var paidAmount = successPayments.Sum(p => p.Amount);
@@ -87,7 +91,9 @@ public sealed class OpenPlayCutoffService(
                 booking.RefundAmount = paidAmount;
                 booking.RefundDueAtUtc = utcNow.AddDays(RefundDays);
                 foreach (var p in successPayments)
+                {
                     p.ReconciliationReason ??= "OPEN_PLAY_MIN_NOT_MET_REFUND_REQUIRED";
+                }
             }
             else
             {
@@ -113,17 +119,35 @@ public sealed class OpenPlayCutoffService(
                 ActorUserId = null,
                 ActorRole = "SYSTEM",
                 ReasonText = reasonText,
-                BeforeJson = JsonSerializer.Serialize(new { status = "Confirmed", joinedCount, minPlayers }),
-                AfterJson = JsonSerializer.Serialize(new { status = "Cancelled", booking.RefundStatus, booking.RefundAmount }),
+                BeforeJson = JsonSerializer.Serialize(new
+                {
+                    status = "Confirmed",
+                    joinedCount,
+                    minPlayers
+                }),
+                AfterJson = JsonSerializer.Serialize(new
+                {
+                    status = "Cancelled",
+                    booking.RefundStatus,
+                    booking.RefundAmount
+                }),
                 CreatedAtUtc = utcNow
             });
 
-            logger.LogInformation("Auto-cancelled Open Play booking {BookingId} ({Joined}/{Min})", booking.Id, joinedCount, minPlayers);
+            logger.LogInformation(
+                "Auto-cancelled Open Play booking {BookingId} ({Joined}/{Min})",
+                booking.Id,
+                joinedCount,
+                minPlayers);
         }
         else
         {
             booking.OpenPlayAutoCancelProcessedAt = utcNow;
-            logger.LogInformation("Finalized Open Play booking {BookingId} at cutoff ({Joined}/{Min})", booking.Id, joinedCount, minPlayers);
+            logger.LogInformation(
+                "Finalized Open Play booking {BookingId} at cutoff ({Joined}/{Min})",
+                booking.Id,
+                joinedCount,
+                minPlayers);
         }
 
         await context.SaveChangesAsync(token);
@@ -150,15 +174,24 @@ public sealed class OpenPlayCutoffWorker(
                     using var scope = scopes.CreateScope();
                     await scope.ServiceProvider.GetRequiredService<OpenPlayCutoffService>().ProcessDueSessionsAsync(stoppingToken);
                 }
-                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                {
+                    break;
+                }
                 catch (Exception ex)
                 {
                     logger.LogError(ex, "OpenPlayCutoffWorker tick failed");
                 }
             }
 
-            try { await Task.Delay(TimeSpan.FromSeconds(intervalSeconds), stoppingToken); }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(intervalSeconds), stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
         }
     }
 }

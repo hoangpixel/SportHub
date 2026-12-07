@@ -12,9 +12,15 @@ public static class SeasonFinalizationTransaction
     {
         try
         {
-            var result=await operation();
-            if(result.Outcome==SeasonFinalizeOutcome.Finalized)await transaction.CommitAsync(token);
-            else await transaction.RollbackAsync(CancellationToken.None);
+            var result = await operation();
+            if (result.Outcome == SeasonFinalizeOutcome.Finalized)
+            {
+                await transaction.CommitAsync(token);
+            }
+            else
+            {
+                await transaction.RollbackAsync(CancellationToken.None);
+            }
             return result;
         }
         catch
@@ -22,6 +28,9 @@ public static class SeasonFinalizationTransaction
             await transaction.RollbackAsync(CancellationToken.None);
             throw;
         }
-        finally { clearTracking(); }
+        finally
+        {
+            clearTracking();
+        }
     }
 }

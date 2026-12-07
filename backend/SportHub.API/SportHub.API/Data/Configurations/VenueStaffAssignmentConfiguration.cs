@@ -8,10 +8,20 @@ public sealed class VenueStaffAssignmentConfiguration : IEntityTypeConfiguration
 {
     public void Configure(EntityTypeBuilder<VenueStaffAssignment> builder)
     {
-        builder.HasKey(assignment => new { assignment.VenueId, assignment.UserId });
-        builder.HasOne(assignment => assignment.Venue).WithMany()
-            .HasForeignKey(assignment => assignment.VenueId).OnDelete(DeleteBehavior.Restrict);
-        builder.HasOne(assignment => assignment.User).WithMany()
-            .HasForeignKey(assignment => assignment.UserId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasKey(assignment => new
+        {
+            assignment.VenueId,
+            assignment.UserId
+        });
+        builder
+            .HasOne(assignment => assignment.Venue)
+            .WithMany()
+            .HasForeignKey(assignment => assignment.VenueId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder
+            .HasOne(assignment => assignment.User)
+            .WithMany()
+            .HasForeignKey(assignment => assignment.UserId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

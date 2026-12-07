@@ -24,20 +24,31 @@ public class ReserveCourtDto
 
 [ApiController]
 [Route("api/courts/{courtId:int}/reservations")]
-public class CourtReservationsController(AppDbContext context, CourtUsageReader usage, CourtBookingStore store) : ControllerBase
+public class CourtReservationsController(
+    AppDbContext context,
+    CourtUsageReader usage,
+    CourtBookingStore store) : ControllerBase
 {
     [Authorize(Policy = Permissions.CreateBooking)]
     [HttpPost]
     public async Task<IActionResult> Reserve(int courtId, ReserveCourtDto dto)
     {
         var userId = VenueAccess.UserId(User);
-        if (!userId.HasValue) return Forbid();
+        if (!userId.HasValue)
+        {
+            return Forbid();
+        }
         try
         {
             var result = await new PrivateBookingWriter(context, usage, store).CreateAsync(userId.Value, new()
             {
-                CourtId = courtId, Date = dto.Date, TimeSlotIds = dto.TimeSlotIds,
-                RequestId = dto.RequestId, ExpectedTotal = dto.ExpectedTotal, Note = dto.Note, VoucherCode = dto.VoucherCode
+                CourtId = courtId,
+                Date = dto.Date,
+                TimeSlotIds = dto.TimeSlotIds,
+                RequestId = dto.RequestId,
+                ExpectedTotal = dto.ExpectedTotal,
+                Note = dto.Note,
+                VoucherCode = dto.VoucherCode
             });
             return result.Replayed ? Ok(result.Receipt) : StatusCode(201, result.Receipt);
         }
@@ -46,7 +57,12 @@ public class CourtReservationsController(AppDbContext context, CourtUsageReader 
             return exception.StatusCode switch
             {
                 400 => BadRequest(new { message = exception.Message }),
-                409 => Conflict(new { message = exception.Message, currentTotal = exception.CurrentTotal, pendingBookingId = exception.PendingBookingId }),
+                409 => Conflict(new
+                {
+                    message = exception.Message,
+                    currentTotal = exception.CurrentTotal,
+                    pendingBookingId = exception.PendingBookingId
+                }),
                 _ => StatusCode(exception.StatusCode, new { message = exception.Message })
             };
         }

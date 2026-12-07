@@ -13,7 +13,7 @@ public static class RankingServiceCollectionExtensions
         services.AddScoped<ISeasonMatchCompletionGate>(p => p.GetRequiredService<RankSeasonRuntimePolicy>().ControlledEnabled
             ? p.GetRequiredService<ControlledSeasonCompletionGate>() : new UnavailableSeasonMatchCompletionGate());
         services.AddScoped<RankSeasonFinalizeService>();
-        services.AddScoped<IRankSeasonFinalizeService>(p=>p.GetRequiredService<RankSeasonFinalizeService>());
+        services.AddScoped<IRankSeasonFinalizeService>(p => p.GetRequiredService<RankSeasonFinalizeService>());
         services.AddScoped<MatchEvidenceCompletionGate>();
         services.AddScoped<SeasonFinalizationInspector>();
         services.AddScoped<IRankedMatchRatingPolicy, TeamEloPolicyV1>();
@@ -25,7 +25,8 @@ public static class RankingServiceCollectionExtensions
         services.AddScoped<SeasonRankingReader>();
         services.AddScoped<Repositories.IPersonalMatchHistoryRepository, Repositories.PersonalMatchHistoryRepository>();
         services.AddScoped<PersonalMatchHistoryReader>();
-        services.AddScoped<SeasonLifecycleService>();services.AddScoped<RankSeasonAdminReader>();
+        services.AddScoped<SeasonLifecycleService>();
+        services.AddScoped<RankSeasonAdminReader>();
         services.AddOptions<SeasonLifecycleSchedulerOptions>()
             .Configure<IConfiguration, RankSeasonRuntimePolicy>((options, configuration, runtime) =>
             {
@@ -34,16 +35,23 @@ public static class RankingServiceCollectionExtensions
                 options.PollIntervalSeconds = section.GetValue(nameof(options.PollIntervalSeconds), options.PollIntervalSeconds);
                 options.BatchSize = section.GetValue(nameof(options.BatchSize), options.BatchSize);
                 if (runtime.Mode == RankSeasonRuntimePolicy.ControlledE2EMode)
+                {
                     options.SeasonIds = section.GetSection(nameof(options.SeasonIds)).Get<int[]>();
+                }
             })
             .PostConfigure<RankSeasonRuntimePolicy>((options, runtime) =>
             {
                 options.Enabled &= runtime.SchedulerAllowed;
-                if (runtime.GlobalAutomation) options.SeasonIds = null;
+                if (runtime.GlobalAutomation)
+                {
+                    options.SeasonIds = null;
+                }
             })
-            .Validate(o=>o.IsValid(),"Poll interval must be 10..3600 seconds and batch size 1..100.").ValidateOnStart();
-        services.AddSingleton<SeasonLifecycleMonitor>();services.AddSingleton<SeasonLifecycleTickService>();services.AddHostedService<SeasonLifecycleWorker>();
-        services.AddSingleton<ISeasonLifecycleTickRunner>(p=>p.GetRequiredService<SeasonLifecycleTickService>());
+            .Validate(o => o.IsValid(), "Poll interval must be 10..3600 seconds and batch size 1..100.").ValidateOnStart();
+        services.AddSingleton<SeasonLifecycleMonitor>();
+        services.AddSingleton<SeasonLifecycleTickService>();
+        services.AddHostedService<SeasonLifecycleWorker>();
+        services.AddSingleton<ISeasonLifecycleTickRunner>(p => p.GetRequiredService<SeasonLifecycleTickService>());
         services.AddAuthorization(o => o.AddPolicy(Helpers.Permissions.ManageRankSeasons,
             p => p.RequireAuthenticatedUser().RequireClaim("permission", Helpers.Permissions.ManageRankSeasons)));
         services.AddAuthorization(o => o.AddPolicy(Helpers.Permissions.FinalizeRankSeasons,

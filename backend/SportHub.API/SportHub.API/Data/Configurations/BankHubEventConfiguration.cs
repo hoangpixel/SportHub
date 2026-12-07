@@ -9,6 +9,10 @@ public sealed class BankHubEventConfiguration : IEntityTypeConfiguration<BankHub
     public void Configure(EntityTypeBuilder<BankHubEvent> builder)
     {
         builder.Property(x => x.Amount).HasPrecision(18, 2);
-        builder.HasIndex(x => new { x.OwnerId, x.ReceivedAtUtc });
+        builder.HasIndex(x => new
+        {
+            x.OwnerId,
+            x.ReceivedAtUtc
+        });
     }
 }

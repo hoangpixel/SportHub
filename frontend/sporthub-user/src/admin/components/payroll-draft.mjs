@@ -13,7 +13,10 @@ export function payrollLocalTime(time) {
 export function payrollDraft(contract, periods, now = Date.now(), mode = 'monthly') {
   if (!contract.staff_signed_at) return null;
   let start = Math.max(timestamp(contract.start_at), timestamp(contract.staff_signed_at));
-  const contractEnd = Math.min(timestamp(contract.end_at), contract.terminated_at ? timestamp(contract.terminated_at) : Infinity);
+  const contractEnd = Math.min(
+    timestamp(contract.end_at),
+    contract.terminated_at ? timestamp(contract.terminated_at) : Infinity
+  );
   const monthlyRate = Number(contract.agreed_rate);
   if (!Number.isFinite(start) || !Number.isFinite(contractEnd) || !Number.isFinite(monthlyRate)) return null;
   if (mode === 'final' && contractEnd > now) return null;
@@ -23,8 +26,9 @@ export function payrollDraft(contract, periods, now = Date.now(), mode = 'monthl
     start = Math.max(start, Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), 1) - vietnamOffset);
   }
 
-  const closed = periods.filter(period => String(period.staff_contract_id) === String(contract.id))
-    .map(period => ({ start: timestamp(period.period_start_at), end: timestamp(period.period_end_at) }))
+  const closed = periods
+    .filter((period) => String(period.staff_contract_id) === String(contract.id))
+    .map((period) => ({ start: timestamp(period.period_start_at), end: timestamp(period.period_end_at) }))
     .sort((first, second) => first.start - second.start);
 
   while (start < through) {
@@ -36,7 +40,7 @@ export function payrollDraft(contract, periods, now = Date.now(), mode = 'monthl
     const periodEnd = Math.min(monthEnd, through);
     if (periodEnd > now) return null;
 
-    const existing = closed.find(period => period.end > start && period.start < periodEnd);
+    const existing = closed.find((period) => period.end > start && period.start < periodEnd);
     if (existing && existing.start <= start) {
       start = existing.end;
       continue;

@@ -29,9 +29,17 @@
   text-shadow: 0 0 10px color-mix(in srgb, var(--rank-ink) 16%, transparent);
 }
 @media (prefers-reduced-motion: reduce) {
-  .rank-tier, .elo-value { transition: none; }
+  .rank-tier, .elo-value {
+    transition: none;
+  }
 }
 @media (forced-colors: active) {
-  .rank-visual { color: CanvasText; }
-  .rank-tier { background: Canvas; border-color: CanvasText; box-shadow: none; }
+  .rank-visual {
+    color: CanvasText;
+  }
+  .rank-tier {
+    background: Canvas;
+    border-color: CanvasText;
+    box-shadow: none;
+  }
 }

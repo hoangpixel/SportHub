@@ -9,7 +9,11 @@ public sealed class TimeSlotConfiguration : IEntityTypeConfiguration<TimeSlot>
     public void Configure(EntityTypeBuilder<TimeSlot> builder)
     {
         builder
-            .HasIndex(slot => new { slot.StartTime, slot.EndTime })
+            .HasIndex(slot => new
+            {
+                slot.StartTime,
+                slot.EndTime
+            })
             .IsUnique();
         builder
             .Property(slot => slot.Status)

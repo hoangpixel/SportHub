@@ -13,10 +13,18 @@ export const authService = {
     return (await axiosClient.post('/auth/password-reset/request', { email }, { timeout: 30000 })).data;
   },
   async verifyPasswordOtp(email, otp, challengeId) {
-    return (await axiosClient.post('/auth/password-reset/verify', { email, challengeId, otp }, { timeout: 30000 })).data;
+    return (
+      await axiosClient.post('/auth/password-reset/verify', { email, challengeId, otp }, { timeout: 30000 })
+    ).data;
   },
   async resetPassword(email, resetToken, newPassword, confirmPassword) {
-    return (await axiosClient.post('/auth/password-reset/reset', { email, resetToken, newPassword, confirmPassword }, { timeout: 30000 })).data;
+    return (
+      await axiosClient.post(
+        '/auth/password-reset/reset',
+        { email, resetToken, newPassword, confirmPassword },
+        { timeout: 30000 }
+      )
+    ).data;
   },
   async googleLogin(idToken) {
     const response = await axiosClient.post('/auth/google', { idToken }, { timeout: 30000 });

@@ -11,22 +11,45 @@ export function useRemote(load, dependencies = []) {
   useEffect(() => {
     let current = true;
     setState({ data: null, error: '', loading: true });
-    Promise.resolve().then(load).then(data => {
-      if (current) setState({ data, error: '', loading: false });
-    }).catch(error => {
-      if (current) setState({ data: null, error: apiError(error), loading: false });
-    });
-    return () => { current = false; };
+    Promise.resolve()
+      .then(load)
+      .then((data) => {
+        if (current) setState({ data, error: '', loading: false });
+      })
+      .catch((error) => {
+        if (current) setState({ data: null, error: apiError(error), loading: false });
+      });
+    return () => {
+      current = false;
+    };
   }, [...dependencies, revision]);
-  return { ...state, reload: () => setRevision(value => value + 1) };
+  return { ...state, reload: () => setRevision((value) => value + 1) };
 }
 
 export function RemoteState({ resource }) {
-  if (resource.loading) return <p role="status" className="py-6 text-muted-foreground">Đang tải dữ liệu...</p>;
-  if (resource.error) return <div role="alert" className="my-4 rounded-lg border border-destructive p-4 space-y-3"><p>{resource.error}</p><Button type="button" variant="outline" onClick={resource.reload}>Thử lại</Button></div>;
+  if (resource.loading)
+    return (
+      <p role="status" className="py-6 text-muted-foreground">
+        Đang tải dữ liệu...
+      </p>
+    );
+  if (resource.error)
+    return (
+      <div role="alert" className="my-4 rounded-lg border border-destructive p-4 space-y-3">
+        <p>{resource.error}</p>
+        <Button type="button" variant="outline" onClick={resource.reload}>
+          Thử lại
+        </Button>
+      </div>
+    );
   return null;
 }
 
 export function Field({ label, value, onChange, ...props }) {
-  return <label className="grid gap-1.5 text-sm font-medium">{label}<Input {...props} value={value ?? ''} onChange={event => onChange(event.target.value)} /></label>;
+  return (
+    <label className="grid gap-1.5 text-sm font-medium">
+      {label}
+      <Input {...props} value={value ?? ''} onChange={(event) => onChange(event.target.value)} />
+    </label>
+  );
 }

@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 namespace SportHub.API.Entities;
+
 public sealed class SePayAttempt
 {
     [Key] public int PaymentId { get; set; }

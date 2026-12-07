@@ -15,8 +15,12 @@ public static class StartupDatabaseInitializer
 
         await verifyMigrations(token);
         if (autoFreshDemoAccounts)
+        {
             await initializeFreshDemoAccounts(token);
+        }
         else
+        {
             await initializeNormalStartup(token);
+        }
     }
 }

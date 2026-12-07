@@ -28,7 +28,7 @@ namespace SportHub.API.Entities
         // User N - N Role
         public ICollection<UserRole> UserRoles { get; set; }
             = new List<UserRole>();
-        
+
         // User N - 1 UserSportRank
         public ICollection<UserSportRank> SportRanks { get; set; }
             = new List<UserSportRank>();

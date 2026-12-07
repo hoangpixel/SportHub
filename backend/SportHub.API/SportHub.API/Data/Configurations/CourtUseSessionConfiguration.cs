@@ -10,7 +10,10 @@ public sealed class CourtUseSessionConfiguration : IEntityTypeConfiguration<Cour
     {
         builder.HasIndex(session => session.ActiveCourtId).IsUnique();
         builder.HasIndex(session => session.BookingDetailId).IsUnique();
-        builder.HasOne(session => session.Court).WithMany()
-            .HasForeignKey(session => session.CourtId).OnDelete(DeleteBehavior.Restrict);
+        builder
+            .HasOne(session => session.Court)
+            .WithMany()
+            .HasForeignKey(session => session.CourtId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

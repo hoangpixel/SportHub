@@ -8,12 +8,20 @@ namespace SportHub.API.Services;
 
 public interface INotificationMailTransport
 {
-    Task<SupportMailOutcome> SendAsync(string recipient, string subject, string htmlBody, CancellationToken token);
+    Task<SupportMailOutcome> SendAsync(
+        string recipient,
+        string subject,
+        string htmlBody,
+        CancellationToken token);
 }
 
 public sealed class SmtpNotificationMailTransport(IConfiguration config) : INotificationMailTransport
 {
-    public async Task<SupportMailOutcome> SendAsync(string recipient, string subject, string htmlBody, CancellationToken token)
+    public async Task<SupportMailOutcome> SendAsync(
+        string recipient,
+        string subject,
+        string htmlBody,
+        CancellationToken token)
     {
         if (string.IsNullOrWhiteSpace(config["MailTransport:Host"]) ||
             string.IsNullOrWhiteSpace(config["MailTransport:FromAddress"]) ||
@@ -132,9 +140,13 @@ public static class BookingEmailTemplates
     private static string? ReadString(JsonElement el, string name) =>
         el.TryGetProperty(name, out var prop) && prop.ValueKind == JsonValueKind.String ? prop.GetString() : null;
     private static int? ReadInt(JsonElement el, string name) =>
-        el.TryGetProperty(name, out var prop) && prop.ValueKind == JsonValueKind.Number && prop.TryGetInt32(out var v) ? v : null;
+        el.TryGetProperty(name, out var prop)
+            && prop.ValueKind == JsonValueKind.Number
+            && prop.TryGetInt32(out var v) ? v : null;
     private static decimal? ReadDecimal(JsonElement el, string name) =>
-        el.TryGetProperty(name, out var prop) && prop.ValueKind == JsonValueKind.Number && prop.TryGetDecimal(out var v) ? v : null;
+        el.TryGetProperty(name, out var prop)
+            && prop.ValueKind == JsonValueKind.Number
+            && prop.TryGetDecimal(out var v) ? v : null;
     private static bool ReadBool(JsonElement el, string name) =>
         el.TryGetProperty(name, out var prop) && prop.ValueKind == JsonValueKind.True;
 }

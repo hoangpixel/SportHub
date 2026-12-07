@@ -16,7 +16,13 @@ public sealed class RequireOwnerEntitlementAttribute : Attribute, IAsyncActionFi
             if (VenueAccess.UserId(user) is not int owner ||
                 !await scope.OwnerEntitled(owner, DateTime.UtcNow, context.HttpContext.RequestAborted))
             {
-                context.Result = new ObjectResult(new { message = "Chủ cơ sở chưa có kỳ phí nền tảng còn hiệu lực." }) { StatusCode = 403 };
+                context.Result = new ObjectResult(new
+                {
+                    message = "Chủ cơ sở chưa có kỳ phí nền tảng còn hiệu lực."
+                })
+                {
+                    StatusCode = 403
+                };
                 return;
             }
         }

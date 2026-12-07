@@ -12,26 +12,50 @@ public class UserSportRankRepository : IUserSportRankRepository
         async Task Validate()
         {
             if (await _context.Sports.AnyAsync(sport => sport.Id == sportId && sport.Status == "INACTIVE"))
+            {
                 throw new Exceptions.ConflictException("Môn thể thao đang ngừng hoạt động.");
-            if (await _context.RankSeasons.AnyAsync(s => s.SportId == sportId) &&
-                (manualElo || !await _context.RankSeasons.AnyAsync(s => s.SportId == sportId && s.Status == Enums.RankSeasonStatus.ACTIVE && s.EnrollmentActivatedAt != null)))
+            }
+            if (await _context.RankSeasons.AnyAsync(s => s.SportId == sportId)
+                &&
+                (manualElo
+                    || !await _context.RankSeasons.AnyAsync(s => s.SportId == sportId
+                    && s.Status == Enums.RankSeasonStatus.ACTIVE
+                    && s.EnrollmentActivatedAt != null)))
+            {
                 throw new Exceptions.ConflictException("Rank changes require an ACTIVE season and ranked Elo must originate from Match processing.");
+            }
         }
-        if (!_context.Database.IsRelational()) { await Validate(); await action(); return; }
+        if (!_context.Database.IsRelational())
+        {
+            await Validate();
+            await action();
+            return;
+        }
         if (_context.Database.CurrentTransaction is not null || _context.ChangeTracker.HasChanges())
+        {
             throw new InvalidOperationException("Rank writes require a clean unit of work.");
+        }
         _context.ChangeTracker.Clear();
         await using var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted);
         try
         {
             await Data.RankSeasonWriteLock.AcquireAsync(_context, sportId);
-            await _context.RankSeasons.FromSqlInterpolated($"SELECT * FROM RankSeasons WHERE SportId={sportId} AND Status IN ('ACTIVE','CLOSING') FOR UPDATE").ToListAsync();
+            await _context.RankSeasons
+                .FromSqlInterpolated($"SELECT * FROM RankSeasons WHERE SportId={sportId} AND Status IN ('ACTIVE','CLOSING') FOR UPDATE")
+                .ToListAsync();
             await Validate();
             await action();
             await transaction.CommitAsync();
         }
-        catch { await transaction.RollbackAsync(); throw; }
-        finally { _context.ChangeTracker.Clear(); }
+        catch
+        {
+            await transaction.RollbackAsync();
+            throw;
+        }
+        finally
+        {
+            _context.ChangeTracker.Clear();
+        }
     }
     private readonly AppDbContext _context;
 
@@ -85,18 +109,38 @@ public class UserSportRankRepository : IUserSportRankRepository
 
     public async Task ValidateCurrentEnrollmentAsync(UserSportRank rank)
     {
-        var season = await _context.RankSeasons.AsNoTracking().SingleOrDefaultAsync(s => s.SportId == rank.SportId && s.Status == Enums.RankSeasonStatus.ACTIVE);
-        if (season is null) return;
-        var enrollment = await _context.UserSeasonEnrollments.AsNoTracking().SingleOrDefaultAsync(e => e.SeasonId == season.Id && e.UserId == rank.UserId);
-        if (enrollment is null || !enrollment.Matches(season, rank)) throw new Exceptions.ConflictException("Existing rank has no valid Season enrollment; no automatic legacy bootstrap.");
+        var season = await _context.RankSeasons
+            .AsNoTracking()
+            .SingleOrDefaultAsync(s => s.SportId == rank.SportId
+                && s.Status == Enums.RankSeasonStatus.ACTIVE);
+        if (season is null)
+        {
+            return;
+        }
+        var enrollment = await _context.UserSeasonEnrollments
+            .AsNoTracking()
+            .SingleOrDefaultAsync(e => e.SeasonId == season.Id
+                && e.UserId == rank.UserId);
+        if (enrollment is null || !enrollment.Matches(season, rank))
+        {
+            throw new Exceptions.ConflictException("Existing rank has no valid Season enrollment; no automatic legacy bootstrap.");
+        }
     }
 
     public async Task SaveChangesAsync()
     {
-        var added = _context.ChangeTracker.Entries<UserSportRank>().Where(e => e.State == EntityState.Added).Select(e => e.Entity).ToArray();
+        var added = _context.ChangeTracker.Entries<UserSportRank>()
+            .Where(e => e.State == EntityState.Added)
+            .Select(e => e.Entity)
+            .ToArray();
         if (added.Length > 0 && _context.Database.IsRelational() && _context.Database.CurrentTransaction is null)
+        {
             throw new InvalidOperationException("Rank creation requires the Sport transaction barrier.");
+        }
         await _context.SaveChangesAsync();
-        if (added.Length > 0) await Services.SeasonEnrollmentService.EnrollNewRanksAsync(_context, added);
+        if (added.Length > 0)
+        {
+            await Services.SeasonEnrollmentService.EnrollNewRanksAsync(_context, added);
+        }
     }
 }

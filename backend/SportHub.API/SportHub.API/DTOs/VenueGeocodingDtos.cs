@@ -16,11 +16,17 @@ public sealed record VenueGeocodeRequest : IValidatableObject
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
         if (Street?.Trim().Length < 5)
+        {
             yield return new ValidationResult("Số nhà, tên đường phải có ít nhất 5 ký tự.", [nameof(Street)]);
+        }
         if (City?.Trim().Length < 2)
+        {
             yield return new ValidationResult("Tỉnh/thành phố phải có ít nhất 2 ký tự.", [nameof(City)]);
+        }
         if (string.IsNullOrWhiteSpace(Ward) && string.IsNullOrWhiteSpace(District))
+        {
             yield return new ValidationResult("Cần thêm phường/xã hoặc quận/huyện để tìm vị trí.", [nameof(Ward), nameof(District)]);
+        }
     }
 
     public string Query => string.Join(", ", new[] { Street, Ward, District, City, "Vietnam" }
@@ -28,7 +34,10 @@ public sealed record VenueGeocodeRequest : IValidatableObject
 
     public VenueGeocodeRequest Trimmed() => this with
     {
-        Street = Street.Trim(), Ward = Ward?.Trim() ?? "", District = District?.Trim() ?? "", City = City.Trim()
+        Street = Street.Trim(),
+        Ward = Ward?.Trim() ?? "",
+        District = District?.Trim() ?? "",
+        City = City.Trim()
     };
 }
 

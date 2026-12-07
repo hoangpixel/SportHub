@@ -20,38 +20,99 @@ public enum SeasonActivity
 }
 public static class EmptySeasonSafety
 {
-    public static SeasonActivity Classify(int enrollments, int boundMatches, int pendingMatches, int observedWalkovers, int completedForfeits)
+    public static SeasonActivity Classify(
+        int enrollments,
+        int boundMatches,
+        int pendingMatches,
+        int observedWalkovers,
+        int completedForfeits)
     {
-        if(new[]{enrollments,boundMatches,pendingMatches,observedWalkovers,completedForfeits}.Any(n=>n<0) || completedForfeits>boundMatches)
+        if (new[]
+        {
+            enrollments,
+            boundMatches,
+            pendingMatches,
+            observedWalkovers,
+            completedForfeits
+        }.Any(n => n < 0) || completedForfeits > boundMatches)
+        {
             throw new ArgumentException("Activity counts must be consistent and nonnegative.");
-        if(pendingMatches>0)return SeasonActivity.D_PENDING_OR_UNBOUND_ACTIVITY;
-        if(boundMatches>0)return completedForfeits==boundMatches?SeasonActivity.E_FORFEIT_ONLY_WITH_STARTED_MATCH:SeasonActivity.RANKED_ACTIVITY;
-        if(observedWalkovers>0)return SeasonActivity.C_WALKOVERS_ONLY_OBSERVED;
-        return enrollments>0?SeasonActivity.A_ENROLLED_NO_STARTED_MATCH:SeasonActivity.B_NO_ENROLLMENT_NO_STARTED_MATCH;
+        }
+        if (pendingMatches > 0)
+        {
+            return SeasonActivity.D_PENDING_OR_UNBOUND_ACTIVITY;
+        }
+        if (boundMatches > 0)
+        {
+            return completedForfeits == boundMatches ? SeasonActivity.E_FORFEIT_ONLY_WITH_STARTED_MATCH : SeasonActivity.RANKED_ACTIVITY;
+        }
+        if (observedWalkovers > 0)
+        {
+            return SeasonActivity.C_WALKOVERS_ONLY_OBSERVED;
+        }
+        return enrollments > 0 ? SeasonActivity.A_ENROLLED_NO_STARTED_MATCH : SeasonActivity.B_NO_ENROLLMENT_NO_STARTED_MATCH;
     }
-    public static bool RequiresAdministrativePolicy(SeasonActivity activity)=>activity is
+    public static bool RequiresAdministrativePolicy(SeasonActivity activity) =>
+        activity is
         SeasonActivity.A_ENROLLED_NO_STARTED_MATCH or SeasonActivity.B_NO_ENROLLMENT_NO_STARTED_MATCH or SeasonActivity.C_WALKOVERS_ONLY_OBSERVED;
 }
 
-public sealed record MatchDiagnostic(int Id, int TournamentId, int SportId, int? SeasonId, string Status, string? Kind,
-    long? ResultSequence, DateTime? StartedAt, DateTime? RecordedAt, IReadOnlyList<DiagnosticFinding> Findings)
+public sealed record MatchDiagnostic(
+    int Id,
+    int TournamentId,
+    int SportId,
+    int? SeasonId,
+    string Status,
+    string? Kind,
+    long? ResultSequence,
+    DateTime? StartedAt,
+    DateTime? RecordedAt,
+    IReadOnlyList<DiagnosticFinding> Findings)
 {
     public bool IsRanked { get; init; }
 }
-public sealed record RankDiagnostic(int Id, int UserId, int SportId, int? EnrollmentId, string? EnrollmentSource,
-    int? InitialRating, int ObservedRating, int[]? BaselineCounters, int[] ObservedCounters, int ReceiptCount,
+public sealed record RankDiagnostic(
+    int Id,
+    int UserId,
+    int SportId,
+    int? EnrollmentId,
+    string? EnrollmentSource,
+    int? InitialRating,
+    int ObservedRating,
+    int[]? BaselineCounters,
+    int[] ObservedCounters,
+    int ReceiptCount,
     IReadOnlyList<DiagnosticFinding> Findings)
 {
     public string ObservationBasis { get; init; } = "LIVE_RANK";
 }
-public sealed record SeasonDiagnostic(int Id, int SportId, string Status, int Version, DateTime? ActivationProof,
-    long ResultSequence, int EnrollmentCount, int BoundMatchCount, int ObservedUnboundWalkovers,
-    SeasonActivity Activity, bool EvidenceConsistent, bool CandidateGateEligible,
-    IReadOnlyList<DiagnosticFinding> Findings, IReadOnlyList<RankDiagnostic> Ranks);
+public sealed record SeasonDiagnostic(
+    int Id,
+    int SportId,
+    string Status,
+    int Version,
+    DateTime? ActivationProof,
+    long ResultSequence,
+    int EnrollmentCount,
+    int BoundMatchCount,
+    int ObservedUnboundWalkovers,
+    SeasonActivity Activity,
+    bool EvidenceConsistent,
+    bool CandidateGateEligible,
+    IReadOnlyList<DiagnosticFinding> Findings,
+    IReadOnlyList<RankDiagnostic> Ranks);
 public sealed record SportDiagnostic(int Id, string InstallationProfile, string DataReadiness,
     IReadOnlyList<DiagnosticFinding> Findings, IReadOnlyList<SeasonDiagnostic> Seasons,
     IReadOnlyList<RankDiagnostic> UnenrolledRanks, IReadOnlyList<MatchDiagnostic> Matches);
-public sealed record RankSeasonDiagnosticReport(DateTime CapturedAtUtc, string TargetDatabase, string ReadConsistency,
-    bool EntireDatabaseScope, string DataReadiness, string EvidenceFingerprint,
-    bool EmptySeasonPolicyApproved, bool BackupRestoreRehearsalVerified, bool ProductionFinalizeEnabled,
-    IReadOnlyList<string> OperationalBlockers, IReadOnlyList<SportDiagnostic> Sports);
+public sealed record RankSeasonDiagnosticReport(
+    DateTime CapturedAtUtc,
+    string TargetDatabase,
+    string ReadConsistency,
+    bool EntireDatabaseScope,
+    string DataReadiness,
+    string EvidenceFingerprint,
+    bool EmptySeasonPolicyApproved,
+    bool BackupRestoreRehearsalVerified,
+    bool ProductionFinalizeEnabled,
+    IReadOnlyList<string> OperationalBlockers,
+    IReadOnlyList<SportDiagnostic> Sports);

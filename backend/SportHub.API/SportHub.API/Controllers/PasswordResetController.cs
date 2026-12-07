@@ -27,9 +27,15 @@ public sealed class PasswordResetController(PasswordResetService service) : Cont
     // Only the actual connection address; arbitrary X-Forwarded-For headers are not a rate-limit identity.
     private string Ip => HttpContext.Connection.RemoteIpAddress?.MapToIPv6().ToString() ?? "unknown";
     [AllowAnonymous, HttpPost("request")]
-    public async Task<IActionResult> RequestOtp(EmailInput input) => StatusCode(202, await service.RequestAsync(input.Email, Ip));
+    public async Task<IActionResult> RequestOtp(EmailInput input) =>
+        StatusCode(202, await service.RequestAsync(input.Email, Ip));
     [AllowAnonymous, HttpPost("verify")]
-    public async Task<IActionResult> Verify(VerifyInput input) => Ok(await service.VerifyAsync(input.Email, input.ChallengeId, input.Otp, Ip));
+    public async Task<IActionResult> Verify(VerifyInput input) =>
+        Ok(await service.VerifyAsync(
+        input.Email,
+        input.ChallengeId,
+        input.Otp,
+        Ip));
     [AllowAnonymous, HttpPost("reset")]
     public async Task<IActionResult> Reset(ResetInput input)
     {
@@ -42,15 +48,28 @@ public sealed class PasswordResetController(PasswordResetService service) : Cont
 public sealed class PasswordResetResponseAttribute : Attribute, IResourceFilter, IActionFilter, IExceptionFilter, IOrderedFilter
 {
     public int Order => int.MinValue;
-    public void OnResourceExecuting(ResourceExecutingContext context) => context.HttpContext.Response.Headers.CacheControl = "no-store";
+    public void OnResourceExecuting(ResourceExecutingContext context) =>
+        context.HttpContext.Response.Headers.CacheControl = "no-store";
     public void OnResourceExecuted(ResourceExecutedContext context) { }
     public void OnActionExecuting(ActionExecutingContext context)
-    { if (!context.ModelState.IsValid) context.Result = Failure(400); }
+    {
+        if (!context.ModelState.IsValid)
+        {
+            context.Result = Failure(400);
+        }
+    }
     public void OnActionExecuted(ActionExecutedContext context) { }
     public void OnException(ExceptionContext context)
     {
         context.Result = Failure(context.Exception is PasswordResetFault fault ? fault.Status : 503);
         context.ExceptionHandled = true;
     }
-    private static ObjectResult Failure(int status) => new(new { status, message = new PasswordResetFault(status).Message }) { StatusCode = status };
+    private static ObjectResult Failure(int status) => new(new
+    {
+        status,
+        message = new PasswordResetFault(status).Message
+    })
+    {
+        StatusCode = status
+    };
 }

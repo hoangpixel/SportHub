@@ -7,11 +7,17 @@ public class DatabaseConflictMiddleware(RequestDelegate next)
 {
     public async Task InvokeAsync(HttpContext context)
     {
-        try { await next(context); }
+        try
+        {
+            await next(context);
+        }
         catch (Exception exception) when (!context.Response.HasStarted && IsConflict(exception))
         {
             context.Response.StatusCode = StatusCodes.Status409Conflict;
-            await context.Response.WriteAsJsonAsync(new { message = "Du lieu vua thay doi hoac dang duoc xu ly. Vui long tai lai va thu lai." });
+            await context.Response.WriteAsJsonAsync(new
+            {
+                message = "Du lieu vua thay doi hoac dang duoc xu ly. Vui long tai lai va thu lai."
+            });
         }
     }
 

@@ -8,7 +8,10 @@ public static class DatabaseErrors
 {
     public static async Task SaveAsync(DbContext context)
     {
-        try { await context.SaveChangesAsync(); }
+        try
+        {
+            await context.SaveChangesAsync();
+        }
         catch (DbUpdateException ex) when (ex.InnerException is MySqlException { Number: 1062 })
         {
             throw new ConflictException("Dữ liệu trùng với bản ghi đã tồn tại. Vui lòng tải lại và thử lại.");

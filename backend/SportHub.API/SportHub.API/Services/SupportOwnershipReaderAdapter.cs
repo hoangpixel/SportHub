@@ -14,6 +14,8 @@ public sealed class SupportOwnershipReaderAdapter(AppDbContext db) : ISupportRes
 
     public Task<SupportVenueOwnership?> ReadVenueAsync(int venueId, CancellationToken token = default) =>
         Current().ReadVenueAsync(venueId, token);
-    public Task<SupportTournamentOwnership?> ReadTournamentAsync(int tournamentId, CancellationToken token = default) =>
+    public Task<SupportTournamentOwnership?> ReadTournamentAsync(
+        int tournamentId,
+        CancellationToken token = default) =>
         Current().ReadTournamentAsync(tournamentId, token);
 }

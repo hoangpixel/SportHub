@@ -8,7 +8,8 @@ public sealed partial class ContractsController
 
     [HttpGet("contracts/receiving-account")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-    public Task<IActionResult> GetReceivingAccount([FromServices] IConfiguration configuration) => Run("ADMIN,STAFF", async () =>
+    public Task<IActionResult> GetReceivingAccount([FromServices] IConfiguration configuration) =>
+        Run("ADMIN,STAFF", async () =>
     {
         var accounts = await Rows("""
             SELECT bank_bin, account_number, account_holder

@@ -21,12 +21,18 @@ public sealed class TournamentRegistrationController(TournamentRegistrationServi
 
     [Authorize(Policy = Permissions.ManageTournaments)]
     [HttpPut("{id:int}")]
-    public async Task<IActionResult> Update(int id, CreateTournamentRequest request, CancellationToken token) =>
+    public async Task<IActionResult> Update(
+        int id,
+        CreateTournamentRequest request,
+        CancellationToken token) =>
         Ok(await tournaments.UpdateAsync(id, request, Actor, token));
 
     [Authorize(Policy = Permissions.ManageTournaments)]
     [HttpPut("{id:int}/image")]
-    public async Task<IActionResult> UpdateImage(int id, UpdateTournamentImageRequest request, CancellationToken token)
+    public async Task<IActionResult> UpdateImage(
+        int id,
+        UpdateTournamentImageRequest request,
+        CancellationToken token)
     {
         await tournaments.UpdateImageAsync(id, request, Actor, token);
         return NoContent();
@@ -34,7 +40,10 @@ public sealed class TournamentRegistrationController(TournamentRegistrationServi
 
     [Authorize(Policy = Permissions.ManageTournaments)]
     [HttpPut("{id:int}/match-duration")]
-    public async Task<IActionResult> UpdateMatchDuration(int id, UpdateTournamentMatchDurationRequest request, CancellationToken token)
+    public async Task<IActionResult> UpdateMatchDuration(
+        int id,
+        UpdateTournamentMatchDurationRequest request,
+        CancellationToken token)
     {
         await tournaments.UpdateMatchDurationAsync(id, request, Actor, token);
         return NoContent();
@@ -50,27 +59,44 @@ public sealed class TournamentRegistrationController(TournamentRegistrationServi
 
     [Authorize(Policy = Permissions.ManageTournaments)]
     [HttpPost("{id:int}/status")]
-    public async Task<IActionResult> ChangeStatus(int id, TournamentStatusRequest request, CancellationToken token) =>
+    public async Task<IActionResult> ChangeStatus(
+        int id,
+        TournamentStatusRequest request,
+        CancellationToken token) =>
         Ok(await tournaments.SetStatusAsync(id, request.Status, Actor, token, request.Reason));
 
     [Authorize(Policy = Permissions.ManageTournaments)]
     [HttpPost("{id:int}/extend")]
-    public async Task<IActionResult> Extend(int id, ExtendTournamentRequest request, CancellationToken token) =>
+    public async Task<IActionResult> Extend(
+        int id,
+        ExtendTournamentRequest request,
+        CancellationToken token) =>
         Ok(await tournaments.ExtendAsync(id, request.EndDate, Actor, token));
 
     [Authorize(Policy = TournamentRegistrationService.RegistrationPolicy)]
     [HttpPost("{id:int}/registrations")]
-    public async Task<IActionResult> Register(int id, TournamentRegistrationRequest request, CancellationToken token) =>
+    public async Task<IActionResult> Register(
+        int id,
+        TournamentRegistrationRequest request,
+        CancellationToken token) =>
         StatusCode(201, await tournaments.RegisterAsync(id, request.TeamId, request.UserIds, Actor, token));
 
     [Authorize(Policy = TournamentRegistrationService.RegistrationPolicy)]
     [HttpPut("{id:int}/registrations/{registrationId:int}/roster")]
-    public async Task<IActionResult> Nominate(int id, int registrationId, TournamentRosterRequest request, CancellationToken token) =>
+    public async Task<IActionResult> Nominate(
+        int id,
+        int registrationId,
+        TournamentRosterRequest request,
+        CancellationToken token) =>
         Ok(await tournaments.NominateAsync(id, registrationId, request.UserIds, Actor, token));
 
     [Authorize(Policy = Permissions.ManageTournaments)]
     [HttpPost("{id:int}/registrations/{registrationId:int}/review")]
-    public async Task<IActionResult> Review(int id, int registrationId, TournamentReviewRequest request, CancellationToken token) =>
+    public async Task<IActionResult> Review(
+        int id,
+        int registrationId,
+        TournamentReviewRequest request,
+        CancellationToken token) =>
         Ok(await tournaments.ReviewAsync(id, registrationId, request.Approve, Actor, token));
 
     [Authorize(Policy = TournamentRegistrationService.RegistrationPolicy)]

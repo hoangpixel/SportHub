@@ -29,7 +29,9 @@ public sealed class NotificationOutboxDispatcher(
         {
             token.ThrowIfCancellationRequested();
             if (await DispatchOneAsync(id, token))
+            {
                 processed++;
+            }
         }
 
         return processed;
@@ -40,8 +42,10 @@ public sealed class NotificationOutboxDispatcher(
         var expired = await db.NotificationOutboxes
             .Where(item => item.Status == "LEASED" && item.LeaseExpiresAtUtc != null && item.LeaseExpiresAtUtc < now)
             .ToListAsync(token);
-        if (expired.Count == 0) return;
-
+        if (expired.Count == 0)
+        {
+            return;
+        }
         foreach (var item in expired)
         {
             item.Status = "AMBIGUOUS";
@@ -57,11 +61,13 @@ public sealed class NotificationOutboxDispatcher(
         var now = clock.GetUtcNow().UtcDateTime;
         var item = await db.NotificationOutboxes.SingleOrDefaultAsync(x => x.Id == id, token);
         if (item == null || item.Status != "PENDING" || item.NextAttemptAtUtc > now)
+        {
             return false;
-
+        }
         if (string.IsNullOrWhiteSpace(item.RecipientEmail))
+        {
             throw new InvalidOperationException($"NotificationOutbox {item.Id} for user {item.RecipientUserId} has null or empty RecipientEmail.");
-
+        }
         item.Status = "LEASED";
         item.LeaseExpiresAtUtc = now.AddSeconds(60);
         await db.SaveChangesAsync(token);
@@ -133,15 +139,24 @@ public sealed class NotificationOutboxWorker(
                     using var scope = scopes.CreateScope();
                     await scope.ServiceProvider.GetRequiredService<NotificationOutboxDispatcher>().TickAsync(stoppingToken);
                 }
-                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                {
+                    break;
+                }
                 catch (Exception ex)
                 {
                     logger.LogWarning(ex, "NotificationOutboxWorker tick failed");
                 }
             }
 
-            try { await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken); }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
         }
     }
 }

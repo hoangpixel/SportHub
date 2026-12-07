@@ -20,6 +20,10 @@ public sealed class VoucherUsageConfiguration : IEntityTypeConfiguration<Voucher
             .WithMany(b => b.VoucherUsages)
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(usage => usage.BookingId).IsUnique();
-        builder.HasIndex(usage => new { usage.VoucherId, usage.GuestPhone });
+        builder.HasIndex(usage => new
+        {
+            usage.VoucherId,
+            usage.GuestPhone
+        });
     }
 }

@@ -8,7 +8,12 @@ namespace SportHub.API.Repositories.Interfaces
         Task<bool> ExistsByEmailAsync(string email, int? excludeId = null);
         Task<User?> GetByUsernameOrEmailAsync(string usernameOrEmail);
         Task<User?> GetByIdAsync(int id);
-        Task<(List<User> Users, int TotalCount)> GetPagedAsync(int page, int size, string? keyword, string? role = null, string? status = null);
+        Task<(List<User> Users, int TotalCount)> GetPagedAsync(
+            int page,
+            int size,
+            string? keyword,
+            string? role = null,
+            string? status = null);
         Task AddAsync(User user);
         void Remove(User user);
         Task<bool> DeleteIfUnreferencedAsync(int id);

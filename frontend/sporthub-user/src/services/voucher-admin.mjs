@@ -5,9 +5,16 @@ export function voucherDate(value) {
 
 export function formatVoucherDate(value) {
   return new Intl.DateTimeFormat('vi-VN', {
-    timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric',
-    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-  }).format(voucherDate(value)).replace(/^(\d{2}:\d{2}) (.+)$/, '$2, $1');
+    timeZone: 'Asia/Ho_Chi_Minh',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  })
+    .format(voucherDate(value))
+    .replace(/^(\d{2}:\d{2}) (.+)$/, '$2, $1');
 }
 
 export function voucherStatus(voucher, now = Date.now()) {

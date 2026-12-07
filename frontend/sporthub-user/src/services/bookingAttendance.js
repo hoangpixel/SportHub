@@ -1,7 +1,7 @@
 import axiosClient from '@/config/axiosClient';
 
-const venueAttendance = venueId => `/operations/venues/${venueId}/attendance`;
-const options = signal => ({ signal, skipUnauthorizedRedirect: true });
+const venueAttendance = (venueId) => `/operations/venues/${venueId}/attendance`;
+const options = (signal) => ({ signal, skipUnauthorizedRedirect: true });
 
 export const bookingAttendance = {
   async code(bookingId, signal) {
@@ -21,6 +21,7 @@ export const bookingAttendance = {
     return data;
   },
   async record(venueId, { id, bookingId, day, action }) {
-    return (await axiosClient.put(venueAttendance(venueId) + '/' + id, { bookingId, day, action }, options())).data;
+    return (await axiosClient.put(venueAttendance(venueId) + '/' + id, { bookingId, day, action }, options()))
+      .data;
   },
 };

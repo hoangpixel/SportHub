@@ -15,8 +15,16 @@
   pointer-events: none;
 }
 
-.champion-stage-side--left { --flame-position: 8%; --spark-position: 23%; --jet-delay: -90ms; }
-.champion-stage-side--right { --flame-position: 92%; --spark-position: 77%; --jet-delay: -410ms; }
+.champion-stage-side--left {
+  --flame-position: 8%;
+  --spark-position: 23%;
+  --jet-delay: -90ms;
+}
+.champion-stage-side--right {
+  --flame-position: 92%;
+  --spark-position: 77%;
+  --jet-delay: -410ms;
+}
 
 .champion-jet {
   position: absolute;
@@ -24,8 +32,12 @@
   width: 1px;
 }
 
-.champion-jet--flame { left: var(--flame-position); }
-.champion-jet--spark { left: var(--spark-position); }
+.champion-jet--flame {
+  left: var(--flame-position);
+}
+.champion-jet--spark {
+  left: var(--spark-position);
+}
 
 .champion-jet::before {
   position: absolute;
@@ -68,14 +80,24 @@
 }
 
 @keyframes champion-jet-rise {
-  0% { transform: translateX(-50%) skewX(-7deg) scale(.8, .66); }
-  38% { transform: translateX(-50%) skewX(7deg) scale(1.08, 1.13); }
-  68% { transform: translateX(-50%) skewX(-2deg) scale(.88, .84); }
-  100% { transform: translateX(-50%) skewX(-5deg) scale(.99, 1.04); }
+  0% {
+    transform: translateX(-50%) skewX(-7deg) scale(.8, .66);
+  }
+  38% {
+    transform: translateX(-50%) skewX(7deg) scale(1.08, 1.13);
+  }
+  68% {
+    transform: translateX(-50%) skewX(-2deg) scale(.88, .84);
+  }
+  100% {
+    transform: translateX(-50%) skewX(-5deg) scale(.99, 1.04);
+  }
 }
 
 @keyframes champion-jet-spark-core {
-  to { transform: scale(.8, 1.35); }
+  to {
+    transform: scale(.8, 1.35);
+  }
 }
 
 .champion-fire-name {
@@ -97,8 +119,9 @@
   content: "";
 }
 
-.champion-fire-name span { position: relative; }
-
+.champion-fire-name span {
+  position: relative;
+}
 
 .champion-stage-canvas {
   z-index: 1;
@@ -120,17 +143,27 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .champion-stage-logo { animation: champion-stage-logo 950ms ease-out 500ms both; }
-  .champion-flare-name { animation: champion-stage-name 750ms ease-out 750ms both; }
+  .champion-stage-logo {
+    animation: champion-stage-logo 950ms ease-out 500ms both;
+  }
+  .champion-flare-name {
+    animation: champion-stage-name 750ms ease-out 750ms both;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .champion-stage-flash { animation: none; }
+  .champion-stage-flash {
+    animation: none;
+  }
 }
 
 @keyframes champion-stage-flash {
-  0% { opacity: .53; }
-  100% { opacity: 0; }
+  0% {
+    opacity: .53;
+  }
+  100% {
+    opacity: 0;
+  }
 }
 
 @keyframes champion-stage-logo {
@@ -152,6 +185,14 @@
 }
 
 @keyframes champion-stage-name {
-  from { transform: translateY(15px); opacity: 0; filter: blur(3px); }
-  to { transform: translateY(0); opacity: 1; filter: blur(0); }
+  from {
+    transform: translateY(15px);
+    opacity: 0;
+    filter: blur(3px);
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+    filter: blur(0);
+  }
 }

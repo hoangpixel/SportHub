@@ -30,7 +30,12 @@ public sealed class VenueClock(TimeProvider? timeProvider = null)
     public static DateTime RequireUnspecifiedLocal(DateTime value, string fieldName)
     {
         if (value.Kind != DateTimeKind.Unspecified)
-            throw new BookingRequestException(400, $"{fieldName} phải là giờ địa phương (UTC+7) không kèm múi giờ/Z.", code: "INVALID_LOCAL_DATETIME");
+        {
+            throw new BookingRequestException(
+                400,
+                $"{fieldName} phải là giờ địa phương (UTC+7) không kèm múi giờ/Z.",
+                code: "INVALID_LOCAL_DATETIME");
+        }
         return value;
     }
 
@@ -38,7 +43,10 @@ public sealed class VenueClock(TimeProvider? timeProvider = null)
     {
         foreach (var id in new[] { "Asia/Ho_Chi_Minh", "SE Asia Standard Time" })
         {
-            try { return TimeZoneInfo.FindSystemTimeZoneById(id); }
+            try
+            {
+                return TimeZoneInfo.FindSystemTimeZoneById(id);
+            }
             catch (TimeZoneNotFoundException) { }
             catch (InvalidTimeZoneException) { }
         }

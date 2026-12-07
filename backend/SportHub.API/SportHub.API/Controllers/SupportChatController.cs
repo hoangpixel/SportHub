@@ -37,20 +37,28 @@ public class SupportChatController : ControllerBase
     // POST /api/customer/conversations
     [HttpPost("api/customer/conversations")]
     [ServiceFilter(typeof(SupportExceptionFilter))]
-    public async Task<ActionResult<ConversationDto>> 
+    public async Task<ActionResult<ConversationDto>>
         CreateCustomerConversation([FromBody] CreateSupportConversationRequest request)
     {
         // Legacy response/status retained; validated subject + initialMessage now required.
         var c = await _creations.CreateCustomerAsync(request, HttpContext.RequestAborted);
-        return Ok(new ConversationDto { Id = c.Id, CustomerId = c.Customer.Id, CustomerName = c.Customer.Username,
-            AssignedStaffId = c.AssignedStaff?.Id, AssignedStaffName = c.AssignedStaff?.Username,
-            Status = SupportStatusContract.ToStored(c.Status, c.AssignedStaff?.Id), CreatedAt = c.CreatedAt, UpdatedAt = c.UpdatedAt });
+        return Ok(new ConversationDto
+        {
+            Id = c.Id,
+            CustomerId = c.Customer.Id,
+            CustomerName = c.Customer.Username,
+            AssignedStaffId = c.AssignedStaff?.Id,
+            AssignedStaffName = c.AssignedStaff?.Username,
+            Status = SupportStatusContract.ToStored(c.Status, c.AssignedStaff?.Id),
+            CreatedAt = c.CreatedAt,
+            UpdatedAt = c.UpdatedAt
+        });
     }
 
     // GET /api/customer/conversations
     [HttpGet("api/customer/conversations/my")]
     [ServiceFilter(typeof(SupportExceptionFilter))]
-    public async Task<ActionResult<ConversationDto>> 
+    public async Task<ActionResult<ConversationDto>>
         GetCustomerConversations()
     {
         var conversation = await _reads.LegacyMyAsync(HttpContext.RequestAborted);
@@ -76,7 +84,7 @@ public class SupportChatController : ControllerBase
     [ServiceFilter(typeof(SupportExceptionFilter))]
     public async Task<ActionResult<SupportLegacyReplyResponse>>
         SendCustomerMessage(
-            int id, 
+            int id,
             [FromBody] SendSupportMessageRequest request)
     {
         return Ok(SupportLegacyReplyResponse.From(await _replies.ReplyAsync(id, request, HttpContext.RequestAborted)));
@@ -143,11 +151,14 @@ public class SupportChatController : ControllerBase
     {
         ArgumentNullException.ThrowIfNull(request);
         if (request.Status is null || !Enum.IsDefined(request.Status.Value))
+        {
             throw new ArgumentException("Invalid Support status.");
+        }
         await _administration.ChangeStatusAsync(id, new UpdateSupportConversationStatusRequest
         {
             Status = SupportStatusContract.ToApi(request.Status.Value),
-            ExpectedVersion = request.ExpectedVersion, Reason = request.Reason
+            ExpectedVersion = request.ExpectedVersion,
+            Reason = request.Reason
         }, HttpContext.RequestAborted);
 
         return NoContent();

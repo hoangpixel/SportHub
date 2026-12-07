@@ -41,8 +41,10 @@ namespace SportHub.API.Controllers
         [HttpGet("/api/admin/timeslots")]
         public async Task<ActionResult<IEnumerable<TimeSlotDto>>> GetManagedTimeSlots()
         {
-            if (!VenueAccess.IsAdmin(User) && !VenueAccess.HasRole(User, "OWNER")) return Forbid();
-
+            if (!VenueAccess.IsAdmin(User) && !VenueAccess.HasRole(User, "OWNER"))
+            {
+                return Forbid();
+            }
             var slots = await _context.TimeSlots
                 .OrderBy(t => t.StartTime)
                 .Select(t => new TimeSlotDto
@@ -64,8 +66,10 @@ namespace SportHub.API.Controllers
         [HttpPost("/api/admin/timeslots")]
         public async Task<ActionResult<TimeSlotDto>> CreateTimeSlot([FromBody] CreateTimeSlotDto dto)
         {
-            if (!VenueAccess.IsAdmin(User) && !VenueAccess.HasRole(User, "OWNER")) return Forbid();
-
+            if (!VenueAccess.IsAdmin(User) && !VenueAccess.HasRole(User, "OWNER"))
+            {
+                return Forbid();
+            }
             await using var transaction = _context.Database.IsRelational()
                 ? await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable) : null;
 
@@ -91,8 +95,10 @@ namespace SportHub.API.Controllers
 
             _context.TimeSlots.Add(timeSlot);
             await _context.SaveChangesAsync();
-            if (transaction != null) await transaction.CommitAsync();
-
+            if (transaction != null)
+            {
+                await transaction.CommitAsync();
+            }
             return CreatedAtAction(nameof(GetTimeSlots), null, ToDto(timeSlot));
         }
 
@@ -103,8 +109,10 @@ namespace SportHub.API.Controllers
         [HttpPost("/api/admin/timeslots/generate-standards")]
         public async Task<IActionResult> GenerateStandardSlots()
         {
-            if (!VenueAccess.IsAdmin(User) && !VenueAccess.HasRole(User, "OWNER")) return Forbid();
-
+            if (!VenueAccess.IsAdmin(User) && !VenueAccess.HasRole(User, "OWNER"))
+            {
+                return Forbid();
+            }
             var slotsToCreate = new List<(TimeSpan Start, TimeSpan End)>();
 
             // 1. 30-minute blocks (06:00 to 23:00)
@@ -120,7 +128,13 @@ namespace SportHub.API.Controllers
             }
 
             // 3. 90-minute blocks (06:00 to 22:30)
-            for (var t = new TimeSpan(6, 0, 0); t + TimeSpan.FromMinutes(90) <= new TimeSpan(23, 0, 0); t = t.Add(TimeSpan.FromMinutes(90)))
+            for (var t = new TimeSpan(
+                6,
+                0,
+                0); t + TimeSpan.FromMinutes(90) <= new TimeSpan(
+                23,
+                0,
+                0); t = t.Add(TimeSpan.FromMinutes(90)))
             {
                 slotsToCreate.Add((t, t.Add(TimeSpan.FromMinutes(90))));
             }
@@ -145,7 +159,11 @@ namespace SportHub.API.Controllers
                 await _context.SaveChangesAsync();
             }
 
-            return Ok(new { message = $"Đã kiểm tra và bổ sung {addedCount} khung giờ tiêu chuẩn vào hệ thống.", added = addedCount });
+            return Ok(new
+            {
+                message = $"Đã kiểm tra và bổ sung {addedCount} khung giờ tiêu chuẩn vào hệ thống.",
+                added = addedCount
+            });
         }
 
         // PUT: /api/owner/timeslots/{id} & /api/admin/timeslots/{id}
@@ -157,8 +175,10 @@ namespace SportHub.API.Controllers
             int id,
             [FromBody] UpdateTimeSlotDto dto)
         {
-            if (!VenueAccess.IsAdmin(User) && !VenueAccess.HasRole(User, "OWNER")) return Forbid();
-
+            if (!VenueAccess.IsAdmin(User) && !VenueAccess.HasRole(User, "OWNER"))
+            {
+                return Forbid();
+            }
             await using var transaction = _context.Database.IsRelational()
                 ? await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable) : null;
 
@@ -174,10 +194,16 @@ namespace SportHub.API.Controllers
                 return NotFound(new { message = $"Khung giờ với ID {id} không tồn tại." });
             }
 
-            if (dto.StartTime != timeSlot.StartTime || dto.EndTime != timeSlot.EndTime || !dto.IsActive && timeSlot.Status == "ACTIVE")
+            if (dto.StartTime != timeSlot.StartTime
+                || dto.EndTime != timeSlot.EndTime
+                || !dto.IsActive
+                && timeSlot.Status == "ACTIVE")
             {
                 var error = await CheckUnused(id);
-                if (error != null) return error;
+                if (error != null)
+                {
+                    return error;
+                }
             }
 
             var isDuplicate = await _context.TimeSlots.AnyAsync(slot => slot.Id != id &&
@@ -191,8 +217,10 @@ namespace SportHub.API.Controllers
             timeSlot.EndTime = dto.EndTime;
             timeSlot.Status = dto.IsActive ? "ACTIVE" : "INACTIVE";
             await _context.SaveChangesAsync();
-            if (transaction != null) await transaction.CommitAsync();
-
+            if (transaction != null)
+            {
+                await transaction.CommitAsync();
+            }
             return Ok(ToDto(timeSlot));
         }
 
@@ -203,8 +231,10 @@ namespace SportHub.API.Controllers
         [HttpDelete("/api/admin/timeslots/{id:int}")]
         public async Task<IActionResult> DeactivateTimeSlot(int id)
         {
-            if (!VenueAccess.IsAdmin(User) && !VenueAccess.HasRole(User, "OWNER")) return Forbid();
-
+            if (!VenueAccess.IsAdmin(User) && !VenueAccess.HasRole(User, "OWNER"))
+            {
+                return Forbid();
+            }
             await using var transaction = _context.Database.IsRelational()
                 ? await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable) : null;
 
@@ -220,23 +250,37 @@ namespace SportHub.API.Controllers
             }
 
             var error = await CheckUnused(id);
-            if (error != null) return error;
-
+            if (error != null)
+            {
+                return error;
+            }
             timeSlot.Status = "INACTIVE";
             await _context.SaveChangesAsync();
-            if (transaction != null) await transaction.CommitAsync();
+            if (transaction != null)
+            {
+                await transaction.CommitAsync();
+            }
             return NoContent();
         }
 
         private async Task<ActionResult?> CheckUnused(int id)
         {
             if (await _context.CourtPrices.AnyAsync(price => price.TimeSlotId == id))
-                return Conflict(new { message = "Khung giờ đã có bảng giá liên kết. Hãy tạo khung giờ mới thay vì thay đổi dữ liệu đang dùng." });
-
+            {
+                return Conflict(new
+                {
+                    message = "Khung giờ đã có bảng giá liên kết. Hãy tạo khung giờ mới thay vì thay đổi dữ liệu đang dùng."
+                });
+            }
             var hasHistory = await _usage.HasSlotHistoryAsync(id);
-            if (!hasHistory.HasValue) return StatusCode(503, new { message = CourtUsageReader.UnavailableMessage });
-
-            return hasHistory.Value ? Conflict(new { message = "Khung giờ đã có lượt đặt sân (booking), không thể sửa hoặc xóa." }) : null;
+            if (!hasHistory.HasValue)
+            {
+                return StatusCode(503, new { message = CourtUsageReader.UnavailableMessage });
+            }
+            return hasHistory.Value ? Conflict(new
+            {
+                message = "Khung giờ đã có lượt đặt sân (booking), không thể sửa hoặc xóa."
+            }) : null;
         }
 
         private static string? ValidateRange(TimeSpan startTime, TimeSpan endTime)

@@ -13,11 +13,20 @@ namespace SportHub.API.Controllers;
 public sealed class PersonalMatchHistoryController(PersonalMatchHistoryReader reader) : ControllerBase
 {
     [HttpGet("me")]
-    public async Task<IActionResult> Mine(CancellationToken token, int? sportId=null, int? rankSeasonId=null,
-        string? result=null, int page=1, int size=20)
+    public async Task<IActionResult> Mine(
+        CancellationToken token,
+        int? sportId = null,
+        int? rankSeasonId = null,
+        string? result = null,
+        int page = 1,
+        int size = 20)
     {
-        if (User.Identity?.IsAuthenticated != true || !int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var actor) || actor<=0)
+        if (User.Identity?.IsAuthenticated != true
+            || !int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var actor)
+            || actor <= 0)
+        {
             return Unauthorized();
+        }
         return Ok(await reader.MineAsync(actor, sportId, rankSeasonId, result, page, size, token));
     }
 }

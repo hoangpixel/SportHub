@@ -19,10 +19,18 @@ namespace SportHub.API.DTOs.User
         public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
         {
             if (ConfirmPassword == null && ConfirmNewPassword == null)
+            {
                 yield return new ValidationResult("Vui lòng xác nhận mật khẩu mới.", new[] { nameof(ConfirmPassword) });
+            }
             if ((ConfirmPassword != null && ConfirmPassword != NewPassword) ||
                 (ConfirmNewPassword != null && ConfirmNewPassword != NewPassword))
-                yield return new ValidationResult("Xác nhận mật khẩu không khớp.", new[] { nameof(ConfirmPassword), nameof(ConfirmNewPassword) });
+            {
+                yield return new ValidationResult("Xác nhận mật khẩu không khớp.", new[]
+                {
+                    nameof(ConfirmPassword),
+                    nameof(ConfirmNewPassword)
+                });
+            }
         }
     }
 }

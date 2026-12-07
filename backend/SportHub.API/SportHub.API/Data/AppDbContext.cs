@@ -35,7 +35,7 @@ namespace SportHub.API.Data
         public DbSet<Permission> Permissions { get; set; }
 
         public DbSet<RolePermission> RolePermissions { get; set; }
-        
+
         public DbSet<Booking> Bookings { get; set; }
         public DbSet<BookingGroup> BookingGroups { get; set; }
         public DbSet<RecurringBookingRequest> RecurringBookingRequests { get; set; }
@@ -66,7 +66,7 @@ namespace SportHub.API.Data
         public DbSet<Review> Reviews { get; set; }
 
         public DbSet<Conversation> Conversations { get; set; }
-        
+
         public DbSet<Message> Messages { get; set; }
 
         public DbSet<Team> Teams { get; set; }
@@ -84,18 +84,30 @@ namespace SportHub.API.Data
 
         private void ProtectSeasonSnapshots()
         {
-            if(ChangeTracker.Entries<RankSeasonFinalizationAudit>().Any(e=>e.State is EntityState.Modified or EntityState.Deleted))
+            if (ChangeTracker.Entries<RankSeasonFinalizationAudit>().Any(e => e.State is EntityState.Modified or EntityState.Deleted))
+            {
                 throw new InvalidOperationException("Finalization decisions are append-only.");
-            if(ChangeTracker.Entries<RankSeasonLifecycleAudit>().Any(e=>e.State is EntityState.Modified or EntityState.Deleted))
+            }
+            if (ChangeTracker.Entries<RankSeasonLifecycleAudit>().Any(e => e.State is EntityState.Modified or EntityState.Deleted))
+            {
                 throw new InvalidOperationException("Lifecycle decisions are append-only.");
+            }
             if (ChangeTracker.Entries<RankSeasonVoidAudit>().Any(entry => entry.State is EntityState.Modified or EntityState.Deleted))
+            {
                 throw new InvalidOperationException("VOID decisions are immutable; no update or delete/reinsert.");
+            }
             if (ChangeTracker.Entries<MatchSportsmanshipConfirmation>().Any(entry => entry.State is EntityState.Modified or EntityState.Deleted))
+            {
                 throw new InvalidOperationException("Confirmed match sportsmanship scores are immutable.");
+            }
             if (ChangeTracker.Entries<UserSeasonRankResult>().Any(entry => entry.State == EntityState.Modified))
+            {
                 throw new InvalidOperationException("Season snapshots are immutable; insert once and never overwrite.");
+            }
             if (ChangeTracker.Entries<UserSeasonEnrollment>().Any(entry => entry.State == EntityState.Modified))
+            {
                 throw new InvalidOperationException("Season enrollment baselines are immutable.");
+            }
         }
 
         public override int SaveChanges(bool acceptAllChangesOnSuccess)
@@ -104,7 +116,9 @@ namespace SportHub.API.Data
             return base.SaveChanges(acceptAllChangesOnSuccess);
         }
 
-        public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+        public override Task<int> SaveChangesAsync(
+            bool acceptAllChangesOnSuccess,
+            CancellationToken cancellationToken = default)
         {
             ProtectSeasonSnapshots();
             return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);

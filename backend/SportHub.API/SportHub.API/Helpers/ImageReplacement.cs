@@ -9,20 +9,39 @@ public static class ImageReplacement
     {
         var url = await storage.UploadAsync(file, folder);
         T? result;
-        try { result = await persist(url); }
+        try
+        {
+            result = await persist(url);
+        }
         catch
         {
             await TryDeleteAsync(storage, url, folder, logger);
             throw;
         }
-        if (result == null) await TryDeleteAsync(storage, url, folder, logger);
-        else if (oldUrl != url) await TryDeleteAsync(storage, oldUrl, folder, logger);
+        if (result == null)
+        {
+            await TryDeleteAsync(storage, url, folder, logger);
+        }
+        else if (oldUrl != url)
+        {
+            await TryDeleteAsync(storage, oldUrl, folder, logger);
+        }
         return result;
     }
 
-    private static async Task TryDeleteAsync(IImageStorageService storage, string? url, string folder, ILogger logger)
+    private static async Task TryDeleteAsync(
+        IImageStorageService storage,
+        string? url,
+        string folder,
+        ILogger logger)
     {
-        try { await storage.DeleteAsync(url, folder); }
-        catch (Exception ex) { logger.LogWarning(ex, "Image cleanup failed in {Folder}.", folder); }
+        try
+        {
+            await storage.DeleteAsync(url, folder);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Image cleanup failed in {Folder}.", folder);
+        }
     }
 }

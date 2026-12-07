@@ -9,12 +9,21 @@ public class EloRatingService : IEloRatingService
         double teamARating,
         double teamBRating,
         bool teamAWon)
-        => Calculate(teamARating, teamBRating, teamAWon ? SportHub.API.Enums.EloOutcome.TeamAWin : SportHub.API.Enums.EloOutcome.TeamBWin);
+        =>
+            Calculate(
+            teamARating,
+            teamBRating,
+            teamAWon ? SportHub.API.Enums.EloOutcome.TeamAWin : SportHub.API.Enums.EloOutcome.TeamBWin);
 
-    public EloCalculationResult Calculate(double teamARating, double teamBRating, SportHub.API.Enums.EloOutcome outcome)
+    public EloCalculationResult Calculate(
+        double teamARating,
+        double teamBRating,
+        SportHub.API.Enums.EloOutcome outcome)
     {
         if (!double.IsFinite(teamARating) || !double.IsFinite(teamBRating) || !Enum.IsDefined(outcome))
+        {
             throw new ArgumentOutOfRangeException(nameof(outcome));
+        }
         double expectedA = 1.0 /
             (1.0 + Math.Pow(
                 10,

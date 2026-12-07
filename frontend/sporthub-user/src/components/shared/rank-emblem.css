@@ -11,5 +11,7 @@
   transform: scale(.95);
 }
 @media (prefers-reduced-motion: reduce) {
-  .rank-emblem-preview { transition: none; }
+  .rank-emblem-preview {
+    transition: none;
+  }
 }

@@ -16,7 +16,9 @@ public sealed class SupportActorContext(IHttpContextAccessor http, AppDbContext 
         var ids = principal?.FindAll(ClaimTypes.NameIdentifier).ToArray();
         if (principal?.Identity?.IsAuthenticated != true || ids is not { Length: 1 } ||
             !int.TryParse(ids[0].Value, out var id) || id <= 0)
+        {
             throw new SupportAuthenticationRequiredException();
+        }
         return id;
     }
 
@@ -25,7 +27,10 @@ public sealed class SupportActorContext(IHttpContextAccessor http, AppDbContext 
         var id = RequireActorId();
         var status = await db.Users.AsNoTracking().Where(u => u.Id == id)
             .Select(u => (UserStatus?)u.Status).SingleOrDefaultAsync(token);
-        if (status != UserStatus.Active) throw new SupportAccessDeniedException();
+        if (status != UserStatus.Active)
+        {
+            throw new SupportAccessDeniedException();
+        }
         return id;
     }
 }

@@ -41,7 +41,9 @@ public sealed class SupportContactGrantRequest : IValidatableObject
     public IEnumerable<ValidationResult> Validate(ValidationContext context)
     {
         if (VenueId.HasValue && TournamentId.HasValue)
+        {
             yield return new("Choose one venue or tournament scope.", [nameof(VenueId), nameof(TournamentId)]);
+        }
     }
 }
 public sealed class SupportPageRequest
@@ -51,7 +53,12 @@ public sealed class SupportPageRequest
     [StringLength(100)] public string? Keyword { get; set; }
     [RegularExpression("OPEN|RESOLVED|CLOSED")] public string? Status { get; set; }
 }
-public sealed record SupportUserSummary(int Id, string Username, string? FullName, string? AvatarUrl, IReadOnlyList<string> Roles);
+public sealed record SupportUserSummary(
+    int Id,
+    string Username,
+    string? FullName,
+    string? AvatarUrl,
+    IReadOnlyList<string> Roles);
 public sealed record SupportConversationResponse(
     int Id, SupportUserSummary Customer, SupportUserSummary? AssignedStaff, string? Subject,
     string Status, int? VenueId, int? TournamentId, int? InitiatedByUserId,

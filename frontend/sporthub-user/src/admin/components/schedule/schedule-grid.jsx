@@ -1,28 +1,44 @@
-import { buildCourtTimeline, courtTimelineSlots, slotMinutes, pricedSelection, gridCellState, venueDate, venueTime, shiftVenueDate, isCurrentVenueSlot, timelineFocusIndex, configuredPeakSlotIds } from '@/services/court-contract.mjs';
+import {
+  buildCourtTimeline,
+  courtTimelineSlots,
+  slotMinutes,
+  pricedSelection,
+  gridCellState,
+  venueDate,
+  venueTime,
+  shiftVenueDate,
+  isCurrentVenueSlot,
+  timelineFocusIndex,
+  configuredPeakSlotIds,
+} from '@/services/court-contract.mjs';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { CustomerBookingDialog } from '@/admin/components/bookings/create-customer-booking';
-import { ChevronLeft, ChevronRight, Lock, Clock, Check, } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Lock, Clock, Check } from 'lucide-react';
 import { TimeSlotManager } from '@/admin/components/schedule/time-slot-manager';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { StatusBadge, bookingStatusMeta } from '@/components/shared';
-import { apiError, getAssignedVenues, getOperationalCourts, getOwnerVenues, getOwnerCourts, getAvailability, getCourtBaseSlots, getCourtSchedule, formatVND } from '@/services/venueService';
+import {
+  apiError,
+  getAssignedVenues,
+  getOperationalCourts,
+  getOwnerVenues,
+  getOwnerCourts,
+  getAvailability,
+  getCourtBaseSlots,
+  getCourtSchedule,
+  formatVND,
+} from '@/services/venueService';
 import { showToast } from '@/services/toast';
 import { cn } from '@/services/utils';
 
-const dayNames = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+const dayNames = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
 
 function formatDateDisplay(date) {
-  const [year, month, day] = date.split('-');
+  const [year, month, day] = date.split("-");
   const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
   return `${dayNames[weekday]}, ${day}/${month}/${year}`;
 }
@@ -31,21 +47,24 @@ export function ScheduleGrid({ staffOnly = false }) {
   const navigate = useNavigate();
   const [venuesList, setVenuesList] = useState([]);
   const [searchParams, setSearchParams] = useSearchParams();
-  const venueId = searchParams.get('venueId') || '';
+  const venueId = searchParams.get("venueId") || "";
   const [isLoadingVenues, setIsLoadingVenues] = useState(true);
   const [venueLoadError, setVenueLoadError] = useState(false);
   const [gridErrors, setGridErrors] = useState({});
-  const gridError = Object.values(gridErrors).filter(Boolean).join(' ');
+  const gridError = Object.values(gridErrors).filter(Boolean).join(" ");
   const [loadingCourts, setLoadingCourts] = useState(false);
   const [loadingSlots, setLoadingSlots] = useState(true);
   const [revision, setRevision] = useState(0);
   const setVenueId = (value) => {
-    if (value == null || value === '') return;
-    setSearchParams(current => {
-      const next = new URLSearchParams(current);
-      next.set('venueId', String(value));
-      return next;
-    }, { replace: true });
+    if (value == null || value === "") return;
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.set("venueId", String(value));
+        return next;
+      },
+      { replace: true }
+    );
   };
   const [currentDate, setCurrentDate] = useState(() => venueDate());
   const [courtsList, setCourtsList] = useState([]);
@@ -55,7 +74,7 @@ export function ScheduleGrid({ staffOnly = false }) {
   const [courtSchedules, setCourtSchedules] = useState({});
   const [courtPeakSlots, setCourtPeakSlots] = useState({});
   const [courtPeakUnknownSlots, setCourtPeakUnknownSlots] = useState({});
-  const [availabilityDate, setAvailabilityDate] = useState('');
+  const [availabilityDate, setAvailabilityDate] = useState("");
 
   // Chọn khung giờ liên tiếp (Single click hoặc Drag)
   const [selectedCourt, setSelectedCourt] = useState(null);
@@ -71,7 +90,7 @@ export function ScheduleGrid({ staffOnly = false }) {
   const [isTimeSlotModalOpen, setIsTimeSlotModalOpen] = useState(false);
   const [colWidth, setColWidth] = useState(100); // 100px mỗi ô 30p để hiển thị trọn vẹn "06:00 - 06:30"
   const timelineScrollRef = useRef(null);
-  const timelineScopeRef = useRef('');
+  const timelineScopeRef = useRef("");
 
   // Thời gian hiện tại theo thời gian thực (cập nhật mỗi 30s)
   const [now, setNow] = useState(() => Date.now());
@@ -85,7 +104,7 @@ export function ScheduleGrid({ staffOnly = false }) {
   const dateIso = currentDate;
   const dateDisplay = formatDateDisplay(dateIso);
   const isToday = dateIso === venueDate(now);
-  const courtsWithUnknownPeak = courtsList.filter(court => courtPeakUnknownSlots[court.id]?.size > 0);
+  const courtsWithUnknownPeak = courtsList.filter((court) => courtPeakUnknownSlots[court.id]?.size > 0);
 
   const focusSlotIndex = timelineFocusIndex(timeSlotsList, dateIso, now);
 
@@ -95,24 +114,37 @@ export function ScheduleGrid({ staffOnly = false }) {
     const scrollPos = Math.max(0, focusSlotIndex * colWidth);
     timelineScrollRef.current.scrollTo({
       left: scrollPos,
-      behavior: smooth ? 'smooth' : 'auto',
+      behavior: smooth ? "smooth" : "auto",
     });
   };
 
   useEffect(() => {
     const timeline = timelineScrollRef.current;
-    if (!timeline || loadingCourts || loadingSlots || availabilityDate !== dateIso || !timeSlotsList.length) return;
-    const scope = `${venueId}|${dateIso}|${colWidth}|${timeSlotsList.map(slot => slot.id).join(',')}`;
+    if (!timeline || loadingCourts || loadingSlots || availabilityDate !== dateIso || !timeSlotsList.length)
+      return;
+    const scope = `${venueId}|${dateIso}|${colWidth}|${timeSlotsList.map((slot) => slot.id).join(",")}`;
     const left = focusSlotIndex * colWidth;
     const visibleWidth = Math.max(colWidth, timeline.clientWidth - 160);
-    if (timelineScopeRef.current !== scope || (isToday
-      && (left < timeline.scrollLeft || left + colWidth > timeline.scrollLeft + visibleWidth))) {
-      timeline.scrollTo({ left, behavior: 'auto' });
+    if (
+      timelineScopeRef.current !== scope ||
+      (isToday && (left < timeline.scrollLeft || left + colWidth > timeline.scrollLeft + visibleWidth))
+    ) {
+      timeline.scrollTo({ left, behavior: "auto" });
     }
     timelineScopeRef.current = scope;
-  }, [venueId, dateIso, colWidth, loadingCourts, loadingSlots, availabilityDate, timeSlotsList, focusSlotIndex, isToday]);
+  }, [
+    venueId,
+    dateIso,
+    colWidth,
+    loadingCourts,
+    loadingSlots,
+    availabilityDate,
+    timeSlotsList,
+    focusSlotIndex,
+    isToday,
+  ]);
 
-  const reloadSlots = () => setRevision(value => value + 1);
+  const reloadSlots = () => setRevision((value) => value + 1);
 
   // 1. Load danh sách cơ sở từ API thật
   useEffect(() => {
@@ -122,10 +154,10 @@ export function ScheduleGrid({ staffOnly = false }) {
     (staffOnly ? getAssignedVenues() : getOwnerVenues())
       .then((data) => {
         if (!active) return;
-        if (!Array.isArray(data)) throw new Error('Invalid venue list');
+        if (!Array.isArray(data)) throw new Error("Invalid venue list");
         setVenuesList(data);
       })
-      .catch(error => {
+      .catch((error) => {
         if (!active) return;
         setVenueLoadError(apiError(error));
       })
@@ -139,11 +171,14 @@ export function ScheduleGrid({ staffOnly = false }) {
 
   useEffect(() => {
     if (isLoadingVenues || venueId || venuesList.length === 0) return;
-    setSearchParams(current => {
-      const next = new URLSearchParams(current);
-      next.set('venueId', String(venuesList[0].id));
-      return next;
-    }, { replace: true });
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.set("venueId", String(venuesList[0].id));
+        return next;
+      },
+      { replace: true }
+    );
   }, [isLoadingVenues, venueId, venuesList, setSearchParams]);
 
   // 3. Khi venueId thay đổi, load danh sách sân của cơ sở đó
@@ -155,13 +190,18 @@ export function ScheduleGrid({ staffOnly = false }) {
     setCourtSchedules({});
     setCourtPeakSlots({});
     setCourtPeakUnknownSlots({});
-    setAvailabilityDate('');
-    if (isLoadingVenues || !venuesList.some(item => String(item.id) === venueId)
-      || !Number.isInteger(Number(venueId)) || Number(venueId) <= 0) return;
+    setAvailabilityDate("");
+    if (
+      isLoadingVenues ||
+      !venuesList.some((item) => String(item.id) === venueId) ||
+      !Number.isInteger(Number(venueId)) ||
+      Number(venueId) <= 0
+    )
+      return;
     let active = true;
 
     setLoadingCourts(true);
-    setGridErrors(errors => ({ ...errors, courts: '' }));
+    setGridErrors((errors) => ({ ...errors, courts: "" }));
     (staffOnly ? getOperationalCourts({ venueId: Number(venueId) }) : getOwnerCourts(Number(venueId)))
       .then((courts) => {
         if (!active || !Array.isArray(courts)) return;
@@ -170,8 +210,12 @@ export function ScheduleGrid({ staffOnly = false }) {
         setSelectedSlotIndices([]);
         setSelectedCourt(null);
       })
-      .catch(error => { if (active) setGridErrors(errors => ({ ...errors, courts: apiError(error) })); })
-      .finally(() => { if (active) setLoadingCourts(false); });
+      .catch((error) => {
+        if (active) setGridErrors((errors) => ({ ...errors, courts: apiError(error) }));
+      })
+      .finally(() => {
+        if (active) setLoadingCourts(false);
+      });
 
     return () => {
       active = false;
@@ -194,26 +238,28 @@ export function ScheduleGrid({ staffOnly = false }) {
     setCourtSchedules({});
     setCourtPeakSlots({});
     setCourtPeakUnknownSlots({});
-    setAvailabilityDate('');
+    setAvailabilityDate("");
 
-    setGridErrors(errors => ({ ...errors, availability: '' }));
+    setGridErrors((errors) => ({ ...errors, availability: "" }));
     const promises = courtsList.map(async (court) => {
       const read = async (request) => {
         try {
           return await request();
         } catch (error) {
-          if (active) setGridErrors(errors => ({ ...errors, availability: apiError(error) }));
+          if (active) setGridErrors((errors) => ({ ...errors, availability: apiError(error) }));
           return null;
         }
       };
       const [baseSlots, slots, schedule] = await Promise.all([
         read(() => getCourtBaseSlots(court.id, dateIso)),
         read(() => getAvailability(court.id, dateIso)),
-        staffOnly ? null : read(async () => {
-          const data = await getCourtSchedule(court.id);
-          if (!Array.isArray(data)) throw new Error('Dữ liệu lịch hoạt động không hợp lệ.');
-          return data;
-        })
+        staffOnly
+          ? null
+          : read(async () => {
+              const data = await getCourtSchedule(court.id);
+              if (!Array.isArray(data)) throw new Error("Dữ liệu lịch hoạt động không hợp lệ.");
+              return data;
+            }),
       ]);
       return { courtId: court.id, baseSlots, slots, schedule };
     });
@@ -228,16 +274,26 @@ export function ScheduleGrid({ staffOnly = false }) {
           scheduleMap[courtId] = schedule;
         }
       });
-      const peakMap = Object.fromEntries(results.map(row => [row.courtId, configuredPeakSlotIds(row.baseSlots ?? row.slots)]));
+      const peakMap = Object.fromEntries(
+        results.map((row) => [row.courtId, configuredPeakSlotIds(row.baseSlots ?? row.slots)])
+      );
       setCourtPeakSlots(peakMap);
-      const unknownMap = Object.fromEntries(results.map(row => [row.courtId,
-        new Set((row.baseSlots ?? row.slots ?? []).filter(slot => typeof slot.isPeak !== 'boolean').map(slot => slot.timeSlotId))]));
+      const unknownMap = Object.fromEntries(
+        results.map((row) => [
+          row.courtId,
+          new Set(
+            (row.baseSlots ?? row.slots ?? [])
+              .filter((slot) => typeof slot.isPeak !== "boolean")
+              .map((slot) => slot.timeSlotId)
+          ),
+        ])
+      );
       setCourtPeakUnknownSlots(unknownMap);
       const timeline = buildCourtTimeline(results);
       setTimeSlotsList(timeline);
-      setCourtSlotRows(Object.fromEntries(results.map(row => [
-        row.courtId, courtTimelineSlots(row, timeline),
-      ])));
+      setCourtSlotRows(
+        Object.fromEntries(results.map((row) => [row.courtId, courtTimelineSlots(row, timeline)]))
+      );
       setLoadingSlots(false);
       setCourtAvailability(availMap);
       setCourtSchedules(scheduleMap);
@@ -253,25 +309,33 @@ export function ScheduleGrid({ staffOnly = false }) {
 
   const venue = venuesList.find((item) => String(item.id) === venueId);
   const venueLabel = isLoadingVenues
-    ? 'Đang tải cơ sở...'
+    ? "Đang tải cơ sở..."
     : venueLoadError
-      ? 'Không thể tải cơ sở'
+      ? "Không thể tải cơ sở"
       : venuesList.length === 0
-        ? 'Chưa có cơ sở'
-        : venue?.name?.trim() || 'Cơ sở không xác định';
+        ? "Chưa có cơ sở"
+        : venue?.name?.trim() || "Cơ sở không xác định";
 
-  const slotsFor = court => courtSlotRows[court.id] || [];
+  const slotsFor = (court) => courtSlotRows[court.id] || [];
 
   // Helper tìm thông tin đặt sân cho 1 ô (court, slot)
   const cellFor = (court, slot) => {
-    return gridCellState(slot, availabilityDate === dateIso ? courtAvailability[court.id] : null,
-      dateIso, now, courtSchedules[court.id]);
+    return gridCellState(
+      slot,
+      availabilityDate === dateIso ? courtAvailability[court.id] : null,
+      dateIso,
+      now,
+      courtSchedules[court.id]
+    );
   };
 
   // Tính tỷ lệ lấp sân
-  const activeCourts = courtsList.filter((c) => (c.status || 'AVAILABLE').toUpperCase() !== 'INACTIVE');
+  const activeCourts = courtsList.filter((c) => (c.status || "AVAILABLE").toUpperCase() !== "INACTIVE");
   const bookedCount = activeCourts.reduce((sum, c) => {
-    return sum + slotsFor(c).filter((s) => ['occupied', 'pending', 'confirmed'].includes(cellFor(c, s)?.status)).length;
+    return (
+      sum +
+      slotsFor(c).filter((s) => ["occupied", "pending", "confirmed"].includes(cellFor(c, s)?.status)).length
+    );
   }, 0);
   const totalCapacity = activeCourts.reduce((sum, court) => sum + slotsFor(court).length, 0);
   const occupancy = totalCapacity ? Math.round((bookedCount / totalCapacity) * 100) : 0;
@@ -339,7 +403,6 @@ export function ScheduleGrid({ staffOnly = false }) {
 
     // Bấm vào một ô khác trên cùng sân -> Chọn trọn vẹn dải liên tiếp từ min/max đến ô đó
     setSelectedSlotIndices([slotIndex]);
-
   };
 
   // Kéo thả chuột chọn dải liên tiếp
@@ -393,25 +456,29 @@ export function ScheduleGrid({ staffOnly = false }) {
       const b = cellFor(court, slotsFor(court)[i]);
       if (b) {
         if (validIndices.length === 0) {
-          showToast('Khung giờ bắt đầu không khả dụng!', 'error');
+          showToast("Khung giờ bắt đầu không khả dụng!", "error");
           setIsDragging(false);
           setDragCourtId(null);
           setDragStartIndex(null);
           setDragCurrentIndex(null);
           return;
         }
-        showToast(`Đã chọn ${validIndices.length} khung giờ liên tiếp trước ô không khả dụng.`, 'info');
+        showToast(`Đã chọn ${validIndices.length} khung giờ liên tiếp trước ô không khả dụng.`, "info");
         break;
       }
       validIndices.push(i);
     }
 
     try {
-      pricedSelection(validIndices.map(index => slotsFor(court)[index]), courtAvailability[court.id], dateIso);
+      pricedSelection(
+        validIndices.map((index) => slotsFor(court)[index]),
+        courtAvailability[court.id],
+        dateIso
+      );
       setSelectedCourt(court);
       setSelectedSlotIndices(validIndices);
     } catch (error) {
-      showToast(apiError(error), 'error');
+      showToast(apiError(error), "error");
     }
 
     setIsDragging(false);
@@ -424,8 +491,8 @@ export function ScheduleGrid({ staffOnly = false }) {
     const onWindowMouseUp = () => {
       if (isDragging) finishDrag();
     };
-    window.addEventListener('mouseup', onWindowMouseUp);
-    return () => window.removeEventListener('mouseup', onWindowMouseUp);
+    window.addEventListener("mouseup", onWindowMouseUp);
+    return () => window.removeEventListener("mouseup", onWindowMouseUp);
   }, [isDragging, dragCourtId, dragStartIndex, dragCurrentIndex, courtsList]);
 
   // Thông tin ca liên tiếp đang chọn
@@ -435,7 +502,7 @@ export function ScheduleGrid({ staffOnly = false }) {
   }, [selectedCourt, selectedSlotIndices, courtSlotRows]);
 
   const selectedRangeText = useMemo(() => {
-    if (selectedSlots.length === 0) return '';
+    if (selectedSlots.length === 0) return "";
     const first = selectedSlots[0];
     const last = selectedSlots[selectedSlots.length - 1];
     return `${first.start} – ${last.end}`;
@@ -444,16 +511,24 @@ export function ScheduleGrid({ staffOnly = false }) {
   const totalMinutes = selectedSlots.reduce((sum, slot) => sum + slotMinutes(slot), 0);
 
   // Tính tiền dự tính cho dải liên tiếp
-  const estimatedPrice = selectedSlots.reduce((sum, slot) => sum +
-    (courtAvailability[selectedCourt?.id]?.find(item => item.timeSlotId === slot.id)?.price ?? 0), 0);
+  const estimatedPrice = selectedSlots.reduce(
+    (sum, slot) =>
+      sum + (courtAvailability[selectedCourt?.id]?.find((item) => item.timeSlotId === slot.id)?.price ?? 0),
+    0
+  );
 
   function openCustomerBooking() {
     if (!selectedCourt || selectedSlots.length === 0) return;
     try {
       const slots = pricedSelection(selectedSlots, courtAvailability[selectedCourt.id], dateIso);
-      setBookingDraft({ venueId: Number(venueId), courtId: selectedCourt.id, date: dateIso, slotIds: slots.map(slot => slot.id) });
+      setBookingDraft({
+        venueId: Number(venueId),
+        courtId: selectedCourt.id,
+        date: dateIso,
+        slotIds: slots.map((slot) => slot.id),
+      });
     } catch (error) {
-      showToast(apiError(error), 'error');
+      showToast(apiError(error), "error");
       reloadSlots();
     }
   }
@@ -461,26 +536,50 @@ export function ScheduleGrid({ staffOnly = false }) {
   return (
     <div className="schedule-board flex min-w-0 flex-col gap-4">
       {(loadingCourts || loadingSlots) && <p role="status">Đang tải sân và khung giờ...</p>}
-      {(gridError || venueLoadError) && <p role="alert">{gridError || venueLoadError} <Button onClick={reloadSlots}>Thử lại</Button></p>}
+      {(gridError || venueLoadError) && (
+        <p role="alert">
+          {gridError || venueLoadError} <Button onClick={reloadSlots}>Thử lại</Button>
+        </p>
+      )}
       {!loadingCourts && !loadingSlots && courtsWithUnknownPeak.length > 0 && (
-        <div role="status" className="rounded-xl border border-warning/30 bg-warning/10 p-3 text-xs text-warning-text">
-          <p>Chưa có cấu hình cao điểm đã lưu cho một số khung giờ của: {courtsWithUnknownPeak.map(court => court.name).join(', ')}.</p>
-          <p>Mở Cơ sở → Cấu hình lịch &amp; giá, chọn giờ cao điểm rồi bấm Áp dụng bảng giá. Dữ liệu cũ chỉ có giá nên không thể tự xác định giờ cao điểm.</p>
-          <Button type="button" variant="outline" size="sm" className="mt-2" onClick={reloadSlots}>Tải lại cấu hình cao điểm</Button>
+        <div
+          role="status"
+          className="rounded-xl border border-warning/30 bg-warning/10 p-3 text-xs text-warning-text"
+        >
+          <p>
+            {"Chưa có cấu hình cao điểm đã lưu cho một số khung giờ của: "}
+            {courtsWithUnknownPeak.map((court) => court.name).join(", ")}.
+          </p>
+          <p>
+            Mở Cơ sở → Cấu hình lịch &amp; giá, chọn giờ cao điểm rồi bấm Áp dụng bảng giá. Dữ liệu cũ chỉ có
+            giá nên không thể tự xác định giờ cao điểm.
+          </p>
+          <Button type="button" variant="outline" size="sm" className="mt-2" onClick={reloadSlots}>
+            Tải lại cấu hình cao điểm
+          </Button>
         </div>
       )}
-      {!loadingCourts && !loadingSlots && !gridError && (courtsList.length === 0 || timeSlotsList.length === 0) && <p>Chưa có sân hoặc khung giờ được cấu hình giá cho ngày này.</p>}
+      {!loadingCourts &&
+        !loadingSlots &&
+        !gridError &&
+        (courtsList.length === 0 || timeSlotsList.length === 0) && (
+          <p>Chưa có sân hoặc khung giờ được cấu hình giá cho ngày này.</p>
+        )}
       <div className="schedule-toolbar flex flex-wrap items-center justify-between gap-3">
         <div className="schedule-controls flex min-w-0 flex-wrap items-center gap-2">
           {/* Select Cơ sở */}
-          <Select value={venueId} onValueChange={setVenueId} disabled={isLoadingVenues || venuesList.length === 0}>
+          <Select
+            value={venueId}
+            onValueChange={setVenueId}
+            disabled={isLoadingVenues || venuesList.length === 0}
+          >
             <SelectTrigger className="w-60 bg-card" aria-label="Chọn cơ sở">
               <SelectValue>{venueLabel}</SelectValue>
             </SelectTrigger>
             <SelectContent>
               {venuesList.map((v) => (
-                <SelectItem key={v.id} value={String(v.id)} label={v.name?.trim() || 'Cơ sở không xác định'}>
-                  {v.name?.trim() || 'Cơ sở không xác định'}
+                <SelectItem key={v.id} value={String(v.id)} label={v.name?.trim() || "Cơ sở không xác định"}>
+                  {v.name?.trim() || "Cơ sở không xác định"}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -488,11 +587,23 @@ export function ScheduleGrid({ staffOnly = false }) {
 
           {/* Dải chọn ngày */}
           <div className="flex items-center rounded-lg border bg-card">
-            <Button variant="ghost" size="icon" aria-label="Ngày trước" onClick={handlePrevDay} className="cursor-pointer">
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Ngày trước"
+              onClick={handlePrevDay}
+              className="cursor-pointer"
+            >
               <ChevronLeft className="size-4" />
             </Button>
             <span className="px-2 font-mono text-sm font-medium">{dateDisplay}</span>
-            <Button variant="ghost" size="icon" aria-label="Ngày sau" onClick={handleNextDay} className="cursor-pointer">
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Ngày sau"
+              onClick={handleNextDay}
+              className="cursor-pointer"
+            >
               <ChevronRight className="size-4" />
             </Button>
           </div>
@@ -514,35 +625,52 @@ export function ScheduleGrid({ staffOnly = false }) {
             </Button>
           )}
 
-          {!staffOnly && <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setIsTimeSlotModalOpen(true)}
-            className="flex items-center gap-1.5 cursor-pointer bg-card border-border hover:bg-muted"
-          >
-            <Clock className="size-3.5 text-primary" /> Quản lý khung giờ
-          </Button>}
+          {!staffOnly && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setIsTimeSlotModalOpen(true)}
+              className="flex items-center gap-1.5 cursor-pointer bg-card border-border hover:bg-muted"
+            >
+              <Clock className="size-3.5 text-primary" /> Quản lý khung giờ
+            </Button>
+          )}
 
           {/* Phóng to / Thu nhỏ ô lịch để không bị chi chít */}
           <div className="flex items-center gap-1 border border-border rounded-xl p-0.5 bg-card text-xs">
             <span className="text-[11px] font-bold text-muted-foreground px-2">Độ rộng ô:</span>
             <button
               type="button"
-              className={cn("px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer transition-colors", colWidth === 80 ? "bg-foreground text-background font-bold shadow-xs" : "hover:bg-muted text-foreground")}
+              className={cn(
+                "px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer transition-colors",
+                colWidth === 80
+                  ? "bg-foreground text-background font-bold shadow-xs"
+                  : "hover:bg-muted text-foreground"
+              )}
               onClick={() => setColWidth(80)}
             >
               Gọn (80px)
             </button>
             <button
               type="button"
-              className={cn("px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer transition-colors", colWidth === 100 ? "bg-foreground text-background font-bold shadow-xs" : "hover:bg-muted text-foreground")}
+              className={cn(
+                "px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer transition-colors",
+                colWidth === 100
+                  ? "bg-foreground text-background font-bold shadow-xs"
+                  : "hover:bg-muted text-foreground"
+              )}
               onClick={() => setColWidth(100)}
             >
               Chuẩn (100px)
             </button>
             <button
               type="button"
-              className={cn("px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer transition-colors", colWidth === 130 ? "bg-foreground text-background font-bold shadow-xs" : "hover:bg-muted text-foreground")}
+              className={cn(
+                "px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer transition-colors",
+                colWidth === 130
+                  ? "bg-foreground text-background font-bold shadow-xs"
+                  : "hover:bg-muted text-foreground"
+              )}
               onClick={() => setColWidth(130)}
             >
               Rộng (130px)
@@ -588,10 +716,16 @@ export function ScheduleGrid({ staffOnly = false }) {
           <span className="flex items-center gap-1.5">
             <span className="size-2.5 rounded-full bg-primary" /> Đang chọn
           </span>
-          <span className="flex items-center gap-1.5" title="Tiêu đề được đánh dấu khi ít nhất một sân có ca cao điểm.">
+          <span
+            className="flex items-center gap-1.5"
+            title="Tiêu đề được đánh dấu khi ít nhất một sân có ca cao điểm."
+          >
             <span className="schedule-peak-swatch size-2.5 rounded-full" /> Cao điểm (đã lưu)
           </span>
-          <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-full border border-dashed" /> Cao điểm chưa xác định (dữ liệu cũ)</span>
+          <span className="flex items-center gap-1.5">
+            <span className="size-2.5 rounded-full border border-dashed" /> Cao điểm chưa xác định (dữ liệu
+            cũ)
+          </span>
         </div>
       </div>
 
@@ -602,9 +736,12 @@ export function ScheduleGrid({ staffOnly = false }) {
             className="schedule-matrix grid min-w-max text-xs"
             style={{ gridTemplateColumns: `160px repeat(${timeSlotsList.length}, ${colWidth}px)` }}
             role="grid"
-            aria-label={`Lịch sân ${venue?.name || ''}`}
+            aria-label={`Lịch sân ${venue?.name || ""}`}
           >
-            <div className="sticky left-0 z-20 border-b border-r bg-card px-3 py-2.5 font-bold text-foreground shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)]" role="columnheader">
+            <div
+              className="sticky left-0 z-20 border-b border-r bg-card px-3 py-2.5 font-bold text-foreground shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)]"
+              role="columnheader"
+            >
               Sân / Giờ
             </div>
             {timeSlotsList.map((s, idx) => {
@@ -617,13 +754,13 @@ export function ScheduleGrid({ staffOnly = false }) {
                   data-time-slot-id={s.id}
                   data-current={isCurrent || undefined}
                   data-peak={s.peak || undefined}
-                  data-peak-unknown={s.peakUnknown && !s.peak || undefined}
+                  data-peak-unknown={(s.peakUnknown && !s.peak) || undefined}
                   style={{ minWidth: `${colWidth}px`, width: `${colWidth}px` }}
                   className={cn(
-                    'border-b border-r px-1 py-1.5 text-center font-mono whitespace-nowrap overflow-hidden text-xs transition-colors',
+                    "border-b border-r px-1 py-1.5 text-center font-mono whitespace-nowrap overflow-hidden text-xs transition-colors",
                     s.peak
-                      ? 'schedule-peak-header font-extrabold'
-                      : 'text-muted-foreground border-border/50 font-bold'
+                      ? "schedule-peak-header font-extrabold"
+                      : "text-muted-foreground border-border/50 font-bold"
                   )}
                   title={isCurrent ? `Bây giờ (${s.label})` : s.label}
                 >
@@ -680,15 +817,14 @@ export function ScheduleGrid({ staffOnly = false }) {
             </div>
             <div className="space-y-0.5">
               <div className="flex items-center gap-2">
-                <span className="font-extrabold text-sm text-foreground">
-                  {selectedCourt.name}
-                </span>
+                <span className="font-extrabold text-sm text-foreground">{selectedCourt.name}</span>
                 <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-primary/10 text-primary">
                   {totalMinutes} phút ({selectedSlots.length} khung giờ liên tiếp)
                 </span>
               </div>
               <p className="text-xs text-muted-foreground font-mono">
-                📅 {dateDisplay} · ⏰ Ca: <strong className="text-foreground">{selectedRangeText}</strong> · Tạm tính: <strong className="text-primary font-bold">{formatVND(estimatedPrice)}</strong>
+                📅 {dateDisplay} · ⏰ Ca: <strong className="text-foreground">{selectedRangeText}</strong> ·
+                Tạm tính: <strong className="text-primary font-bold">{formatVND(estimatedPrice)}</strong>
               </p>
             </div>
           </div>
@@ -719,10 +855,15 @@ export function ScheduleGrid({ staffOnly = false }) {
       )}
 
       <CustomerBookingDialog
-        open={Boolean(bookingDraft)} initialSelection={bookingDraft}
-        onOpenChange={open => { if (!open) setBookingDraft(null); }}
+        open={Boolean(bookingDraft)}
+        initialSelection={bookingDraft}
+        onOpenChange={(open) => {
+          if (!open) setBookingDraft(null);
+        }}
         onCreated={reloadSlots}
-        onOpenBooking={(receipt, date) => navigate('/admin/bookings', { state: { createdBooking: { id: receipt.id, date } } })}
+        onOpenBooking={(receipt, date) =>
+          navigate("/admin/bookings", { state: { createdBooking: { id: receipt.id, date } } })
+        }
       />
 
       {/* Dialog: Quản lý khung giờ linh hoạt */}
@@ -759,18 +900,25 @@ function CourtRow({
   date,
   now,
 }) {
-  const statusUpper = (court.status || 'AVAILABLE').toUpperCase();
-  const disabled = statusUpper === 'MAINTENANCE' || statusUpper === 'UNAVAILABLE' || statusUpper === 'INACTIVE';
+  const statusUpper = (court.status || "AVAILABLE").toUpperCase();
+  const disabled =
+    statusUpper === "MAINTENANCE" || statusUpper === "UNAVAILABLE" || statusUpper === "INACTIVE";
   const isThisCourtFocused = selectedCourtId === court.id;
 
   return (
     <>
-      <div className="sticky left-0 z-10 flex flex-col justify-center border-b border-r bg-card px-3 py-2 h-14 whitespace-nowrap shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)]" role="rowheader" style={{ gridColumn: 1 }}>
+      <div
+        className="sticky left-0 z-10 flex flex-col justify-center border-b border-r bg-card px-3 py-2 h-14 whitespace-nowrap shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)]"
+        role="rowheader"
+        style={{ gridColumn: 1 }}
+      >
         <div className="flex items-center gap-1.5">
           {isThisCourtFocused && <span className="size-2 rounded-full bg-primary animate-pulse"></span>}
           <span className="text-sm font-bold truncate text-foreground">{court.name}</span>
         </div>
-        <span className="text-[11px] text-muted-foreground truncate">{court.courtType || court.type || 'Sân tiêu chuẩn'}</span>
+        <span className="text-[11px] text-muted-foreground truncate">
+          {court.courtType || court.type || "Sân tiêu chuẩn"}
+        </span>
       </div>
       {timeSlots.map((slot, idx) => {
         const b = cellFor(court, slot);
@@ -778,7 +926,7 @@ function CourtRow({
         const isStart = b && (!prev || prev.id !== b.id);
         const next = idx < timeSlots.length - 1 ? cellFor(court, timeSlots[idx + 1]) : undefined;
         const isEnd = b && (!next || next.id !== b.id);
-        const pending = ['pending', 'waiting'].includes(b?.status);
+        const pending = ["pending", "waiting"].includes(b?.status);
         const isCurrentSlot = isCurrentVenueSlot(slot, date, now);
         const isPeak = peakSlotIds?.has(slot.id) === true;
 
@@ -804,32 +952,35 @@ function CourtRow({
             data-peak={isPeak || undefined}
             data-peak-unknown={unknownPeakSlotIds?.has(slot.id) || undefined}
             className={cn(
-              'border-b border-r border-border/40 p-0.5 h-14 flex items-center justify-center transition-colors relative',
-              isPeak && 'schedule-peak-cell'
+              "border-b border-r border-border/40 p-0.5 h-14 flex items-center justify-center transition-colors relative",
+              isPeak && "schedule-peak-cell"
             )}
           >
             {disabled ? (
               <div
                 className="flex h-full w-full items-center justify-center rounded-md bg-muted/70 text-muted-foreground"
-                title={statusUpper === 'MAINTENANCE' ? 'Bảo trì' : 'Đóng / Tạm ngưng'}
+                title={statusUpper === "MAINTENANCE" ? "Bảo trì" : "Đóng / Tạm ngưng"}
               >
                 <Lock className="size-3.5" />
               </div>
-            ) : b && ['past', 'in-progress', 'started', 'unknown', 'unavailable', 'no-price', 'occupied'].includes(b.status) ? (
+            ) : b &&
+              ["past", "in-progress", "started", "unknown", "unavailable", "no-price", "occupied"].includes(
+                b.status
+              ) ? (
               <div
-                title={`${b.label} · ${slot.start} - ${slot.end}${b.detail ? ` · ${b.detail}` : ''}`}
+                title={`${b.label} · ${slot.start} - ${slot.end}${b.detail ? ` · ${b.detail}` : ""}`}
                 aria-label={`${court.name}: ${b.label}, ${slot.start} - ${slot.end}`}
                 className={cn(
-                  'flex h-full w-full items-center justify-center rounded-md px-1 text-center text-[10px] cursor-not-allowed',
-                  isPeak && b.status !== 'occupied'
-                    ? 'bg-transparent text-foreground'
-                    : b.status === 'occupied'
-                    ? 'bg-primary text-primary-foreground'
-                    : ['in-progress', 'started'].includes(b.status)
-                    ? 'bg-warning/10 text-warning-text'
-                    : b.status === 'past'
-                    ? 'bg-muted text-muted-foreground'
-                    : 'bg-muted/70 text-muted-foreground'
+                  "flex h-full w-full items-center justify-center rounded-md px-1 text-center text-[10px] cursor-not-allowed",
+                  isPeak && b.status !== "occupied"
+                    ? "bg-transparent text-foreground"
+                    : b.status === "occupied"
+                      ? "bg-primary text-primary-foreground"
+                      : ["in-progress", "started"].includes(b.status)
+                        ? "bg-warning/10 text-warning-text"
+                        : b.status === "past"
+                          ? "bg-muted text-muted-foreground"
+                          : "bg-muted/70 text-muted-foreground"
                 )}
               >
                 {b.label}
@@ -837,19 +988,21 @@ function CourtRow({
             ) : b ? (
               <button
                 type="button"
-                title={`${b.id} · ${b.customerName || 'Khách đặt sân'}`}
+                title={`${b.id} · ${b.customerName || "Khách đặt sân"}`}
                 className={cn(
-                  'flex h-full w-full flex-col justify-center overflow-hidden px-1.5 text-left leading-tight transition-opacity hover:opacity-90',
+                  "flex h-full w-full flex-col justify-center overflow-hidden px-1.5 text-left leading-tight transition-opacity hover:opacity-90",
                   pending
-                    ? 'border border-warning bg-warning/30 text-warning-text'
-                    : 'bg-primary text-primary-foreground',
-                  isStart && 'rounded-l-md',
-                  isEnd && 'rounded-r-md'
+                    ? "border border-warning bg-warning/30 text-warning-text"
+                    : "bg-primary text-primary-foreground",
+                  isStart && "rounded-l-md",
+                  isEnd && "rounded-r-md"
                 )}
               >
                 {isStart && (
                   <>
-                    <span className="truncate text-[11px] font-semibold">{b.customerName || 'Khách đặt sân'}</span>
+                    <span className="truncate text-[11px] font-semibold">
+                      {b.customerName || "Khách đặt sân"}
+                    </span>
                     <span className="truncate font-mono text-[10px] opacity-80">{b.id}</span>
                   </>
                 )}
@@ -864,9 +1017,7 @@ function CourtRow({
                 <Check className="size-4 text-white" />
               </button>
             ) : inDrag ? (
-              <div
-                className="flex h-full w-full items-center justify-center rounded-md bg-info text-info-foreground font-bold transition-all shadow-xs scale-[1.02]"
-              >
+              <div className="flex h-full w-full items-center justify-center rounded-md bg-info text-info-foreground font-bold transition-all shadow-xs scale-[1.02]">
                 ✓
               </div>
             ) : (

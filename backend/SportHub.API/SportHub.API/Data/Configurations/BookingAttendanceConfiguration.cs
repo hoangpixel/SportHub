@@ -8,10 +8,25 @@ public sealed class BookingAttendanceConfiguration : IEntityTypeConfiguration<Bo
 {
     public void Configure(EntityTypeBuilder<BookingAttendance> builder)
     {
-        builder.HasOne<BookingDetail>().WithOne()
-            .HasForeignKey<BookingAttendance>(row => row.BookingDetailId).OnDelete(DeleteBehavior.Restrict);
-        builder.HasOne<User>().WithMany().HasForeignKey(row => row.CheckedInBy).OnDelete(DeleteBehavior.Restrict);
-        builder.HasOne<User>().WithMany().HasForeignKey(row => row.CheckedOutBy).OnDelete(DeleteBehavior.Restrict);
-        builder.HasOne<User>().WithMany().HasForeignKey(row => row.NoShowBy).OnDelete(DeleteBehavior.Restrict);
+        builder
+            .HasOne<BookingDetail>()
+            .WithOne()
+            .HasForeignKey<BookingAttendance>(row => row.BookingDetailId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder
+            .HasOne<User>()
+            .WithMany()
+            .HasForeignKey(row => row.CheckedInBy)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder
+            .HasOne<User>()
+            .WithMany()
+            .HasForeignKey(row => row.CheckedOutBy)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder
+            .HasOne<User>()
+            .WithMany()
+            .HasForeignKey(row => row.NoShowBy)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

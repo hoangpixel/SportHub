@@ -36,7 +36,10 @@ namespace SportHub.API.Services
             string? status = null)
         {
             RequestValidation.Page(page, size);
-            if (!string.IsNullOrWhiteSpace(status)) RequestValidation.SportStatus(status);
+            if (!string.IsNullOrWhiteSpace(status))
+            {
+                RequestValidation.SportStatus(status);
+            }
             var result = await _sportRepository.GetPagedAsync(
                 page,
                 size,
@@ -71,8 +74,10 @@ namespace SportHub.API.Services
         public async Task<SportDto?> GetSportDtoByIdAsync(int id)
         {
             var sport = await _sportRepository.GetByIdAsync(id);
-            if (sport == null) return null;
-
+            if (sport == null)
+            {
+                return null;
+            }
             return new SportDto
             {
                 Id = sport.Id,
@@ -140,8 +145,9 @@ namespace SportHub.API.Services
             {
                 var name = request.Name.Trim();
                 if (await _sportRepository.ExistsByNameAsync(name, id))
+                {
                     throw new ConflictException("Tên môn thể thao đã tồn tại.");
-
+                }
                 sport.Name = name;
                 sport.Description = request.Description?.Trim();
                 sport.IconUrl = request.IconUrl?.Trim();
@@ -154,7 +160,10 @@ namespace SportHub.API.Services
 
         public async Task<SportResponse?> UpdateStatusAsync(int id, string? status)
         {
-            if (id <= 0) throw new ArgumentException("SportId phải lớn hơn 0.");
+            if (id <= 0)
+            {
+                throw new ArgumentException("SportId phải lớn hơn 0.");
+            }
             var normalized = RequestValidation.SportStatus(status);
             var updated = await _sportRepository.UpdateAsync(id, normalized);
 

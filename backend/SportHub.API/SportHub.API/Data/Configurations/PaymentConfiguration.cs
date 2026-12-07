@@ -18,7 +18,11 @@ public sealed class PaymentConfiguration : IEntityTypeConfiguration<Payment>
         builder.Property(p => p.CheckoutUrl).HasMaxLength(1000);
         builder.Property(p => p.ReconciliationReason).HasMaxLength(60);
         builder.Property(payment => payment.RequestId).HasMaxLength(36);
-        builder.HasIndex(payment => new { payment.BookingId, payment.RequestId }).IsUnique();
+        builder.HasIndex(payment => new
+        {
+            payment.BookingId,
+            payment.RequestId
+        }).IsUnique();
         builder.Property(payment => payment.InvalidationReason).HasMaxLength(30);
     }
 }

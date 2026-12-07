@@ -121,18 +121,14 @@ export function ScrollReveal({
           ? 'opacity-100 [transform:perspective(1000px)_rotateX(0deg)_translateY(0)] filter-none'
           : 'opacity-0 [transform:perspective(1000px)_rotateX(14deg)_translateY(28px)] blur-[3px] pointer-events-none';
       case 'blur-in':
-        return isVisible
-          ? 'opacity-100 filter-none'
-          : 'opacity-0 blur-md pointer-events-none';
+        return isVisible ? 'opacity-100 filter-none' : 'opacity-0 blur-md pointer-events-none';
       case 'pop':
         return isVisible
           ? 'opacity-100 scale-100 filter-none'
           : 'opacity-0 scale-75 blur-[2px] pointer-events-none';
       case 'fade':
       default:
-        return isVisible
-          ? 'opacity-100 filter-none'
-          : 'opacity-0 blur-[3px] pointer-events-none';
+        return isVisible ? 'opacity-100 filter-none' : 'opacity-0 blur-[3px] pointer-events-none';
     }
   };
 
@@ -242,9 +238,8 @@ export function AnimatedCounter({
     return () => cancelAnimationFrame(raf);
   }, [hasTriggered, isInstant, to, duration, delay]);
 
-  const display = decimals > 0 
-    ? value.toFixed(decimals).replace('.', ',') 
-    : Math.round(value).toLocaleString('vi-VN');
+  const display =
+    decimals > 0 ? value.toFixed(decimals).replace('.', ',') : Math.round(value).toLocaleString('vi-VN');
 
   return (
     <span ref={containerRef} className={className}>
@@ -483,7 +478,9 @@ export function ScrollToTopButton({ threshold = 350, className = '' }) {
       aria-label="Cuộn về đầu trang"
       className={cn(
         'fixed bottom-6 left-6 z-40 flex size-11 items-center justify-center rounded-full bg-card/90 backdrop-blur-md border border-border text-foreground shadow-lg hover:bg-muted hover:scale-110 active:scale-95 transition-all duration-300 cursor-pointer group',
-        visible ? 'opacity-100 translate-y-0 pointer-events-auto' : 'opacity-0 translate-y-4 pointer-events-none',
+        visible
+          ? 'opacity-100 translate-y-0 pointer-events-auto'
+          : 'opacity-0 translate-y-4 pointer-events-none',
         className
       )}
     >

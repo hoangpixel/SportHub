@@ -25,8 +25,10 @@ namespace SportHub.API.Repositories
         public async Task<List<Sport>> GetAllAsync(bool activeOnly = false)
         {
             var query = _context.Sports.AsNoTracking();
-            if (activeOnly) query = query.Where(sport => sport.Status == "ACTIVE");
-
+            if (activeOnly)
+            {
+                query = query.Where(sport => sport.Status == "ACTIVE");
+            }
             return await query
                 .OrderBy(s => s.Name)
                 .ToListAsync();
@@ -137,12 +139,18 @@ namespace SportHub.API.Repositories
                 sport = await GetByIdAsync(id);
             }
 
-            if (sport is null) return null;
-
+            if (sport is null)
+            {
+                return null;
+            }
             if (sport.Status != status && status == "INACTIVE")
+            {
                 await EnsureCanDeactivateAsync(id, relational);
-
-            if (update is not null) await update(sport);
+            }
+            if (update is not null)
+            {
+                await update(sport);
+            }
             if (status is not null && sport.Status != status)
             {
                 sport.Status = status;
@@ -150,7 +158,10 @@ namespace SportHub.API.Repositories
             }
 
             var ranks = await SaveChangesAsync();
-            if (transaction is not null) await transaction.CommitAsync();
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync();
+            }
             return (sport, ranks);
         }
 
@@ -166,8 +177,9 @@ namespace SportHub.API.Repositories
             if (await _context.RankSeasons.AnyAsync(season => season.SportId == sportId &&
                 (season.Status == RankSeasonStatus.UPCOMING || season.Status == RankSeasonStatus.ACTIVE ||
                  season.Status == RankSeasonStatus.CLOSING)))
+            {
                 throw new ConflictException("Môn còn mùa xếp hạng sắp diễn ra, đang diễn ra hoặc đang chốt mùa.");
-
+            }
             if (relational)
             {
                 var activeMatches = await _context.Database.SqlQuery<int>($"""
@@ -186,8 +198,9 @@ namespace SportHub.API.Repositories
                     ) AS Value
                     """).ToListAsync();
                 if (activeMatches.Single() != 0)
+                {
                     throw new ConflictException("Môn còn trận đang diễn ra hoặc lịch thi đấu chưa kết thúc.");
-
+                }
                 var activeTournaments = await _context.Database.SqlQuery<int>($"""
                     SELECT EXISTS(
                         SELECT 1 FROM tournaments
@@ -195,7 +208,9 @@ namespace SportHub.API.Repositories
                     ) AS Value
                     """).ToListAsync();
                 if (activeTournaments.Single() != 0)
+                {
                     throw new ConflictException("Môn còn giải đấu chưa hoàn tất hoặc chưa hủy.");
+                }
             }
 
             if (await (from detail in _context.BookingDetails
@@ -210,28 +225,39 @@ namespace SportHub.API.Repositories
                                || detail.Date == today && (slot.EndTime > time || slot.EndTime < slot.StartTime)
                                || detail.Date == yesterday && slot.EndTime < slot.StartTime && slot.EndTime > time)
                        select detail.Id).AnyAsync())
+            {
                 throw new ConflictException("Môn còn lịch đặt sân hoặc Open Play chưa kết thúc.");
-
+            }
             var attended = await (from attendance in _context.BookingAttendances
                                   join detail in _context.BookingDetails on attendance.BookingDetailId equals detail.Id
                                   join court in _context.Courts on detail.CourtId equals court.Id
-                                  where court.SportId == sportId && attendance.CheckedInAt != null && attendance.CheckedOutAt == null
+                                  where court.SportId == sportId
+                                      && attendance.CheckedInAt != null
+                                      && attendance.CheckedOutAt == null
                                   select attendance.BookingDetailId).AnyAsync();
             if (attended || await _context.CourtUseSessions.AnyAsync(session =>
                 session.Court.SportId == sportId && session.EndedAt == null))
+            {
                 throw new ConflictException("Môn còn phiên sử dụng sân chưa kết thúc.");
-
+            }
             if (await _context.RecurringBookingRequests.AnyAsync(request => request.Court.SportId == sportId
                 && (request.Status == "REQUESTED" || request.Status == "OFFERED") && request.ExpiresAt > utcNow
                 && (request.Status != "REQUESTED" || request.CreatedAt.AddHours(48) > utcNow)))
+            {
                 throw new ConflictException("Môn còn yêu cầu đặt sân định kỳ đang chờ xử lý.");
+            }
         }
 
         // Lưu thay đổi xuống database
         public async Task<RankInitializationResult?> SaveChangesAsync()
         {
-            var changed = _context.ChangeTracker.Entries<Sport>().Where(e => e.State == EntityState.Added
-                || (e.State == EntityState.Modified && e.Entity.Status == "ACTIVE" && e.Property(s => s.Status).IsModified)).Select(e => e.Entity).ToArray();
+            var changed = _context.ChangeTracker.Entries<Sport>()
+                .Where(e => e.State == EntityState.Added
+                    || (e.State == EntityState.Modified
+                        && e.Entity.Status == "ACTIVE"
+                        && e.Property(s => s.Status).IsModified))
+                .Select(e => e.Entity)
+                .ToArray();
             if (!_initializeRanks || changed.Length == 0)
             {
                 await DatabaseErrors.SaveAsync(_context);

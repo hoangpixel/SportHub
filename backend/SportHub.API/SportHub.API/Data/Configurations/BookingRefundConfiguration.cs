@@ -8,10 +8,16 @@ public sealed class BookingRefundConfiguration : IEntityTypeConfiguration<Bookin
 {
     public void Configure(EntityTypeBuilder<BookingRefund> builder)
     {
-        builder.HasOne(refund => refund.Booking).WithMany()
-            .HasForeignKey(refund => refund.BookingId).OnDelete(DeleteBehavior.Restrict);
-        builder.HasOne(refund => refund.Payment).WithMany()
-            .HasForeignKey(refund => refund.PaymentId).OnDelete(DeleteBehavior.Restrict);
+        builder
+            .HasOne(refund => refund.Booking)
+            .WithMany()
+            .HasForeignKey(refund => refund.BookingId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder
+            .HasOne(refund => refund.Payment)
+            .WithMany()
+            .HasForeignKey(refund => refund.PaymentId)
+            .OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(refund => refund.BookingId).IsUnique();
         builder.HasIndex(refund => refund.PaymentId).IsUnique();
         builder.HasIndex(refund => refund.RequestId).IsUnique();

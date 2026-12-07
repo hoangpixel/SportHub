@@ -14,7 +14,11 @@ public sealed class PasswordResetChallengeConfiguration : IEntityTypeConfigurati
             "AND (`State` <> 'VERIFIED' OR (`OtpMac` IS NULL AND `GrantHash` IS NOT NULL AND `GrantExpiresAt` IS NOT NULL)) " +
             "AND (`State` NOT IN ('CONSUMED','REVOKED') OR (`OtpMac` IS NULL AND `GrantHash` IS NULL))"));
         builder.HasKey(x => x.Id);
-        builder.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+        builder
+            .HasOne(x => x.User)
+            .WithMany()
+            .HasForeignKey(x => x.UserId)
+            .OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(x => x.UserId).IsUnique();
         builder.HasIndex(x => x.ExpiresAt);
         builder.Property(x => x.Nonce).HasMaxLength(36).UseCollation("utf8mb4_bin");

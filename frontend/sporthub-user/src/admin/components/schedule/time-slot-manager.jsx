@@ -5,28 +5,34 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { apiError, apiTime, timeText } from '@/services/venueService';
 import { showToast } from '@/services/toast';
-import { createTimeSlot, deactivateTimeSlot, getManagedTimeSlots, updateTimeSlot, generateStandardTimeSlots } from '@/services/timeSlotService';
+import {
+  createTimeSlot,
+  deactivateTimeSlot,
+  getManagedTimeSlots,
+  updateTimeSlot,
+  generateStandardTimeSlots,
+} from '@/services/timeSlotService';
 import { useRemote, RemoteState } from '@/components/shared/venue-api';
 import { Plus, Clock, Edit2, Ban, CheckCircle } from 'lucide-react';
 import { cn } from '@/services/utils';
 
-const blank = { id: null, startTime: '', endTime: '' };
+const blank = { id: null, startTime: "", endTime: "" };
 
 export function TimeSlotManager({ onUpdated }) {
   const resource = useRemote(getManagedTimeSlots);
   const [form, setForm] = useState(blank);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState("");
 
   const save = async (action) => {
     setSaving(true);
-    setError('');
+    setError("");
     try {
       await action();
       setForm(blank);
       resource.reload();
       if (onUpdated) await onUpdated();
-      showToast('Đã cập nhật khung giờ thành công!', 'success');
+      showToast("Đã cập nhật khung giờ thành công!", "success");
     } catch (failure) {
       setError(apiError(failure));
     } finally {
@@ -37,11 +43,11 @@ export function TimeSlotManager({ onUpdated }) {
   const submit = (event) => {
     event.preventDefault();
     if (!form.startTime || !form.endTime) {
-      setError('Vui lòng nhập cả giờ bắt đầu và giờ kết thúc.');
+      setError("Vui lòng nhập cả giờ bắt đầu và giờ kết thúc.");
       return;
     }
     if (form.startTime >= form.endTime) {
-      setError('Giờ bắt đầu phải trước giờ kết thúc.');
+      setError("Giờ bắt đầu phải trước giờ kết thúc.");
       return;
     }
 
@@ -69,28 +75,28 @@ export function TimeSlotManager({ onUpdated }) {
           <div className="flex items-center justify-between">
             <span className="font-bold text-xs text-foreground flex items-center gap-1.5">
               <Clock className="size-4 text-primary" />
-              {form.id ? 'Chỉnh sửa khung giờ' : 'Thêm khung giờ mới'}
+              {form.id ? "Chỉnh sửa khung giờ" : "Thêm khung giờ mới"}
             </span>
 
             <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
               <span>Gợi ý:</span>
               <button
                 type="button"
-                onClick={() => handleQuickAdd('17:00', '18:00')}
+                onClick={() => handleQuickAdd("17:00", "18:00")}
                 className="px-2 py-0.5 rounded-full border border-border bg-card hover:bg-muted font-mono cursor-pointer"
               >
                 1h (17-18h)
               </button>
               <button
                 type="button"
-                onClick={() => handleQuickAdd('17:00', '18:30')}
+                onClick={() => handleQuickAdd("17:00", "18:30")}
                 className="px-2 py-0.5 rounded-full border border-border bg-card hover:bg-muted font-mono cursor-pointer"
               >
                 1h30 (17-18:30)
               </button>
               <button
                 type="button"
-                onClick={() => handleQuickAdd('18:00', '20:00')}
+                onClick={() => handleQuickAdd("18:00", "20:00")}
                 className="px-2 py-0.5 rounded-full border border-border bg-card hover:bg-muted font-mono cursor-pointer"
               >
                 2h (18-20h)
@@ -128,7 +134,7 @@ export function TimeSlotManager({ onUpdated }) {
                 className="bg-primary hover:bg-primary/90 text-primary-foreground font-bold cursor-pointer"
               >
                 <Plus className="size-4 mr-1" />
-                {form.id ? 'Lưu thay đổi' : 'Thêm khung giờ'}
+                {form.id ? "Lưu thay đổi" : "Thêm khung giờ"}
               </Button>
 
               {form.id && (
@@ -157,7 +163,7 @@ export function TimeSlotManager({ onUpdated }) {
             onClick={() =>
               save(async () => {
                 const res = await generateStandardTimeSlots();
-                showToast(res?.message || 'Đã tạo dải khung giờ tiêu chuẩn!', 'success');
+                showToast(res?.message || "Đã tạo dải khung giờ tiêu chuẩn!", "success");
               })
             }
             className="text-xs text-primary border-primary/30 hover:bg-primary/10 font-semibold cursor-pointer"
@@ -176,16 +182,21 @@ export function TimeSlotManager({ onUpdated }) {
               <div
                 key={slot.id}
                 className={cn(
-                  'rounded-xl border p-2.5 flex items-center justify-between gap-2 transition-all',
-                  slot.isActive ? 'bg-card border-border shadow-xs' : 'bg-muted/50 border-dashed opacity-60'
+                  "rounded-xl border p-2.5 flex items-center justify-between gap-2 transition-all",
+                  slot.isActive ? "bg-card border-border shadow-xs" : "bg-muted/50 border-dashed opacity-60"
                 )}
               >
                 <div className="space-y-0.5">
-                  <p className={cn('font-mono font-bold text-xs', !slot.isActive && 'line-through text-muted-foreground')}>
+                  <p
+                    className={cn(
+                      "font-mono font-bold text-xs",
+                      !slot.isActive && "line-through text-muted-foreground"
+                    )}
+                  >
                     {startText} – {endText}
                   </p>
                   <span className="text-[10px] text-muted-foreground block">
-                    {slot.isActive ? 'Đang hoạt động' : 'Tạm ngưng'}
+                    {slot.isActive ? "Đang hoạt động" : "Tạm ngưng"}
                   </span>
                 </div>
 

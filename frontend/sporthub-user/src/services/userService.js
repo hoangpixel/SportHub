@@ -3,7 +3,7 @@ import { normalizePhone } from './phone.mjs';
 
 export const userService = {
   async getMyRanks() {
-    const response = await axiosClient.get('/user-sport-ranks/me', {timeout:30000});
+    const response = await axiosClient.get('/user-sport-ranks/me', { timeout: 30000 });
     return response.data;
   },
   /**

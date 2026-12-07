@@ -10,8 +10,11 @@ public readonly record struct SupportScope
     public SupportScope(int? venueId, int? tournamentId)
     {
         if (venueId is <= 0 || tournamentId is <= 0 || venueId.HasValue && tournamentId.HasValue)
+        {
             throw new ArgumentException("Support scope must be GENERAL, one venue or one tournament.");
-        VenueId = venueId; TournamentId = tournamentId;
+        }
+        VenueId = venueId;
+        TournamentId = tournamentId;
     }
 }
 
@@ -28,7 +31,10 @@ public static class SupportStatusContract
     // Mapping only; this does not authorize a transition or decide its audit/reason.
     public static ConversationStatus ToStored(string status, int? assigneeId)
     {
-        if (assigneeId is <= 0) throw new ArgumentOutOfRangeException(nameof(assigneeId));
+        if (assigneeId is <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(assigneeId));
+        }
         return status switch
         {
             Open => assigneeId.HasValue ? ConversationStatus.InProgress : ConversationStatus.Pending,

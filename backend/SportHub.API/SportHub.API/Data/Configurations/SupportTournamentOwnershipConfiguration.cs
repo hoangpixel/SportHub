@@ -12,8 +12,17 @@ public sealed class SupportTournamentOwnershipConfiguration : IEntityTypeConfigu
         // Names/types are evidenced by V003 supplemental SQL and existing Tournament stores.
         row.HasNoKey();
         row.ToView("tournaments");
-        row.Property(x => x.Id).HasColumnName("id").HasColumnType("int");
-        row.Property(x => x.CreatedByUserId).HasColumnName("created_by").HasColumnType("int");
-        row.Property(x => x.VenueId).HasColumnName("venue_id").HasColumnType("int");
+        row
+            .Property(x => x.Id)
+            .HasColumnName("id")
+            .HasColumnType("int");
+        row
+            .Property(x => x.CreatedByUserId)
+            .HasColumnName("created_by")
+            .HasColumnType("int");
+        row
+            .Property(x => x.VenueId)
+            .HasColumnName("venue_id")
+            .HasColumnType("int");
     }
 }

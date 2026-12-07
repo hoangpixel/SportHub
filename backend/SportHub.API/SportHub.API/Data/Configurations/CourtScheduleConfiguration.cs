@@ -9,7 +9,11 @@ public sealed class CourtScheduleConfiguration : IEntityTypeConfiguration<CourtS
     public void Configure(EntityTypeBuilder<CourtSchedule> builder)
     {
         builder
-            .HasIndex(schedule => new { schedule.CourtId, schedule.DayOfWeek })
+            .HasIndex(schedule => new
+            {
+                schedule.CourtId,
+                schedule.DayOfWeek
+            })
             .IsUnique();
         builder
             .Property(schedule => schedule.IsActive)

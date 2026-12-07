@@ -37,20 +37,52 @@ import { useDrawerFocus } from '@/hooks/use-drawer-focus';
 
 const operations = [
   { title: 'Tổng quan', href: '/admin', icon: Home },
-  { title: 'Mùa xếp hạng', href: '/admin/rank-seasons', icon: Trophy, permissions: ['MANAGE_RANK_SEASONS'], strictPermission: true },
+  {
+    title: 'Mùa xếp hạng',
+    href: '/admin/rank-seasons',
+    icon: Trophy,
+    permissions: ['MANAGE_RANK_SEASONS'],
+    strictPermission: true,
+  },
   { title: 'Cơ sở & Sân', href: '/admin/venues', icon: Goal, permissions: ['VIEW_VENUES'] },
   { title: 'Lịch sân', href: '/admin/schedule', icon: CalendarDays, permissions: ['VIEW_COURTS'] },
-  { title: 'Quản lý đặt sân', href: '/admin/bookings', icon: Ticket, permissions: ['MANAGE_BOOKINGS', 'VIEW_OWNER_BOOKINGS', 'MANAGE_OPEN_PLAY_PARTICIPANTS'] },
+  {
+    title: 'Quản lý đặt sân',
+    href: '/admin/bookings',
+    icon: Ticket,
+    permissions: ['MANAGE_BOOKINGS', 'VIEW_OWNER_BOOKINGS', 'MANAGE_OPEN_PLAY_PARTICIPANTS'],
+  },
   { title: 'Môn thể thao', href: '/admin/sports', icon: Volleyball, permissions: ['VIEW_SPORTS'] },
-  { title: 'Tin nhắn', href: '/admin/messages', icon: MessageCircle, permissions: ['VIEW_SUPPORT', 'MANAGE_SUPPORT'] },
+  {
+    title: 'Tin nhắn',
+    href: '/admin/messages',
+    icon: MessageCircle,
+    permissions: ['VIEW_SUPPORT', 'MANAGE_SUPPORT'],
+  },
   { title: 'Giải đấu', href: '/admin/tournaments', icon: Trophy, permissions: ['VIEW_TOURNAMENTS'] },
-  { title: 'Quản lý trận đấu', href: '/admin/matches', icon: Gamepad2, permissions: ['VIEW_MATCHES', 'MANAGE_MATCHES'] },
+  {
+    title: 'Quản lý trận đấu',
+    href: '/admin/matches',
+    icon: Gamepad2,
+    permissions: ['VIEW_MATCHES', 'MANAGE_MATCHES'],
+  },
   { title: 'Đội thể thao', href: '/admin/teams', icon: Users, permissions: ['VIEW_TEAMS'] },
   { title: 'Hợp đồng', href: '/admin/contracts', icon: FileSignature },
-  { title: 'Thanh toán', href: '/admin/payments', icon: CircleDollarSign, permissions: ['VIEW_PAYMENTS', 'VIEW_OWNER_BOOKINGS'] },
+  {
+    title: 'Thanh toán',
+    href: '/admin/payments',
+    icon: CircleDollarSign,
+    permissions: ['VIEW_PAYMENTS', 'VIEW_OWNER_BOOKINGS'],
+  },
   { title: 'Mã giảm giá', href: '/admin/vouchers', icon: Ticket, permissions: ['VIEW_VOUCHERS'] },
   { title: 'Người dùng', href: '/admin/users', icon: Shield, permissions: ['VIEW_USERS'] },
-  { title: 'Phân quyền', href: '/admin/permissions', icon: KeyRound, permissions: ['VIEW_ROLES', 'VIEW_PERMISSIONS'], requireAllPermissions: true },
+  {
+    title: 'Phân quyền',
+    href: '/admin/permissions',
+    icon: KeyRound,
+    permissions: ['VIEW_ROLES', 'VIEW_PERMISSIONS'],
+    requireAllPermissions: true,
+  },
   { title: 'Đánh giá', href: '/admin/reviews', icon: Star, permissions: ['MODERATE_REVIEWS'] },
 ];
 
@@ -64,12 +96,16 @@ export function AdminShell({ children }) {
   const navigate = useNavigate();
 
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [mobileViewport,setMobileViewport] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 1023px)').matches);
+  const [mobileViewport, setMobileViewport] = useState(
+    () => typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 1023px)').matches
+  );
   const drawer = useDrawerFocus(mobileViewport && mobileOpen, () => setMobileOpen(false));
   useEffect(() => {
-    const media=window.matchMedia('(max-width: 1023px)');const update=()=>setMobileViewport(media.matches);
-    media.addEventListener('change',update);return ()=>media.removeEventListener('change',update);
-  },[]);
+    const media = window.matchMedia('(max-width: 1023px)');
+    const update = () => setMobileViewport(media.matches);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
   const [adminProfile, setAdminProfile] = useState(null);
   const [adminMenuOpen, setAdminMenuOpen] = useState(false);
 
@@ -80,7 +116,6 @@ export function AdminShell({ children }) {
     return false;
   });
 
-
   const token = typeof window !== 'undefined' ? localStorage.getItem('accessToken') : null;
   const { roles, username: authUsername, isAuthenticated } = getAuthClaims();
   const username = authUsername;
@@ -88,15 +123,20 @@ export function AdminShell({ children }) {
   const isAdmin = roles.includes('ROLE_ADMIN') || roles.includes('ADMIN');
 
   const visibleOperations = operations.filter((item) => {
-    if (item.adminOnly) return roles.some(role => role.replace(/^ROLE_/, '') === 'ADMIN');
-    if (item.ownerOnly) return roles.some(role => role.replace(/^ROLE_/, '') === 'OWNER');
+    if (item.adminOnly) return roles.some((role) => role.replace(/^ROLE_/, '') === 'ADMIN');
+    if (item.ownerOnly) return roles.some((role) => role.replace(/^ROLE_/, '') === 'OWNER');
     if (item.href === '/admin/messages') {
       // Navigation hint only; exact visibility/ACTIVE status remains backend Policy B.
       const actor = getAuthClaims();
-      const hasRole = name => actor.roles.some(value => value.replace(/^ROLE_/, '') === name);
-      const scoped = actor.permissions.some(value => ['VIEW_SUPPORT', 'MANAGE_SUPPORT'].includes(value));
-      const general = actor.permissions.some(value => ['VIEW_GENERAL_SUPPORT', 'MANAGE_GENERAL_SUPPORT'].includes(value));
-      return actor.isAuthenticated && (hasRole('ADMIN') || (hasRole('STAFF') && (scoped || general)) || (hasRole('OWNER') && scoped));
+      const hasRole = (name) => actor.roles.some((value) => value.replace(/^ROLE_/, '') === name);
+      const scoped = actor.permissions.some((value) => ['VIEW_SUPPORT', 'MANAGE_SUPPORT'].includes(value));
+      const general = actor.permissions.some((value) =>
+        ['VIEW_GENERAL_SUPPORT', 'MANAGE_GENERAL_SUPPORT'].includes(value)
+      );
+      return (
+        actor.isAuthenticated &&
+        (hasRole('ADMIN') || (hasRole('STAFF') && (scoped || general)) || (hasRole('OWNER') && scoped))
+      );
     }
     if (!item.permissions || item.permissions.length === 0) return true;
     return hasPermission(item.permissions, item.requireAllPermissions === true);
@@ -121,7 +161,8 @@ export function AdminShell({ children }) {
       return;
     }
 
-    axiosClient.get('/users/me')
+    axiosClient
+      .get('/users/me')
       .then(({ data }) => setAdminProfile(data))
       .catch((error) => console.error('Không thể tải thông tin người dùng quản trị:', error));
   }, [isAuthenticated]);
@@ -153,17 +194,31 @@ export function AdminShell({ children }) {
       )}
 
       {/* Sidebar Rail - Fixed on Left with names for every item */}
-      <aside ref={drawer.panelRef} tabIndex={-1} role={mobileViewport && mobileOpen ? 'dialog' : undefined} aria-modal={mobileViewport && mobileOpen ? true : undefined} aria-label="Menu quản trị" inert={mobileViewport && !mobileOpen} className={cn('sports-rail flex flex-col', mobileOpen && 'sports-rail-open')}>
+      <aside
+        ref={drawer.panelRef}
+        tabIndex={-1}
+        role={mobileViewport && mobileOpen ? 'dialog' : undefined}
+        aria-modal={mobileViewport && mobileOpen ? true : undefined}
+        aria-label="Menu quản trị"
+        inert={mobileViewport && !mobileOpen}
+        className={cn('sports-rail flex flex-col', mobileOpen && 'sports-rail-open')}
+      >
         {/* Brand Header */}
         <div className="flex h-16 shrink-0 items-center justify-between px-4 border-b border-border">
           <Link to="/admin" className="flex items-center gap-3 transition-transform hover:scale-102">
             <img src="/cr72.png" alt="SportHub Logo" className="size-8 shrink-0 object-contain dark:hidden" />
-            <img src="/cr7-dark.png" alt="SportHub Logo" className="hidden size-8 shrink-0 object-contain dark:block" />
+            <img
+              src="/cr7-dark.png"
+              alt="SportHub Logo"
+              className="hidden size-8 shrink-0 object-contain dark:block"
+            />
             <div className="flex flex-col">
               <span className="text-base font-black tracking-tight text-foreground flex items-center">
                 Sport<span className="text-primary font-black">Hub</span>
               </span>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Cổng quản trị</span>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                Cổng quản trị
+              </span>
             </div>
           </Link>
 
@@ -195,7 +250,12 @@ export function AdminShell({ children }) {
                 className={cn('rail-link group', active && 'rail-link-active')}
                 title={item.title}
               >
-                <Icon className={cn('size-4.5 shrink-0 transition-colors', active ? 'text-primary' : 'text-muted-foreground group-hover:text-foreground')} />
+                <Icon
+                  className={cn(
+                    'size-4.5 shrink-0 transition-colors',
+                    active ? 'text-primary' : 'text-muted-foreground group-hover:text-foreground'
+                  )}
+                />
                 <span className="rail-label truncate flex-1 font-medium">{item.title}</span>
               </Link>
             );
@@ -206,10 +266,16 @@ export function AdminShell({ children }) {
         <div className="border-t border-border p-3 shrink-0">
           <div className="flex items-center gap-2.5 rounded-xl bg-muted/40 p-2.5 border border-border/50">
             {adminProfile?.avatarUrl ? (
-              <img src={adminProfile.avatarUrl} alt="Avatar" className="size-8 shrink-0 rounded-lg border border-border object-cover" />
+              <img
+                src={adminProfile.avatarUrl}
+                alt="Avatar"
+                className="size-8 shrink-0 rounded-lg border border-border object-cover"
+              />
             ) : (
               <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-xs font-bold text-primary-foreground shadow-2xs">
-                {(adminProfile?.fullName || adminProfile?.username || username || 'A').charAt(0).toUpperCase()}
+                {(adminProfile?.fullName || adminProfile?.username || username || 'A')
+                  .charAt(0)
+                  .toUpperCase()}
               </div>
             )}
             <div className="min-w-0 flex-1">
@@ -249,9 +315,11 @@ export function AdminShell({ children }) {
           </Link>
           <div className="hidden min-w-0 items-center gap-2 text-sm md:flex" aria-label="Vị trí hiện tại">
             <span className="font-semibold text-muted-foreground">Quản trị</span>
-            <span className="text-border" aria-hidden="true">/</span>
+            <span className="text-border" aria-hidden="true">
+              /
+            </span>
             <span className="truncate font-bold text-foreground">
-              {visibleOperations.find(item => activePath(pathname, item.href))?.title || 'Tổng quan'}
+              {visibleOperations.find((item) => activePath(pathname, item.href))?.title || 'Tổng quan'}
             </span>
           </div>
 
@@ -285,10 +353,16 @@ export function AdminShell({ children }) {
                 className="flex items-center gap-2 rounded-full border border-border bg-card px-2.5 py-1.5 transition-colors hover:bg-muted cursor-pointer"
               >
                 {adminProfile?.avatarUrl ? (
-                  <img src={adminProfile.avatarUrl} alt="Avatar" className="size-7 rounded-full border border-border object-cover" />
+                  <img
+                    src={adminProfile.avatarUrl}
+                    alt="Avatar"
+                    className="size-7 rounded-full border border-border object-cover"
+                  />
                 ) : (
                   <div className="flex size-7 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground shadow-2xs">
-                    {(adminProfile?.fullName || adminProfile?.username || username || 'A').charAt(0).toUpperCase()}
+                    {(adminProfile?.fullName || adminProfile?.username || username || 'A')
+                      .charAt(0)
+                      .toUpperCase()}
                   </div>
                 )}
 

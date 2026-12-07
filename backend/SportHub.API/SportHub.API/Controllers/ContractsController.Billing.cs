@@ -26,7 +26,8 @@ public sealed partial class ContractsController
 
     [HttpPost("owner/platform-invoices/{id:long}/vietqr")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-    public Task<IActionResult> InvoiceVietQr(long id) => Run("OWNER", async () =>
+    public Task<IActionResult> InvoiceVietQr(long id) =>
+        Run("OWNER", async () =>
     {
         var invoice = await RequireRow("""
             SELECT i.amount_due,i.status,c.currency,c.status AS contract_status,administrator.Id AS admin_user_id,
@@ -46,13 +47,21 @@ public sealed partial class ContractsController
             """, id)).SingleOrDefault();
         if (recipient is null)
         {
-            Check(invoice["bank_bin"] is string && invoice["account_number"] is string && invoice["account_holder"] is string,
+            Check(invoice["bank_bin"] is string
+                && invoice["account_number"] is string
+                && invoice["account_holder"] is string,
                 "Admin duyệt hợp đồng chưa cấu hình tài khoản nhận phí.");
-            await Write("""
+            await Write(
+                """
                 INSERT INTO platform_invoice_qr_recipients
                     (invoice_id,admin_user_id,bank_bin,account_number,account_holder,issued_at)
                 VALUES (@p0,@p1,@p2,@p3,@p4,@p5)
-                """, id, invoice["admin_user_id"], invoice["bank_bin"], invoice["account_number"], invoice["account_holder"],
+                """,
+                id,
+                invoice["admin_user_id"],
+                invoice["bank_bin"],
+                invoice["account_number"],
+                invoice["account_holder"],
                 DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds()).UtcDateTime);
             recipient = invoice;
         }
@@ -60,11 +69,22 @@ public sealed partial class ContractsController
         var accountNumber = (string)recipient["account_number"]!;
         var accountHolder = (string)recipient["account_holder"]!;
         var transferContent = $"SHPHI{id.ToString(CultureInfo.InvariantCulture)}";
-        return Ok(new { bankBin, accountNumber, accountHolder, amount, transferContent,
-            qrPayload = BuildInvoiceVietQr(bankBin, accountNumber, amount, transferContent) });
+        return Ok(new
+        {
+            bankBin,
+            accountNumber,
+            accountHolder,
+            amount,
+            transferContent,
+            qrPayload = BuildInvoiceVietQr(bankBin, accountNumber, amount, transferContent)
+        });
     });
 
-    private static string BuildInvoiceVietQr(string bankBin, string accountNumber, decimal amount, string transferContent)
+    private static string BuildInvoiceVietQr(
+        string bankBin,
+        string accountNumber,
+        decimal amount,
+        string transferContent)
     {
         static string Field(string tag, string value) =>
             tag + Encoding.UTF8.GetByteCount(value).ToString("D2", CultureInfo.InvariantCulture) + value;
@@ -80,12 +100,15 @@ public sealed partial class ContractsController
         {
             crc ^= (ushort)(value << 8);
             for (var bit = 0; bit < 8; bit++)
+            {
                 crc = (ushort)((crc & 0x8000) != 0 ? (crc << 1) ^ 0x1021 : crc << 1);
+            }
         }
         return payload + crc.ToString("X4", CultureInfo.InvariantCulture);
     }
 
-    private Task<IActionResult> Billing(bool admin) => Run(admin ? "ADMIN" : "OWNER", async () =>
+    private Task<IActionResult> Billing(bool admin) =>
+        Run(admin ? "ADMIN" : "OWNER", async () =>
     {
         var rows = await Rows("""
             SELECT c.*, u.Username AS owner_username,p.name AS plan_name,i.id AS invoice_id,i.status AS invoice_status,
@@ -109,13 +132,23 @@ public sealed partial class ContractsController
             var status = stored;
             if (stored is "ACTIVE" or "PENDING_APPROVAL" or "PENDING_PAYMENT")
             {
-                if (Date(first, "term_end_at") <= now) status = "EXPIRED";
+                if (Date(first, "term_end_at") <= now)
+                {
+                    status = "EXPIRED";
+                }
                 else if (stored == "ACTIVE")
                 {
-                    if (Date(first, "term_start_at") > now) status = "SCHEDULED";
-                    else if (!group.Any(row => Equals(row["invoice_status"], "PAID") && Convert.ToInt32(row["verified_payment"]) == 1
-                        && Date(row, "period_start_at") <= now && Date(row, "period_end_at") > now))
+                    if (Date(first, "term_start_at") > now)
+                    {
+                        status = "SCHEDULED";
+                    }
+                    else if (!group.Any(row => Equals(row["invoice_status"], "PAID")
+                        && Convert.ToInt32(row["verified_payment"]) == 1
+                                            && Date(row, "period_start_at") <= now
+                        && Date(row, "period_end_at") > now))
+                    {
                         status = "PAST_DUE";
+                    }
                 }
             }
             foreach (var row in group)
@@ -132,8 +165,17 @@ public sealed partial class ContractsController
     {
         var entitlement = await Entitlement(Actor, Now);
         return entitlement is null
-            ? Ok(new { allowed = false, reason = "Chưa có kỳ phí đã đối soát còn hiệu lực." })
-            : Ok(new { allowed = true, validUntil = Date(entitlement, "valid_until"), reason = "" });
+            ? Ok(new
+            {
+                allowed = false,
+                reason = "Chưa có kỳ phí đã đối soát còn hiệu lực."
+            })
+            : Ok(new
+            {
+                allowed = true,
+                validUntil = Date(entitlement, "valid_until"),
+                reason = ""
+            });
     });
 
     private async Task<Dictionary<string, object?>?> Entitlement(int owner, DateTime now) =>
@@ -166,7 +208,8 @@ public sealed partial class ContractsController
         "UPDATE owner_platform_contracts SET status='REJECTED' WHERE id=@p0 AND status='PENDING_APPROVAL'", id);
 
     [HttpPost("admin/platform-contracts/{id:long}/terminate")]
-    public Task<IActionResult> TerminatePlatform(long id) => PlatformTransition(
+    public Task<IActionResult> TerminatePlatform(long id) =>
+        PlatformTransition(
         "UPDATE owner_platform_contracts SET status='TERMINATED' WHERE id=@p0 AND status IN ('PENDING_PAYMENT','ACTIVE')", id);
 
     private Task<IActionResult> PlatformTransition(string sql, long id) => Run("ADMIN", async () =>
@@ -201,11 +244,17 @@ public sealed partial class ContractsController
     }
 
     [HttpPost("admin/platform-invoices/{id:long}/verify")]
-    public Task<IActionResult> Verify(long id, Receipt request) => Run("ADMIN", async () =>
+    public Task<IActionResult> Verify(long id, Receipt request) =>
+        Run("ADMIN", async () =>
     {
-        Check(ValidText(request.Reference, 100) && !request.Reference.TrimStart().StartsWith(SePayReferencePrefix, StringComparison.OrdinalIgnoreCase)
+        Check(
+            ValidText(request.Reference, 100)
+            && !request.Reference.TrimStart().StartsWith(SePayReferencePrefix, StringComparison.OrdinalIgnoreCase)
             && ValidCurrency(request.Currency)
-            && ValidAmount(request.Amount) && request.Amount >= 0, "Thông tin đối soát không hợp lệ.", 400);
+            && ValidAmount(request.Amount)
+            && request.Amount >= 0,
+            "Thông tin đối soát không hợp lệ.",
+            400);
         var invoice = await RequireRow("""
             SELECT i.*,c.currency,c.status AS contract_status FROM platform_invoices i
             JOIN owner_platform_contracts c ON c.id=i.contract_id WHERE i.id=@p0 FOR UPDATE
@@ -214,16 +263,31 @@ public sealed partial class ContractsController
             "Số tiền hoặc loại tiền không khớp hóa đơn.");
         if (Equals(invoice["status"], "PAID"))
         {
-            Check(await Exists("SELECT id FROM platform_payments WHERE invoice_id=@p0 AND provider_ref=@p1", id, request.Reference),
+            Check(await Exists(
+                "SELECT id FROM platform_payments WHERE invoice_id=@p0 AND provider_ref=@p1",
+                id,
+                request.Reference),
                 "Hóa đơn đã đối soát.");
             return NoContent();
         }
         Check(invoice["contract_status"] is "ACTIVE" or "PENDING_PAYMENT", "Hợp đồng không còn nhận đối soát.");
-        await RecordPlatformPayment(id, invoice["contract_id"], request.Amount, request.Currency, request.Reference, Actor);
+        await RecordPlatformPayment(
+            id,
+            invoice["contract_id"],
+            request.Amount,
+            request.Currency,
+            request.Reference,
+            Actor);
         return NoContent();
     });
 
-    private async Task RecordPlatformPayment(long invoiceId, object? contractId, decimal amount, string currency, string reference, int verifier)
+    private async Task RecordPlatformPayment(
+        long invoiceId,
+        object? contractId,
+        decimal amount,
+        string currency,
+        string reference,
+        int verifier)
     {
         await Write("""
             INSERT INTO platform_payments(invoice_id,amount,currency,provider_ref,verified_by,verified_at)

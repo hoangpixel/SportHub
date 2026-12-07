@@ -11,7 +11,15 @@ public sealed class BankHubConnectionConfiguration : IEntityTypeConfiguration<Ba
         builder.HasIndex(x => x.CompanyXid).IsUnique();
         builder.HasIndex(x => x.LinkTokenXid).IsUnique();
         builder.HasIndex(x => x.AccountXid).IsUnique();
-        builder.HasIndex(x => new { x.BankBin, x.AccountNumber }).IsUnique();
-        builder.HasOne<User>().WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(x => new
+        {
+            x.BankBin,
+            x.AccountNumber
+        }).IsUnique();
+        builder
+            .HasOne<User>()
+            .WithMany()
+            .HasForeignKey(x => x.OwnerId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

@@ -50,7 +50,8 @@ export async function cancelAdminBooking(bookingId, reason) {
 }
 
 export async function markAdminBookingRefunded(bookingId, note) {
-  return (await axiosClient.post(`/admin/bookings/${bookingId}/refund/mark-paid`, { note: note || null })).data;
+  return (await axiosClient.post(`/admin/bookings/${bookingId}/refund/mark-paid`, { note: note || null }))
+    .data;
 }
 
 export async function updateAdminOpenPlayJoinDeadline(bookingId, payload) {

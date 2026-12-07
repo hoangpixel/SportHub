@@ -26,15 +26,19 @@ public sealed partial class ContractsController
     {
         var accountNumber = configuration["Payment:PlatformSePay:AccountNumber"];
         var secret = configuration["Payment:PlatformSePay:WebhookSecret"];
-        if (!ValidText(accountNumber!, 34) || !ValidText(secret!, 1024)) return NotFound();
-
+        if (!ValidText(accountNumber!, 34) || !ValidText(secret!, 1024))
+        {
+            return NotFound();
+        }
         var timestamp = Request.Headers["X-SePay-Timestamp"].ToString();
         var signature = Request.Headers["X-SePay-Signature"].ToString();
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         if (!long.TryParse(timestamp, NumberStyles.None, CultureInfo.InvariantCulture, out var signedAt)
             || signedAt < now - 300 || signedAt > now + 300 || signature.Length != 71
-            || !signature.StartsWith("sha256=", StringComparison.Ordinal)) return Unauthorized();
-
+            || !signature.StartsWith("sha256=", StringComparison.Ordinal))
+        {
+            return Unauthorized();
+        }
         using var body = new MemoryStream();
         await Request.Body.CopyToAsync(body, HttpContext.RequestAborted);
         var bytes = body.ToArray();
@@ -43,11 +47,18 @@ public sealed partial class ContractsController
         hmac.AppendData(bytes);
         var expected = Convert.ToHexString(hmac.GetHashAndReset()).ToLowerInvariant();
         if (!CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(expected), Encoding.ASCII.GetBytes(signature[7..])))
+        {
             return Unauthorized();
-
+        }
         SePayTransfer? transfer;
-        try { transfer = JsonSerializer.Deserialize<SePayTransfer>(bytes, JsonSerializerOptions.Web); }
-        catch (JsonException) { return BadRequest(); }
+        try
+        {
+            transfer = JsonSerializer.Deserialize<SePayTransfer>(bytes, JsonSerializerOptions.Web);
+        }
+        catch (JsonException)
+        {
+            return BadRequest();
+        }
 
         var accepted = StatusCode(201, new { success = true });
         if (transfer is null || transfer.Id <= 0 || transfer.TransferType != "in"
@@ -55,13 +66,16 @@ public sealed partial class ContractsController
             || !string.Equals(transfer.AccountNumber, accountNumber, StringComparison.Ordinal)
             || transfer.TransferAmount <= 0 || !ValidText(transfer.Content!, 2048)
             || !DateTime.TryParseExact(transfer.TransactionDate, "yyyy-MM-dd HH:mm:ss",
-                CultureInfo.InvariantCulture, DateTimeStyles.None, out var bankTime)) return accepted;
-
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out var bankTime))
+        {
+            return accepted;
+        }
         var matches = Regex.Matches(transfer.Content!, @"(?<![A-Z0-9])SHPHI([1-9][0-9]{0,18})(?![A-Z0-9])",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         if (matches.Count != 1 || !long.TryParse(matches[0].Groups[1].Value, out var invoiceId))
+        {
             return accepted;
-
+        }
         var transactionAt = new DateTimeOffset(bankTime, TimeSpan.FromHours(7)).UtcDateTime;
         var reference = SePayReferencePrefix + transfer.Id.ToString(CultureInfo.InvariantCulture);
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, HttpContext.RequestAborted);
@@ -77,8 +91,10 @@ public sealed partial class ContractsController
             || !Equals(invoice["currency"], "VND") || Money(invoice, "amount_due") != transfer.TransferAmount
             || !Equals(invoice["bank_bin"], SePayBankBin) || !Equals(invoice["account_number"], accountNumber)
             || transactionAt < Date(invoice, "issued_at") || transactionAt >= Date(invoice, "term_end_at")
-            || await Exists("SELECT id FROM platform_payments WHERE provider_ref=@p0", reference)) return accepted;
-
+            || await Exists("SELECT id FROM platform_payments WHERE provider_ref=@p0", reference))
+        {
+            return accepted;
+        }
         await RecordPlatformPayment(invoiceId, invoice["contract_id"], transfer.TransferAmount, "VND",
             reference, Convert.ToInt32(invoice["admin_user_id"]));
         await transaction.CommitAsync(HttpContext.RequestAborted);

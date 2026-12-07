@@ -39,10 +39,19 @@ public sealed record PersonalMatchRow
 
 public interface IPersonalMatchHistoryRepository
 {
-    Task<SeasonPage<PersonalMatchRow>> ReadAsync(int actor, int? sport, int? season, string? result, int page, int size, CancellationToken token);
+    Task<SeasonPage<PersonalMatchRow>> ReadAsync(
+        int actor,
+        int? sport,
+        int? season,
+        string? result,
+        int page,
+        int size,
+        CancellationToken token);
 }
 
-public sealed class PersonalMatchHistoryRepository(AppDbContext context, MatchIntegrationRepository commands) : IPersonalMatchHistoryRepository
+public sealed class PersonalMatchHistoryRepository(
+    AppDbContext context,
+    MatchIntegrationRepository commands) : IPersonalMatchHistoryRepository
 {
     // Both count and data use the same private identity predicate and read-only repeatable-read snapshot.
     public const string ScopeSql = """
@@ -67,17 +76,27 @@ public sealed class PersonalMatchHistoryRepository(AppDbContext context, MatchIn
           m.result_sequence,m.rating_policy,p.rating_before,p.rating_change,p.rating_after,p.rank_tier_after
         """ + " " + ScopeSql + " ORDER BY m.rank_season_id DESC,m.result_sequence DESC,m.id DESC LIMIT @size OFFSET @skip";
 
-    public async Task<SeasonPage<PersonalMatchRow>> ReadAsync(int actor, int? sport, int? season, string? result, int page, int size, CancellationToken token)
+    public async Task<SeasonPage<PersonalMatchRow>> ReadAsync(
+        int actor,
+        int? sport,
+        int? season,
+        string? result,
+        int page,
+        int size,
+        CancellationToken token)
     {
         await using var snapshot = await ReadOnlyInspectionTransaction.BeginAsync(context, token);
         (string, object?)[] args = [("@actor", actor), ("@sport", sport), ("@season", season), ("@result", result)];
         int total;
         await using (var count = commands.Command("SELECT COUNT(*) " + ScopeSql, args))
             total = Convert.ToInt32(await count.ExecuteScalarAsync(token));
-        await using var query = commands.Command(DataSql, [..args, ("@size", size), ("@skip", checked((page-1)*size))]);
+        await using var query = commands.Command(DataSql, [.. args, ("@size", size), ("@skip", checked((page - 1) * size))]);
         await using var reader = await query.ExecuteReaderAsync(token);
         var items = new List<PersonalMatchRow>();
-        while (await reader.ReadAsync(token)) items.Add(ReadRow(reader));
+        while (await reader.ReadAsync(token))
+        {
+            items.Add(ReadRow(reader));
+        }
         return new(total, page, size, items);
     }
 
@@ -86,11 +105,37 @@ public sealed class PersonalMatchHistoryRepository(AppDbContext context, MatchIn
         int? Int(int i) => r.IsDBNull(i) ? null : r.GetInt32(i);
         string? Text(int i) => r.IsDBNull(i) ? null : r.GetString(i);
         DateTime? Date(int i) => r.IsDBNull(i) ? null : DateTime.SpecifyKind(r.GetDateTime(i), DateTimeKind.Utc);
-        return new() { UserId=r.GetInt32(0), MatchId=r.GetInt32(1), TournamentId=r.GetInt32(2), RankSeasonId=r.GetInt32(3),
-            SportId=r.GetInt32(4), RoundName=Text(5), Team1Id=r.GetInt32(6), Team2Id=r.GetInt32(7), OwnTeamId=r.GetInt32(8),
-            OwnTeamName=Text(9), OpponentTeamName=Text(10), Score1=Int(11), Score2=Int(12), WinnerId=Int(13),
-            Result=Text(14), ResultKind=Text(15), TieBreakType=Text(16), TieBreakWinnerId=Int(17), StartedAt=Date(18),
-            EndedAt=Date(19), RecordedAt=Date(20), AuditedAt=Date(21), ProcessedAt=Date(22),
-            ResultSequence=r.IsDBNull(23)?null:r.GetInt64(23), RatingPolicy=Text(24), Before=Int(25), Delta=r.GetInt32(26), After=Int(27), AfterTier=Text(28) };
+        return new()
+        {
+            UserId = r.GetInt32(0),
+            MatchId = r.GetInt32(1),
+            TournamentId = r.GetInt32(2),
+            RankSeasonId = r.GetInt32(3),
+            SportId = r.GetInt32(4),
+            RoundName = Text(5),
+            Team1Id = r.GetInt32(6),
+            Team2Id = r.GetInt32(7),
+            OwnTeamId = r.GetInt32(8),
+            OwnTeamName = Text(9),
+            OpponentTeamName = Text(10),
+            Score1 = Int(11),
+            Score2 = Int(12),
+            WinnerId = Int(13),
+            Result = Text(14),
+            ResultKind = Text(15),
+            TieBreakType = Text(16),
+            TieBreakWinnerId = Int(17),
+            StartedAt = Date(18),
+            EndedAt = Date(19),
+            RecordedAt = Date(20),
+            AuditedAt = Date(21),
+            ProcessedAt = Date(22),
+            ResultSequence = r.IsDBNull(23) ? null : r.GetInt64(23),
+            RatingPolicy = Text(24),
+            Before = Int(25),
+            Delta = r.GetInt32(26),
+            After = Int(27),
+            AfterTier = Text(28)
+        };
     }
 }

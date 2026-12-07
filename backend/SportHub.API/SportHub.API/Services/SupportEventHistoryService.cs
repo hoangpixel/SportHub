@@ -14,7 +14,10 @@ public sealed class SupportEventHistoryService(AppDbContext db, ISupportActorCon
 {
     private async Task SameActor(int actor, CancellationToken token)
     {
-        if (await actors.RequireActiveActorIdAsync(token) != actor) throw new SupportAuthenticationRequiredException();
+        if (await actors.RequireActiveActorIdAsync(token) != actor)
+        {
+            throw new SupportAuthenticationRequiredException();
+        }
     }
     private async Task<IQueryable<Entities.Conversation>> Visible(int actor, CancellationToken token)
     {
@@ -32,34 +35,67 @@ public sealed class SupportEventHistoryService(AppDbContext db, ISupportActorCon
             // Changes after this statement remain possible; this is not linearizable revocation.
             var current = await (await FinalParentSource(actor, id, token)).SingleOrDefaultAsync(token)
                 ?? throw new SupportAccessDeniedException();
-            if (current != expectedCustomer.Value) throw new ConflictException("Support history relationship changed.");
+            if (current != expectedCustomer.Value)
+            {
+                throw new ConflictException("Support history relationship changed.");
+            }
             return current;
         }
-        var customer = await db.Conversations.AsNoTracking().Where(c => c.Id == id).Select(c => (int?)c.CustomerId).SingleOrDefaultAsync(token)
+        var customer = await db.Conversations
+            .AsNoTracking()
+            .Where(c => c.Id == id)
+            .Select(c => (int?)c.CustomerId)
+            .SingleOrDefaultAsync(token)
             ?? throw new KeyNotFoundException();
-        if (!await (await Visible(actor, token)).AnyAsync(c => c.Id == id, token)) throw new SupportAccessDeniedException();
+        if (!await (await Visible(actor, token)).AnyAsync(c => c.Id == id, token))
+        {
+            throw new SupportAccessDeniedException();
+        }
         return customer;
     }
     // This exact bounded authorized expression is also inspected by provider-translation tests.
     private async Task<IQueryable<int?>> FinalParentSource(int actor, int id, CancellationToken token) =>
         (await Visible(actor, token)).Where(c => c.Id == id).Select(c => (int?)c.CustomerId);
     // Keep this actual count/page source inspectable by provider-translation tests.
-    private async Task<IQueryable<Entities.SupportConversationEvent>> Source(int actor, int id, CancellationToken token) =>
-        SupportEventHistoryQueries.Authorized(db.Set<Entities.SupportConversationEvent>(), await Visible(actor, token), id);
+    private async Task<IQueryable<Entities.SupportConversationEvent>> Source(
+        int actor,
+        int id,
+        CancellationToken token) =>
+        SupportEventHistoryQueries.Authorized(
+            db.Set<Entities.SupportConversationEvent>(),
+            await Visible(actor, token),
+            id);
 
-    public async Task<SupportReadPage<SupportHistoryEventResponse>> ReadAsync(int conversationId, int page = 0, int size = 30, CancellationToken token = default)
+    public async Task<SupportReadPage<SupportHistoryEventResponse>> ReadAsync(
+        int conversationId,
+        int page = 0,
+        int size = 30,
+        CancellationToken token = default)
     {
-        if (conversationId <= 0) throw new ArgumentException("Invalid Support conversation.");
+        if (conversationId <= 0)
+        {
+            throw new ArgumentException("Invalid Support conversation.");
+        }
         var offset = SupportReadQueries.Offset(page, size);
         var actor = await actors.RequireActiveActorIdAsync(token);
         var customer = await Parent(actor, conversationId, null, token);
-        var count = await SupportEventHistoryQueries.Count(await Source(actor, conversationId, token)).SingleOrDefaultAsync(token);
-        if (count > int.MaxValue) throw new ConflictException("Support history count unavailable.");
+        var count = await SupportEventHistoryQueries
+            .Count(await Source(
+            actor,
+            conversationId,
+            token))
+            .SingleOrDefaultAsync(token);
+        if (count > int.MaxValue)
+        {
+            throw new ConflictException("Support history count unavailable.");
+        }
         var items = await SupportEventHistoryQueries.Page(await Source(actor, conversationId, token),
             db.Users, actor, customer == actor, offset, size).ToListAsync(token);
         await Parent(actor, conversationId, customer, token);
         if (items.Count > size || items.Select(e => e.Id).Distinct().Count() != items.Count)
+        {
             throw new ConflictException("Invalid Support history page.");
+        }
         var validated = items.Select(e => Validate(e, conversationId)).ToArray();
         return new(validated, page, size, (int)count);
     }
@@ -71,8 +107,11 @@ public sealed class SupportEventHistoryService(AppDbContext db, ISupportActorCon
         {
             "CREATED" => e.OldStatus is null && e.NewStatus == open && e.OldAssigneeId is null &&
                 (!e.NewAssigneeId.HasValue || e.NewAssigneeId == e.ActorUserId),
-            "ASSIGNED" => e.OldAssigneeId is null && e.NewAssigneeId.HasValue &&
-                (e.OldStatus is null ? e.NewStatus == open && e.NewAssigneeId == e.ActorUserId : e.OldStatus is open or resolved && e.NewStatus == e.OldStatus),
+            "ASSIGNED" => e.OldAssigneeId is null && e.NewAssigneeId.HasValue
+                &&
+                (e.OldStatus is null ? e.NewStatus == open
+                    && e.NewAssigneeId == e.ActorUserId : e.OldStatus is open or resolved
+                    && e.NewStatus == e.OldStatus),
             "REASSIGNED" => e.OldAssigneeId.HasValue && e.NewAssigneeId.HasValue && !sameAssignee &&
                 e.OldStatus is open or resolved && e.NewStatus == e.OldStatus,
             "REOPENED" => e.OldStatus is resolved or closed && e.NewStatus == open && sameAssignee,
@@ -83,8 +122,9 @@ public sealed class SupportEventHistoryService(AppDbContext db, ISupportActorCon
         if (e.Id <= 0 || e.ConversationId != conversationId || e.ActorUserId <= 0 ||
             e.OldAssigneeId is <= 0 || e.NewAssigneeId is <= 0 || !transition || e.Note?.Length > 500 ||
             e.CreatedAt == default || e.CreatedAt.Kind == DateTimeKind.Local)
+        {
             throw new ConflictException("Invalid Support history page.");
-        // datetime(6) stores the UTC wall-clock value. Unspecified is tagged, never shifted
+        }        // datetime(6) stores the UTC wall-clock value. Unspecified is tagged, never shifted
         // through the machine timezone. No persisted field is changed.
         return e with { CreatedAt = DateTime.SpecifyKind(e.CreatedAt, DateTimeKind.Utc) };
     }

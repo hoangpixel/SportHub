@@ -6,7 +6,10 @@ public static class BookingRefundPolicy
 
     public static int FreeWindowMinutes(DateTime paidAt, DateTime startsAt)
     {
-        if (paidAt >= startsAt) throw new BookingRequestException(409, "Invalid successful payment time.");
+        if (paidAt >= startsAt)
+        {
+            throw new BookingRequestException(409, "Invalid successful payment time.");
+        }
         var lead = startsAt - paidAt;
         return lead >= TimeSpan.FromMinutes(120) ? 20 : lead >= TimeSpan.FromMinutes(15) ? 15 : 5;
     }
@@ -15,17 +18,28 @@ public static class BookingRefundPolicy
     {
         var free = FreeWindowMinutes(paidAt, startsAt);
         if (now < paidAt || now >= startsAt)
+        {
             throw new BookingRequestException(409, "Khong the huy khi da den gio choi hoac thoi diem thanh toan khong hop le.");
+        }
         var age = now - paidAt;
-        if (age <= TimeSpan.FromMinutes(free)) return 100;
+        if (age <= TimeSpan.FromMinutes(free))
+        {
+            return 100;
+        }
         var lead = startsAt - paidAt;
         var remaining = startsAt - now;
         var basis = lead > TimeSpan.FromMinutes(180) ? RemainingPercentage(remaining)
             : lead > TimeSpan.FromMinutes(120) ? Math.Max(RemainingPercentage(remaining), 60)
             : remaining < TimeSpan.FromMinutes(10) ? 60 : age <= TimeSpan.FromMinutes(60) ? 80 : 70;
         var excess = age - TimeSpan.FromMinutes(free);
-        if (excess <= TimeSpan.FromMinutes(5)) return Math.Max(basis, 90);
-        if (excess <= TimeSpan.FromMinutes(10)) return Math.Max(basis, 80);
+        if (excess <= TimeSpan.FromMinutes(5))
+        {
+            return Math.Max(basis, 90);
+        }
+        if (excess <= TimeSpan.FromMinutes(10))
+        {
+            return Math.Max(basis, 80);
+        }
         return basis;
     }
 
@@ -36,7 +50,9 @@ public static class BookingRefundPolicy
     public static decimal Amount(decimal paidAmount, int percentage)
     {
         if (paidAmount < 0 || decimal.Round(paidAmount, 2) != paidAmount || percentage is < 0 or > 100)
+        {
             throw new BookingRequestException(409, "Invalid paid amount or refund percentage.");
+        }
         return decimal.Round(paidAmount * percentage / 100, 2, MidpointRounding.AwayFromZero);
     }
 }

@@ -8,7 +8,7 @@ import {
   findVenuePeople,
   getAssignedVenues,
   getOwnerVenues,
-  getOperationalCourts
+  getOperationalCourts,
 } from '@/services/venueService';
 
 const courtStatusLabels = {
@@ -47,7 +47,7 @@ export function PeoplePicker({ role, value, onChange, label }) {
 
   useEffect(() => {
     if (value && people.data) {
-      const match = people.data.find(p => String(p.id) === String(value));
+      const match = people.data.find((p) => String(p.id) === String(value));
       if (match) setSelectedPerson(match);
     } else if (!value) {
       setSelectedPerson(null);
@@ -56,11 +56,11 @@ export function PeoplePicker({ role, value, onChange, label }) {
 
   const handleSelect = (id) => {
     onChange(id);
-    const match = people.data?.find(p => String(p.id) === String(id));
+    const match = people.data?.find((p) => String(p.id) === String(id));
     if (match) setSelectedPerson(match);
   };
 
-  const isSelectedInList = people.data?.some(p => String(p.id) === String(value));
+  const isSelectedInList = people.data?.some((p) => String(p.id) === String(value));
 
   return (
     <div className="space-y-2 sm:col-span-2 p-3 bg-muted/20 border rounded-lg">
@@ -78,7 +78,7 @@ export function PeoplePicker({ role, value, onChange, label }) {
           required
           className={selectClass}
           value={value || ''}
-          onChange={event => handleSelect(event.target.value)}
+          onChange={(event) => handleSelect(event.target.value)}
         >
           <option value="">-- Chọn {roleLabel} --</option>
           {value && !isSelectedInList && (
@@ -88,9 +88,10 @@ export function PeoplePicker({ role, value, onChange, label }) {
                 : `Tài khoản đã chọn (#${value})`}
             </option>
           )}
-          {people.data?.map(person => (
+          {people.data?.map((person) => (
             <option key={person.id} value={person.id}>
-              {person.fullName ? `${person.fullName} (@${person.username})` : `@${person.username}`} — Mã tài khoản: {person.id}
+              {person.fullName ? `${person.fullName} (@${person.username})` : `@${person.username}`} — Mã tài
+              khoản: {person.id}
             </option>
           ))}
         </Select2>
@@ -100,7 +101,7 @@ export function PeoplePicker({ role, value, onChange, label }) {
         <div className="space-y-1">
           <p className="text-xs text-muted-foreground">Kết quả tìm kiếm:</p>
           <div className="flex flex-wrap gap-1.5">
-            {people.data.slice(0, 6).map(person => {
+            {people.data.slice(0, 6).map((person) => {
               const isSelected = String(value) === String(person.id);
               return (
                 <button
@@ -133,7 +134,10 @@ export function PeoplePicker({ role, value, onChange, label }) {
           </div>
           <button
             type="button"
-            onClick={() => { onChange(''); setSelectedPerson(null); }}
+            onClick={() => {
+              onChange('');
+              setSelectedPerson(null);
+            }}
             className="text-destructive hover:underline text-xs cursor-pointer"
           >
             Bỏ chọn
@@ -154,64 +158,99 @@ export function CourtOperations({ initialVenueId = '' }) {
   const canView = hasPermission('VIEW_COURTS');
   const canOperate = hasPermission('OPERATE_COURTS');
   const staffOnly = hasRole(['STAFF']) && !hasRole(['OWNER', 'ADMIN']);
-  const venues = useRemote(() => initialVenueId ? null : (staffOnly ? getAssignedVenues() : getOwnerVenues()), [initialVenueId, staffOnly]);
+  const venues = useRemote(
+    () => (initialVenueId ? null : staffOnly ? getAssignedVenues() : getOwnerVenues()),
+    [initialVenueId, staffOnly]
+  );
   const [filters, setFilters] = useState({ venueId: initialVenueId, keyword: '', status: '' });
   const venueId = initialVenueId || filters.venueId;
-  const courts = useRemote(() => canView ? getOperationalCourts(Object.fromEntries(
-    Object.entries({ ...filters, venueId }).filter(([, value]) => value !== ''))) : null, [filters, venueId, canView]);
-  const change = (key, value) => setFilters(current => ({ ...current, [key]: value }));
+  const courts = useRemote(
+    () =>
+      canView
+        ? getOperationalCourts(
+            Object.fromEntries(Object.entries({ ...filters, venueId }).filter(([, value]) => value !== ''))
+          )
+        : null,
+    [filters, venueId, canView]
+  );
+  const change = (key, value) => setFilters((current) => ({ ...current, [key]: value }));
   const venueName = courts.data?.[0]?.venueName || (initialVenueId ? 'cơ sở này' : 'cơ sở được quản lý');
 
   return (
     <div className="space-y-4">
       {canOperate && venueId && <VenueCheckIn key={venueId} venueId={venueId} />}
-      {canOperate && !venueId && <p className="text-sm text-muted-foreground">Chọn cơ sở để mở màn hình check-in.</p>}
-
-    <section className="space-y-4 rounded-2xl border border-border bg-card p-5">
-      <div>
-        <h2 className="text-base font-semibold tracking-tight text-foreground">Vận hành sân</h2>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Xem trạng thái cấu hình sân tại {venueName}. Có thể chỉnh sửa trạng thái trong tab Sân.
-        </p>
-      </div>
-
-      {canView && <div className="grid gap-3 rounded-xl border border-border bg-muted/40 p-4 text-xs sm:grid-cols-2">
-        <Field label="Tìm sân" value={filters.keyword} onChange={value => change('keyword', value)} placeholder="Tên sân..." />
-        {!initialVenueId && <label className="space-y-1">
-          <span className="font-semibold block">Cơ sở</span>
-          <Select2 className={selectClass} value={filters.venueId} onChange={event => change('venueId', event.target.value)}>
-            <option value="">Tất cả trong phạm vi</option>
-            {venues.data?.map(venue => (
-              <option key={venue.id} value={venue.id}>{venue.name}</option>
-            ))}
-          </Select2>
-        </label>}
-        <label className="space-y-1">
-          <span className="font-semibold block">Trạng thái sân</span>
-          <Select2 className={selectClass} value={filters.status} onChange={event => change('status', event.target.value)}>
-            <option value="">Tất cả</option>
-            {['AVAILABLE', 'RESERVED', 'IN_USE', 'MAINTENANCE', 'UNAVAILABLE', 'INACTIVE', 'UNKNOWN'].map(status => (
-              <option key={status} value={status}>{courtStatusLabels[status]}</option>
-            ))}
-          </Select2>
-        </label>
-      </div>}
-
-      <RemoteState resource={venues} />
-      <RemoteState resource={courts} />
-
-      <div className="grid gap-3 md:grid-cols-2">
-        {courts.data?.map(court => (
-          <CourtOperationCard key={court.id} court={court} />
-        ))}
-      </div>
-
-      {courts.data && !courts.data.length && (
-        <p className="rounded-xl border border-dashed py-8 text-center text-xs text-muted-foreground">
-          Không tìm thấy sân nào trong phạm vi được phân công.
-        </p>
+      {canOperate && !venueId && (
+        <p className="text-sm text-muted-foreground">Chọn cơ sở để mở màn hình check-in.</p>
       )}
-    </section>
+
+      <section className="space-y-4 rounded-2xl border border-border bg-card p-5">
+        <div>
+          <h2 className="text-base font-semibold tracking-tight text-foreground">Vận hành sân</h2>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Xem trạng thái cấu hình sân tại {venueName}. Có thể chỉnh sửa trạng thái trong tab Sân.
+          </p>
+        </div>
+
+        {canView && (
+          <div className="grid gap-3 rounded-xl border border-border bg-muted/40 p-4 text-xs sm:grid-cols-2">
+            <Field
+              label="Tìm sân"
+              value={filters.keyword}
+              onChange={(value) => change('keyword', value)}
+              placeholder="Tên sân..."
+            />
+            {!initialVenueId && (
+              <label className="space-y-1">
+                <span className="font-semibold block">Cơ sở</span>
+                <Select2
+                  className={selectClass}
+                  value={filters.venueId}
+                  onChange={(event) => change('venueId', event.target.value)}
+                >
+                  <option value="">Tất cả trong phạm vi</option>
+                  {venues.data?.map((venue) => (
+                    <option key={venue.id} value={venue.id}>
+                      {venue.name}
+                    </option>
+                  ))}
+                </Select2>
+              </label>
+            )}
+            <label className="space-y-1">
+              <span className="font-semibold block">Trạng thái sân</span>
+              <Select2
+                className={selectClass}
+                value={filters.status}
+                onChange={(event) => change('status', event.target.value)}
+              >
+                <option value="">Tất cả</option>
+                {['AVAILABLE', 'RESERVED', 'IN_USE', 'MAINTENANCE', 'UNAVAILABLE', 'INACTIVE', 'UNKNOWN'].map(
+                  (status) => (
+                    <option key={status} value={status}>
+                      {courtStatusLabels[status]}
+                    </option>
+                  )
+                )}
+              </Select2>
+            </label>
+          </div>
+        )}
+
+        <RemoteState resource={venues} />
+        <RemoteState resource={courts} />
+
+        <div className="grid gap-3 md:grid-cols-2">
+          {courts.data?.map((court) => (
+            <CourtOperationCard key={court.id} court={court} />
+          ))}
+        </div>
+
+        {courts.data && !courts.data.length && (
+          <p className="rounded-xl border border-dashed py-8 text-center text-xs text-muted-foreground">
+            Không tìm thấy sân nào trong phạm vi được phân công.
+          </p>
+        )}
+      </section>
     </div>
   );
 }
@@ -220,7 +259,9 @@ function CourtOperationCard({ court }) {
   return (
     <article className="flex min-w-0 items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3">
       <h3 className="min-w-0 break-words text-sm font-medium">{court.name}</h3>
-      <span className={`shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium ${courtStatusTones[court.status] ?? courtStatusTones.UNKNOWN}`}>
+      <span
+        className={`shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium ${courtStatusTones[court.status] ?? courtStatusTones.UNKNOWN}`}
+      >
         <span aria-hidden="true">●</span> {courtStatusLabels[court.status] ?? 'Chưa xác định'}
       </span>
     </article>

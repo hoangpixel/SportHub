@@ -15,7 +15,10 @@ namespace SportHub.API.Controllers
         private readonly IImageStorageService _imageStorageService;
         private readonly ILogger<AdminSportsController> _logger;
 
-        public AdminSportsController(ISportService sportService, IImageStorageService imageStorageService, ILogger<AdminSportsController> logger)
+        public AdminSportsController(
+            ISportService sportService,
+            IImageStorageService imageStorageService,
+            ILogger<AdminSportsController> logger)
         {
             _sportService = sportService;
             _imageStorageService = imageStorageService;
@@ -183,8 +186,10 @@ namespace SportHub.API.Controllers
                 var result = await ImageReplacement.ReplaceAsync(_imageStorageService, file,
                     $"sports/{id}", oldImage,
                     url => _sportService.UpdateImageAsync(id, url), _logger);
-                if (result == null) return NotFound(new { message = "Không tìm thấy môn thể thao." });
-
+                if (result == null)
+                {
+                    return NotFound(new { message = "Không tìm thấy môn thể thao." });
+                }
                 return Ok(result);
             }
             catch (ArgumentException ex)

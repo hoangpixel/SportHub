@@ -13,7 +13,7 @@ namespace SportHub.API.Helpers
         private readonly IConfiguration _configuration;
         private readonly IHostEnvironment? _environment;
 
-        public JwtHelper(IConfiguration configuration,IHostEnvironment? environment=null)
+        public JwtHelper(IConfiguration configuration, IHostEnvironment? environment = null)
         {
             _configuration = configuration;
             _environment = environment;
@@ -96,7 +96,7 @@ namespace SportHub.API.Helpers
                 issuer: issuer,
                 audience: audience,
                 claims: claims,
-                expires: DateTime.UtcNow.Add(JwtConfiguration.TokenLifetime(_configuration,_environment)),
+                expires: DateTime.UtcNow.Add(JwtConfiguration.TokenLifetime(_configuration, _environment)),
                 signingCredentials: credentials
             );
 
@@ -106,8 +106,11 @@ namespace SportHub.API.Helpers
 
         public LoginResponse CreateLoginResponse(User user) => new()
         {
-            AccessToken = GenerateToken(user), UserId = user.Id, Username = user.Username,
-            Email = user.Email, AvatarUrl = user.Profile?.AvatarUrl,
+            AccessToken = GenerateToken(user),
+            UserId = user.Id,
+            Username = user.Username,
+            Email = user.Email,
+            AvatarUrl = user.Profile?.AvatarUrl,
             Roles = user.UserRoles.Select(r => r.Role.Name).ToList(),
             Permissions = user.UserRoles.SelectMany(r => r.Role.RolePermissions)
                 .Select(p => p.Permission.Name).Distinct().ToList()
@@ -119,8 +122,10 @@ namespace SportHub.API.Helpers
 
         public string CredentialVersion(User user)
         {
-            if (!HasCredential(user)) throw new InvalidOperationException("Account has no supported credential.");
-            // Preserve every existing password JWT version byte-for-byte. Google-only versions
+            if (!HasCredential(user))
+            {
+                throw new InvalidOperationException("Account has no supported credential.");
+            }            // Preserve every existing password JWT version byte-for-byte. Google-only versions
             // are domain-separated and bound to user + immutable subject, never HMAC(empty).
             var credential = !string.IsNullOrEmpty(user.PasswordHash) ? user.PasswordHash
                 : $"google-only:v1:{user.Id}:{user.AuthProviders.Single(p => p.Provider == UserAuthProvider.Google).ProviderSubject}";

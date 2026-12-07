@@ -21,7 +21,10 @@ namespace SportHub.API.Repositories
             Services.CredentialTransaction.RunAsync(_context, async () =>
             {
                 var user = await Services.CredentialTransaction.LockUserAsync(_context, id);
-                if (user is null) return false;
+                if (user is null)
+                {
+                    return false;
+                }
                 change(user);
                 return true;
             });
@@ -111,22 +114,39 @@ namespace SportHub.API.Repositories
             var locked = await _context.Users.FromSqlInterpolated(
                 $"SELECT * FROM `Users` WHERE `Id` = {id} FOR UPDATE").ToListAsync();
             var user = locked.SingleOrDefault();
-            if (user == null) return false;
+            if (user == null)
+            {
+                return false;
+            }
             if (await _context.UserSportRanks.AnyAsync(r => r.UserId == id) ||
                 await _context.Conversations.AnyAsync(c => c.CustomerId == id || c.AssignedStaffId == id) ||
                 await _context.Messages.AnyAsync(m => m.SenderId == id))
+            {
                 throw new ConflictException("Người dùng đang được dữ liệu khác tham chiếu. Hãy đổi trạng thái tài khoản thay vì xóa.");
+            }
             _context.Users.Remove(user);
             await DatabaseErrors.SaveAsync(_context);
-            if (transaction != null) await transaction.CommitAsync();
+            if (transaction != null)
+            {
+                await transaction.CommitAsync();
+            }
             return true;
         }
 
         public async Task SaveChangesAsync()
         {
-            var added = _context.ChangeTracker.Entries<User>().Where(e => e.State == EntityState.Added).Select(e => e.Entity).ToArray();
-            if (added.Length == 0) await DatabaseErrors.SaveAsync(_context);
-            else await new Services.RankInitializationService(_context, TimeProvider.System).PersistUsersAsync(added);
+            var added = _context.ChangeTracker.Entries<User>()
+                .Where(e => e.State == EntityState.Added)
+                .Select(e => e.Entity)
+                .ToArray();
+            if (added.Length == 0)
+            {
+                await DatabaseErrors.SaveAsync(_context);
+            }
+            else
+            {
+                await new Services.RankInitializationService(_context, TimeProvider.System).PersistUsersAsync(added);
+            }
         }
 
         public async Task<User?> GetByUsernameOrEmailAsync(string usernameOrEmail)

@@ -10,5 +10,7 @@ public sealed record SeasonMatchCompletionRequest(
 /// </summary>
 public interface ISeasonMatchCompletionGate
 {
-    Task<bool> IsCompleteAsync(SeasonMatchCompletionRequest season, CancellationToken cancellationToken = default);
+    Task<bool> IsCompleteAsync(
+        SeasonMatchCompletionRequest season,
+        CancellationToken cancellationToken = default);
 }
