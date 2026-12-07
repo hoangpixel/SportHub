@@ -7,7 +7,8 @@ import {
     Pencil,
     Plus,
     Search,
-    Trash2,
+    Power,
+    PowerOff,
     Volleyball,
 } from 'lucide-react';
 
@@ -31,10 +32,10 @@ import {
 
 import {
     createSport,
-    deleteSport,
     getSports,
     updateSport,
     updateSportIcon,
+    updateSportStatus,
 } from '@/services/sportService';
 
 import {
@@ -55,16 +56,29 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 
 import {
-    ConfirmDeleteModal,
     PageHeader,
     StatusBadge,
 } from '@/components/shared';
+
+function showSportSuccess(message, sport, iconUploadFailed = false) {
+    const ranks = sport?.rankInitialization;
+    if (sport?.status === 'ACTIVE' && Number.isInteger(ranks?.created)) {
+        message += ranks.deferred
+            ? ' Việc bổ sung Rank đang được hoãn do trạng thái mùa giải.'
+            : ` Đã bổ sung Rank mặc định cho ${ranks.created} người chơi.`;
+    }
+    if (iconUploadFailed) {
+        message += ' Chưa tải được ảnh. Bạn có thể thử lại khi sửa môn.';
+    }
+    showToast(message, iconUploadFailed || ranks?.deferred ? 'warning' : 'success');
+}
 
 export default function SportsPage() {
     const emptySportForm = {
         name: '',
         description: '',
         defaultMatchDurationMinutes: '',
+        status: 'ACTIVE',
     };
 
     const [sportForm, setSportForm] = useState(emptySportForm);
@@ -75,6 +89,7 @@ export default function SportsPage() {
 
     const [search, setSearch] = useState('');
     const [keyword, setKeyword] = useState('');
+    const [statusFilter, setStatusFilter] = useState('ACTIVE');
 
     const [page, setPage] = useState(0);
     const [totalPages, setTotalPages] = useState(0);
@@ -86,14 +101,15 @@ export default function SportsPage() {
     const [formOpen, setFormOpen] = useState(false);
     const [editingSport, setEditingSport] = useState(null);
 
-    const [deleteTarget, setDeleteTarget] = useState(null);
-    const [deleting, setDeleting] = useState(false);
+    const [statusTarget, setStatusTarget] = useState(null);
+    const [changingStatus, setChangingStatus] = useState(false);
+    const [statusError, setStatusError] = useState('');
+    const activating = statusTarget?.status === 'INACTIVE';
 
     const pageSize = 10;
 
     const canCreateSport = hasPermission('CREATE_SPORT');
     const canUpdateSport = hasPermission('UPDATE_SPORT');
-    const canDeleteSport = hasPermission('DELETE_SPORT');
 
     // ==========================================
     // LOAD SPORTS
@@ -105,7 +121,8 @@ export default function SportsPage() {
             const response = await getSports(
                 keyword,
                 page,
-                pageSize
+                pageSize,
+                statusFilter
             );
 
             const data = response.data;
@@ -133,7 +150,7 @@ export default function SportsPage() {
 
     useEffect(() => {
         loadSports();
-    }, [keyword, page]);
+    }, [keyword, page, statusFilter]);
 
     // ==========================================
     // SEARCH DEBOUNCE
@@ -239,7 +256,7 @@ export default function SportsPage() {
                 iconUrl: editingSport?.iconUrl || null,
 
                 defaultMatchDurationMinutes: duration,
-                status: editingSport?.status || 'ACTIVE',
+                ...(!editingSport && { status: sportForm.status }),
             };
 
             let savedSport;
@@ -258,18 +275,19 @@ export default function SportsPage() {
 
             const sportId = editingSport?.id || savedSport?.id || savedSport?.data?.id;
 
-            // Có chọn ảnh mới thì upload sau khi sport đã tồn tại
+            let iconUploadFailed = false;
             if (iconFile && sportId) {
-                await updateSportIcon(
-                    sportId,
-                    iconFile
-                );
+                try {
+                    await updateSportIcon(sportId, iconFile);
+                } catch {
+                    iconUploadFailed = true;
+                }
             }
 
-            showToast(
-                editingSport
-                    ? 'Cập nhật môn thể thao thành công'
-                    : 'Thêm môn thể thao thành công'
+            showSportSuccess(
+                editingSport ? 'Cập nhật môn thể thao thành công.' : 'Tạo môn thể thao thành công.',
+                savedSport,
+                iconUploadFailed
             );
 
             setFormOpen(false);
@@ -295,52 +313,28 @@ export default function SportsPage() {
         }
     };
 
-    // ==========================================
-    // DELETE
-    // ==========================================
-    const handleDelete = async () => {
-        if (!deleteTarget) {
-            return;
-        }
+    const handleStatusChange = async () => {
+        if (!statusTarget || changingStatus) return;
+        setStatusError('');
 
         try {
-            setDeleting(true);
-
-            await deleteSport(
-                deleteTarget.id
+            setChangingStatus(true);
+            const { data } = await updateSportStatus(statusTarget.id, activating ? 'ACTIVE' : 'INACTIVE');
+            showSportSuccess(
+                data.status === 'ACTIVE' ? 'Đã kích hoạt môn thể thao.' : 'Đã ngừng hoạt động môn thể thao.',
+                data
             );
+            setStatusTarget(null);
 
-            showToast(
-                'Xóa môn thể thao thành công'
-            );
-
-            setDeleteTarget(null);
-
-            // Nếu xóa phần tử cuối trang
-            // và không phải trang đầu
-            if (
-                sports.length === 1 &&
-                page > 0
-            ) {
-                setPage((current) => current - 1);
+            if (statusFilter !== 'all' && sports.length === 1 && page > 0 && data.status !== statusFilter) {
+                setPage(current => current - 1);
             } else {
                 await loadSports();
             }
-
         } catch (error) {
-            console.error(
-                'Lỗi xóa môn thể thao:',
-                { status: error.response?.status, code: error.code }
-            );
-
-            showErrorAlert(
-                'Không thể xóa môn thể thao',
-                error.response?.data?.message ||
-                'Môn thể thao có thể đang được sử dụng.'
-            );
-
+            setStatusError(error.response?.data?.message || 'Đã xảy ra lỗi khi cập nhật trạng thái môn.');
         } finally {
-            setDeleting(false);
+            setChangingStatus(false);
         }
     };
 
@@ -372,7 +366,7 @@ export default function SportsPage() {
                             </p>
 
                             <p className="text-xs text-muted-foreground">
-                                Tổng số danh mục hiện có
+                                Khớp bộ lọc hiện tại
                             </p>
                         </div>
                     </CardContent>
@@ -386,13 +380,7 @@ export default function SportsPage() {
 
                         <div>
                             <p className="text-sm font-semibold">
-                                {
-                                    sports.filter(
-                                        (sport) =>
-                                            sport.status === 'ACTIVE'
-                                    ).length
-                                }{' '}
-                                đang hiển thị
+                                {sports.length} đang hiển thị
                             </p>
 
                             <p className="text-xs text-muted-foreground">
@@ -416,17 +404,30 @@ export default function SportsPage() {
                         </CardDescription>
                     </div>
 
-                    <div className="relative">
-                        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                    <div className="flex flex-wrap gap-2">
+                        <select
+                            aria-label="Lọc theo trạng thái"
+                            className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                            value={statusFilter}
+                            onChange={(event) => {
+                                setPage(0);
+                                setStatusFilter(event.target.value);
+                            }}
+                        >
+                            <option value="all">Tất cả</option>
+                            <option value="ACTIVE">Hoạt động</option>
+                            <option value="INACTIVE">Ngừng hoạt động</option>
+                        </select>
+                        <div className="relative">
+                            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
 
-                        <Input
-                            value={search}
-                            onChange={(event) =>
-                                setSearch(event.target.value)
-                            }
-                            placeholder="Tìm tên môn thể thao..."
-                            className="h-9 w-64 pl-8"
-                        />
+                            <Input
+                                value={search}
+                                onChange={(event) => setSearch(event.target.value)}
+                                placeholder="Tìm tên môn thể thao..."
+                                className="h-9 w-full pl-8 sm:w-64"
+                            />
+                        </div>
                     </div>
                 </CardHeader>
 
@@ -533,7 +534,7 @@ export default function SportsPage() {
                                                 </StatusBadge>
                                             ) : (
                                                 <StatusBadge tone="neutral">
-                                                    Không hoạt động
+                                                    Ngừng hoạt động
                                                 </StatusBadge>
                                             )}
                                         </TableCell>
@@ -548,14 +549,24 @@ export default function SportsPage() {
                                                     </Button>
                                                 )}
 
-                                                {canDeleteSport && (
-                                                    <Button size="sm" variant="destructive" onClick={() => setDeleteTarget(sport)}>
-                                                        <Trash2 className="size-4" />
-                                                        Xóa
+                                                {canUpdateSport && (
+                                                    <Button
+                                                        size="sm"
+                                                        variant="outline"
+                                                        onClick={() => {
+                                                            setStatusError('');
+                                                            setStatusTarget(sport);
+                                                        }}
+                                                    >
+                                                        {sport.status === 'ACTIVE' ? (
+                                                            <><PowerOff className="size-4" /> Ngừng hoạt động</>
+                                                        ) : (
+                                                            <><Power className="size-4" /> Kích hoạt</>
+                                                        )}
                                                     </Button>
                                                 )}
 
-                                                {!canUpdateSport && !canDeleteSport && (
+                                                {!canUpdateSport && (
                                                     <span className="text-xs text-muted-foreground">Chỉ xem</span>
                                                 )}
                                             </div>
@@ -707,6 +718,24 @@ export default function SportsPage() {
                             />
                         </div>
 
+                        {!editingSport && (
+                            <div className="space-y-1.5">
+                                <Label htmlFor="sport-status">Trạng thái</Label>
+                                <select
+                                    id="sport-status"
+                                    className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                                    value={sportForm.status}
+                                    onChange={(event) => setSportForm((current) => ({
+                                        ...current,
+                                        status: event.target.value,
+                                    }))}
+                                >
+                                    <option value="ACTIVE">Hoạt động</option>
+                                    <option value="INACTIVE">Ngừng hoạt động</option>
+                                </select>
+                            </div>
+                        )}
+
                         {/* ICON */}
                         {canUpdateSport && (
                             <div className="space-y-2">
@@ -774,19 +803,39 @@ export default function SportsPage() {
                 </DialogContent>
             </Dialog>
 
-            {/* DELETE MODAL */}
-            <ConfirmDeleteModal
-                isOpen={Boolean(deleteTarget)}
-                onClose={() => {
-                    if (!deleting) {
-                        setDeleteTarget(null);
-                    }
+            <Dialog
+                open={Boolean(statusTarget)}
+                onOpenChange={(open) => {
+                    if (!open && !changingStatus) setStatusTarget(null);
                 }}
-                title="môn thể thao"
-                itemName={deleteTarget?.name || ''}
-                onConfirm={handleDelete}
-                isLoading={deleting}
-            />
+            >
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>
+                            {activating ? 'Kích hoạt' : 'Ngừng hoạt động'} môn {statusTarget?.name}
+                        </DialogTitle>
+                        <DialogDescription>
+                            {activating
+                                ? 'Môn thể thao sẽ được hiển thị trở lại. Hệ thống sẽ bổ sung Rank còn thiếu cho người chơi đủ điều kiện.'
+                                : 'Bạn có chắc muốn ngừng hoạt động môn thể thao này? Môn sẽ không còn xuất hiện trong các chức năng tạo mới. Toàn bộ Rank, Elo và lịch sử vẫn được giữ nguyên.'}
+                        </DialogDescription>
+                    </DialogHeader>
+                    {statusError && <p role="alert" className="text-sm text-destructive">{statusError}</p>}
+                    <DialogFooter>
+                        <Button variant="outline" disabled={changingStatus} onClick={() => setStatusTarget(null)}>
+                            Hủy
+                        </Button>
+                        <Button
+                            variant={activating ? 'default' : 'destructive'}
+                            disabled={changingStatus}
+                            onClick={handleStatusChange}
+                        >
+                            {changingStatus && <Loader2 className="size-4 animate-spin" />}
+                            {activating ? 'Kích hoạt' : 'Ngừng hoạt động'}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </>
     );
 }

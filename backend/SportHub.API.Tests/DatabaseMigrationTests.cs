@@ -72,9 +72,22 @@ public sealed class DatabaseMigrationTests
             "20261205164447_AddMatchSportsmanship",
             "20261206120000_ConsolidateBookingDetails",
             "20261206153804_AddRankSeasonFinalizationAuditSource",
-            "20261206162858_PublishOpenPlayFromBooking"
+            "20261206162858_PublishOpenPlayFromBooking",
+            "20261206201440_UpgradeBookingAndOpenPlayFlows",
+            "20261207000000_AddTournamentImageUrl"
         }, context.Database.GetMigrations().Where(name => !name.EndsWith("_AddRankSeasonsAndSeasonResults") && !name.EndsWith("_AddSeasonEnrollmentsAndResultSequence") && !name.EndsWith("_AddSeasonEnrollmentActivationProof") && !name.EndsWith("_AddRankSeasonVoidLifecycle") && !name.EndsWith("_AddRankSeasonLifecycleAudits") && !name.EndsWith("_AddRankSeasonFinalizationAudit") && !name.EndsWith("_ManageSupplementalRankedSchema")));
-        Assert.Equal("20261206162858_PublishOpenPlayFromBooking", context.Database.GetMigrations().Last());
+        Assert.Equal("20261207000000_AddTournamentImageUrl", context.Database.GetMigrations().Last());
+    }
+
+    [Fact]
+    public void TournamentImageMigrationAddsOnlyNullableTournamentImageUrl()
+    {
+        var migration = new AddTournamentImageUrl();
+        var column = Assert.IsType<AddColumnOperation>(Assert.Single(migration.UpOperations));
+        Assert.Equal(("tournaments", "image_url", "varchar(2048)"), (column.Table, column.Name, column.ColumnType));
+        Assert.True(column.IsNullable);
+        var drop = Assert.IsType<DropColumnOperation>(Assert.Single(migration.DownOperations));
+        Assert.Equal((column.Table, column.Name), (drop.Table, drop.Name));
     }
 
     [Fact]

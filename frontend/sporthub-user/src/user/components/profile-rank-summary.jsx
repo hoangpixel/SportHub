@@ -39,7 +39,38 @@ export function ProfileRankView({ranks=[],sports=[],loading,error,retry,variant=
     {!loading&&!error&&<>
       <div className="mt-3"><SportPicker sports={sports} value={selected} onChange={s=>setChosen(String(s.id))} label="Môn xếp hạng hiện tại" showHint={false}/></div>
       {!sports.length&&<p className="mt-2 text-xs text-muted-foreground">Chưa có môn thể thao để chọn.</p>}
-      {rank?<div className="mt-3 flex items-center gap-4"><RankEmblem tier={rank.rankTier} size="hero"/><div className="min-w-0"><p className="text-sm font-semibold">{getRankAsset(rank.rankTier).label}</p><p className="mt-2 text-3xl font-bold tabular-nums"><EloValue value={rank.ratingPoints} tier={rank.rankTier}/><span className="ml-1 text-sm font-medium text-muted-foreground">Elo</span></p></div></div>:<div role="status" className="mt-4 flex items-center gap-3 text-sm text-muted-foreground"><CircleHelp className="size-8 shrink-0" aria-hidden="true"/>Chưa có xếp hạng</div>}
+      {rank ? (
+        <>
+          <div className="mt-3 flex items-center gap-4">
+            <RankEmblem tier={rank.rankTier} size="hero" />
+            <div className="min-w-0">
+              <p className="text-sm font-semibold">{getRankAsset(rank.rankTier).label}</p>
+              <p className="mt-2 text-3xl font-bold tabular-nums">
+                <EloValue value={rank.ratingPoints} tier={rank.rankTier} />
+                <span className="ml-1 text-sm font-medium text-muted-foreground">Elo</span>
+              </p>
+            </div>
+          </div>
+          <dl className="mt-3 grid grid-cols-4 gap-2 text-center">
+            {[
+              ['Trận đấu', rank.rankedMatches],
+              ['Thắng', rank.wins],
+              ['Thua', rank.losses],
+              ['Hòa', rank.draws],
+            ].map(([label, value]) => (
+              <div key={label}>
+                <dt className="text-xs text-muted-foreground">{label}</dt>
+                <dd className="font-semibold tabular-nums">{typeof value === 'number' ? value : '—'}</dd>
+              </div>
+            ))}
+          </dl>
+        </>
+      ) : (
+        <div role="status" className="mt-4 flex items-center gap-3 text-sm text-muted-foreground">
+          <CircleHelp className="size-8 shrink-0" aria-hidden="true" />
+          Chưa có xếp hạng
+        </div>
+      )}
     </>}
     <Link to="/profile/seasons" className="mt-3 inline-block rounded text-xs font-medium text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring">Xem lịch sử mùa giải</Link>
   </section>;

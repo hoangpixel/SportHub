@@ -52,6 +52,8 @@ public sealed class RankedMatchService(AppDbContext context, MatchIntegrationRep
         RunAsync(id, actor, true, async (m, season) =>
         {
             if (m.Status != "SCHEDULED" || m.StartedAt is not null || m.SeasonId is not null || m.TournamentStatus != "ONGOING" || m.BracketType is not ("SINGLE_ELIMINATION" or "ROUND_ROBIN")) return Fail("MatchNotStartable");
+            if (!await context.Sports.AnyAsync(sport => sport.Id == m.SportId && sport.Status == "ACTIVE", token))
+                return Fail("SportInactive");
             if (m.Team1 is null || m.Team2 is null || m.Team1 == m.Team2) return Fail("InvalidTeams");
             var now = UtcNow();
             if (m.Ranked && (season is null || season.Status != RankSeasonStatus.ACTIVE || season.EnrollmentActivatedAt is null || now < season.StartAt || now >= season.EndAt)) return Fail("ActiveSeasonRequired");

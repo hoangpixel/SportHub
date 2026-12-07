@@ -856,10 +856,11 @@ function CourtEditor({ initial, venueId, sports, onCancel, onSaved, onSavingChan
           Môn thể thao
           <Select2 className={selectClass} required value={form.sportId} onChange={event => change('sportId', event.target.value)}>
             <option value="">Chọn môn</option>
-            {!sports.some(sport => sport.id === Number(form.sportId)) && form.sportId && (
-              <option value={form.sportId}>Môn #{form.sportId} (ngừng hoạt động)</option>
+            {initial?.sportId && !sports.some(sport => sport.id === initial.sportId) && (
+              <option value={initial.sportId}>Môn #{initial.sportId} (ngừng hoạt động)</option>
             )}
-            {sports.map(sport => <option key={sport.id} value={sport.id}>{sport.name}</option>)}
+            {sports.filter(sport => sport.status === 'ACTIVE' || sport.id === initial?.sportId)
+              .map(sport => <option key={sport.id} value={sport.id}>{sport.name}</option>)}
           </Select2>
         </label>
         <Field label="Loại sân" value={form.courtType} onChange={value => change('courtType', value)} maxLength="100" placeholder="VD: Sân cỏ nhân tạo, Sân đất nện" />

@@ -9,7 +9,7 @@ public static class CourtPricing
     public static async Task<List<CourtBaseSlotDto>?> GetSlotsAsync(AppDbContext context, int id, DateTime date)
     {
         var court = await context.Courts.Include(court => court.Venue).Include(court => court.CourtSchedules)
-            .Include(court => court.CourtPrices).ThenInclude(price => price.TimeSlot).FirstOrDefaultAsync(court => court.Id == id);
+            .Include(court => court.CourtPrices).ThenInclude(price => price.TimeSlot).FirstOrDefaultAsync(court => court.Id == id && court.Sport!.Status == "ACTIVE");
         return GetSlots(court, date);
     }
 

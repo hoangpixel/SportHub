@@ -20,10 +20,10 @@ namespace SportHub.API.Controllers
 
         // Lấy danh sách môn thể thao
         [HttpGet]
-        public async Task<IActionResult> GetAll()
+        public async Task<IActionResult> GetAll([FromQuery] bool activeOnly = false)
         {
             var result =
-                await _sportService.GetAllAsync();
+                await _sportService.GetAllAsync(activeOnly);
 
             return Ok(result);
         }

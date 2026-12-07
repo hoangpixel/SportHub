@@ -68,7 +68,8 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
             || filters.StartTime.HasValue != filters.EndTime.HasValue
             || filters.StartTime.HasValue && !ValidRange(filters.StartTime.Value, filters.EndTime!.Value))
             return BadRequest(new { message = "Cần ngày từ hôm nay và khoảng giờ hợp lệ để lọc lịch sân." });
-        var query = context.Courts.Where(court => court.Status != "INACTIVE" && court.Venue!.Status == "ACTIVE");
+        var query = context.Courts.Where(court => court.Status != "INACTIVE"
+            && court.Venue!.Status == "ACTIVE" && court.Sport!.Status == "ACTIVE");
         if (!string.IsNullOrWhiteSpace(filters.Keyword))
         {
             var keyword = filters.Keyword.Trim();
@@ -210,11 +211,13 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
             return BadRequest(new { message = "Trạng thái sân không hợp lệ." });
         await using var transaction = context.Database.IsRelational()
             ? await context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable) : null;
+        var sport = transaction is null
+            ? await context.Sports.FindAsync(dto.SportId)
+            : await RankSeasonWriteLock.FindAsync(context, dto.SportId);
         var venue = await context.Venues.FindAsync(dto.VenueId);
         if (venue == null) return NotFound();
         if (!VenueAccess.CanManage(User, venue.OwnerId)) return Forbid();
-        var sport = await context.Sports.FirstOrDefaultAsync(s => s.Id == dto.SportId && s.Status == "ACTIVE");
-        if (venue.Status != "ACTIVE" || sport == null)
+        if (venue.Status != "ACTIVE" || sport?.Status != "ACTIVE")
             return BadRequest(new { message = "Cơ sở hoặc môn thể thao không hoạt động." });
         if (!CourtScheduleDefaults.ValidHours(venue.OpenTime, venue.CloseTime))
             return BadRequest(new { message = CourtScheduleDefaults.MissingVenueHours });
@@ -303,7 +306,16 @@ public class CourtsController(AppDbContext context, CourtUsageReader usage) : Co
     [HttpPut("/api/owner/courts/{id:int}")]
     public async Task<IActionResult> UpdateCourt(int id, UpdateCourtDto dto)
     {
-        await using var transaction = await CourtWriteLock.BeginAsync(context, id);
+        Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? scope;
+        try
+        {
+            scope = await CourtWriteLock.BeginAsync(context, id, targetSportId: dto.SportId);
+        }
+        catch (BookingRequestException exception)
+        {
+            return Conflict(new { message = exception.Message });
+        }
+        await using var transaction = scope;
         var court = await context.Courts.Include(court => court.Venue).FirstOrDefaultAsync(court => court.Id == id);
         if (court == null) return NotFound();
         if (!VenueAccess.CanManage(User, court.Venue!.OwnerId)) return Forbid();

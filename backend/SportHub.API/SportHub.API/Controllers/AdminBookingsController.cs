@@ -117,7 +117,7 @@ public sealed class AdminBookingsController(AppDbContext context, PendingBooking
             {
                 venue.Id,
                 venue.Name,
-                Courts = venue.Courts.Where(court => court.Status == "AVAILABLE")
+                Courts = venue.Courts.Where(court => court.Status == "AVAILABLE" && court.Sport!.Status == "ACTIVE")
                     .OrderBy(court => court.Name).Select(court => new { court.Id, court.Name }).ToList()
             }).ToListAsync();
         return Ok(new { customers, venues });

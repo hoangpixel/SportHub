@@ -137,7 +137,7 @@ function OpenPlayList() {
 
   useEffect(() => {
     let active = true;
-    getSports().then(items => { if (active) setSports(Array.isArray(items) ? items : []); })
+    getSports(true).then(items => { if (active) setSports(Array.isArray(items) ? items : []); })
       .catch(failure => { if (active) setError(current => current || describeApiError(failure)); });
     return () => { active = false; };
   }, []);

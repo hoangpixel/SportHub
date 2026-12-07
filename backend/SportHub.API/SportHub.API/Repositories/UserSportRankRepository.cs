@@ -11,6 +11,8 @@ public class UserSportRankRepository : IUserSportRankRepository
     {
         async Task Validate()
         {
+            if (await _context.Sports.AnyAsync(sport => sport.Id == sportId && sport.Status == "INACTIVE"))
+                throw new Exceptions.ConflictException("Môn thể thao đang ngừng hoạt động.");
             if (await _context.RankSeasons.AnyAsync(s => s.SportId == sportId) &&
                 (manualElo || !await _context.RankSeasons.AnyAsync(s => s.SportId == sportId && s.Status == Enums.RankSeasonStatus.ACTIVE && s.EnrollmentActivatedAt != null)))
                 throw new Exceptions.ConflictException("Rank changes require an ACTIVE season and ranked Elo must originate from Match processing.");

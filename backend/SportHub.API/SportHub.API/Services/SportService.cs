@@ -19,12 +19,12 @@ namespace SportHub.API.Services
         }
 
         // Lấy danh sách môn thể thao
-        public async Task<List<SportResponse>> GetAllAsync()
+        public async Task<List<SportResponse>> GetAllAsync(bool activeOnly = false)
         {
-            var sports = await _sportRepository.GetAllAsync();
+            var sports = await _sportRepository.GetAllAsync(activeOnly);
 
             return sports
-                .Select(MapSport)
+                .Select(sport => MapSport(sport))
                 .ToList();
         }
 
@@ -50,7 +50,7 @@ namespace SportHub.API.Services
                 Size = size,
                 TotalItems = result.TotalCount,
                 TotalPages = (int)Math.Ceiling(result.TotalCount / (double)size),
-                Items = result.Sports.Select(MapSport).ToList()
+                Items = result.Sports.Select(sport => MapSport(sport)).ToList()
             };
         }
 
@@ -124,9 +124,9 @@ namespace SportHub.API.Services
             };
 
             await _sportRepository.AddAsync(sport);
-            await _sportRepository.SaveChangesAsync();
+            var rankInitialization = await _sportRepository.SaveChangesAsync();
 
-            return MapSport(sport);
+            return MapSport(sport, rankInitialization);
         }
 
         // Cập nhật thông tin môn thể thao
@@ -135,46 +135,30 @@ namespace SportHub.API.Services
             UpdateSportRequest request)
         {
             RequestValidation.Validate(request);
-            var sport = await _sportRepository.GetByIdAsync(id);
-
-            if (sport == null)
+            var status = request.Status is null ? null : RequestValidation.SportStatus(request.Status);
+            var updated = await _sportRepository.UpdateAsync(id, status, async sport =>
             {
-                return null;
-            }
+                var name = request.Name.Trim();
+                if (await _sportRepository.ExistsByNameAsync(name, id))
+                    throw new ConflictException("Tên môn thể thao đã tồn tại.");
 
-            string name = request.Name.Trim();
+                sport.Name = name;
+                sport.Description = request.Description?.Trim();
+                sport.IconUrl = request.IconUrl?.Trim();
+                sport.DefaultMatchDurationMinutes = request.DefaultMatchDurationMinutes;
+                sport.UpdatedAt = DateTime.Now;
+            });
 
-            bool exists = await _sportRepository.ExistsByNameAsync(
-                name,
-                id
-            );
+            return updated is { } result ? MapSport(result.Sport, result.RankInitialization) : null;
+        }
 
-            if (exists)
-            {
-                throw new ConflictException(
-                    "Tên môn thể thao đã tồn tại."
-                );
-            }
+        public async Task<SportResponse?> UpdateStatusAsync(int id, string? status)
+        {
+            if (id <= 0) throw new ArgumentException("SportId phải lớn hơn 0.");
+            var normalized = RequestValidation.SportStatus(status);
+            var updated = await _sportRepository.UpdateAsync(id, normalized);
 
-            string status = request.Status == null ? sport.Status : RequestValidation.SportStatus(request.Status);
-
-            if (status != "ACTIVE" && status != "INACTIVE")
-            {
-                throw new ArgumentException(
-                    "Status chỉ chấp nhận ACTIVE hoặc INACTIVE."
-                );
-            }
-
-            sport.Name = name;
-            sport.Description = request.Description?.Trim();
-            sport.IconUrl = request.IconUrl?.Trim();
-            sport.DefaultMatchDurationMinutes = request.DefaultMatchDurationMinutes;
-            sport.Status = status;
-            sport.UpdatedAt = DateTime.Now;
-
-            await _sportRepository.SaveChangesAsync();
-
-            return MapSport(sport);
+            return updated is { } result ? MapSport(result.Sport, result.RankInitialization) : null;
         }
 
         // Xóa môn thể thao
@@ -215,7 +199,8 @@ namespace SportHub.API.Services
 
         // Chuyển Entity Sport thành SportResponse DTO
         private static SportResponse MapSport(
-            Sport sport)
+            Sport sport,
+            RankInitializationResult? rankInitialization = null)
         {
             return new SportResponse
             {
@@ -226,7 +211,11 @@ namespace SportHub.API.Services
                 IconUrl = sport.IconUrl,
                 Status = sport.Status,
                 CreatedAt = sport.CreatedAt,
-                UpdatedAt = sport.UpdatedAt
+                UpdatedAt = sport.UpdatedAt,
+                RankInitialization = rankInitialization is null ? null : new(
+                    rankInitialization.Created,
+                    rankInitialization.AlreadyPresent,
+                    rankInitialization.DeferredSportIds.Contains(sport.Id))
             };
         }
     }

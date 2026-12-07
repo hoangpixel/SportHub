@@ -1,5 +1,6 @@
 using System.Data;
 using Microsoft.EntityFrameworkCore;
+using SportHub.API.Exceptions;
 using SportHub.API.Data;
 using SportHub.API.DTOs.Common;
 using SportHub.API.DTOs.Team;
@@ -56,9 +57,17 @@ public sealed class TeamRepository(AppDbContext db) : ITeamRepository
     public void AddMember(TeamMember member) => db.TeamMembers.Add(member);
     public async Task AddAsync(Team team)
     {
+        await using var transaction = db.Database.IsRelational()
+            ? await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted) : null;
+        var sport = transaction is null
+            ? await GetSportAsync(team.SportId)
+            : await RankSeasonWriteLock.FindAsync(db, team.SportId);
+        if (sport is null) throw new TeamException(404, "Không tìm thấy môn thể thao.");
+        if (sport.Status != "ACTIVE") throw new TeamException(409, "Môn thể thao đang ngừng hoạt động.");
+
         db.Teams.Add(team);
-        // SaveChanges wraps Team + owner membership in one transaction.
         await DatabaseErrors.SaveAsync(db);
+        if (transaction is not null) await transaction.CommitAsync();
     }
 
     public async Task WithLockedTeamAsync(int id, Func<Team?, Task> action)
