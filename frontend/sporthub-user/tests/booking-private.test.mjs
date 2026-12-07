@@ -50,7 +50,7 @@ before(async () => {
     },
   }] });
   ({ default: Confirm } = await server.ssrLoadModule('/src/user/pages/booking-confirm.jsx'));
-  ({ default: Payment } = await server.ssrLoadModule('/src/user/pages/payment.jsx'));
+  ({ SinglePaymentPage: Payment } = await server.ssrLoadModule('/src/user/pages/payment.jsx'));
   ({ default: client } = await server.ssrLoadModule('/src/config/axiosClient.js'));
 });
 after(async () => { await server?.close(); delete globalThis.__bookingTest; });
@@ -120,6 +120,7 @@ test('invalid navigation state renders reselection without a quote or booking re
       '@/services/pendingBookingRecovery': { rememberPendingBooking: () => {} },
       '@/components/shared/use-pending-booking': { usePendingBooking: () => ({ blocked: false }) },
       '@/services/bookingService': { createPrivateBooking: async () => { writes++; } },
+      '@/services/openPlayService': { createOpenPlaySession: async () => { writes++; } },
       '@/services/bookingQuote': { getPrivateBookingQuote: async () => { writes++; } },
       '@/services/venueService': { getAvailability: async () => [] },
       '@/services/authz': { getCurrentUser: () => null },

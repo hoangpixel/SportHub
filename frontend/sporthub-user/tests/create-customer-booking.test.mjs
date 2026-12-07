@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { act } from 'react';
 import { element, icons, loadComponent, render, wrapper } from './helpers/render-component.mjs';
 import { venueDate, slotTime } from '../src/services/court-contract.mjs';
 
 function bookingComponents(services) {
   return loadComponent('admin/components/bookings/create-customer-booking.jsx', {
     'lucide-react': icons,
+    '@/components/shared/UserCombobox': loadComponent('components/shared/UserCombobox.jsx', {}),
     '@/components/ui/button': { Button: props => element('button', props) },
     '@/components/ui/input': { Input: props => element('input', { ...props, onInput: props.onChange }) },
     '@/components/ui/dialog': {
@@ -81,6 +83,10 @@ test('shared dialog prefills real slot IDs, quotes for the chosen customer and o
   const { CustomerBookingDialog } = bookingComponents({
     customerBookingOptions: async () => ({ customers: [{ id: 42, name: 'Khách mẫu', email: 'customer@example.test' }],
       venues: [{ id: 7, name: 'Cơ sở mẫu', courts: [{ id: 12, name: 'Sân mẫu' }] }] }),
+    lookupAdminUsers: async (query) => {
+      assert.equal(query, 'khach');
+      return [{ id: 42, username: 'khach', fullName: 'Khách mẫu', email: 'customer@example.test' }];
+    },
     getAvailability: async (courtId, date) => {
       assert.deepEqual([courtId, date], [12, '2099-12-31']);
       return [80, 81].map((id, index) => ({ timeSlotId: id, startTime: `${8 + index}:00:00`.padStart(8, '0'),
@@ -99,16 +105,32 @@ test('shared dialog prefills real slot IDs, quotes for the chosen customer and o
     assert.equal(view.container.querySelector('[name="playDate"]').value, prefill.date);
     assert.deepEqual([...view.container.querySelectorAll('input[type="checkbox"]')].map(input => [input.value, input.checked]), [['80', true], ['81', true]]);
     assert.equal(quotes.length, 0);
-    const customer = view.container.querySelector('[name="customerId"]');
-    customer.value = '42';
-    await view.event(customer, 'change');
+    const customer = view.container.querySelector('select[aria-label="Chọn tài khoản khách hàng"]');
+    const trigger = customer.parentElement.querySelector('[role="combobox"]');
+    await view.event(trigger, 'mousedown', { button: 0, which: 1 });
+    const search = view.window.document.querySelector('.select2-search__field');
+    search.value = 'khach';
+    await view.event(search, 'input');
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 275));
+    });
+    const option = view.window.document.querySelector('.select2-results__option--selectable');
+    assert.match(option.textContent, /Khách mẫu/);
+    await view.event(option, 'mouseup');
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 220));
+    });
     await view.flush();
     assert.equal(quotes.at(-1).customerId, 42);
     assert.deepEqual(quotes.at(-1).timeSlotIds, [80, 81]);
     const voucher = view.container.querySelector('[name="voucherCode"]');
     voucher.value = 'GIAM30K';
     await view.event(voucher, 'input');
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 220));
+    });
     await view.flush();
+    assert.equal(quotes.at(-1).voucherCode, 'GIAM30K');
     await view.event(view.container.querySelector('form'), 'submit');
     await view.flush();
     assert.equal(writes.length, 1);
@@ -117,7 +139,7 @@ test('shared dialog prefills real slot IDs, quotes for the chosen customer and o
     assert.equal(writes[0].voucherCode, 'GIAM30K');
     assert.equal(writes[0].expectedTotal, 170000);
     assert.deepEqual(callbacks, [{ created: 99, date: prefill.date }]);
-    const open = [...view.container.querySelectorAll('button')].find(button => button.textContent === 'Mở chi tiết phiếu');
+    const open = [...view.container.querySelectorAll('button')].find(button => button.textContent.trim() === 'Mở chi tiết phiếu để xác nhận tiền mặt');
     await view.event(open, 'click');
     assert.deepEqual(callbacks.slice(1), [{ open: false }, { detail: 99, date: prefill.date }]);
   } finally { await view.cleanup(); }

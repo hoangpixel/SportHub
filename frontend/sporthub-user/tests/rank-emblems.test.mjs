@@ -29,7 +29,7 @@ test('invalid tiers render a neutral fallback without invented emblem URLs',()=>
 });
 test('live profile displays 23 from live rank and exposes no historical 47',()=>{
   const html=render(profile.ProfileRankView,{ranks:[{sportId:1,ratingPoints:23,rankTier:'IRON'}],sports:[{id:1,name:'Football'}]});
-  assert.ok(html.includes('>23</span>'));assert.ok(!html.includes('>47</span>'));assert.ok(html.includes('/sat.png'));assert.ok(html.includes('Football'));assert.ok(!html.includes('<select'));
+  assert.ok(html.includes('>23</span>'));assert.ok(!html.includes('>47</span>'));assert.ok(html.includes('/sat.png'));assert.ok(html.includes('Football'));assert.ok(html.includes('class="sporthub-select2'));
 });
 test('restored profile rank keeps the original card and shared preview trigger',()=>{
   const html=render(profile.ProfileRankView,{ranks:[{sportId:6,ratingPoints:-17,rankTier:'IRON'}],sports:[{id:6,name:'Pickleball'}]});
@@ -43,7 +43,7 @@ test('no live rank never becomes zero Elo and loading/error stay distinct',()=>{
 });
 test('multiple sports offer a current-rank selector and never add their Elo',()=>{
   const html=render(profile.ProfileRankView,{ranks:[{sportId:1,ratingPoints:23,rankTier:'IRON'},{sportId:2,ratingPoints:600,rankTier:'DIAMOND'}],sports:[{id:1,name:'Football'},{id:2,name:'Môn API'}]});
-  assert.ok(html.includes('Môn xếp hạng hiện tại'));assert.ok(html.includes('role="combobox"'));assert.ok(html.includes('>23</span>'));assert.ok(!html.includes('623'));
+  assert.ok(html.includes('Môn xếp hạng hiện tại'));assert.ok(html.includes('class="sporthub-select2'));assert.ok(html.includes('>23</span>'));assert.ok(!html.includes('623'));
 });
 test('an available sport without its own rank does not borrow another sport Elo or IRON logo',()=>{
   const html=render(profile.ProfileRankView,{ranks:[{sportId:2,ratingPoints:23,rankTier:'IRON'}],sports:[{id:1,name:'Môn chưa tham gia'}]});
@@ -56,7 +56,7 @@ test('my-teams full-width rank uses one enlarged emblem and all four real API st
   for(const [label,value] of [['Trận đấu',19],['Thắng',11],['Thua',5],['Hòa',3]])assert.match(html,new RegExp(`<dt[^>]*>${label}</dt><dd[^>]*>${value}</dd>`));
   assert.ok(!html.includes('max-w-[560px]'));assert.ok(!html.includes('mx-auto'));assert.ok(html.includes('scale-125'));assert.ok(html.includes('size-28'));
   assert.ok(html.includes('lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]'));assert.ok(html.includes('sm:text-5xl'));assert.ok(html.includes('sm:text-3xl'));
-  assert.ok(html.includes('grid-cols-4'));assert.ok(html.includes('role="combobox"'));assert.ok(html.includes('h-11'));
+  assert.ok(html.includes('grid-cols-4'));assert.ok(html.includes('class="sporthub-select2'));assert.ok(html.includes('h-11'));
   assert.ok(html.indexOf('<footer')>html.indexOf('</dl>'));assert.ok(html.includes('href="/profile/seasons"'));assert.ok(html.includes('lucide-arrow-right'));
 });
 test('my-teams rank keeps zero statistics real and never fabricates missing values',()=>{

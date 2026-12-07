@@ -206,7 +206,7 @@ test('Admin enrollment zero, unknown counts, action names and long full names re
 test('Season picker keeps selected object without its option page and offers Vietnamese loading UI',()=>{
   const selected={...season,name:'Mùa ở trang khác',seasonNumber:33,status:'CLOSED'};
   const html=render(picker.SeasonPicker,{sportId:3,value:selected,onChange:()=>{}});
-  assert.ok(html.includes('Chọn mùa giải'));assert.ok(html.includes('Mùa 33 — Mùa ở trang khác · Đã chốt mùa'));assert.ok(!html.includes('<select'));assert.ok(!html.includes('Phân trang danh sách mùa'));
+  assert.ok(html.includes('Chọn mùa giải'));assert.ok(html.includes('Mùa 33 — Mùa ở trang khác · Đã chốt mùa'));assert.ok(html.includes('class="sporthub-select2'));assert.ok(!html.includes('Phân trang danh sách mùa'));
   assert.equal(picker.seasonOptionLabel({...selected,status:'NEW_STATE'}),'Mùa 33 — Mùa ở trang khác · Chưa xác định trạng thái');
   const initial=render(SportLeaderboard,{sportId:3});assert.ok(initial.includes('Đang tải dữ liệu mùa'));assert.ok(!initial.includes('Phân trang kết quả tìm mùa'));
 });

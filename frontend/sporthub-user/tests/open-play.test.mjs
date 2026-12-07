@@ -8,13 +8,20 @@ function openPlayPage({ id, listSessions, getSession, joinSession = async () => 
   const levels = loadComponent('services/open-play.js', {});
   const button = { Button: ({ children, ...props }) => element('button', props, children) };
   const input = { Input: props => element('input', props) };
+  const dialogComponents = {
+    Dialog: ({ open, children }) => open === false ? null : element('div', { role: 'dialog' }, children),
+    DialogContent: wrapper,
+    DialogDescription: wrapper,
+    DialogHeader: wrapper,
+    DialogTitle: wrapper,
+  };
+  const pagination = loadComponent('components/shared/public-list-pagination.jsx', {
+    '@/components/ui/button': button,
+  });
   const editDialog = loadComponent('user/components/open-play-edit-dialog.jsx', {
     '@/components/ui/button': button,
     '@/components/ui/input': input,
-    '@/components/ui/dialog': {
-      Dialog: wrapper, DialogContent: ({ children }) => element('div', { role: 'dialog' }, children),
-      DialogDescription: wrapper, DialogHeader: wrapper, DialogTitle: wrapper,
-    },
+    '@/components/ui/dialog': dialogComponents,
     '@/services/open-play': levels,
     '@/services/openPlayService': { updateOpenPlay: updateSession },
     '@/services/venueService': { apiError: error => error.message },
@@ -28,6 +35,8 @@ function openPlayPage({ id, listSessions, getSession, joinSession = async () => 
     '@/components/ui/button': button,
     '@/components/ui/input': input,
     '@/components/ui/card': { Card: wrapper, CardContent: wrapper },
+    '@/components/ui/dialog': dialogComponents,
+    '@/components/shared/public-list-pagination': pagination,
     '@/components/ui/user-avatar': { __esModule: true, default: ({ name }) => element('span', null, name) },
     '@/components/shared/AddressFilters': { __esModule: true, default: () => null },
     '@/user/components/open-play-edit-dialog': editDialog,
@@ -66,9 +75,11 @@ function openPlayPage({ id, listSessions, getSession, joinSession = async () => 
 }
 
 function session(overrides = {}) {
-  const startsAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 19);
+  const playDate = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const startsAt = playDate + 'T18:00:00';
   return {
     id: 21,
+    currentUserCanLeave: false,
     title: 'Buổi cầu lông cuối tuần',
     startsAt,
     endsAt: startsAt.slice(0, 11) + '20:00:00',
@@ -129,11 +140,14 @@ test('sidebar sorts by distance using venue coordinates and requests the current
     assert.match(view.container.textContent, /Chưa có khoảng cách/);
     assert.equal(view.container.querySelector('[aria-label="Sắp xếp kèo"]').value, 'distance');
     await act(async () => checkbox('Gần bạn').click());
-    assert.deepEqual(cards().map(card => card.getAttribute('href')), ['/open-play/22', '/open-play/23']);
+    assert.deepEqual(cards().map(card => card.getAttribute('href')), ['/open-play/22', '/open-play/23', '/open-play/21']);
     assert.equal(distanceRow('Sân xa').querySelector('strong'), null);
     await act(async () => checkbox('Kèo của tôi').click());
     await view.flush();
-    assert.deepEqual(queries.at(-1), { page: 1, pageSize: 50, ownedOnly: true });
+    assert.deepEqual(queries.slice(-2), [
+      { page: 1, pageSize: 50, onlyAvailable: true, ownedOnly: true },
+      { page: 2, pageSize: 50, onlyAvailable: true, ownedOnly: true },
+    ]);
   } finally { await view.cleanup(); }
 });
 
@@ -220,6 +234,7 @@ test('Join updates the public session and never renders participant phone data',
   const joinQuantities = [];
   const detail = () => session({
     currentUserParticipationStatus: joined ? 'JOINED' : null,
+    currentUserCanLeave: joined,
     participantCount: joined ? 2 : 1,
     availableSlots: joined ? 2 : 3,
     participants: [
@@ -245,6 +260,7 @@ test('Join updates the public session and never renders participant phone data',
 
     const join = [...view.container.querySelectorAll('button')].find(button => button.textContent.trim() === 'Tham gia');
     await view.event(join, 'click');
+    await view.event(view.container.querySelector('[role="dialog"] form'), 'submit');
     await view.flush();
     assert.equal(joined, true);
     assert.deepEqual(joinQuantities, [1]);
@@ -296,7 +312,7 @@ test('leaving a group asks to release all held slots', async () => {
   let leaveCalls = 0;
   let confirmation = '';
   const detail = session({
-    host: { id: 2, name: 'Chủ kèo hiện tại' },
+    currentUserCanLeave: true,
     currentUserParticipationStatus: 'JOINED',
     currentUserGroupSize: 2,
     participantCount: 3,
@@ -310,7 +326,7 @@ test('leaving a group asks to release all held slots', async () => {
   });
   try {
     await view.flush();
-    assert.match(view.container.textContent, /chủ kèo và đang giữ chỗ cho 2 người/);
+    assert.match(view.container.textContent, /Bạn đã tham gia \(2 người\)/);
 
     const leave = [...view.container.querySelectorAll('button')].find(button => button.textContent.includes('Rời buổi chơi'));
     view.window.confirm = message => { confirmation = message; return false; };
@@ -349,6 +365,7 @@ test('Join failures are visible and do not claim a successful registration', asy
     await view.flush();
     const join = [...view.container.querySelectorAll('button')].find(button => button.textContent.trim() === 'Tham gia');
     await view.event(join, 'click');
+    await view.event(view.container.querySelector('[role="dialog"] form'), 'submit');
     await view.flush();
     assert.match(view.container.querySelector('[role="alert"]').textContent, /Buổi chơi đã đủ người/);
     assert.doesNotMatch(view.container.textContent, /Bạn đã tham gia buổi chơi/);

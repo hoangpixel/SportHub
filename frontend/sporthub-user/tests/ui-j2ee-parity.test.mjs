@@ -7,13 +7,12 @@ import { loadComponent, render as renderDom } from './helpers/render-component.m
 const require = createRequire(import.meta.url), React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
 const { MemoryRouter } = require('react-router-dom');
-let server, avatar, player, select, logo, rank, standings, board, sidebar, layout, sportPicker, passwordPage;
+let server, avatar, player, select, logo, rank, standings, board, sidebar, layout, passwordPage;
 before(async () => {
   server = await createServer({ server: { middlewareMode: true, hmr: false }, appType: 'custom' });
   ({default:avatar} = await server.ssrLoadModule('/src/components/shared/avatar-preview.jsx'));
   ({default:player} = await server.ssrLoadModule('/src/components/shared/player-preview.jsx'));
   ({default:select} = await server.ssrLoadModule('/src/components/shared/searchable-select.jsx'));
-  ({SportPicker:sportPicker} = await server.ssrLoadModule('/src/components/shared/sport-picker.jsx'));
   ({default:logo} = await server.ssrLoadModule('/src/components/teams/TeamLogo.jsx'));
   ({RankEmblem:rank} = await server.ssrLoadModule('/src/components/shared/rank-emblem.jsx'));
   ({Standings:standings} = await server.ssrLoadModule('/src/components/shared/season-ui.jsx'));
@@ -73,13 +72,29 @@ test('searchable select keeps compact hidden labels, disabled state and actual s
   const node=select({options:[{value:12,label:'Bóng đá'}],value:12,label:'Môn',compact:true,hideLabel:true,disabled:true,onChange:value=>chosen=value});
   assert.equal(node.props.value.id,'12');node.props.onChange({id:'12'});assert.equal(chosen,'12');
   const html=render(select,{options:[{value:12,label:'Bóng đá'}],value:12,label:'Môn',compact:true,hideLabel:true,disabled:true,onChange(){}});
-  for(const term of ['role="combobox"','sr-only','h-11','disabled=""','Bóng đá'])assert.ok(html.includes(term),term);
+  for(const term of ['class="sporthub-select2','sr-only','h-11','disabled=""','Bóng đá'])assert.ok(html.includes(term),term);
 });
 
-test('sport loading and read errors keep the popup reachable for status and explicit retry', () => {
-  for(const props of [{loading:true},{error:new Error('offline'),retry(){}}]){
-    const html=render(sportPicker,{...props,onChange(){}});
-    assert.ok(html.includes('role="combobox"'));assert.ok(!html.includes('disabled=""'));
+test('sport loading and read errors disable selection and expose status or retry', async () => {
+  let retries = 0;
+  const Picker = loadSportPicker();
+  for (const props of [{ loading: true }, { error: new Error('offline'), retry: () => retries++ }]) {
+    const page = await renderDom(Picker, { ...props, onChange() {} });
+    try {
+      const control = page.container.querySelector('select[aria-label="Môn thể thao"]');
+      assert.equal(control.disabled, true);
+      if (props.loading) {
+        assert.equal(control.getAttribute('aria-busy'), 'true');
+        assert.match(page.container.querySelector('[role="status"]').textContent, /Đang tải danh sách/);
+      } else {
+        const alert = page.container.querySelector('[role="alert"]');
+        assert.match(alert.textContent, /Không thể tải danh sách/);
+        await page.event(alert.querySelector('button'), 'click');
+        assert.equal(retries, 1);
+      }
+    } finally {
+      await page.cleanup();
+    }
   }
 });
 
@@ -110,49 +125,64 @@ test('password page reuses the same account grid without changing password submi
   assert.equal((html.match(/aria-current="page"/g)||[]).length,1);assert.ok(html.includes('Đang kiểm tra trạng thái tài khoản'));assert.ok(!html.includes('<form'));
 });
 
-test('actual Base UI combobox selects by keyboard and rejects unmatched free text in a portal', async () => {
-  let selected=null, ActualPicker;
-  const previous=new Map();
+function loadSportPicker() {
+  return loadComponent('components/shared/sport-picker.jsx', {
+    '@/components/ui/button': { Button: ({ children, variant, ...props }) => React.createElement('button', props, children) },
+    '@/services/utils': { cn: (...parts) => parts.filter(Boolean).join(' ') },
+  }).SportPicker;
+}
+
+test('Sport Picker selects with the keyboard and rejects unmatched text in the Select2 portal', async () => {
+  const selections = [];
+  const sports = [{ id: '6', name: 'Bóng đá' }, { id: '8', name: 'Cầu lông' }];
+  const Picker = loadSportPicker();
   function Subject() {
-    // JSDOM covers keyboard/portal behavior, not native browser sizing or touch geometry.
-    for(const key of ['Element','Node','getComputedStyle','requestAnimationFrame','cancelAnimationFrame'])if(!previous.has(key)){
-      previous.set(key,Object.getOwnPropertyDescriptor(globalThis,key));
-      const value=key==='requestAnimationFrame' ? callback=>setTimeout(()=>callback(performance.now()),0) : key==='cancelAnimationFrame' ? id=>clearTimeout(id) : key==='getComputedStyle' ? window.getComputedStyle.bind(window) : window[key];
-      Object.defineProperty(globalThis,key,{configurable:true,writable:true,value});
+    const [value, setValue] = React.useState(null);
+    function choose(sport) {
+      setValue(sport);
+      selections.push(sport);
     }
-    // ReactDOM was imported before JSDOM by the existing preload, so its input fallback
-    // uses propertychange. Adapt only this test DOM; production uses native browser input.
-    window.HTMLElement.prototype.attachEvent=function(name,handler){this.addEventListener(name.slice(2),handler);};
-    window.HTMLElement.prototype.detachEvent=function(name,handler){this.removeEventListener(name.slice(2),handler);};
-    if(!ActualPicker)({SportPicker:ActualPicker}=loadComponent('components/shared/sport-picker.jsx',{
-      '@base-ui/react/combobox':require('@base-ui/react/combobox'),
-      'lucide-react':{Check:()=>null,ChevronDown:()=>null,Search:()=>null},
-      '@/components/ui/button':{Button:({children,...props})=>React.createElement('button',props,children),buttonVariants:()=>''},
-      '@/services/utils':{cn:(...parts)=>parts.filter(Boolean).join(' ')}
-    }));
-    return React.createElement(ActualPicker,{sports:[{id:'6',name:'Bóng đá'},{id:'8',name:'Cầu lông'}],onChange:value=>selected=value});
+    return React.createElement(Picker, { sports, value, onChange: choose });
   }
-  const page=await renderDom(Subject);
+  const page = await renderDom(Subject);
   try {
-    const trigger=page.container.querySelector('[role="combobox"]');
-    await React.act(async()=>trigger.click());await page.flush();
-    let input=page.window.document.querySelector('input[aria-label="Tìm môn thể thao"]');assert.ok(input);
-    assert.ok(!page.container.contains(input),'dropdown is portalled outside the containing layout');
-    const valueSetter=Object.getOwnPropertyDescriptor(page.window.HTMLInputElement.prototype,'value').set;
-    const type=value=>React.act(async()=>{valueSetter.call(input,value);const event=new page.window.Event('propertychange',{bubbles:true});Object.defineProperty(event,'propertyName',{value:'value'});input.dispatchEvent(event);});
-    await type('bong da');
-    await page.flush();
-    assert.equal(page.window.document.querySelectorAll('[role="option"]').length,1);
-    assert.ok(page.window.document.querySelector('[role="option"]').textContent.includes('Bóng đá'));
-    await React.act(async()=>{input.dispatchEvent(new page.window.KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));});
-    await React.act(async()=>{input.dispatchEvent(new page.window.KeyboardEvent('keydown',{key:'Enter',bubbles:true}));});
-    await page.flush();assert.equal(selected?.id,'6');
-    await React.act(async()=>trigger.click());await page.flush();input=page.window.document.querySelector('input[aria-label="Tìm môn thể thao"]');
-    await type('unknown');
-    await page.flush();assert.equal(page.window.document.querySelectorAll('[role="option"]').length,0);
-    await React.act(async()=>{input.dispatchEvent(new page.window.KeyboardEvent('keydown',{key:'Enter',bubbles:true}));input.dispatchEvent(new page.window.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));});
-    assert.equal(selected.id,'6');
+    const { document } = page.window;
+    const trigger = page.container.querySelector('[role="combobox"]');
+    const results = () => [...document.querySelectorAll('.select2-results__option--selectable')];
+
+    async function search(term) {
+      await page.event(trigger, 'mousedown', { button: 0, which: 1 });
+      assert.equal(trigger.getAttribute('aria-expanded'), 'true');
+      const input = document.querySelector('input[aria-label="Tìm môn thể thao"]');
+      assert.ok(input);
+      assert.equal(page.container.contains(input), false);
+      await press(input, term[0], term.charCodeAt(0));
+      input.value = term;
+      await page.event(input, 'input');
+      return input;
+    }
+
+    async function press(input, key, code) {
+      await React.act(async () => {
+        const event = new page.window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+        Object.defineProperty(event, 'which', { value: code });
+        input.dispatchEvent(event);
+      });
+    }
+
+    const matched = await search('bong da');
+    assert.deepEqual(results().map((option) => option.textContent), ['Bóng đá']);
+    await press(matched, 'ArrowDown', 40);
+    await press(matched, 'Enter', 13);
+    assert.deepEqual(selections, [sports[0]]);
+
+    const unmatched = await search('unknown');
+    assert.equal(results().length, 0);
+    await press(unmatched, 'Enter', 13);
+    await press(unmatched, 'Escape', 27);
+    assert.equal(trigger.getAttribute('aria-expanded'), 'false');
+    assert.deepEqual(selections, [sports[0]]);
   } finally {
-    await page.cleanup();for(const[key,descriptor]of previous){if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key];}
+    await page.cleanup();
   }
 });

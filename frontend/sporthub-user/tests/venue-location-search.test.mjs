@@ -169,6 +169,6 @@ test('map panel confirmation only changes venue form state; cancel never resets 
   const source = readFileSync(new URL('../src/components/shared/venue-location-panel.jsx', import.meta.url), 'utf8');
   assert.doesNotMatch(source, /\b(?:createVenue|updateVenue)\b/);
   assert.match(source, /onChange\(venueCoordinatePayload\(draft\)\);\s*touched.current = true;\s*setOpen\(false\)/);
-  assert.match(source, /type="button" variant="outline" onClick=\{\(\) => setOpen\(false\)\}>Hủy/);
+  assert.match(source, /type="button"\s+variant="outline"\s+onClick=\{\(\) => setOpen\(false\)\}\s*>\s*Hủy/);
   assert.match(source, /!touched.current && !open/);
 });

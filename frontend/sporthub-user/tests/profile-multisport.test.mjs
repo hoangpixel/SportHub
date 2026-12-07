@@ -27,9 +27,9 @@ test('all-sport season selection searches and paginates only verified own season
 });
 test('even a one-sport account gets a real sport combobox with all-sports default',()=>{
   const html=render(picker.SportPicker,{sports:[{id:1,name:'API sport name'}],includeAll:true,label:'Chọn môn thể thao',onChange(){}});
-  assert.ok(html.includes('role="combobox"'));assert.ok(html.includes('Chọn môn thể thao'));assert.ok(html.includes('Tất cả môn thể thao'));
+  assert.ok(html.includes('class="sporthub-select2'));assert.ok(html.includes('Chọn môn thể thao'));assert.ok(html.includes('Tất cả môn thể thao'));
   const history=render(ui.SportAccountHistory,{mode:'matches',sportId:'',sports:[{id:1,name:'API sport name'}],onSportChange(){}});
-  assert.equal((history.match(/role="combobox"/g)||[]).length,3);assert.ok(history.includes('Kết quả trận đấu'));assert.ok(!history.includes('Elo mùa'));
+  assert.equal((history.match(/class="sporthub-select2\b/g)||[]).length,3);assert.ok(history.includes('Kết quả trận đấu'));assert.ok(!history.includes('Elo mùa'));
 });
 test('each match identifies its real sport independently of other match receipts',()=>{
   const items=[{matchId:1,sportId:1,rankSeasonId:11},{matchId:2,sportId:2,rankSeasonId:12}];

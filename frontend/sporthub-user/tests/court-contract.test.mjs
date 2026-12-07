@@ -213,7 +213,7 @@ test('price save/apply does not close its modal', () => {
 
 test('price editor closes only through its explicit close button', () => {
   const page = source('admin/pages/venue-detail.jsx');
-  const handler = page.match(/<Dialog open=\{!!configuringCourt\} onOpenChange=\{([\s\S]*?)\}>/)[1];
+  const handler = page.match(/<Dialog\s+open=\{!!configuringCourt\}\s+onOpenChange=\{([\s\S]*?)\}\s*>/)[1];
   for (const reason of ['close-press', 'outside-press', 'escape-key', 'focus-out', 'imperative-action', 'none']) {
     const calls = [];
     const onOpenChange = vm.runInNewContext(`(${handler})`, {

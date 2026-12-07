@@ -9,7 +9,6 @@ export const court = { id: 1, venueId: 2, name: 'Sân kiểm thử', sportId: 2,
 
 export async function bookingPage(slots, { now = '2026-11-19T05:31:00Z', availability = slots, courts = [court] } = {}) {
   const oldNow = Date.now;
-  Date.now = () => Date.parse(now);
   const calls = [];
   const navigations = [];
   const { BookingSummaryBar } = loadComponent('components/shared/booking-summary-bar.jsx', {
@@ -25,13 +24,13 @@ export async function bookingPage(slots, { now = '2026-11-19T05:31:00Z', availab
     '@/services/bookingSelection': bookingSelection,
     './court-booking.css': {},
     '@/components/shared/use-pending-booking': { usePendingBooking: () => ({ blocked: false }) },
-    '@/components/shared/court-reviews': { CourtReviews: () => null },
-    '@/components/shared/recurring-booking-preview': () => null,
     '@/user/components/recurring-booking-form': { RecurringBookingForm: () => null },
     'react-router-dom': { useParams: () => ({ courtId: '1' }), useNavigate: () => (...args) => navigations.push(args),
       useLocation: () => ({ state: null }),
       Link: ({ children, to }) => element('a', { href: to }, children) },
     'lucide-react': new Proxy({}, { get: (_, name) => name === 'Check' ? () => element('span', null, '✓') : icons[name] }),
+    '@/components/ui/input': { Input: (props) => element('input', props) },
+    '@/services/open-play': loadComponent('services/open-play.js', {}),
     '@/components/ui/card': { Card: wrapper, CardContent: wrapper },
     '@/components/ui/button': { Button: ({ children, ...props }) => element('button', props, children) },
     '@/services/venueService': {
@@ -51,6 +50,7 @@ export async function bookingPage(slots, { now = '2026-11-19T05:31:00Z', availab
     '@/services/utils': { cn: (...values) => values.filter(Boolean).join(' ') },
     '@/services/toast': { showToast: () => {} },
   });
+  Date.now = () => Date.parse(now);
   try {
     const view = await render(Page);
     await view.flush();

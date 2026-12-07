@@ -372,7 +372,11 @@ test('UI operator creation validates required fields and searches canonical boun
   await mount(); await openCreateDialog(); assert.ok(ui.container.querySelector('[role="dialog"]'));
   assert.equal([...ui.container.querySelectorAll('button')].find(b => b.textContent === 'Tạo & gửi tin nhắn').disabled, true);
   assert.equal(sent('searchCustomers')[0].args[0].size, 8); assert.ok(sent('searchCustomers')[0].args[0].signal instanceof AbortSignal);
-  assert.doesNotMatch(ui.container.querySelector('[role="listbox"]').textContent, /email|phone|password/);
+  const picker = ui.container.querySelector('[role="combobox"][aria-label="Khách hàng có thể liên hệ"]');
+  await ui.event(picker, 'mousedown', { button: 0, which: 1 });
+  const list = document.querySelector('.select2-results__options');
+  assert.ok(list.querySelector('.select2-results__option--selectable'));
+  assert.doesNotMatch(list.textContent, /email|phone|password/);
 });
 test('UI operator create sends only the canonical body and opens returned conversation', async () => {
   await mount(); await fillCreateDialog(); await fill('Tiêu đề chi tiết', 'Hóa đơn đặt sân');

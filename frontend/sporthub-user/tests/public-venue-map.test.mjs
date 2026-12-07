@@ -69,7 +69,7 @@ test('all areas retains every valid active venue beyond list pagination without 
   assert.equal(data.missingCoordinates, 0);
   assert.deepEqual(data.markers.map(marker => marker.id), all.map(item => item.id));
   const page = readFileSync(new URL('../src/user/pages/venues.jsx', import.meta.url), 'utf8');
-  assert.match(page, /<VenueAreaMap venues=\{venuesList\}/);
+  assert.match(page, /<VenueAreaMap\s+venues=\{venuesList\}/);
   assert.doesNotMatch(page, /mapVenues=\{filteredVenues\}/);
   const component = readFileSync(new URL('../src/user/components/venue-area-map.jsx', import.meta.url), 'utf8');
   assert.match(component, /publicVenueMapData\(venues, selected\)/);
@@ -116,7 +116,7 @@ test('map-first UI retains search, compact area panel, popups, navigation and ac
   assert.match(component, /<VenueExplorerMap/);
   assert.match(component, /role="search"/);
   assert.match(component, /aria-label="Tìm cơ sở theo tên, địa chỉ hoặc quận"/);
-  assert.match(component, /aria-expanded=\{panel === 'areas'\}/);
+  assert.match(component, /aria-expanded=\{panel === ["']areas["']\}/);
   assert.match(component, /Tất cả khu vực/);
   assert.match(component, /searchPublicVenues\(areaData.venues, query\)/);
   assert.match(component, /setFocused\(\{ id: venue.id/);
@@ -125,14 +125,14 @@ test('map-first UI retains search, compact area panel, popups, navigation and ac
   assert.doesNotMatch(component, /mock-data/);
   const explorer = source('user/components/venue-explorer-map.jsx');
   assert.match(explorer, /<MapboxMap/);
-  assert.match(explorer, /<VenuePlaceCard venue=\{venuesById.get\(item.id\)\}/);
+  assert.match(explorer, /<VenuePlaceCard\s+venue=\{venuesById.get\(item.id\)\}/);
   assert.match(explorer, /to=\{`\/venues\/\$\{venue.id\}`\}/);
   assert.match(explorer, /Xem chi tiết/);
   assert.match(explorer, /Đang hoạt động/);
   assert.match(explorer, /venue.totalCourts/);
   assert.match(explorer, /setImageFailed\(true\)/);
   assert.match(explorer, /fitMap\(map, markers\)/);
-  assert.match(explorer, /map.flyTo\(\{ center: lngLat\(marker.position\)/);
+  assert.match(explorer, /map\.flyTo\(\{\s*center: lngLat\(marker.position\)/);
   assert.match(source('components/shared/mapbox-map.jsx'), /togglePopup\(\)/);
   assert.match(source('components/shared/mapbox-map.jsx'), /NavigationControl/);
   assert.match(explorer, /prefers-reduced-motion/);
