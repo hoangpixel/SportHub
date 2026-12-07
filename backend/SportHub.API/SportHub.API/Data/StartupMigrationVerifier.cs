@@ -20,7 +20,9 @@ public static class StartupMigrationVerifier
         RequireExactChain(compiledMigrations, applied);
     }
 
-    public static void RequireExactChain(IEnumerable<string> compiledMigrations, IEnumerable<string> appliedMigrations)
+    public static void RequireExactChain(
+        IEnumerable<string> compiledMigrations,
+        IEnumerable<string> appliedMigrations)
     {
         ArgumentNullException.ThrowIfNull(compiledMigrations);
         ArgumentNullException.ThrowIfNull(appliedMigrations);
@@ -34,18 +36,29 @@ public static class StartupMigrationVerifier
         var problems = new List<string>();
 
         if (compiled.Length == 0)
+        {
             problems.Add("the application contains no migrations");
+        }
         if (compiled.Length != expectedIds.Count)
+        {
             problems.Add("the application migration list contains duplicate IDs");
+        }
         if (applied.Length != appliedIds.Count)
+        {
             problems.Add("the database migration history contains duplicate IDs");
+        }
         if (pending.Length > 0)
+        {
             problems.Add($"pending migrations: {string.Join(", ", pending)}");
+        }
         if (unexpected.Length > 0)
+        {
             problems.Add($"unexpected history entries: {string.Join(", ", unexpected)}");
-
+        }
         if (problems.Count > 0)
+        {
             throw new InvalidOperationException(
                 $"Database migration history does not match the application migration chain: {string.Join("; ", problems)}. No migrations were applied automatically.");
+        }
     }
 }

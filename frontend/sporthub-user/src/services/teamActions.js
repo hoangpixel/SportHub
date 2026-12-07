@@ -4,6 +4,9 @@ import teamService from './teamService';
 export async function saveTeamWithLogo({ id, data, file }) {
   const response = id ? await teamService.update(id, data) : await teamService.create(data);
   if (!file) return { team: response.data, logoError: null };
-  try { return { team: (await teamService.uploadLogo(response.data.id, file)).data, logoError: null }; }
-  catch (logoError) { return { team: response.data, logoError }; }
+  try {
+    return { team: (await teamService.uploadLogo(response.data.id, file)).data, logoError: null };
+  } catch (logoError) {
+    return { team: response.data, logoError };
+  }
 }

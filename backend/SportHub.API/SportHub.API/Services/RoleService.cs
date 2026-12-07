@@ -29,7 +29,10 @@ namespace SportHub.API.Services
         public async Task<RoleResponse?> GetRoleByIdAsync(int id)
         {
             var role = await _roleRepository.GetByIdWithPermissionsAsync(id);
-            if (role == null) return null;
+            if (role == null)
+            {
+                return null;
+            }
             return MapRole(role);
         }
 
@@ -52,11 +55,15 @@ namespace SportHub.API.Services
             };
 
             foreach (var permission in permissions)
+            {
                 role.RolePermissions.Add(new RolePermission
                 {
-                    Role = role, Permission = permission, PermissionId = permission.Id, CreatedAt = DateTime.Now
+                    Role = role,
+                    Permission = permission,
+                    PermissionId = permission.Id,
+                    CreatedAt = DateTime.Now
                 });
-
+            }
             await _roleRepository.AddAsync(role);
             await _roleRepository.SaveChangesAsync();
 
@@ -64,15 +71,22 @@ namespace SportHub.API.Services
             return MapRole(createdRole!);
         }
 
-        public async Task<RoleResponse?> UpdateRolePermissionsAsync(int roleId, UpdateRolePermissionsRequest request)
+        public async Task<RoleResponse?> UpdateRolePermissionsAsync(
+            int roleId,
+            UpdateRolePermissionsRequest request)
         {
             RequestValidation.Validate(request);
             var role = await _roleRepository.GetByIdWithPermissionsAsync(roleId);
-            if (role == null) return null;
-
+            if (role == null)
+            {
+                return null;
+            }
             var permissions = await ResolvePermissionsAsync(request.Permissions);
-            if(request.ExpectedPermissions!=null&&!RequestValidation.Names(request.ExpectedPermissions,allowEmpty:true).ToHashSet().SetEquals(role.RolePermissions.Select(rp=>rp.Permission.Name)))
+            if (request.ExpectedPermissions != null
+                && !RequestValidation.Names(request.ExpectedPermissions, allowEmpty: true).ToHashSet().SetEquals(role.RolePermissions.Select(rp => rp.Permission.Name)))
+            {
                 throw new ConflictException("Quyền của vai trò đã thay đổi. Hãy tải lại trước khi lưu.");
+            }
             await _roleRepository.ReplacePermissionsAsync(role, permissions);
             await _roleRepository.SaveChangesAsync();
 
@@ -85,7 +99,9 @@ namespace SportHub.API.Services
             var names = RequestValidation.Names(requested, allowEmpty: true);
             var permissions = await _permissionRepository.GetByNamesAsync(names);
             if (permissions.Count != names.Count)
+            {
                 throw new ArgumentException("Có permission không tồn tại trong hệ thống.");
+            }
             return permissions;
         }
 
@@ -96,7 +112,7 @@ namespace SportHub.API.Services
             {
                 Id = p.Id,
                 Name = p.Name,
-                Description = PermissionCatalog.Description(p.Name,p.Description),
+                Description = PermissionCatalog.Description(p.Name, p.Description),
                 CreatedAt = p.CreatedAt
             }).ToList();
         }

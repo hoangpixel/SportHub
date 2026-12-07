@@ -28,18 +28,27 @@ public sealed class SupportTransaction(AppDbContext db)
     {
         ArgumentNullException.ThrowIfNull(work);
         if (Interlocked.CompareExchange(ref running, 1, 0) != 0)
+        {
             throw new InvalidOperationException("A Support operation is already running.");
+        }
         try
         {
-            if (unsafeScope) throw new SupportTransactionUnavailableException(
-                new InvalidOperationException("Discard the unsafe Support operation scope."));
-            if (!db.Database.IsRelational()) throw new NotSupportedException("Support transactions require a relational provider.");
-            // HasChanges alone can miss scalar edits when automatic detection is disabled.
+            if (unsafeScope)
+            {
+                throw new SupportTransactionUnavailableException(
+                                new InvalidOperationException("Discard the unsafe Support operation scope."));
+            }
+            if (!db.Database.IsRelational())
+            {
+                throw new NotSupportedException("Support transactions require a relational provider.");
+            }            // HasChanges alone can miss scalar edits when automatic detection is disabled.
             // Detect before rejecting an unexpected/dirty context; never Clear caller state here.
             db.ChangeTracker.DetectChanges();
             RequireBaselineSettings();
             if (db.Database.CurrentTransaction is not null || db.ChangeTracker.HasChanges())
+            {
                 throw new InvalidOperationException("Support requires a clean, independent unit of work.");
+            }
             var connection = db.Database.GetDbConnection();
 
             for (var attempt = 1; ; attempt++)
@@ -48,7 +57,9 @@ public sealed class SupportTransaction(AppDbContext db)
                 RequireBaselineSettings();
                 RequireConnection(connection);
                 if (db.Database.CurrentTransaction is not null)
+                {
                     throw new InvalidOperationException("The previous Support transaction was not released.");
+                }
                 db.ChangeTracker.Clear();
                 IDbContextTransaction? transaction = null;
                 var commitStarted = false;
@@ -60,7 +71,9 @@ public sealed class SupportTransaction(AppDbContext db)
                     transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, token);
                     result = await work(token);
                     if (!ReferenceEquals(db.Database.CurrentTransaction, transaction))
+                    {
                         throw new InvalidOperationException("Support work must not end or replace its transaction.");
+                    }
                     RequireBaselineSettings();
                     RequireConnection(connection);
                     // Ensure the complete aggregate is detected, not only staged child records.
@@ -70,7 +83,9 @@ public sealed class SupportTransaction(AppDbContext db)
                     RequireBaselineSettings();
                     RequireConnection(connection);
                     if (!ReferenceEquals(db.Database.CurrentTransaction, transaction))
+                    {
                         throw new InvalidOperationException("Support save must preserve its transaction.");
+                    }
                     commitStarted = true;
                     await transaction.CommitAsync(token);
                 }
@@ -79,31 +94,48 @@ public sealed class SupportTransaction(AppDbContext db)
                     failure = ex;
                     if (transaction is not null)
                     {
-                        try { await transaction.RollbackAsync(CancellationToken.None); rollbackConfirmed = true; }
+                        try
+                        {
+                            await transaction.RollbackAsync(CancellationToken.None);
+                            rollbackConfirmed = true;
+                        }
                         catch (Exception rollback)
-                        { unsafeScope = true; failure = new SupportTransactionUnavailableException(new AggregateException(ex, rollback)); }
+                        {
+                            unsafeScope = true;
+                            failure = new SupportTransactionUnavailableException(new AggregateException(ex, rollback));
+                        }
                     }
                     // Even a 1213/1205 reported by Commit is not proof that replay is safe.
-                    if (commitStarted) { unsafeScope = true; failure = new SupportCommitOutcomeUnknownException(failure); }
+                    if (commitStarted)
+                    {
+                        unsafeScope = true;
+                        failure = new SupportCommitOutcomeUnknownException(failure);
+                    }
                 }
                 finally
                 {
                     if (transaction is not null)
-                        try { await transaction.DisposeAsync(); }
+                    {
+                        try
+                        {
+                            await transaction.DisposeAsync();
+                        }
                         catch (Exception disposal)
                         {
                             unsafeScope = true;
                             failure = commitStarted ? new SupportCommitOutcomeUnknownException(disposal)
                                 : new SupportTransactionUnavailableException(disposal);
                         }
-                    // Clear detaches entries, not mutable configuration. Validate AFTER cleanup
+                    }                    // Clear detaches entries, not mutable configuration. Validate AFTER cleanup
                     // as well: neither an unsafe callback nor cleanup hook may authorize a retry.
                     try
                     {
                         RequireBaselineSettings();
                         RequireConnection(connection);
                         if (db.Database.CurrentTransaction is not null)
+                        {
                             throw new InvalidOperationException("Support cleanup did not release its transaction.");
+                        }
                     }
                     catch (Exception invariant)
                     {
@@ -115,17 +147,26 @@ public sealed class SupportTransaction(AppDbContext db)
                     db.ChangeTracker.Clear();
                 }
 
-                if (failure is null) return result;
+                if (failure is null)
+                {
+                    return result;
+                }
                 if (!commitStarted && rollbackConfirmed && Retryable(failure))
                 {
-                    if (attempt >= 3) throw new SupportTransactionUnavailableException(failure);
+                    if (attempt >= 3)
+                    {
+                        throw new SupportTransactionUnavailableException(failure);
+                    }
                     await Task.Delay(TimeSpan.FromMilliseconds(20 * attempt), token);
                     continue;
                 }
                 ExceptionDispatchInfo.Capture(failure).Throw();
             }
         }
-        finally { Volatile.Write(ref running, 0); }
+        finally
+        {
+            Volatile.Write(ref running, 0);
+        }
     }
 
     // Approved Program/EF defaults, not a snapshot accepting arbitrary entry settings.
@@ -138,7 +179,8 @@ public sealed class SupportTransaction(AppDbContext db)
             tracker.DeleteOrphansTiming != CascadeTiming.Immediate ||
             db.Database.AutoTransactionBehavior != AutoTransactionBehavior.WhenNeeded ||
             !db.Database.AutoSavepointsEnabled || db.Database.GetCommandTimeout() is not null ||
-            System.Transactions.Transaction.Current is not null ||
+            System.Transactions.Transaction.Current is not null
+            ||
             db.GetService<IDbContextTransactionManager>() is ITransactionEnlistmentManager { EnlistedTransaction: not null })
         {
             unsafeScope = true;

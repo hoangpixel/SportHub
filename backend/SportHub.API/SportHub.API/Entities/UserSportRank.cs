@@ -13,9 +13,9 @@ namespace SportHub.API.Entities
         public int Wins { get; set; } = 0;
         public int Losses { get; set; } = 0;
         public int Draws { get; set; } = 0;
-        public DateTime UpdatedAt { get; set; } 
+        public DateTime UpdatedAt { get; set; }
             = DateTime.UtcNow;
-        public DateTime CreatedAt { get; set; } 
+        public DateTime CreatedAt { get; set; }
             = DateTime.UtcNow;
 
         public User? User { get; set; } = null;

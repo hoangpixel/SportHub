@@ -23,10 +23,18 @@ public sealed class SeasonFinalizationPlan
         IEnumerable<UserSportRank> source, DateTime archivedAt)
     {
         RankSeasonRules.RequireUtc(archivedAt, nameof(archivedAt));
-        if (seasonId <= 0 || sportId <= 0) throw new ArgumentOutOfRangeException(nameof(seasonId));
+        if (seasonId <= 0 || sportId <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(seasonId));
+        }
         var ranks = source.OrderByDescending(r => r.RatingPoints).ThenBy(r => r.UserId).ToArray();
-        if (ranks.Any(r => r.SportId != sportId) || ranks.Select(r => r.UserId).Distinct().Count() != ranks.Length)
+        if (ranks.Any(r => r.SportId != sportId) || ranks
+            .Select(r => r.UserId)
+            .Distinct()
+            .Count() != ranks.Length)
+        {
             throw new ArgumentException("Ranks must belong to this Sport with one row per user.", nameof(source));
+        }
         var snapshots = ranks.Select((rank, index) => new UserSeasonRankResult(
             seasonId, rank.UserId, rank.RatingPoints, rank.RankTier, index + 1,
             rank.RankedMatches, rank.Wins, rank.Losses, rank.Draws, archivedAt)).ToArray();
@@ -38,9 +46,14 @@ public sealed class SeasonFinalizationPlan
     {
         RankSeasonRules.RequireUtc(archivedAt, nameof(archivedAt));
         var ranks = source.OrderByDescending(r => r.RatingPoints).ThenBy(r => r.UserId).ToArray();
-        if (enrollments.Count != ranks.Length || ranks.Select(r => r.UserId).Distinct().Count() != ranks.Length ||
+        if (enrollments.Count != ranks.Length || ranks
+            .Select(r => r.UserId)
+            .Distinct()
+            .Count() != ranks.Length ||
             ranks.Any(r => enrollments.Count(e => e.Matches(season, r)) != 1))
+        {
             throw new ArgumentException("Every finalized rank requires one valid Season enrollment.");
+        }
         var snapshots = ranks.Select((r, index) =>
         {
             var e = enrollments.Single(e => e.UserId == r.UserId);
@@ -59,7 +72,10 @@ public sealed class SeasonFinalizationPlan
             var rank = ranks[index];
             rank.RatingPoints = Snapshots[index].NextSeasonInitialRating;
             rank.RankTier = RankTierCalculator.Calculate(rank.RatingPoints);
-            if (!preserveCounters) rank.RankedMatches = rank.Wins = rank.Losses = rank.Draws = 0;
+            if (!preserveCounters)
+            {
+                rank.RankedMatches = rank.Wins = rank.Losses = rank.Draws = 0;
+            }
             rank.UpdatedAt = archivedAt;
         }
     }

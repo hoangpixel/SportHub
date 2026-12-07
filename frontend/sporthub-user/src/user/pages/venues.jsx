@@ -5,7 +5,19 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { apiError, getVenues, getCourts, getSports, formatVND, formatVenueTime, formatCourtType, getDefaultVenueImage, getDefaultCourtImage, getVenueActiveFacilityNames, cleanVenueDescription } from '@/services/venueService';
+import {
+  apiError,
+  getVenues,
+  getCourts,
+  getSports,
+  formatVND,
+  formatVenueTime,
+  formatCourtType,
+  getDefaultVenueImage,
+  getDefaultCourtImage,
+  getVenueActiveFacilityNames,
+  cleanVenueDescription,
+} from '@/services/venueService';
 import { cn } from '@/services/utils';
 import AddressFilters from '@/components/shared/AddressFilters';
 import { getDistrict, getWard, sameLocation } from '@/services/venue-location';
@@ -55,7 +67,7 @@ export default function UserVenuesPage() {
     Promise.allSettled([getVenues(), getCourts(), getSports(true)])
       .then(([vRes, cRes, sRes]) => {
         if (!active) return;
-        const failed = [vRes, cRes, sRes].find(result => result.status === 'rejected');
+        const failed = [vRes, cRes, sRes].find((result) => result.status === 'rejected');
         if (failed) throw failed.reason;
 
         // Dữ liệu thực: Cơ sở thể thao
@@ -68,7 +80,8 @@ export default function UserVenuesPage() {
             district: v.district || '',
             city: v.city || '',
             ward: v.ward || '',
-            address: [v.address, v.ward, v.district, v.city].filter(Boolean).join(', ') || 'Chưa cập nhật địa chỉ',
+            address:
+              [v.address, v.ward, v.district, v.city].filter(Boolean).join(', ') || 'Chưa cập nhật địa chỉ',
             phone: v.phoneNumber || 'Chưa cập nhật',
             openTime: formatVenueTime(v.openTime),
             closeTime: formatVenueTime(v.closeTime),
@@ -85,7 +98,7 @@ export default function UserVenuesPage() {
 
         // Dữ liệu thực: Danh sách sân
         if (cRes.status === 'fulfilled') {
-          const raw = Array.isArray(cRes.value) ? cRes.value : (cRes.value?.items || []);
+          const raw = Array.isArray(cRes.value) ? cRes.value : cRes.value?.items || [];
           const apiCourts = raw.map((c) => ({
             ...c,
             id: c.id,
@@ -117,7 +130,9 @@ export default function UserVenuesPage() {
           setSportsList([]);
         }
       })
-      .catch(error => { if (active) setLoadError(apiError(error)); })
+      .catch((error) => {
+        if (active) setLoadError(apiError(error));
+      })
       .finally(() => {
         if (active) setIsLoading(false);
       });
@@ -134,16 +149,10 @@ export default function UserVenuesPage() {
     (selectedWard === 'all' || sameLocation(getWard(venue), selectedWard));
 
   const matchesSearch = (venue, courtName = '') =>
-    normalizeSearch([
-      courtName,
-      venue?.name,
-      venue?.address,
-      venue?.district,
-      venue?.city,
-      getWard(venue),
-    ]
-      .filter(Boolean)
-      .join(' ')
+    normalizeSearch(
+      [courtName, venue?.name, venue?.address, venue?.district, venue?.city, getWard(venue)]
+        .filter(Boolean)
+        .join(' ')
     ).includes(normalizeSearch(search));
 
   // Lọc cơ sở
@@ -153,7 +162,11 @@ export default function UserVenuesPage() {
       const venueCourts = courtsList.filter((c) => c.venueId === v.id);
       const hasSport = venueCourts.some((c) => {
         const s = sportsList.find((sp) => sp.id === c.sportId);
-        return s?.code === selectedSport || s?.id === Number(selectedSport) || s?.name?.toLowerCase() === selectedSport.toLowerCase();
+        return (
+          s?.code === selectedSport ||
+          s?.id === Number(selectedSport) ||
+          s?.name?.toLowerCase() === selectedSport.toLowerCase()
+        );
       });
       if (!hasSport) return false;
     }
@@ -168,31 +181,64 @@ export default function UserVenuesPage() {
     }
     if (selectedSport !== 'all') {
       const s = sportsList.find((sp) => sp.id === c.sportId);
-      if (s?.code !== selectedSport && s?.id !== Number(selectedSport) && s?.name?.toLowerCase() !== selectedSport.toLowerCase()) return false;
+      if (
+        s?.code !== selectedSport &&
+        s?.id !== Number(selectedSport) &&
+        s?.name?.toLowerCase() !== selectedSport.toLowerCase()
+      )
+        return false;
     }
     return true;
   });
 
   const byDistance = nearby && Boolean(userPosition);
-  const distances = useMemo(() => new Map(byDistance
-    ? venuesList.map(venue => [venue.id, distanceInKm(userPosition, venuePosition(venue))]) : []), [byDistance, userPosition, venuesList]);
-  const compareDefault = (left, right) => sortBy === 'price'
-    ? (left.minPrice ?? Infinity) - (right.minPrice ?? Infinity)
-    : sortBy === 'name_desc' ? right.name.localeCompare(left.name, 'vi') : left.name.localeCompare(right.name, 'vi');
+  const distances = useMemo(
+    () =>
+      new Map(
+        byDistance
+          ? venuesList.map((venue) => [venue.id, distanceInKm(userPosition, venuePosition(venue))])
+          : []
+      ),
+    [byDistance, userPosition, venuesList]
+  );
+  const compareDefault = (left, right) =>
+    sortBy === 'price'
+      ? (left.minPrice ?? Infinity) - (right.minPrice ?? Infinity)
+      : sortBy === 'name_desc'
+        ? right.name.localeCompare(left.name, 'vi')
+        : left.name.localeCompare(right.name, 'vi');
   const compare = (left, right) => {
     const first = distances.get(left.venueId ?? left.id) ?? Infinity;
     const second = distances.get(right.venueId ?? right.id) ?? Infinity;
     return first === second ? compareDefault(left, right) : first - second;
   };
-  filteredVenues.forEach(venue => {
-    const prices = courtsList.filter(court => court.venueId === venue.id && court.minPrice != null).map(court => court.minPrice);
+  filteredVenues.forEach((venue) => {
+    const prices = courtsList
+      .filter((court) => court.venueId === venue.id && court.minPrice != null)
+      .map((court) => court.minPrice);
     venue.minPrice = prices.length ? Math.min(...prices) : null;
   });
   filteredVenues.sort(compare);
   filteredCourts.sort(compare);
-  const totalPages = Math.max(1, Math.ceil((viewMode === 'venue' ? filteredVenues.length : filteredCourts.length) / 12));
+  const totalPages = Math.max(
+    1,
+    Math.ceil((viewMode === 'venue' ? filteredVenues.length : filteredCourts.length) / 12)
+  );
   const currentPage = Math.min(page, totalPages);
-  useEffect(() => setPage(1), [search, selectedSport, selectedCity, selectedDistrict, selectedWard, sortBy, viewMode, nearby, userPosition]);
+  useEffect(
+    () => setPage(1),
+    [
+      search,
+      selectedSport,
+      selectedCity,
+      selectedDistrict,
+      selectedWard,
+      sortBy,
+      viewMode,
+      nearby,
+      userPosition,
+    ]
+  );
 
   function changeNearby(enabled) {
     setNearby(enabled);
@@ -210,7 +256,11 @@ export default function UserVenuesPage() {
 
   return (
     <div className="py-8 bg-background">
-      {loadError && <p role="alert" className="p-4">{loadError} <Button onClick={() => setRevision(value => value + 1)}>Thử lại</Button></p>}
+      {loadError && (
+        <p role="alert" className="p-4">
+          {loadError} <Button onClick={() => setRevision((value) => value + 1)}>Thử lại</Button>
+        </p>
+      )}
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-6">
         {/* Title Header with ScrollReveal */}
         <ScrollReveal animation="fade-down" duration={600}>
@@ -262,7 +312,10 @@ export default function UserVenuesPage() {
                 />
                 <Search className="absolute right-3 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
               </div>
-              <Button size="sm" className="font-bold rounded-full bg-foreground text-background hover:bg-foreground/90">
+              <Button
+                size="sm"
+                className="font-bold rounded-full bg-foreground text-background hover:bg-foreground/90"
+              >
                 Tìm kiếm
               </Button>
             </div>
@@ -299,7 +352,9 @@ export default function UserVenuesPage() {
 
                   {/* Môn thể thao (Radio list) */}
                   <div className="space-y-3 pt-3 border-t border-border">
-                    <label className="text-xs font-bold text-foreground uppercase tracking-wider block">Môn thể thao</label>
+                    <label className="text-xs font-bold text-foreground uppercase tracking-wider block">
+                      Môn thể thao
+                    </label>
                     <div className="space-y-2">
                       <label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
                         <input
@@ -312,7 +367,10 @@ export default function UserVenuesPage() {
                         Tất cả môn
                       </label>
                       {sportsList.map((s) => (
-                        <label key={s.id} className="flex items-center gap-2 text-xs font-medium cursor-pointer">
+                        <label
+                          key={s.id}
+                          className="flex items-center gap-2 text-xs font-medium cursor-pointer"
+                        >
                           <input
                             type="radio"
                             name="sportFilter"
@@ -328,7 +386,11 @@ export default function UserVenuesPage() {
 
                   <div className="space-y-2 border-t border-border pt-4">
                     <label className="text-xs font-bold text-foreground block">Sắp xếp</label>
-                    <Select value={byDistance ? 'distance' : sortBy} disabled={byDistance} onValueChange={setSortBy}>
+                    <Select
+                      value={byDistance ? 'distance' : sortBy}
+                      disabled={byDistance}
+                      onValueChange={setSortBy}
+                    >
                       <SelectTrigger className="w-full bg-background text-xs rounded-xl border-border">
                         <SelectValue>{byDistance ? 'Khoảng cách gần nhất' : undefined}</SelectValue>
                       </SelectTrigger>
@@ -343,7 +405,12 @@ export default function UserVenuesPage() {
 
                   <div className="border-t border-border pt-4">
                     <label className="flex items-center gap-2 rounded-xl border border-border bg-background px-3 py-3 text-xs font-semibold cursor-pointer hover:border-primary/40">
-                      <input type="checkbox" checked={nearby} onChange={(event) => changeNearby(event.target.checked)} className="size-4 accent-primary" />
+                      <input
+                        type="checkbox"
+                        checked={nearby}
+                        onChange={(event) => changeNearby(event.target.checked)}
+                        className="size-4 accent-primary"
+                      />
                       Gần bạn
                     </label>
                   </div>
@@ -354,13 +421,21 @@ export default function UserVenuesPage() {
 
           {/* Right Content */}
           <div className="lg:col-span-3 space-y-6">
-            <VenueAreaMap venues={venuesList} loading={isLoading} error={loadError}
-              nearby={nearby} onNearbyChange={changeNearby} onUserPositionChange={setUserPosition}
-              area={{ city: selectedCity, district: selectedDistrict, ward: selectedWard }} />
+            <VenueAreaMap
+              venues={venuesList}
+              loading={isLoading}
+              error={loadError}
+              nearby={nearby}
+              onNearbyChange={changeNearby}
+              onUserPositionChange={setUserPosition}
+              area={{ city: selectedCity, district: selectedDistrict, ward: selectedWard }}
+            />
             <ScrollReveal animation="fade-up" duration={500}>
               <div className="flex items-center justify-between text-xs text-muted-foreground">
                 <span className="font-semibold text-foreground">
-                  {viewMode === 'venue' ? `${filteredVenues.length} cơ sở phù hợp` : `${filteredCourts.length} sân phù hợp`}
+                  {viewMode === 'venue'
+                    ? `${filteredVenues.length} cơ sở phù hợp`
+                    : `${filteredCourts.length} sân phù hợp`}
                 </span>
               </div>
             </ScrollReveal>
@@ -391,28 +466,48 @@ export default function UserVenuesPage() {
                 {filteredVenues.slice((currentPage - 1) * 12, currentPage * 12).map((venue, idx) => (
                   <ScrollReveal key={venue.id} animation="fade-up" delay={idx * 60} duration={550}>
                     <Card className="group overflow-hidden rounded-2xl border-border bg-card shadow-xs hover:shadow-md hover:border-foreground/30 transition-all duration-300 hover:-translate-y-1">
-                      <Link to={`/venues/${venue.id}`} className="relative block aspect-[16/10] overflow-hidden bg-muted">
+                      <Link
+                        to={`/venues/${venue.id}`}
+                        className="relative block aspect-[16/10] overflow-hidden bg-muted"
+                      >
                         <img
                           src={venue.image}
                           alt={venue.name}
                           className="size-full object-cover transition-transform duration-500 group-hover:scale-105"
-                          onError={(e) => { if (!e.currentTarget.src.endsWith(getDefaultVenueImage())) e.currentTarget.src = getDefaultVenueImage(); }}
+                          onError={(e) => {
+                            if (!e.currentTarget.src.endsWith(getDefaultVenueImage()))
+                              e.currentTarget.src = getDefaultVenueImage();
+                          }}
                         />
                         <div className="absolute top-3 left-3 bg-black/70 backdrop-blur-md rounded-full px-2.5 py-0.5 text-[10px] font-bold text-white border border-white/20">
                           PLAY MOVE BELONG
                         </div>
                       </Link>
                       <CardContent className="p-4 space-y-2">
-                        <Link to={`/venues/${venue.id}`} className="font-bold text-base hover:underline block truncate">
+                        <Link
+                          to={`/venues/${venue.id}`}
+                          className="font-bold text-base hover:underline block truncate"
+                        >
                           {venue.name}
                         </Link>
-                        <VenueRating averageRating={venue.averageRating} publicReviewCount={venue.publicReviewCount} />
-                        <VenueLocationRow location={venue.district || venue.city || 'Việt Nam'} distanceLabel={formatDistance(distances.get(venue.id))} />
+                        <VenueRating
+                          averageRating={venue.averageRating}
+                          publicReviewCount={venue.publicReviewCount}
+                        />
+                        <VenueLocationRow
+                          location={venue.district || venue.city || 'Việt Nam'}
+                          distanceLabel={formatDistance(distances.get(venue.id))}
+                        />
                         <p className="text-xs text-muted-foreground flex items-center gap-1">
                           <Clock className="size-3.5 shrink-0 text-muted-foreground" />
-                          {venue.openTime && venue.closeTime ? `${venue.openTime} – ${venue.closeTime}` : 'Chưa cập nhật giờ mở cửa'}
+                          {venue.openTime && venue.closeTime
+                            ? `${venue.openTime} – ${venue.closeTime}`
+                            : 'Chưa cập nhật giờ mở cửa'}
                         </p>
-                        <Link to={`/venues/${venue.id}`} className="inline-flex items-center gap-1 text-xs font-bold text-foreground hover:underline pt-2">
+                        <Link
+                          to={`/venues/${venue.id}`}
+                          className="inline-flex items-center gap-1 text-xs font-bold text-foreground hover:underline pt-2"
+                        >
                           Xem cơ sở →
                         </Link>
                       </CardContent>
@@ -439,7 +534,10 @@ export default function UserVenuesPage() {
                                 src={court.image}
                                 alt={court.name}
                                 className="size-full object-cover"
-                                onError={(e) => { if (!e.currentTarget.src.endsWith(getDefaultCourtImage())) e.currentTarget.src = getDefaultCourtImage(); }}
+                                onError={(e) => {
+                                  if (!e.currentTarget.src.endsWith(getDefaultCourtImage()))
+                                    e.currentTarget.src = getDefaultCourtImage();
+                                }}
                               />
                             </div>
                             <div className="min-w-0 space-y-1">
@@ -449,21 +547,38 @@ export default function UserVenuesPage() {
                                 <span>• {court.courtType}</span>
                                 <span>• {court.capacity}</span>
                               </p>
-                              {venue && <VenueLocationRow location={venue.address} distanceLabel={formatDistance(distance)} />}
+                              {venue && (
+                                <VenueLocationRow
+                                  location={venue.address}
+                                  distanceLabel={formatDistance(distance)}
+                                />
+                              )}
                               {venue && (
                                 <p className="text-xs text-muted-foreground flex items-center gap-1">
                                   <Clock className="size-3 text-muted-foreground" />
-                                  {venue.openTime && venue.closeTime ? `${venue.openTime} – ${venue.closeTime}` : 'Chưa cập nhật giờ mở cửa'}
+                                  {venue.openTime && venue.closeTime
+                                    ? `${venue.openTime} – ${venue.closeTime}`
+                                    : 'Chưa cập nhật giờ mở cửa'}
                                 </p>
                               )}
                             </div>
                           </div>
                           <div className="flex items-center justify-between sm:justify-end gap-4 w-full sm:w-auto border-t sm:border-t-0 pt-3 sm:pt-0">
                             <div className="text-left sm:text-right">
-                              <span className="text-[10px] text-muted-foreground block uppercase font-bold">Giá thuê</span>
-                              <span className="font-mono text-sm font-extrabold text-foreground">{court.minPrice == null ? 'Chưa có bảng giá' : `${formatVND(court.minPrice)}/khung giờ`}</span>
+                              <span className="text-[10px] text-muted-foreground block uppercase font-bold">
+                                Giá thuê
+                              </span>
+                              <span className="font-mono text-sm font-extrabold text-foreground">
+                                {court.minPrice == null
+                                  ? 'Chưa có bảng giá'
+                                  : `${formatVND(court.minPrice)}/khung giờ`}
+                              </span>
                             </div>
-                            <Button asChild size="sm" className="font-bold rounded-full bg-foreground text-background hover:bg-foreground/90">
+                            <Button
+                              asChild
+                              size="sm"
+                              className="font-bold rounded-full bg-foreground text-background hover:bg-foreground/90"
+                            >
                               <Link to={`/court-booking/${court.id}`}>Đặt sân ngay →</Link>
                             </Button>
                           </div>
@@ -475,10 +590,19 @@ export default function UserVenuesPage() {
               </div>
             )}
             {!isLoading && !loadError && (
-              <nav aria-label="Phân trang danh sách sân và cơ sở" className="flex items-center justify-center gap-3 pt-4">
-                <Button disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Trước</Button>
-                <span>Trang {currentPage} / {totalPages}</span>
-                <Button disabled={currentPage >= totalPages} onClick={() => setPage(currentPage + 1)}>Sau</Button>
+              <nav
+                aria-label="Phân trang danh sách sân và cơ sở"
+                className="flex items-center justify-center gap-3 pt-4"
+              >
+                <Button disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>
+                  Trước
+                </Button>
+                <span>
+                  Trang {currentPage} / {totalPages}
+                </span>
+                <Button disabled={currentPage >= totalPages} onClick={() => setPage(currentPage + 1)}>
+                  Sau
+                </Button>
               </nav>
             )}
           </div>

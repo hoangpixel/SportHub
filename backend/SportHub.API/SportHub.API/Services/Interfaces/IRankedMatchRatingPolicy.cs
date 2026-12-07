@@ -11,5 +11,7 @@ public sealed record MatchRatingInput(int MatchId, int SportId, int Team1Id, int
 public interface IRankedMatchRatingPolicy
 {
     string? PolicyId { get; }
-    Task<IReadOnlyDictionary<int, int>?> CalculateAsync(MatchRatingInput input, CancellationToken cancellationToken = default);
+    Task<IReadOnlyDictionary<int, int>?> CalculateAsync(
+        MatchRatingInput input,
+        CancellationToken cancellationToken = default);
 }

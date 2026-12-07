@@ -17,7 +17,7 @@ export async function createOpenPlaySession(request) {
 
 export const joinOpenPlaySession = (id, quantity = 1) =>
   axiosClient.post(`/open-play/${id}/join`, { quantity });
-export const leaveOpenPlaySession = id => axiosClient.delete(`/open-play/${id}/leave`);
+export const leaveOpenPlaySession = (id) => axiosClient.delete(`/open-play/${id}/leave`);
 
 export async function getOpenPlayParticipants(id, signal) {
   const { data } = await axiosClient.get(`/open-play/${id}/participants`, { signal });
@@ -25,7 +25,8 @@ export async function getOpenPlayParticipants(id, signal) {
   return data;
 }
 
-export const addOpenPlayGuest = (id, guest) => axiosClient.post(`/open-play/${id}/participants/guests`, guest);
+export const addOpenPlayGuest = (id, guest) =>
+  axiosClient.post(`/open-play/${id}/participants/guests`, guest);
 export const addOpenPlayRegisteredUser = (id, user) =>
   axiosClient.post(`/open-play/${id}/participants/users`, user);
 
@@ -43,11 +44,10 @@ export const removeOpenPlayParticipant = (id, participantId, reason) =>
     data: reason != null ? { reason } : undefined,
   });
 
-export const updateOpenPlay = async (id, request) => (await axiosClient.put(`/open-play/${id}`, request)).data;
+export const updateOpenPlay = async (id, request) =>
+  (await axiosClient.put(`/open-play/${id}`, request)).data;
 export const listManagedOpenPlay = async (params, signal) =>
   (await axiosClient.get('/open-play/manage', { params, signal })).data;
-export const getManagedOpenPlayCourts = async () =>
-  (await axiosClient.get('/open-play/manage/courts')).data;
-export const getManagedOpenPlay = async id =>
-  (await axiosClient.get(`/open-play/manage/${id}`)).data;
+export const getManagedOpenPlayCourts = async () => (await axiosClient.get('/open-play/manage/courts')).data;
+export const getManagedOpenPlay = async (id) => (await axiosClient.get(`/open-play/manage/${id}`)).data;
 export const closeOpenPlay = (id, reason) => axiosClient.post(`/open-play/${id}/close`, { reason });

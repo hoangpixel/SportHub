@@ -18,13 +18,22 @@ public interface ISupportAccessPolicy
     Task<bool> CanReplyConversationAsync(int actorId, int conversationId, CancellationToken token = default);
     Task<bool> CanManageConversationAsync(int actorId, int conversationId, CancellationToken token = default);
     Task<bool> CanContactCustomerAsync(int actorId, int customerId, CancellationToken token = default);
-    Task<IReadOnlyList<int>?> ReadEmploymentContactVenuesAsync(int actorId, int customerId, CancellationToken token = default);
+    Task<IReadOnlyList<int>?> ReadEmploymentContactVenuesAsync(
+        int actorId,
+        int customerId,
+        CancellationToken token = default);
     Task RequireOperatorAsync(int actorId, CancellationToken token = default);
     Task RequireContactAsync(int actorId, int customerId, CancellationToken token = default);
     // Requires current operator capability. Filters ACTIVE USER candidates before count/page;
     // contact capability is independent of conversation visibility. Execute promptly: actor
     // capabilities are read at construction, grant/ownership/eligibility at execution's read view.
-    Task<IQueryable<User>> ApplyContactableCustomersAsync(IQueryable<User> source, int actorId, CancellationToken token = default);
+    Task<IQueryable<User>> ApplyContactableCustomersAsync(
+        IQueryable<User> source,
+        int actorId,
+        CancellationToken token = default);
     // Operator inbox filter; caller MUST apply before Count/Skip/Take. Does not enumerate source.
-    Task<IQueryable<Conversation>> ApplyVisibleToAsync(IQueryable<Conversation> source, int actorId, CancellationToken token = default);
+    Task<IQueryable<Conversation>> ApplyVisibleToAsync(
+        IQueryable<Conversation> source,
+        int actorId,
+        CancellationToken token = default);
 }

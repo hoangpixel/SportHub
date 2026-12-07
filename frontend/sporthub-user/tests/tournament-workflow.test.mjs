@@ -241,6 +241,9 @@ test('captain picks eligible teammates, saves a pending roster, and sees locked 
     '@/components/ui/input': { Input: props => element('input', props) },
     '@/components/ui/button': { Button: button }, '@/services/venueService': venue,
   });
+  const pagination = loadComponent('components/shared/public-list-pagination.jsx', {
+    '@/components/ui/button': { Button: button },
+  });
   const { default: Workspace } = loadComponent('components/tournaments/TournamentWorkspace.jsx', {
     './ChampionCelebration': {
       ChampionCelebration: ({ name, logoUrl }) => element('img', { alt: 'Vô địch: ' + name, src: logoUrl }),
@@ -248,6 +251,7 @@ test('captain picks eligible teammates, saves a pending roster, and sees locked 
     'react-router-dom': { useParams: () => ({ id: '7' }), Link: ({ to, children }) => element('a', { href: to }, children) },
     'lucide-react': icons, '@/components/ui/button': { Button: button },
     '@/components/ui/card': { Card: wrapper, CardContent: wrapper }, '@/components/shared/venue-api': shared,
+    '@/components/shared/public-list-pagination': pagination,
     '@/services/tournamentService': { tournamentService: service }, '@/services/venueService': venue,
     '@/services/authz': { getAuthClaims: () => ({ isAuthenticated: true, permissions: ['REGISTER_TOURNAMENT'] }) },
     '@/services/tournament-workflow': logic, '@/admin/components/tournaments/bracket': {

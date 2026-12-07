@@ -12,19 +12,30 @@ public static class LocalDotEnvConfiguration
     {
         var development = string.Equals(environmentName, Environments.Development, StringComparison.OrdinalIgnoreCase);
         var path = Path.Combine(contentRoot, ".env");
-        if (!File.Exists(path)) return;
-
+        if (!File.Exists(path))
+        {
+            return;
+        }
         var values = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         var lineNumber = 0;
         foreach (var line in File.ReadLines(path))
         {
             lineNumber++;
             var text = line.Trim();
-            if (text.Length == 0 || text.StartsWith('#')) continue;
+            if (text.Length == 0 || text.StartsWith('#'))
+            {
+                continue;
+            }
             var separator = text.IndexOf('=');
-            if (separator < 0) continue;
+            if (separator < 0)
+            {
+                continue;
+            }
             var name = text[..separator].Trim();
-            if (name.Length == 0) continue;
+            if (name.Length == 0)
+            {
+                continue;
+            }
             var key = development ? name.Replace("__", ":") : name switch
             {
                 "Mapbox__AccessToken" => "Mapbox:AccessToken",
@@ -48,12 +59,17 @@ public static class LocalDotEnvConfiguration
                 "RankSeasons__Finalization__Mode" => "RankSeasons:Finalization:Mode",
                 _ => null
             };
-            if (key is null) continue;
+            if (key is null)
+            {
+                continue;
+            }
             var value = text[(separator + 1)..].Trim();
             if (value.StartsWith('"') || value.StartsWith('\''))
             {
                 if (value.Length < 2 || value[^1] != value[0])
+                {
                     throw new InvalidOperationException($"Invalid .env quoting at line {lineNumber}.");
+                }
                 value = value[1..^1];
             }
             values[key] = value;
@@ -72,12 +88,15 @@ public static class LocalDotEnvConfiguration
             };
             foreach (var (legacyKey, key) in legacyKeys)
                 if (values.TryGetValue(legacyKey, out var value))
+                {
                     values.TryAdd(key, value);
-
+                }
             if (bool.TryParse(values.GetValueOrDefault("PasswordReset:Enabled"), out var resetEnabled) && resetEnabled
                 && legacyKeys.Keys.Where(key => key.StartsWith("Mail:", StringComparison.Ordinal))
                     .All(key => !string.IsNullOrWhiteSpace(values.GetValueOrDefault(key))))
+            {
                 values.TryAdd("PasswordResetSmtp:Enabled", configuration["PasswordResetSmtp:Enabled"] ?? "true");
+            }
         }
 
         // WebApplicationBuilder and the EF factory add appsettings/secrets before the
@@ -95,12 +114,16 @@ public static class LocalDotEnvConfiguration
                     break;
                 }
             if (index == configuration.Sources.Count)
+            {
                 for (var i = configuration.Sources.Count - 1; i >= 0; i--)
+                {
                     if (configuration.Sources[i] is CommandLineConfigurationSource)
                     {
                         index = i;
                         break;
                     }
+                }
+            }
         }
         configuration.Sources.Insert(index, new MemoryConfigurationSource { InitialData = values });
     }

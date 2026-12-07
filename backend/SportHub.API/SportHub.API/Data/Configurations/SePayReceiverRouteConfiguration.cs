@@ -8,8 +8,21 @@ public sealed class SePayReceiverRouteConfiguration : IEntityTypeConfiguration<S
 {
     public void Configure(EntityTypeBuilder<SePayReceiverRoute> builder)
     {
-        builder.HasKey(x => new { x.OwnerId, x.TestMode });
-        builder.HasIndex(x => new { x.Bank, x.AccountNumber, x.TestMode }).IsUnique();
-        builder.HasOne(x => x.Account).WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasKey(x => new
+        {
+            x.OwnerId,
+            x.TestMode
+        });
+        builder.HasIndex(x => new
+        {
+            x.Bank,
+            x.AccountNumber,
+            x.TestMode
+        }).IsUnique();
+        builder
+            .HasOne(x => x.Account)
+            .WithMany()
+            .HasForeignKey(x => x.AccountId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

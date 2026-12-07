@@ -40,11 +40,12 @@ public class UserSportRankController : ControllerBase
             userId, sportId);
 
         if (rank is null)
+        {
             return NotFound(new
             {
                 message = "Rank for this sport was not found."
             });
-
+        }
         return Ok(rank);
     }
 
@@ -68,11 +69,12 @@ public class UserSportRankController : ControllerBase
             userId, sportId);
 
         if (rank is null)
+        {
             return NotFound(new
             {
                 message = "Rank for this user and sport was not found."
             });
-
+        }
         return Ok(rank);
     }
 
@@ -110,7 +112,7 @@ public class UserSportRankController : ControllerBase
             });
         }
 
-        var createdByRequest=await _userSportRankService.CreateUserSportRankAsync(userId, sportId);
+        var createdByRequest = await _userSportRankService.CreateUserSportRankAsync(userId, sportId);
 
         var createdRank = await _userSportRankService.GetByUserAndSportAsync(
             userId, sportId);
@@ -122,7 +124,7 @@ public class UserSportRankController : ControllerBase
         }
 
         // Creation provenance for callers; response body/status stay backward-compatible.
-        Response.Headers["X-SportHub-Rank-Created"]=createdByRequest?"true":"false";
+        Response.Headers["X-SportHub-Rank-Created"] = createdByRequest ? "true" : "false";
         return CreatedAtAction(
             nameof(GetMyRank),
             new { sportId },

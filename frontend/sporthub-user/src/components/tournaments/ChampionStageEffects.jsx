@@ -106,12 +106,15 @@ function StageParticles({ epoch, themeColor }) {
     }
     return { positions: new Float32Array(positions), seeds: new Float32Array(seeds) };
   }, []);
-  const uniforms = useMemo(() => ({
-    uStage: { value: new Vector2() },
-    uTime: { value: 0 },
-    uDpr: { value: 1 },
-    uCyan: { value: themeColor === 'cyan' ? 1 : 0 },
-  }), [themeColor]);
+  const uniforms = useMemo(
+    () => ({
+      uStage: { value: new Vector2() },
+      uTime: { value: 0 },
+      uDpr: { value: 1 },
+      uCyan: { value: themeColor === 'cyan' ? 1 : 0 },
+    }),
+    [themeColor]
+  );
 
   useFrame(({ viewport, gl }) => {
     uniforms.uStage.value.set(viewport.width, viewport.height);
@@ -119,14 +122,23 @@ function StageParticles({ epoch, themeColor }) {
     uniforms.uTime.value = (performance.now() - epoch.current) / 1000;
   });
 
-  return <points frustumCulled={false}>
-    <bufferGeometry>
-      <bufferAttribute attach="attributes-position" args={[buffers.positions, 3]} />
-      <bufferAttribute attach="attributes-aSeed" args={[buffers.seeds, 4]} />
-    </bufferGeometry>
-    <shaderMaterial uniforms={uniforms} vertexShader={vertexShader} fragmentShader={fragmentShader}
-      blending={AdditiveBlending} transparent depthWrite={false} toneMapped={false} />
-  </points>;
+  return (
+    <points frustumCulled={false}>
+      <bufferGeometry>
+        <bufferAttribute attach="attributes-position" args={[buffers.positions, 3]} />
+        <bufferAttribute attach="attributes-aSeed" args={[buffers.seeds, 4]} />
+      </bufferGeometry>
+      <shaderMaterial
+        uniforms={uniforms}
+        vertexShader={vertexShader}
+        fragmentShader={fragmentShader}
+        blending={AdditiveBlending}
+        transparent
+        depthWrite={false}
+        toneMapped={false}
+      />
+    </points>
+  );
 }
 
 class StageGraphicsBoundary extends Component {
@@ -142,20 +154,27 @@ class StageGraphicsBoundary extends Component {
 }
 
 function StageResolution() {
-  const setDpr = useThree(state => state.setDpr);
+  const setDpr = useThree((state) => state.setDpr);
   return <PerformanceMonitor onDecline={() => setDpr(1)} />;
 }
 
 export default function ChampionStageEffects({ epoch, themeColor = 'gold', fallback = null }) {
-  return <StageGraphicsBoundary fallback={fallback}>
-    <Canvas className="champion-stage-canvas" aria-hidden="true" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}
-      camera={{ position: [0, 0, 5], fov: 37 }}
-      dpr={[1, 1.5]} gl={{ alpha: true, antialias: false, powerPreference: 'high-performance' }}>
-      <StageResolution />
-      <StageParticles epoch={epoch} themeColor={themeColor} />
-      <EffectComposer multisampling={0} depthBuffer={false}>
-        <Bloom intensity={2.0} luminanceThreshold={0.15} mipmapBlur />
-      </EffectComposer>
-    </Canvas>
-  </StageGraphicsBoundary>;
+  return (
+    <StageGraphicsBoundary fallback={fallback}>
+      <Canvas
+        className="champion-stage-canvas"
+        aria-hidden="true"
+        style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}
+        camera={{ position: [0, 0, 5], fov: 37 }}
+        dpr={[1, 1.5]}
+        gl={{ alpha: true, antialias: false, powerPreference: 'high-performance' }}
+      >
+        <StageResolution />
+        <StageParticles epoch={epoch} themeColor={themeColor} />
+        <EffectComposer multisampling={0} depthBuffer={false}>
+          <Bloom intensity={2.0} luminanceThreshold={0.15} mipmapBlur />
+        </EffectComposer>
+      </Canvas>
+    </StageGraphicsBoundary>
+  );
 }

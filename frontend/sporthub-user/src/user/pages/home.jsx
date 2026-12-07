@@ -22,14 +22,27 @@ import {
   Sparkles,
   QrCode,
   CreditCard,
-  TrendingUp
+  TrendingUp,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { RemoteState, useRemote } from '@/components/shared/venue-api';
 import SearchableSelect from '@/components/shared/SearchableSelect';
-import { formatTournamentFee, registrationIsOpen, tournamentImageUrl, tournamentStates } from '@/services/tournament-workflow';
-import { apiError, getVenues, getSports, getTournaments, getDefaultSportImage, getDefaultVenueImage, getVenueActiveFacilityNames } from '@/services/venueService';
+import {
+  formatTournamentFee,
+  registrationIsOpen,
+  tournamentImageUrl,
+  tournamentStates,
+} from '@/services/tournament-workflow';
+import {
+  apiError,
+  getVenues,
+  getSports,
+  getTournaments,
+  getDefaultSportImage,
+  getDefaultVenueImage,
+  getVenueActiveFacilityNames,
+} from '@/services/venueService';
 import { cn } from '@/services/utils';
 import { venueReferencePrices } from '@/services/venue-reference-price.mjs';
 import { getLatestPublicReviews } from '@/services/reviewService';
@@ -40,23 +53,26 @@ import {
   AnimatedCounter,
   TypewriterText,
   ScrollProgressBar,
-  ScrollToTopButton
+  ScrollToTopButton,
 } from '@/components/shared/ScrollReveal';
 import { OpenPlayMarquee } from '../components/OpenPlayMarquee';
 import { ReviewMarquee } from '../components/ReviewMarquee';
 import { VenueAreaMap } from '../components/venue-area-map';
 
 const heroBanners = [
-  '/images/hero-banners/banner-1.jpg',
-  '/images/hero-banners/banner-2.jpg',
-  '/images/hero-banners/banner-3.jpg',
-  '/images/hero-banners/banner-4.jpg',
-  '/images/hero-banners/banner-5.jpg',
+  "/images/hero-banners/banner-1.jpg",
+  "/images/hero-banners/banner-2.jpg",
+  "/images/hero-banners/banner-3.jpg",
+  "/images/hero-banners/banner-4.jpg",
+  "/images/hero-banners/banner-5.jpg",
 ];
 
 const tournamentDateRange = (start, end) => {
-  const format = value => value ? new Date(value).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
-  return [format(start), format(end)].filter(Boolean).join(' – ') || 'Chưa cập nhật lịch';
+  const format = (value) =>
+    value
+      ? new Date(value).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" })
+      : "";
+  return [format(start), format(end)].filter(Boolean).join(" – ") || "Chưa cập nhật lịch";
 };
 
 export default function UserHomePage() {
@@ -70,31 +86,31 @@ export default function UserHomePage() {
     return () => clearInterval(timer);
   }, []);
 
-  const [selectedSport, setSelectedSport] = useState('all');
-  const [selectedCity, setSelectedCity] = useState('all');
-  const [selectedDistrict, setSelectedDistrict] = useState('all');
-  const [selectedWard, setSelectedWard] = useState('all');
-  const [selectedDate, setSelectedDate] = useState('');
-  const [activeCategory, setActiveCategory] = useState('all');
+  const [selectedSport, setSelectedSport] = useState("all");
+  const [selectedCity, setSelectedCity] = useState("all");
+  const [selectedDistrict, setSelectedDistrict] = useState("all");
+  const [selectedWard, setSelectedWard] = useState("all");
+  const [selectedDate, setSelectedDate] = useState("");
+  const [activeCategory, setActiveCategory] = useState("all");
   const [openFaqIndex, setOpenFaqIndex] = useState(-1);
 
   const [realVenues, setRealVenues] = useState([]);
   const [venueLoading, setVenueLoading] = useState(true);
-  const [venueError, setVenueError] = useState('');
+  const [venueError, setVenueError] = useState("");
   const reviews = useRemote(async () => {
     const items = await getLatestPublicReviews(10);
-    if (!Array.isArray(items)) throw new Error('Dữ liệu đánh giá không hợp lệ.');
+    if (!Array.isArray(items)) throw new Error("Dữ liệu đánh giá không hợp lệ.");
     return items;
   });
   const sportsResource = useRemote(async () => {
     const items = await getSports(true);
-    if (!Array.isArray(items)) throw new Error('Dữ liệu môn thể thao không hợp lệ.');
-    return items.filter(item => item.status === 'ACTIVE');
+    if (!Array.isArray(items)) throw new Error("Dữ liệu môn thể thao không hợp lệ.");
+    return items.filter((item) => item.status === "ACTIVE");
   });
   const tournaments = useRemote(async () => {
     const items = await getTournaments();
-    if (!Array.isArray(items)) throw new Error('Dữ liệu giải đấu không hợp lệ.');
-    return items.filter(item => item.status !== 'DRAFT');
+    if (!Array.isArray(items)) throw new Error("Dữ liệu giải đấu không hợp lệ.");
+    return items.filter((item) => item.status !== "DRAFT");
   });
   const sports = sportsResource.data ?? [];
   const realTournaments = tournaments.data ?? [];
@@ -102,7 +118,10 @@ export default function UserHomePage() {
 
   useEffect(() => {
     if (realTournaments.length < 2) return undefined;
-    const timer = setInterval(() => setFeaturedTournamentIndex(index => (index + 1) % realTournaments.length), 5000);
+    const timer = setInterval(
+      () => setFeaturedTournamentIndex((index) => (index + 1) % realTournaments.length),
+      5000
+    );
     return () => clearInterval(timer);
   }, [realTournaments.length]);
 
@@ -111,22 +130,27 @@ export default function UserHomePage() {
     getVenues()
       .then((data) => {
         if (!active) return;
-        if (!Array.isArray(data)) throw new Error('Dữ liệu cơ sở không hợp lệ.');
+        if (!Array.isArray(data)) throw new Error("Dữ liệu cơ sở không hợp lệ.");
         setRealVenues(
           data.map((v) => ({
             ...v,
             id: v.id,
             name: v.name,
             image: v.imageUrl || v.image || getDefaultVenueImage(),
-            address: [v.address, v.ward, v.district, v.city].filter(Boolean).join(', ') || 'Chưa cập nhật địa chỉ',
+            address:
+              [v.address, v.ward, v.district, v.city].filter(Boolean).join(", ") || "Chưa cập nhật địa chỉ",
             facilityList: getVenueActiveFacilityNames(v.id, v.description),
             rating: v.averageRating,
             reviewCount: v.publicReviewCount || 0,
           }))
         );
       })
-      .catch(error => { if (active) setVenueError(apiError(error)); })
-      .finally(() => { if (active) setVenueLoading(false); });
+      .catch((error) => {
+        if (active) setVenueError(apiError(error));
+      })
+      .finally(() => {
+        if (active) setVenueLoading(false);
+      });
 
     return () => {
       active = false;
@@ -142,11 +166,11 @@ export default function UserHomePage() {
 
   const venueSearchUrl = (sport = selectedSport) => {
     const params = new URLSearchParams({ sport });
-    if (selectedCity !== 'all') params.set('city', selectedCity);
-    if (selectedDistrict !== 'all') params.set('district', selectedDistrict);
-    if (selectedWard !== 'all') params.set('ward', selectedWard);
-    if (selectedDate) params.set('date', selectedDate);
-    return '/venues?' + params.toString();
+    if (selectedCity !== "all") params.set("city", selectedCity);
+    if (selectedDistrict !== "all") params.set("district", selectedDistrict);
+    if (selectedWard !== "all") params.set("ward", selectedWard);
+    if (selectedDate) params.set("date", selectedDate);
+    return "/venues?" + params.toString();
   };
   const handleSearch = () => navigate(venueSearchUrl());
 
@@ -156,31 +180,41 @@ export default function UserHomePage() {
   };
 
   const platformStats = [
-    { to: venueLoading || venueError ? null : realVenues.length, label: 'Cơ sở đang hoạt động', icon: MapPin },
-    { to: venueLoading || venueError || !realVenues.every(venue => Number.isInteger(venue.totalCourts))
-      ? null : realVenues.reduce((total, venue) => total + venue.totalCourts, 0), label: 'Sân tại các cơ sở', icon: Activity },
-    { to: sportsResource.data?.length, label: 'Môn thể thao', icon: Layers },
-    { to: tournaments.data?.length, label: 'Giải đấu công khai', icon: Trophy },
+    {
+      to: venueLoading || venueError ? null : realVenues.length,
+      label: "Cơ sở đang hoạt động",
+      icon: MapPin,
+    },
+    {
+      to:
+        venueLoading || venueError || !realVenues.every((venue) => Number.isInteger(venue.totalCourts))
+          ? null
+          : realVenues.reduce((total, venue) => total + venue.totalCourts, 0),
+      label: "Sân tại các cơ sở",
+      icon: Activity,
+    },
+    { to: sportsResource.data?.length, label: "Môn thể thao", icon: Layers },
+    { to: tournaments.data?.length, label: "Giải đấu công khai", icon: Trophy },
   ];
 
   // Quy trình 3 bước đặt sân & thi đấu
   const bookingSteps = [
     {
-      step: '01',
-      title: 'Tìm sân & xem slot trống',
-      desc: 'Lọc nhanh theo vị trí quận, môn thể thao yêu thích và khung giờ rảnh theo thời gian thực.',
+      step: "01",
+      title: "Tìm sân & xem slot trống",
+      desc: "Lọc nhanh theo vị trí quận, môn thể thao yêu thích và khung giờ rảnh theo thời gian thực.",
       icon: Search,
     },
     {
-      step: '02',
-      title: 'Giữ chỗ & thanh toán nhanh',
-      desc: 'Thanh toán bảo mật tiện lợi qua VietQR, theo dõi xác nhận trong lịch đặt.',
+      step: "02",
+      title: "Giữ chỗ & thanh toán nhanh",
+      desc: "Thanh toán bảo mật tiện lợi qua VietQR, theo dõi xác nhận trong lịch đặt.",
       icon: CreditCard,
     },
     {
-      step: '03',
-      title: 'Quét mã QR nhận sân thi đấu',
-      desc: 'Đến quầy lễ tân đưa mã QR check-in trên ứng dụng để nhận sân đúng giờ mà không cần chờ đợi.',
+      step: "03",
+      title: "Quét mã QR nhận sân thi đấu",
+      desc: "Đến quầy lễ tân đưa mã QR check-in trên ứng dụng để nhận sân đúng giờ mà không cần chờ đợi.",
       icon: QrCode,
     },
   ];
@@ -189,51 +223,51 @@ export default function UserHomePage() {
   const coreBenefits = [
     {
       icon: Clock,
-      title: 'Xem khung giờ còn trống',
-      desc: 'Xem trực tiếp khung giờ trống theo thời gian thực từ phần mềm quản lý của chủ sân. ',
+      title: "Xem khung giờ còn trống",
+      desc: "Xem trực tiếp khung giờ trống theo thời gian thực từ phần mềm quản lý của chủ sân. ",
     },
     {
       icon: Users,
-      title: 'Ghép kèo Open Play tức thì',
-      desc: 'Không lo thiếu người thi đấu. Dễ dàng tìm bạn cùng trình độ hoặc gia nhập các trận giao lưu đang mở ngay tại quận của bạn.',
+      title: "Ghép kèo Open Play tức thì",
+      desc: "Không lo thiếu người thi đấu. Dễ dàng tìm bạn cùng trình độ hoặc gia nhập các trận giao lưu đang mở ngay tại quận của bạn.",
     },
     {
       icon: ShieldCheck,
-      title: 'Kiểm tra điều kiện hủy lịch',
-      desc: 'Kế hoạch thay đổi đột xuất? Xem điều kiện hủy và mức hoàn dự kiến trong chi tiết lượt đặt.',
+      title: "Kiểm tra điều kiện hủy lịch",
+      desc: "Kế hoạch thay đổi đột xuất? Xem điều kiện hủy và mức hoàn dự kiến trong chi tiết lượt đặt.",
     },
     {
       icon: Trophy,
-      title: 'Quản lý đội & Quỹ sân',
-      desc: 'Công cụ lập CLB, theo dõi điểm số trận đấu và tự động chia đều tiền thuê sân, tiền nước cho từng thành viên một cách minh bạch.',
+      title: "Quản lý đội & Quỹ sân",
+      desc: "Công cụ lập CLB, theo dõi điểm số trận đấu và tự động chia đều tiền thuê sân, tiền nước cho từng thành viên một cách minh bạch.",
     },
   ];
 
-  const displayedReviews = (reviews.data ?? []).map(review => ({
+  const displayedReviews = (reviews.data ?? []).map((review) => ({
     id: review.id,
-    name: review.author || 'Người chơi SportHub',
-    avatar: review.avatarUrl || '/placeholder-user.jpg',
+    name: review.author || "Người chơi SportHub",
+    avatar: review.avatarUrl || "/placeholder-user.jpg",
     rating: review.rating,
-    content: review.comment?.trim() || 'Người chơi chưa để lại nhận xét.',
-    role: [review.courtName, review.venueName].filter(Boolean).join(' · '),
+    content: review.comment?.trim() || "Người chơi chưa để lại nhận xét.",
+    role: [review.courtName, review.venueName].filter(Boolean).join(" · "),
   }));
 
   // Các câu hỏi người chơi thực tế quan tâm
   const faqs = [
     {
-      q: 'Nếu trời mưa đối với sân ngoài trời thì được xử lý ra sao?',
-      a: 'Đối với các sân ngoài trời (bóng đá, tennis, pickleball ngoài trời), nếu thời tiết mưa to không thể thi đấu, hãy liên hệ cơ sở để được hướng dẫn. Bạn có thể kiểm tra điều kiện hủy và mức hoàn trong chi tiết lượt đặt.',
+      q: "Nếu trời mưa đối với sân ngoài trời thì được xử lý ra sao?",
+      a: "Đối với các sân ngoài trời (bóng đá, tennis, pickleball ngoài trời), nếu thời tiết mưa to không thể thi đấu, hãy liên hệ cơ sở để được hướng dẫn. Bạn có thể kiểm tra điều kiện hủy và mức hoàn trong chi tiết lượt đặt.",
     },
     {
-      q: 'Tôi muốn đặt lịch cố định hàng tuần (lịch cứng) được không?',
-      a: 'Hiện màn đặt sân hỗ trợ xem trước lịch trống và giá của 4 buổi hàng tuần, chưa hỗ trợ lưu hoặc thanh toán cả chuỗi. Đặt từng ngày vẫn dùng luồng đặt sân hiện có; điều kiện hợp đồng thuê cố định cần trao đổi với chủ sân.',
+      q: "Tôi muốn đặt lịch cố định hàng tuần (lịch cứng) được không?",
+      a: "Hiện màn đặt sân hỗ trợ xem trước lịch trống và giá của 4 buổi hàng tuần, chưa hỗ trợ lưu hoặc thanh toán cả chuỗi. Đặt từng ngày vẫn dùng luồng đặt sân hiện có; điều kiện hợp đồng thuê cố định cần trao đổi với chủ sân.",
     },
     {
-      q: 'Đến sân thi đấu thì check-in nhận sân như thế nào?',
+      q: "Đến sân thi đấu thì check-in nhận sân như thế nào?",
       a: 'Sau khi thanh toán thành công, bạn sẽ nhận được một mã đặt sân kèm mã QR trong mục "Lịch đặt của tôi". Bạn chỉ cần mở điện thoại đưa mã này cho nhân viên quầy là được nhận sân ngay.',
     },
     {
-      q: 'Tôi không có đủ người, làm sao để tham gia chơi thể thao?',
+      q: "Tôi không có đủ người, làm sao để tham gia chơi thể thao?",
       a: 'Bạn chỉ cần bấm vào mục "Tìm kèo" (Open Play). Tại đây có rất nhiều hội nhóm đang cần ghép thêm 1-2 người chơi cùng môn và trình độ quanh khu vực bạn ở.',
     },
   ];
@@ -278,9 +312,7 @@ export default function UserHomePage() {
                 aria-label={`Chuyển đến ảnh ${i + 1}`}
                 className={cn(
                   "h-1.5 rounded-full transition-all duration-300 cursor-pointer",
-                  i === currentBannerIndex
-                    ? "w-6 bg-white shadow-xs"
-                    : "w-1.5 bg-white/50 hover:bg-white/80"
+                  i === currentBannerIndex ? "w-6 bg-white shadow-xs" : "w-1.5 bg-white/50 hover:bg-white/80"
                 )}
               />
             ))}
@@ -299,7 +331,8 @@ export default function UserHomePage() {
 
             <ScrollReveal animation="fade-up" delay={140} duration={650}>
               <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight text-foreground leading-[1.12]">
-                Tìm sân gần bạn.<br />
+                Tìm sân gần bạn.
+                <br />
                 <span className="text-muted-foreground font-bold">Giữ chỗ ngay trong 30 giây.</span>
               </h1>
             </ScrollReveal>
@@ -314,7 +347,10 @@ export default function UserHomePage() {
             <ScrollReveal animation="fade-up" delay={300} duration={700}>
               <div className="mt-8 bg-card border border-border rounded-2xl p-4 sm:p-5 shadow-xs grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 items-start hover:border-foreground/30 transition-all">
                 <div className="space-y-1.5 min-w-0">
-                  <label id="home-sport-label" className="text-[11px] leading-4 font-bold text-foreground uppercase tracking-wider block">
+                  <label
+                    id="home-sport-label"
+                    className="text-[11px] leading-4 font-bold text-foreground uppercase tracking-wider block"
+                  >
                     Môn thể thao
                   </label>
                   <SearchableSelect
@@ -322,11 +358,11 @@ export default function UserHomePage() {
                     searchLabel="Tìm môn thể thao"
                     value={selectedSport}
                     options={[
-                      { value: 'all', label: 'Tất cả môn' },
-                      ...sports.map(sport => ({ value: String(sport.id), label: sport.name })),
+                      { value: "all", label: "Tất cả môn" },
+                      ...sports.map((sport) => ({ value: String(sport.id), label: sport.name })),
                     ]}
                     onChange={setSelectedSport}
-                    selectedLabel={selectedSport === 'all' ? 'Tất cả môn' : undefined}
+                    selectedLabel={selectedSport === "all" ? "Tất cả môn" : undefined}
                     placeholder="Tất cả môn"
                     className="h-10 rounded-xl border-border text-xs font-medium"
                   />
@@ -344,7 +380,10 @@ export default function UserHomePage() {
                 />
 
                 <div className="space-y-1.5 min-w-0">
-                  <label htmlFor="home-play-date" className="text-[11px] leading-4 font-bold text-foreground uppercase tracking-wider block">
+                  <label
+                    htmlFor="home-play-date"
+                    className="text-[11px] leading-4 font-bold text-foreground uppercase tracking-wider block"
+                  >
                     Ngày chơi
                   </label>
                   <input
@@ -382,12 +421,12 @@ export default function UserHomePage() {
               <div className="pt-3 flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => handleSportCategoryClick('all')}
+                  onClick={() => handleSportCategoryClick("all")}
                   className={cn(
-                    'flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer hover:scale-105 active:scale-95',
-                    activeCategory === 'all'
-                      ? 'bg-foreground text-background shadow-xs'
-                      : 'bg-card hover:bg-muted text-foreground border border-border'
+                    "flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer hover:scale-105 active:scale-95",
+                    activeCategory === "all"
+                      ? "bg-foreground text-background shadow-xs"
+                      : "bg-card hover:bg-muted text-foreground border border-border"
                   )}
                 >
                   Tất cả môn
@@ -398,10 +437,10 @@ export default function UserHomePage() {
                     type="button"
                     onClick={() => handleSportCategoryClick(String(sport.id))}
                     className={cn(
-                      'flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer hover:scale-105 active:scale-95',
+                      "flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer hover:scale-105 active:scale-95",
                       activeCategory === String(sport.id)
-                        ? 'bg-foreground text-background shadow-xs'
-                        : 'bg-card hover:bg-muted text-foreground border border-border'
+                        ? "bg-foreground text-background shadow-xs"
+                        : "bg-card hover:bg-muted text-foreground border border-border"
                     )}
                   >
                     {sport.name}
@@ -432,12 +471,14 @@ export default function UserHomePage() {
                       <Icon className="size-4 text-foreground" />
                     </div>
                     <span className="text-2xl sm:text-3xl font-black font-mono tracking-tight text-foreground">
-                      {stat.to == null ? '—' : <AnimatedCounter to={stat.to} duration={1600} delay={idx * 120} />}
+                      {stat.to == null ? (
+                        "—"
+                      ) : (
+                        <AnimatedCounter to={stat.to} duration={1600} delay={idx * 120} />
+                      )}
                     </span>
                   </div>
-                  <h4 className="text-xs sm:text-sm font-bold text-foreground">
-                    {stat.label}
-                  </h4>
+                  <h4 className="text-xs sm:text-sm font-bold text-foreground">{stat.label}</h4>
                 </ScrollReveal>
               );
             })}
@@ -488,11 +529,14 @@ export default function UserHomePage() {
             >
               <Card className="group overflow-hidden rounded-2xl border-border bg-card shadow-xs hover:border-foreground/30 hover:shadow-md transition-all duration-300 grid row-span-3 grid-rows-subgrid gap-0 py-0 min-w-0 hover:-translate-y-1">
                 <div className="min-w-0">
-                  <Link to={'/venues/' + venue.id} className="relative block aspect-[16/10] overflow-hidden bg-muted">
+                  <Link
+                    to={"/venues/" + venue.id}
+                    className="relative block aspect-[16/10] overflow-hidden bg-muted"
+                  >
                     <img
                       src={venue.image}
                       alt={venue.name}
-                      onError={event => {
+                      onError={(event) => {
                         const fallback = new URL(getDefaultVenueImage(), window.location.origin).href;
                         if (event.currentTarget.src !== fallback) event.currentTarget.src = fallback;
                       }}
@@ -501,13 +545,16 @@ export default function UserHomePage() {
                     <div className="absolute top-3 left-3 bg-black/70 backdrop-blur-md rounded-full px-2.5 py-0.5 text-[10px] font-bold text-white border border-white/20">
                       PLAY MOVE BELONG
                     </div>
-                    <VenueRating averageRating={venue.rating} publicReviewCount={venue.reviewCount}
-                      className="absolute bottom-3 right-3 rounded-full border border-border bg-card px-2.5 py-1 text-xs font-semibold shadow-sm" />
+                    <VenueRating
+                      averageRating={venue.rating}
+                      publicReviewCount={venue.reviewCount}
+                      className="absolute bottom-3 right-3 rounded-full border border-border bg-card px-2.5 py-1 text-xs font-semibold shadow-sm"
+                    />
                   </Link>
 
                   <CardContent className="p-5 space-y-3">
                     <Link
-                      to={'/venues/' + venue.id}
+                      to={"/venues/" + venue.id}
                       className="font-extrabold text-base hover:underline block truncate text-foreground"
                     >
                       {venue.name}
@@ -521,14 +568,15 @@ export default function UserHomePage() {
                     <div className="flex flex-wrap gap-1.5 pt-1">
                       {Array.isArray(venue.facilityList) && venue.facilityList.length > 0 ? (
                         venue.facilityList.slice(0, 4).map((fname, fIdx) => (
-                          <span key={fIdx} className="text-[10px] font-semibold bg-muted px-2.5 py-0.5 rounded-full text-foreground/80 border border-border">
+                          <span
+                            key={fIdx}
+                            className="text-[10px] font-semibold bg-muted px-2.5 py-0.5 rounded-full text-foreground/80 border border-border"
+                          >
                             ✓ {fname}
                           </span>
                         ))
                       ) : (
-                        <span className="text-[10px] text-muted-foreground italic">
-                          Chưa bật tiện ích
-                        </span>
+                        <span className="text-[10px] text-muted-foreground italic">Chưa bật tiện ích</span>
                       )}
                     </div>
                   </CardContent>
@@ -536,13 +584,19 @@ export default function UserHomePage() {
 
                 <div className="p-5 pt-0">
                   <div className="min-w-0 pt-3 border-t border-border text-xs">
-                    <span className="text-muted-foreground text-[10px] uppercase font-semibold">Giá tham khảo</span>
-                    {venueReferencePrices(venue.priceRanges).map(price => <p key={price} className="text-foreground font-semibold text-sm leading-6 break-words">{price}</p>)}
+                    <span className="text-muted-foreground text-[10px] uppercase font-semibold">
+                      Giá tham khảo
+                    </span>
+                    {venueReferencePrices(venue.priceRanges).map((price) => (
+                      <p key={price} className="text-foreground font-semibold text-sm leading-6 break-words">
+                        {price}
+                      </p>
+                    ))}
                   </div>
                 </div>
                 <div className="px-5 pb-5">
                   <Link
-                    to={'/venues/' + venue.id}
+                    to={"/venues/" + venue.id}
                     className="inline-flex w-full items-center justify-center h-10 px-3 rounded-full font-bold bg-foreground hover:bg-foreground/90 text-background text-xs transition-all whitespace-nowrap shadow-xs cursor-pointer"
                   >
                     Xem lịch trống
@@ -573,12 +627,7 @@ export default function UserHomePage() {
         {sportsResource.data && !sports.length && <p role="status">Chưa có môn thể thao đang hoạt động.</p>}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
           {sports.map((item, idx) => (
-            <ScrollReveal
-              key={item.id}
-              animation="fade-up"
-              delay={idx * 90}
-              duration={650}
-            >
+            <ScrollReveal key={item.id} animation="fade-up" delay={idx * 90} duration={650}>
               <Link
                 to={venueSearchUrl(String(item.id))}
                 className="group relative block w-full text-left rounded-2xl overflow-hidden cursor-pointer border border-border shadow-xs hover:border-foreground/40 hover:shadow-md transition-all duration-300 bg-card hover:-translate-y-1.5"
@@ -590,14 +639,15 @@ export default function UserHomePage() {
                     className="size-full object-cover transition-transform duration-500 group-hover:scale-110"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent" />
-                  
+
                   <div className="absolute bottom-4 left-4 right-4 text-white space-y-1">
                     <h3 className="text-base font-extrabold tracking-tight">{item.name}</h3>
                     <p className="text-[11px] text-white/80 line-clamp-2 leading-relaxed">
                       {item.description}
                     </p>
                     <div className="pt-1.5 flex items-center gap-1 text-xs font-bold text-white group-hover:underline">
-                      Xem danh sách sân <ArrowUpRight className="size-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                      {"Xem danh sách sân "}
+                      <ArrowUpRight className="size-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                     </div>
                   </div>
                 </div>
@@ -611,79 +661,98 @@ export default function UserHomePage() {
       <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <ScrollReveal animation="zoom-in" duration={750}>
           <div className="relative rounded-3xl overflow-hidden bg-slate-950 text-white p-8 sm:p-12 shadow-md border border-white/10">
-            {!featuredTournament && <>
-              <h2 className="text-2xl font-extrabold">Giải đấu</h2>
-              {tournaments.loading && <p role="status">Đang tải giải đấu…</p>}
-              {tournaments.error && <div role="alert" className="space-y-2">
-                <p>Chưa tải được giải đấu.</p>
-                <Button type="button" onClick={tournaments.reload}>Thử lại</Button>
-              </div>}
-              {tournaments.data && <p role="status">Chưa có giải đấu công khai.</p>}
-            </>}
-            {featuredTournament && <div className="grid md:grid-cols-2 gap-8 items-center relative z-10">
-              <ScrollReveal animation="fade-right" delay={120} duration={650} className="space-y-4">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <span className="bg-white text-slate-950 px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider shadow-xs">
-                    {featuredTournament.isRanked ? 'Giải đấu xếp hạng' : 'Giải đấu phong trào'}
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 bg-emerald-500/25 border border-emerald-400/60 text-emerald-300 font-bold px-3 py-1 rounded-full text-xs shadow-[0_0_12px_rgba(16,185,129,0.35)] backdrop-blur-md">
-                    <span className="size-2 rounded-full bg-emerald-400 animate-pulse" />
-                    {tournamentStates[featuredTournament.status] || (featuredTournament.status === 'UPCOMING' ? 'Sắp diễn ra' : 'Giải đấu')}
-                  </span>
-                </div>
-
-                <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight leading-tight">
-                  {featuredTournament.name}
-                </h2>
-
-                <p className="text-xs sm:text-sm text-white/80 leading-relaxed max-w-md">
-                  {featuredTournament.description}
-                </p>
-
-                <div className="flex flex-wrap gap-2 pt-2 text-xs font-mono text-white/90">
-                  <span className="flex items-center gap-1.5 bg-white/10 px-3 py-1.5 rounded-full border border-white/10">
-                    <Calendar className="size-3.5" /> {tournamentDateRange(featuredTournament.startDate, featuredTournament.endDate)}
-                  </span>
-                  <span className="flex items-center gap-1.5 bg-white/10 px-3 py-1.5 rounded-full border border-white/10">
-                    <MapPin className="size-3.5" /> {featuredTournament.venueName || 'Chưa cập nhật địa điểm'}
-                  </span>
-                </div>
-
-                <div className="pt-2">
-                  <Link
-                    to={`/tournaments/${featuredTournament.id}`}
-                    className="inline-flex items-center justify-center gap-2 h-11 px-6 rounded-full bg-white text-slate-950 font-bold hover:bg-slate-100 transition-all text-xs cursor-pointer shadow-xs hover:scale-105 active:scale-95"
-                  >
-                    <span>{registrationIsOpen(featuredTournament) ? 'Xem chi tiết và đăng ký đội' : 'Xem chi tiết giải đấu'}</span>
-                    <ArrowRight className="size-4 shrink-0" />
-                  </Link>
-                </div>
-              </ScrollReveal>
-
-              <ScrollReveal animation="fade-left" delay={220} duration={650} className="flex justify-center md:justify-end">
-                <div className="relative group overflow-hidden rounded-2xl border border-white/20 shadow-md">
-                  <img
-                    key={featuredTournament.id + ':' + (featuredImage || featuredFallbackImage)}
-                    src={featuredImage || featuredFallbackImage}
-                    alt=""
-                    className="max-h-56 sm:max-h-64 object-cover transition-transform duration-500 group-hover:scale-108"
-                    onError={event => {
-                      const image = event.currentTarget;
-                      if (image.getAttribute('src') !== featuredFallbackImage) image.src = featuredFallbackImage;
-                    }}
-                  />
-                  {/* Badge giải thưởng nổi bật với tông vàng kim hoàng gia */}
-                  <div className="absolute bottom-3.5 left-3.5 bg-gradient-to-r from-amber-400 via-amber-300 to-yellow-400 text-slate-950 px-3.5 py-1.5 rounded-full text-xs font-black shadow-[0_4px_18px_rgba(245,158,11,0.5)] border border-amber-200/90 flex items-center gap-2">
-                    <div className="size-5 rounded-full bg-slate-950/15 flex items-center justify-center">
-                      <Trophy className="size-3.5 text-slate-950 fill-warning" />
-                    </div>
-                    <span>
-                      Phí tham gia {formatTournamentFee(featuredTournament.entryFee)}
+            {!featuredTournament && (
+              <>
+                <h2 className="text-2xl font-extrabold">Giải đấu</h2>
+                {tournaments.loading && <p role="status">Đang tải giải đấu…</p>}
+                {tournaments.error && (
+                  <div role="alert" className="space-y-2">
+                    <p>Chưa tải được giải đấu.</p>
+                    <Button type="button" onClick={tournaments.reload}>
+                      Thử lại
+                    </Button>
+                  </div>
+                )}
+                {tournaments.data && <p role="status">Chưa có giải đấu công khai.</p>}
+              </>
+            )}
+            {featuredTournament && (
+              <div className="grid md:grid-cols-2 gap-8 items-center relative z-10">
+                <ScrollReveal animation="fade-right" delay={120} duration={650} className="space-y-4">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <span className="bg-white text-slate-950 px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider shadow-xs">
+                      {featuredTournament.isRanked ? "Giải đấu xếp hạng" : "Giải đấu phong trào"}
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 bg-emerald-500/25 border border-emerald-400/60 text-emerald-300 font-bold px-3 py-1 rounded-full text-xs shadow-[0_0_12px_rgba(16,185,129,0.35)] backdrop-blur-md">
+                      <span className="size-2 rounded-full bg-emerald-400 animate-pulse" />
+                      {tournamentStates[featuredTournament.status] ||
+                        (featuredTournament.status === "UPCOMING" ? "Sắp diễn ra" : "Giải đấu")}
                     </span>
                   </div>
-                </div>
-              </ScrollReveal>
-            </div>}
+
+                  <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight leading-tight">
+                    {featuredTournament.name}
+                  </h2>
+
+                  <p className="text-xs sm:text-sm text-white/80 leading-relaxed max-w-md">
+                    {featuredTournament.description}
+                  </p>
+
+                  <div className="flex flex-wrap gap-2 pt-2 text-xs font-mono text-white/90">
+                    <span className="flex items-center gap-1.5 bg-white/10 px-3 py-1.5 rounded-full border border-white/10">
+                      <Calendar className="size-3.5" />{" "}
+                      {tournamentDateRange(featuredTournament.startDate, featuredTournament.endDate)}
+                    </span>
+                    <span className="flex items-center gap-1.5 bg-white/10 px-3 py-1.5 rounded-full border border-white/10">
+                      <MapPin className="size-3.5" />{" "}
+                      {featuredTournament.venueName || "Chưa cập nhật địa điểm"}
+                    </span>
+                  </div>
+
+                  <div className="pt-2">
+                    <Link
+                      to={`/tournaments/${featuredTournament.id}`}
+                      className="inline-flex items-center justify-center gap-2 h-11 px-6 rounded-full bg-white text-slate-950 font-bold hover:bg-slate-100 transition-all text-xs cursor-pointer shadow-xs hover:scale-105 active:scale-95"
+                    >
+                      <span>
+                        {registrationIsOpen(featuredTournament)
+                          ? "Xem chi tiết và đăng ký đội"
+                          : "Xem chi tiết giải đấu"}
+                      </span>
+                      <ArrowRight className="size-4 shrink-0" />
+                    </Link>
+                  </div>
+                </ScrollReveal>
+
+                <ScrollReveal
+                  animation="fade-left"
+                  delay={220}
+                  duration={650}
+                  className="flex justify-center md:justify-end"
+                >
+                  <div className="relative group overflow-hidden rounded-2xl border border-white/20 shadow-md">
+                    <img
+                      key={featuredTournament.id + ":" + (featuredImage || featuredFallbackImage)}
+                      src={featuredImage || featuredFallbackImage}
+                      alt=""
+                      className="max-h-56 sm:max-h-64 object-cover transition-transform duration-500 group-hover:scale-108"
+                      onError={(event) => {
+                        const image = event.currentTarget;
+                        if (image.getAttribute("src") !== featuredFallbackImage)
+                          image.src = featuredFallbackImage;
+                      }}
+                    />
+                    {/* Badge giải thưởng nổi bật với tông vàng kim hoàng gia */}
+                    <div className="absolute bottom-3.5 left-3.5 bg-gradient-to-r from-amber-400 via-amber-300 to-yellow-400 text-slate-950 px-3.5 py-1.5 rounded-full text-xs font-black shadow-[0_4px_18px_rgba(245,158,11,0.5)] border border-amber-200/90 flex items-center gap-2">
+                      <div className="size-5 rounded-full bg-slate-950/15 flex items-center justify-center">
+                        <Trophy className="size-3.5 text-slate-950 fill-warning" />
+                      </div>
+                      <span>Phí tham gia {formatTournamentFee(featuredTournament.entryFee)}</span>
+                    </div>
+                  </div>
+                </ScrollReveal>
+              </div>
+            )}
           </div>
         </ScrollReveal>
       </section>
@@ -709,12 +778,7 @@ export default function UserHomePage() {
           {bookingSteps.map((step, idx) => {
             const Icon = step.icon;
             return (
-              <ScrollReveal
-                key={step.step}
-                animation="fade-up"
-                delay={idx * 140}
-                duration={650}
-              >
+              <ScrollReveal key={step.step} animation="fade-up" delay={idx * 140} duration={650}>
                 <div className="rounded-2xl border border-border bg-card p-6 h-full flex flex-col justify-between hover:border-foreground/30 hover:shadow-xs transition-all space-y-4 relative group hover:-translate-y-1">
                   <div className="flex items-center justify-between">
                     <div className="size-11 rounded-2xl bg-muted border border-border flex items-center justify-center text-foreground group-hover:scale-110 transition-transform">
@@ -726,12 +790,8 @@ export default function UserHomePage() {
                   </div>
 
                   <div className="space-y-1.5">
-                    <h3 className="font-extrabold text-base text-foreground">
-                      {step.title}
-                    </h3>
-                    <p className="text-xs text-muted-foreground leading-relaxed">
-                      {step.desc}
-                    </p>
+                    <h3 className="font-extrabold text-base text-foreground">{step.title}</h3>
+                    <p className="text-xs text-muted-foreground leading-relaxed">{step.desc}</p>
                   </div>
 
                   <div className="pt-2 flex items-center gap-1 text-[11px] font-bold text-foreground group-hover:underline">
@@ -762,12 +822,7 @@ export default function UserHomePage() {
           {coreBenefits.map((item, idx) => {
             const Icon = item.icon;
             return (
-              <ScrollReveal
-                key={item.title}
-                animation="fade-up"
-                delay={idx * 110}
-                duration={600}
-              >
+              <ScrollReveal key={item.title} animation="fade-up" delay={idx * 110} duration={600}>
                 <div className="rounded-2xl border border-border bg-card p-6 h-full flex flex-col justify-between hover:border-foreground/30 hover:shadow-xs transition-all space-y-3 hover:-translate-y-1">
                   <div className="size-10 rounded-xl bg-muted border border-border text-foreground flex items-center justify-center">
                     <Icon className="size-5" />
@@ -798,42 +853,47 @@ export default function UserHomePage() {
 
         <RemoteState resource={reviews} />
         {reviews.data && !displayedReviews.length && <p role="status">Chưa có đánh giá công khai.</p>}
-        {displayedReviews.length > 0 && <ScrollReveal animation="fade-up" duration={600}>
-        <ReviewMarquee>
-          {displayedReviews.map(review => (
-            <div
-              key={review.id || review.name}
-              className="w-[calc(100vw-72px)] sm:w-[380px] lg:w-[390px] shrink-0"
-            >
-              <Card className="rounded-2xl border-border bg-card p-6 shadow-xs hover:border-foreground/30 hover:shadow-sm transition-all h-full flex flex-col justify-between hover:-translate-y-1">
-                <div className="space-y-3">
-                  <div className="flex items-center gap-1 text-warning-text">
-                    {[...Array(review.rating)].map((_, i) => (
-                      <Star key={i} className="size-4 fill-warning text-warning-text" />
-                    ))}
-                  </div>
-                  <p className="text-xs text-muted-foreground leading-relaxed italic">
-                    "{review.content}"
-                  </p>
-                </div>
+        {displayedReviews.length > 0 && (
+          <ScrollReveal animation="fade-up" duration={600}>
+            <ReviewMarquee>
+              {displayedReviews.map((review) => (
+                <div
+                  key={review.id || review.name}
+                  className="w-[calc(100vw-72px)] sm:w-[380px] lg:w-[390px] shrink-0"
+                >
+                  <Card className="rounded-2xl border-border bg-card p-6 shadow-xs hover:border-foreground/30 hover:shadow-sm transition-all h-full flex flex-col justify-between hover:-translate-y-1">
+                    <div className="space-y-3">
+                      <div className="flex items-center gap-1 text-warning-text">
+                        {[...Array(review.rating)].map((_, i) => (
+                          <Star key={i} className="size-4 fill-warning text-warning-text" />
+                        ))}
+                      </div>
+                      <p className="text-xs text-muted-foreground leading-relaxed italic">
+                        "{review.content}"
+                      </p>
+                    </div>
 
-                <div className="flex items-center gap-3 pt-4 border-t border-border mt-4">
-                  <img
-                    src={review.avatar}
-                    alt={review.name}
-                    onError={event => { event.currentTarget.onerror = null; event.currentTarget.src = '/placeholder-user.jpg'; }}
-                    className="size-10 rounded-full object-cover border border-border"
-                  />
-                  <div className="text-xs">
-                    <h4 className="font-bold text-foreground">{review.name}</h4>
-                    <p className="text-[11px] text-muted-foreground">{review.role}</p>
-                  </div>
+                    <div className="flex items-center gap-3 pt-4 border-t border-border mt-4">
+                      <img
+                        src={review.avatar}
+                        alt={review.name}
+                        onError={(event) => {
+                          event.currentTarget.onerror = null;
+                          event.currentTarget.src = "/placeholder-user.jpg";
+                        }}
+                        className="size-10 rounded-full object-cover border border-border"
+                      />
+                      <div className="text-xs">
+                        <h4 className="font-bold text-foreground">{review.name}</h4>
+                        <p className="text-[11px] text-muted-foreground">{review.role}</p>
+                      </div>
+                    </div>
+                  </Card>
                 </div>
-              </Card>
-            </div>
-          ))}
-        </ReviewMarquee>
-        </ScrollReveal>}
+              ))}
+            </ReviewMarquee>
+          </ScrollReveal>
+        )}
       </section>
 
       {/* 11. CÂU HỎI THƯỜNG GẶP (FAQ with Typewriter Text for each question) */}
@@ -857,12 +917,7 @@ export default function UserHomePage() {
           {faqs.map((faq, idx) => {
             const isOpen = openFaqIndex === idx;
             return (
-              <ScrollReveal
-                key={faq.q}
-                animation="fade-up"
-                delay={idx * 80}
-                duration={550}
-              >
+              <ScrollReveal key={faq.q} animation="fade-up" delay={idx * 80} duration={550}>
                 <div
                   className={cn(
                     "rounded-2xl border bg-card overflow-hidden transition-all shadow-2xs hover:-translate-y-0.5",
@@ -890,8 +945,8 @@ export default function UserHomePage() {
                     </span>
                     <ChevronDown
                       className={cn(
-                        'size-4 shrink-0 transition-transform duration-200 text-muted-foreground',
-                        isOpen && 'rotate-180 text-foreground'
+                        "size-4 shrink-0 transition-transform duration-200 text-muted-foreground",
+                        isOpen && "rotate-180 text-foreground"
                       )}
                     />
                   </button>
@@ -921,7 +976,12 @@ export default function UserHomePage() {
       <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <ScrollReveal animation="zoom-in" duration={750}>
           <div className="rounded-3xl bg-card border border-border p-8 sm:p-12 text-center shadow-xs">
-            <ScrollReveal animation="fade-up" delay={150} duration={600} className="max-w-2xl mx-auto space-y-3">
+            <ScrollReveal
+              animation="fade-up"
+              delay={150}
+              duration={600}
+              className="max-w-2xl mx-auto space-y-3"
+            >
               <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
                 Sẵn sàng cho trận đấu tiếp theo của bạn?
               </h2>

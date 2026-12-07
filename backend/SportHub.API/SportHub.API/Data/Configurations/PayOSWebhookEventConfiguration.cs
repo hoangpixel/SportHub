@@ -16,6 +16,10 @@ public sealed class PayOSWebhookEventConfiguration : IEntityTypeConfiguration<Pa
         builder.Property(e => e.Currency).HasMaxLength(10);
         builder.Property(e => e.ProviderTransactionTime).HasMaxLength(100);
         builder.Property(e => e.Outcome).HasMaxLength(60);
-        builder.HasOne<Payment>().WithMany().HasForeignKey(e => e.PaymentId).OnDelete(DeleteBehavior.Restrict);
+        builder
+            .HasOne<Payment>()
+            .WithMany()
+            .HasForeignKey(e => e.PaymentId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

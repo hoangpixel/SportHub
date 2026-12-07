@@ -14,7 +14,17 @@ public sealed class PayOSWebhookController(PayOSPaymentService payments) : Contr
     [RequestSizeLimit(32768)]
     public async Task<IActionResult> Receive(Webhook webhook)
     {
-        try { await payments.HandleWebhookAsync(webhook); return Ok(new { code = "00" }); }
-        catch (BookingRequestException exception) { return StatusCode(exception.StatusCode, new { message = exception.Message }); }
+        try
+        {
+            await payments.HandleWebhookAsync(webhook);
+            return Ok(new { code = "00" });
+        }
+        catch (BookingRequestException exception)
+        {
+            return StatusCode(exception.StatusCode, new
+            {
+                message = exception.Message
+            });
+        }
     }
 }

@@ -9,9 +9,18 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
     public void Configure(EntityTypeBuilder<User> builder)
     {
         // Preserve the existing table and integer status representation.
-        builder.Property(u => u.Username).HasMaxLength(100).IsRequired();
-        builder.Property(u => u.Email).HasMaxLength(150).IsRequired();
-        builder.Property(u => u.PasswordHash).HasMaxLength(255).IsRequired(false);
+        builder
+            .Property(u => u.Username)
+            .HasMaxLength(100)
+            .IsRequired();
+        builder
+            .Property(u => u.Email)
+            .HasMaxLength(150)
+            .IsRequired();
+        builder
+            .Property(u => u.PasswordHash)
+            .HasMaxLength(255)
+            .IsRequired(false);
         builder.Property(u => u.Status).HasColumnType("int");
         builder
             .Property(user => user.Status)

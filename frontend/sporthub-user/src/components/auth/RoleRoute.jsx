@@ -11,8 +11,7 @@ export default function RoleRoute({ children, allowedRoles = [] }) {
   const { roles } = getAuthClaims();
 
   const hasRole =
-    allowedRoles.length === 0 ||
-    allowedRoles.some((role) => roles.includes(role.toUpperCase()));
+    allowedRoles.length === 0 || allowedRoles.some((role) => roles.includes(role.toUpperCase()));
 
   if (!hasRole) {
     return <Navigate to="/" replace />;

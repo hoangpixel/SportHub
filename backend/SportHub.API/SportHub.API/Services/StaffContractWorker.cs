@@ -6,11 +6,16 @@ using SportHub.API.Data;
 namespace SportHub.API.Services;
 
 internal sealed class StaffContractWorker(
-    IServiceScopeFactory scopes, IConfiguration configuration, ILogger<StaffContractWorker> logger) : BackgroundService
+    IServiceScopeFactory scopes,
+    IConfiguration configuration,
+    ILogger<StaffContractWorker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken token)
     {
-        if (!configuration.GetValue("CONTRACT_SCHEDULER_ENABLED", true)) return;
+        if (!configuration.GetValue("CONTRACT_SCHEDULER_ENABLED", true))
+        {
+            return;
+        }
         var delay = Math.Max(1000, configuration.GetValue("CONTRACT_SCHEDULER_DELAY_MS", 30000));
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(delay));
         while (await timer.WaitForNextTickAsync(token))
@@ -63,7 +68,11 @@ internal sealed class StaffContractWorker(
         }
     }
 
-    private static async Task Activate(AppDbContext db, ScheduledContract item, DateTime now, CancellationToken token)
+    private static async Task Activate(
+        AppDbContext db,
+        ScheduledContract item,
+        DateTime now,
+        CancellationToken token)
     {
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, token);
         foreach (var user in new[] { item.OwnerId, item.StaffId }.Order())
@@ -71,7 +80,10 @@ internal sealed class StaffContractWorker(
             var active = await db.Database.SqlQuery<int>($"""
                 SELECT Id AS Value FROM Users WHERE Id={user} AND Status=0 FOR UPDATE
                 """).ToListAsync(token);
-            if (active.Count != 1) return;
+            if (active.Count != 1)
+            {
+                return;
+            }
         }
 
         var contracts = await db.Database.SqlQuery<ContractInterval>($"""
@@ -80,11 +92,16 @@ internal sealed class StaffContractWorker(
                OR ((owner_user_id={item.OwnerId} OR staff_user_id={item.StaffId}) AND status IN ('ACTIVE','SCHEDULED'))
             """).ToListAsync(token);
         var candidate = contracts.SingleOrDefault(contract => contract.Id == item.Id);
-        if (candidate is null || candidate.Status != "SCHEDULED" || candidate.EndAt <= now) return;
+        if (candidate is null || candidate.Status != "SCHEDULED" || candidate.EndAt <= now)
+        {
+            return;
+        }
         var overlapping = contracts.Where(contract => contract.Id != item.Id
             && contract.StartAt < candidate.EndAt && contract.EndAt > candidate.StartAt).ToList();
-        if (overlapping.Any(contract => contract.StaffId == item.StaffId)) return;
-
+        if (overlapping.Any(contract => contract.StaffId == item.StaffId))
+        {
+            return;
+        }
         var limits = await db.Database.SqlQuery<int?>($"""
             SELECT p.max_staff AS Value FROM owner_platform_contracts p
             JOIN platform_invoices i ON i.contract_id=p.id JOIN platform_payments payment ON payment.invoice_id=i.id
@@ -92,11 +109,19 @@ internal sealed class StaffContractWorker(
               AND i.status='PAID' AND i.period_start_at<={now} AND i.period_end_at>{now}
             ORDER BY LEAST(p.term_end_at,i.period_end_at) DESC LIMIT 1
             """).ToListAsync(token);
-        if (limits.Count != 1) return;
-        var starts = overlapping.Select(contract => contract.StartAt).Where(date => date > candidate.StartAt).Append(candidate.StartAt);
-        if (limits[0] is int limit && starts.Any(date => 1 + overlapping.Count(contract => contract.StartAt <= date && contract.EndAt > date) > limit))
+        if (limits.Count != 1)
+        {
             return;
-
+        }
+        var starts = overlapping
+            .Select(contract => contract.StartAt)
+            .Where(date => date > candidate.StartAt).Append(candidate.StartAt);
+        if (limits[0] is int limit
+            && starts.Any(date => 1 + overlapping.Count(contract => contract.StartAt <= date
+            && contract.EndAt > date) > limit))
+        {
+            return;
+        }
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE owner_staff_contracts c
             JOIN owner_platform_contracts p ON p.owner_user_id=c.owner_user_id

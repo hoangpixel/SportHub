@@ -11,34 +11,51 @@ public interface IPasswordResetMail
     Task SendAsync(string recipient, string otp, CancellationToken token);
 }
 
-public sealed class SmtpPasswordResetMail(IConfiguration config, ILogger<SmtpPasswordResetMail>? logger = null) : IPasswordResetMail
+public sealed class SmtpPasswordResetMail(
+    IConfiguration config,
+    ILogger<SmtpPasswordResetMail>? logger = null) : IPasswordResetMail
 {
     public void RequireReady()
     {
         if (!bool.TryParse(config["PasswordResetSmtp:Enabled"], out var enabled) || !enabled ||
             string.IsNullOrWhiteSpace(config["PasswordResetSmtp:Host"]) ||
             !int.TryParse(config["PasswordResetSmtp:Port"], out var port) || port is < 1 or > 65535 ||
-            string.IsNullOrWhiteSpace(config["PasswordResetSmtp:Password"])) throw new PasswordResetFault(503);
-        try { PasswordResetCrypto.Email(config["PasswordResetSmtp:Username"]); }
-        catch (PasswordResetFault) { throw new PasswordResetFault(503); }
+            string.IsNullOrWhiteSpace(config["PasswordResetSmtp:Password"]))
+        {
+            throw new PasswordResetFault(503);
+        }
+        try
+        {
+            PasswordResetCrypto.Email(config["PasswordResetSmtp:Username"]);
+        }
+        catch (PasswordResetFault)
+        {
+            throw new PasswordResetFault(503);
+        }
     }
     public async Task SendAsync(string recipient, string otp, CancellationToken token)
     {
         RequireReady();
         var address = PasswordResetCrypto.Email(recipient);
-        if (otp.Length != 6 || otp.Any(c => c is < '0' or > '9')) throw new PasswordResetFault(400);
+        if (otp.Length != 6 || otp.Any(c => c is < '0' or > '9'))
+        {
+            throw new PasswordResetFault(400);
+        }
         try
         {
             using var client = new SmtpClient(config["PasswordResetSmtp:Host"], int.Parse(config["PasswordResetSmtp:Port"]!))
             {
-                EnableSsl = true, UseDefaultCredentials = false,
+                EnableSsl = true,
+                UseDefaultCredentials = false,
                 Credentials = new NetworkCredential(config["PasswordResetSmtp:Username"], config["PasswordResetSmtp:Password"]),
                 DeliveryMethod = SmtpDeliveryMethod.Network
             };
             using var message = new MailMessage(config["PasswordResetSmtp:Username"]!, address)
             {
-                Subject = "SportHub - Mã xác thực đặt lại mật khẩu", BodyEncoding = Encoding.UTF8,
-                SubjectEncoding = Encoding.UTF8, IsBodyHtml = false,
+                Subject = "SportHub - Mã xác thực đặt lại mật khẩu",
+                BodyEncoding = Encoding.UTF8,
+                SubjectEncoding = Encoding.UTF8,
+                IsBodyHtml = false,
                 Body = $"Mã xác thực SportHub: {otp}\nMã có hiệu lực trong 5 phút kể từ lúc yêu cầu. Chỉ mã mới nhất có hiệu lực.\nKhông chia sẻ mã. Nếu bạn không yêu cầu, hãy bỏ qua thư này."
             };
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -76,7 +93,11 @@ public interface IPasswordResetQueue { bool Enqueue(PasswordResetDelivery delive
 public sealed class PasswordResetQueue : IPasswordResetQueue
 {
     internal Channel<PasswordResetDelivery> Channel { get; } = System.Threading.Channels.Channel.CreateBounded<PasswordResetDelivery>(
-        new BoundedChannelOptions(100) { FullMode = BoundedChannelFullMode.Wait, SingleReader = true });
+        new BoundedChannelOptions(100)
+        {
+            FullMode = BoundedChannelFullMode.Wait,
+            SingleReader = true
+        });
     public bool Enqueue(PasswordResetDelivery delivery) => Channel.Writer.TryWrite(delivery);
 }
 public sealed class PasswordResetMailWorker(PasswordResetQueue queue, IServiceScopeFactory scopes,
@@ -91,7 +112,10 @@ public sealed class PasswordResetMailWorker(PasswordResetQueue queue, IServiceSc
                 using var scope = scopes.CreateScope();
                 await scope.ServiceProvider.GetRequiredService<PasswordResetService>().DeliverAsync(delivery, stoppingToken);
             }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
             catch (Exception exception)
             {
                 logger.LogError("Password reset email worker failed with error type {ErrorType}.", exception.GetType().Name);

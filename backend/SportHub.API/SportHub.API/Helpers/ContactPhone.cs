@@ -11,7 +11,10 @@ public static partial class ContactPhone
     public static string? Normalize(string? value)
     {
         var phone = Separators().Replace(value?.Trim() ?? "", "");
-        if (phone.StartsWith("+84", StringComparison.Ordinal)) phone = "0" + phone[3..];
+        if (phone.StartsWith("+84", StringComparison.Ordinal))
+        {
+            phone = "0" + phone[3..];
+        }
         return VietnamesePhone().IsMatch(phone) ? phone : null;
     }
     public static string Require(string? value) => Normalize(value) ?? throw new ArgumentException(

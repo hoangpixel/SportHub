@@ -17,21 +17,41 @@ function getJQuery(window) {
   return $;
 }
 
-const normalize = value => String(value ?? '').normalize('NFD')
-  .replace(/\p{M}/gu, '').replace(/đ/gi, 'd').toLocaleLowerCase('vi').trim();
+const normalize = (value) =>
+  String(value ?? '')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/đ/gi, 'd')
+    .toLocaleLowerCase('vi')
+    .trim();
 
 function matchOption({ term }, option) {
   if (option.children) {
-    const children = option.children.map(child => matchOption({ term }, child)).filter(Boolean);
+    const children = option.children.map((child) => matchOption({ term }, child)).filter(Boolean);
     return children.length ? { ...option, children } : null;
   }
   return normalize(option.text).includes(normalize(term)) ? option : null;
 }
 
 export function Select2({
-  children, className = '', placeholder, searchLabel = 'Tìm lựa chọn', searchPlaceholder = 'Nhập để tìm…',
-  emptyMessage = 'Không tìm thấy lựa chọn phù hợp.', selectionRef, id, disabled, readOnly,
-  loadOptions, onChange, onSelect, onClear, minChars = 0, debounceMs = 250, maxTagLength, ...props
+  children,
+  className = '',
+  placeholder,
+  searchLabel = 'Tìm lựa chọn',
+  searchPlaceholder = 'Nhập để tìm…',
+  emptyMessage = 'Không tìm thấy lựa chọn phù hợp.',
+  selectionRef,
+  id,
+  disabled,
+  readOnly,
+  loadOptions,
+  onChange,
+  onSelect,
+  onClear,
+  minChars = 0,
+  debounceMs = 250,
+  maxTagLength,
+  ...props
 }) {
   const generatedId = useId();
   const input = useRef(null);
@@ -40,7 +60,16 @@ export function Select2({
   const [validationMessage, setValidationMessage] = useState('');
   const validationId = `${generatedId}-validation`;
   const remote = Boolean(loadOptions);
-  settings.current = { searchLabel, searchPlaceholder, emptyMessage, readOnly, selectionRef, loadOptions, onSelect, onClear };
+  settings.current = {
+    searchLabel,
+    searchPlaceholder,
+    emptyMessage,
+    readOnly,
+    selectionRef,
+    loadOptions,
+    onSelect,
+    onClear,
+  };
 
   useLayoutEffect(() => {
     const element = input.current;
@@ -49,24 +78,33 @@ export function Select2({
     const select = $(element);
     const dialog = element.closest('[role="dialog"], [role="alertdialog"]');
     let pending;
-    const ajax = remote ? {
-      delay: debounceMs,
-      transport({ data }, success, failure) {
-        const controller = new AbortController();
-        pending = controller;
-        const request = { abort: () => controller.abort() };
-        if (!select.data('select2')?.isOpen()) return request;
+    const ajax = remote
+      ? {
+          delay: debounceMs,
+          transport({ data }, success, failure) {
+            const controller = new AbortController();
+            pending = controller;
+            const request = { abort: () => controller.abort() };
+            if (!select.data('select2')?.isOpen()) return request;
 
-        Promise.resolve().then(() => settings.current.loadOptions({
-          search: (data.term ?? '').trim(), page: data.page ?? 1, signal: controller.signal,
-        })).then(result => {
-          if (!controller.signal.aborted) success(result);
-        }).catch(() => {
-          if (!controller.signal.aborted) failure();
-        });
-        return request;
-      },
-    } : undefined;
+            Promise.resolve()
+              .then(() =>
+                settings.current.loadOptions({
+                  search: (data.term ?? '').trim(),
+                  page: data.page ?? 1,
+                  signal: controller.signal,
+                })
+              )
+              .then((result) => {
+                if (!controller.signal.aborted) success(result);
+              })
+              .catch(() => {
+                if (!controller.signal.aborted) failure();
+              });
+            return request;
+          },
+        }
+      : undefined;
     select.select2({
       width: '100%',
       dropdownParent: $(dialog ?? element.ownerDocument.body),
@@ -75,9 +113,11 @@ export function Select2({
       matcher: matchOption,
       ajax,
       tags: Boolean(maxTagLength),
-      createTag: maxTagLength ? ({ term }) => {
-        return term.trim() && term.length <= maxTagLength ? { id: term, text: term } : null;
-      } : undefined,
+      createTag: maxTagLength
+        ? ({ term }) => {
+            return term.trim() && term.length <= maxTagLength ? { id: term, text: term } : null;
+          }
+        : undefined,
       minimumInputLength: minChars,
       allowClear: Boolean(onClear),
       language: {
@@ -95,42 +135,50 @@ export function Select2({
 
     // Keep the native control in form data, but make Select2 the only interactive control.
     element.hidden = true;
-    const cancelLabelActivation = event => event.preventDefault();
+    const cancelLabelActivation = (event) => event.preventDefault();
     const labels = Array.from(element.labels ?? []);
-    const activateFromLabel = event => {
-      if (event.defaultPrevented || event.target.closest('a, button, input, select, textarea, .select2-container')) return;
+    const activateFromLabel = (event) => {
+      if (
+        event.defaultPrevented ||
+        event.target.closest('a, button, input, select, textarea, .select2-container')
+      )
+        return;
       event.preventDefault();
       if (!element.matches(':disabled') && !settings.current.readOnly) instance.open();
     };
-    const focusSelection = event => {
+    const focusSelection = (event) => {
       event.preventDefault();
       if (!instance.isOpen() && !element.matches(':disabled')) selection.current?.focus();
     };
-    const closeOnEscape = event => {
+    const closeOnEscape = (event) => {
       if (event.key !== 'Escape' || event.isComposing || !instance.isOpen()) return;
       event.preventDefault();
       event.stopPropagation();
       instance.close();
     };
     const keyboardTargets = [instance.$container[0], instance.dropdown.$dropdown[0]];
-    keyboardTargets.forEach(target => target.addEventListener('keydown', closeOnEscape, true));
+    keyboardTargets.forEach((target) => target.addEventListener('keydown', closeOnEscape, true));
     instance.$container[0].addEventListener('click', cancelLabelActivation);
     element.addEventListener('click', focusSelection);
-    labels.forEach(label => label.addEventListener('click', activateFromLabel));
-    select.on('change.sporthub', event => {
+    labels.forEach((label) => label.addEventListener('click', activateFromLabel));
+    select.on('change.sporthub', (event) => {
       if (!event.originalEvent) element.dispatchEvent(new window.Event('change', { bubbles: true }));
     });
-    select.on('select2:opening.sporthub', event => {
+    select.on('select2:opening.sporthub', (event) => {
       if (element.matches(':disabled') || settings.current.readOnly) event.preventDefault();
     });
     select.on('select2:open.sporthub', () => {
       const search = instance.dropdown.$search;
-      search?.attr({ 'aria-label': settings.current.searchLabel, placeholder: settings.current.searchPlaceholder, spellcheck: 'false' });
+      search?.attr({
+        'aria-label': settings.current.searchLabel,
+        placeholder: settings.current.searchPlaceholder,
+        spellcheck: 'false',
+      });
     });
-    select.on('select2:select.sporthub', event => settings.current.onSelect?.(event.params.data));
+    select.on('select2:select.sporthub', (event) => settings.current.onSelect?.(event.params.data));
     select.on('select2:clear.sporthub', () => settings.current.onClear?.());
     select.on('select2:close.sporthub', () => pending?.abort());
-    const focusInvalid = event => {
+    const focusInvalid = (event) => {
       event.preventDefault();
       setValidationMessage(element.validationMessage);
       selection.current?.focus();
@@ -148,18 +196,20 @@ export function Select2({
       trigger.tabIndex = locked ? -1 : (element.getAttribute('data-select2-tab-index') ?? 0);
     };
     const fieldsetObserver = new window.MutationObserver(syncDisabled);
-    fieldsets.forEach(fieldset => fieldsetObserver.observe(fieldset, { attributes: true, attributeFilter: ['disabled'] }));
+    fieldsets.forEach((fieldset) =>
+      fieldsetObserver.observe(fieldset, { attributes: true, attributeFilter: ['disabled'] })
+    );
     syncDisabled();
 
     return () => {
       fieldsetObserver.disconnect();
       pending?.abort();
       clearTimeout(instance.dataAdapter._queryTimeout);
-      keyboardTargets.forEach(target => target.removeEventListener('keydown', closeOnEscape, true));
+      keyboardTargets.forEach((target) => target.removeEventListener('keydown', closeOnEscape, true));
       instance.$container[0].removeEventListener('click', cancelLabelActivation);
       element.removeEventListener('click', focusSelection);
       element.hidden = false;
-      labels.forEach(label => label.removeEventListener('click', activateFromLabel));
+      labels.forEach((label) => label.removeEventListener('click', activateFromLabel));
       element.removeEventListener('invalid', focusInvalid);
       if (settings.current.selectionRef) settings.current.selectionRef.current = null;
       selection.current = null;
@@ -183,7 +233,10 @@ export function Select2({
     }
     for (const option of element.options) {
       const cached = utils.GetData(option, 'data');
-      if (cached && (cached.text !== option.text || cached.id !== option.value || cached.disabled !== option.disabled)) {
+      if (
+        cached &&
+        (cached.text !== option.text || cached.id !== option.value || cached.disabled !== option.disabled)
+      ) {
         utils.RemoveData(option);
       }
     }
@@ -191,8 +244,15 @@ export function Select2({
     const trigger = selection.current;
     const label = element.labels?.[0];
     const labelledBy = props['aria-labelledby'];
-    const labelText = props['aria-label'] ?? (label ? Array.from(label.childNodes)
-      .filter(node => !node.contains(element)).map(node => node.textContent).join(' ').trim() : '');
+    const labelText =
+      props['aria-label'] ??
+      (label
+        ? Array.from(label.childNodes)
+            .filter((node) => !node.contains(element))
+            .map((node) => node.textContent)
+            .join(' ')
+            .trim()
+        : '');
     if (labelledBy) trigger.setAttribute('aria-labelledby', labelledBy);
     else if (labelText) {
       trigger.removeAttribute('aria-labelledby');
@@ -208,7 +268,10 @@ export function Select2({
       if (element.validity.valid) setValidationMessage('');
       else {
         trigger.setAttribute('aria-invalid', 'true');
-        trigger.setAttribute('aria-describedby', [props['aria-describedby'], validationId].filter(Boolean).join(' '));
+        trigger.setAttribute(
+          'aria-describedby',
+          [props['aria-describedby'], validationId].filter(Boolean).join(' ')
+        );
       }
     }
     if (readOnly || element.matches(':disabled')) {
@@ -222,12 +285,21 @@ export function Select2({
 
   return (
     <span className={`sporthub-select2 ${className}`}>
-      <select {...props} ref={input} id={id ?? generatedId} disabled={disabled}
+      <select
+        {...props}
+        ref={input}
+        id={id ?? generatedId}
+        disabled={disabled}
         onChange={onChange ?? (remote ? ignoreNativeChange : undefined)}
-        data-select2-tab-index={props.tabIndex}>
+        data-select2-tab-index={props.tabIndex}
+      >
         {children}
       </select>
-      {validationMessage && <span id={validationId} role="alert" className="sporthub-select2-validation">{validationMessage}</span>}
+      {validationMessage && (
+        <span id={validationId} role="alert" className="sporthub-select2-validation">
+          {validationMessage}
+        </span>
+      )}
     </span>
   );
 }

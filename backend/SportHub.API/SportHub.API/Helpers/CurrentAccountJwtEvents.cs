@@ -25,10 +25,19 @@ public sealed class CurrentAccountJwtEvents(IUserRepository users, JwtHelper jwt
         // Never authorize against a stale role/permission snapshot in a JWT.
         var identity = (ClaimsIdentity)context.Principal!.Identity!;
         foreach (var claim in identity.FindAll(identity.RoleClaimType).Concat(identity.FindAll("permission")).ToList())
+        {
             identity.RemoveClaim(claim);
+        }
         foreach (var role in user.UserRoles.Select(r => r.Role.Name).Distinct())
+        {
             identity.AddClaim(new Claim(identity.RoleClaimType, role));
-        foreach (var permission in user.UserRoles.SelectMany(r => r.Role.RolePermissions).Select(p => p.Permission.Name).Distinct())
+        }
+        foreach (var permission in user.UserRoles
+            .SelectMany(r => r.Role.RolePermissions)
+            .Select(p => p.Permission.Name)
+            .Distinct())
+        {
             identity.AddClaim(new Claim("permission", permission));
+        }
     }
 }

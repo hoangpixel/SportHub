@@ -15,8 +15,14 @@ public sealed class BookingParticipantConfiguration : IEntityTypeConfiguration<B
         builder.Property(participant => participant.Status)
             .HasDefaultValue("JOINED");
         builder.Property(participant => participant.RemovalReason).HasMaxLength(500);
-        builder.HasIndex(participant => new { participant.BookingId, participant.UserId })
-            .IsUnique().HasDatabaseName("uq_booking_participants_1");
+        builder
+            .HasIndex(participant => new
+            {
+                participant.BookingId,
+                participant.UserId
+            })
+            .IsUnique()
+            .HasDatabaseName("uq_booking_participants_1");
         builder.HasIndex(participant => participant.BookingId)
             .HasDatabaseName("ix_booking_participants_2");
         builder.HasIndex(participant => participant.UserId)
@@ -25,12 +31,20 @@ public sealed class BookingParticipantConfiguration : IEntityTypeConfiguration<B
             .HasDatabaseName("ix_booking_participants_4");
         builder.HasIndex(participant => participant.AddedByUserId)
             .HasDatabaseName("ix_booking_participants_added_by_user_id");
-        builder.HasOne(participant => participant.Booking)
-            .WithMany(booking => booking.Participants).HasForeignKey(participant => participant.BookingId)
+        builder
+            .HasOne(participant => participant.Booking)
+            .WithMany(booking => booking.Participants)
+            .HasForeignKey(participant => participant.BookingId)
             .OnDelete(DeleteBehavior.Restrict);
-        builder.HasOne(participant => participant.User)
-            .WithMany().HasForeignKey(participant => participant.UserId).OnDelete(DeleteBehavior.Restrict);
-        builder.HasOne(participant => participant.AddedByUser)
-            .WithMany().HasForeignKey(participant => participant.AddedByUserId).OnDelete(DeleteBehavior.Restrict);
+        builder
+            .HasOne(participant => participant.User)
+            .WithMany()
+            .HasForeignKey(participant => participant.UserId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder
+            .HasOne(participant => participant.AddedByUser)
+            .WithMany()
+            .HasForeignKey(participant => participant.AddedByUserId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

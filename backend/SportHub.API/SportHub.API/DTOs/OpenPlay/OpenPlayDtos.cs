@@ -20,7 +20,12 @@ public sealed class OpenPlayQuery
     public bool OwnedOnly { get; set; }
 }
 
-public sealed record OpenPlayPage(int Page, int PageSize, int TotalItems, int TotalPages, IReadOnlyList<OpenPlaySessionDto> Items);
+public sealed record OpenPlayPage(
+    int Page,
+    int PageSize,
+    int TotalItems,
+    int TotalPages,
+    IReadOnlyList<OpenPlaySessionDto> Items);
 
 public sealed class ManagedOpenPlayQuery
 {
@@ -33,7 +38,12 @@ public sealed class ManagedOpenPlayQuery
     public string? Keyword { get; set; }
 }
 
-public sealed record ManagedOpenPlayCourt(int Id, string Name, string VenueName, int SportId, string SportName);
+public sealed record ManagedOpenPlayCourt(
+    int Id,
+    string Name,
+    string VenueName,
+    int SportId,
+    string SportName);
 
 public sealed class OpenPlaySessionDto
 {
@@ -87,8 +97,17 @@ public sealed record OpenPlayParticipantDto(
     int Id, string Type, string Name, string? AvatarUrl, string Status, bool IsHost, int? UserId = null);
 
 public sealed record ManagedOpenPlayParticipantDto(
-    int Id, string Type, string Name, string? Phone, string? AddedByName, string Status, DateTime JoinedAt, DateTime? LeftAt,
-    int? UserId = null, string? RemovalReason = null, int? RemovedByUserId = null);
+    int Id,
+    string Type,
+    string Name,
+    string? Phone,
+    string? AddedByName,
+    string Status,
+    DateTime JoinedAt,
+    DateTime? LeftAt,
+    int? UserId = null,
+    string? RemovalReason = null,
+    int? RemovedByUserId = null);
 
 public sealed record OpenPlayUserOptionDto(int Id, string Username, string? FullName, string? AvatarUrl);
 

@@ -26,24 +26,70 @@ public sealed class RankSeasonConfiguration : IEntityTypeConfiguration<RankSeaso
         });
         entity.HasKey(s => s.Id);
         entity.Property(s => s.Id).ValueGeneratedOnAdd();
-        entity.Property(s => s.Name).HasColumnType("varchar(150)").HasMaxLength(150).IsRequired();
-        entity.Property(s => s.Status).HasConversion<string>().HasColumnType("varchar(30)").HasMaxLength(30)
-            .HasDefaultValue(RankSeasonStatus.UPCOMING).IsRequired();
-        entity.Property(s => s.ResetRatio).HasPrecision(3, 2).HasDefaultValue(0.50m);
+        entity
+            .Property(s => s.Name)
+            .HasColumnType("varchar(150)")
+            .HasMaxLength(150)
+            .IsRequired();
+        entity
+            .Property(s => s.Status)
+            .HasConversion<string>()
+            .HasColumnType("varchar(30)")
+            .HasMaxLength(30)
+            .HasDefaultValue(RankSeasonStatus.UPCOMING)
+            .IsRequired();
+        entity
+            .Property(s => s.ResetRatio)
+            .HasPrecision(3, 2)
+            .HasDefaultValue(0.50m);
         entity.Property(s => s.Version).IsConcurrencyToken().HasDefaultValue(1);
         entity.Property(s => s.ResultSequence).HasDefaultValue(0L);
-        entity.Property(s => s.StartAt).HasColumnType("datetime(6)").HasConversion(UtcTimestamp);
-        entity.Property(s => s.EndAt).HasColumnType("datetime(6)").HasConversion(UtcTimestamp);
-        entity.Property(s => s.CreatedAt).HasColumnType("datetime(6)").HasConversion(UtcTimestamp);
-        entity.Property(s => s.EnrollmentActivatedAt).HasColumnType("datetime(6)").HasConversion(UtcTimestamp);
-        entity.Property(s => s.UpdatedAt).HasColumnType("datetime(6)").HasConversion(UtcTimestamp);
-        entity.Property(s => s.ClosedAt).HasColumnType("datetime(6)").HasConversion(UtcTimestamp);
-        entity.Property(s => s.VoidedAt).HasColumnType("datetime(6)").HasConversion(UtcTimestamp);
+        entity
+            .Property(s => s.StartAt)
+            .HasColumnType("datetime(6)")
+            .HasConversion(UtcTimestamp);
+        entity
+            .Property(s => s.EndAt)
+            .HasColumnType("datetime(6)")
+            .HasConversion(UtcTimestamp);
+        entity
+            .Property(s => s.CreatedAt)
+            .HasColumnType("datetime(6)")
+            .HasConversion(UtcTimestamp);
+        entity
+            .Property(s => s.EnrollmentActivatedAt)
+            .HasColumnType("datetime(6)")
+            .HasConversion(UtcTimestamp);
+        entity
+            .Property(s => s.UpdatedAt)
+            .HasColumnType("datetime(6)")
+            .HasConversion(UtcTimestamp);
+        entity
+            .Property(s => s.ClosedAt)
+            .HasColumnType("datetime(6)")
+            .HasConversion(UtcTimestamp);
+        entity
+            .Property(s => s.VoidedAt)
+            .HasColumnType("datetime(6)")
+            .HasConversion(UtcTimestamp);
         entity.Property<int?>("OccupiedSportId").HasComputedColumnSql(
             "CASE WHEN `Status` IN ('ACTIVE','CLOSING') THEN `SportId` ELSE NULL END", stored: false);
         entity.HasIndex("OccupiedSportId").IsUnique();
-        entity.HasIndex(s => new { s.SportId, s.SeasonNumber }).IsUnique();
-        entity.HasIndex(s => new { s.SportId, s.StartAt, s.EndAt });
-        entity.HasOne(s => s.Sport).WithMany().HasForeignKey(s => s.SportId).OnDelete(DeleteBehavior.Restrict);
+        entity.HasIndex(s => new
+        {
+            s.SportId,
+            s.SeasonNumber
+        }).IsUnique();
+        entity.HasIndex(s => new
+        {
+            s.SportId,
+            s.StartAt,
+            s.EndAt
+        });
+        entity
+            .HasOne(s => s.Sport)
+            .WithMany()
+            .HasForeignKey(s => s.SportId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

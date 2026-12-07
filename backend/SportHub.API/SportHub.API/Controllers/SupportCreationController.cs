@@ -12,11 +12,15 @@ namespace SportHub.API.Controllers;
 public sealed class SupportCreationController(ISupportCreationService creations) : ControllerBase
 {
     [HttpPost("api/support/conversations")]
-    public async Task<ActionResult<SupportConversationResponse>> Customer([FromBody] CreateSupportConversationRequest request, CancellationToken token) =>
+    public async Task<ActionResult<SupportConversationResponse>> Customer(
+        [FromBody] CreateSupportConversationRequest request,
+        CancellationToken token) =>
         StatusCode(StatusCodes.Status201Created, await creations.CreateCustomerAsync(request, token));
 
     [HttpPost("api/staff/support/conversations")]
-    public async Task<ActionResult<SupportConversationResponse>> Operator([FromBody] CreateStaffSupportConversationRequest request, CancellationToken token) =>
+    public async Task<ActionResult<SupportConversationResponse>> Operator(
+        [FromBody] CreateStaffSupportConversationRequest request,
+        CancellationToken token) =>
         StatusCode(StatusCodes.Status201Created, await creations.CreateOperatorAsync(request, token));
 
     [HttpGet("api/staff/support/conversations/customers/{customerId:int}/venues")]
@@ -26,8 +30,20 @@ public sealed class SupportCreationController(ISupportCreationService creations)
         var actor = await actors.RequireActiveActorIdAsync(token);
         await policy.RequireOperatorAsync(actor, token);
         var venues = await policy.ReadEmploymentContactVenuesAsync(actor, customerId, token);
-        var options = venues is null ? [] : await db.Venues.AsNoTracking().Where(venue => venues.Contains(venue.Id))
-            .OrderBy(venue => venue.Name).Select(venue => new { venue.Id, venue.Name }).ToListAsync(token);
-        return Ok(new { requiresVenue = venues is not null, venues = options });
+        var options = venues is null ? [] : await db.Venues
+            .AsNoTracking()
+            .Where(venue => venues.Contains(venue.Id))
+            .OrderBy(venue => venue.Name)
+            .Select(venue => new
+            {
+                venue.Id,
+                venue.Name
+            })
+            .ToListAsync(token);
+        return Ok(new
+        {
+            requiresVenue = venues is not null,
+            venues = options
+        });
     }
 }

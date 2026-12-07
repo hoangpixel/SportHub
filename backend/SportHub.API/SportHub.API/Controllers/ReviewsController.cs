@@ -22,10 +22,17 @@ public sealed class CreatePrivateReviewRequest
 public sealed class ReviewsController(PrivateBookingReviewService reviews) : ControllerBase
 {
     [HttpGet("reviews/mine")]
-    public Task<IActionResult> Mine(int skip = 0, int take = 50) => Execute(async userId => await reviews.ListReviewsAsync(userId, skip, take));
+    public Task<IActionResult> Mine(
+        int skip = 0,
+        int take = 50) =>
+        Execute(async userId => await reviews.ListReviewsAsync(
+        userId,
+        skip,
+        take));
 
     [HttpGet("bookings/{bookingId:int}/review")]
-    public Task<IActionResult> Get(int bookingId) => Execute(async userId =>
+    public Task<IActionResult> Get(int bookingId) =>
+        Execute(async userId =>
         (await reviews.GetBookingAsync(userId, bookingId)).Review ?? throw new BookingRequestException(404, "Booking chua co danh gia."));
 
     [Authorize(Policy = Permissions.CreateReview)]
@@ -35,15 +42,33 @@ public sealed class ReviewsController(PrivateBookingReviewService reviews) : Con
 
     [Authorize(Policy = Permissions.CreateReview)]
     [HttpPut("bookings/{bookingId:int}/review")]
-    public Task<IActionResult> Update(int bookingId, CreatePrivateReviewRequest request) => Execute(
-        async userId => await reviews.UpdateAsync(userId, bookingId, request.Rating, request.Comment, request.ExpectedUpdatedAtUtc));
+    public Task<IActionResult> Update(int bookingId, CreatePrivateReviewRequest request) =>
+        Execute(
+        async userId => await reviews.UpdateAsync(
+            userId,
+            bookingId,
+            request.Rating,
+            request.Comment,
+            request.ExpectedUpdatedAtUtc));
 
     private async Task<IActionResult> Execute(Func<int, Task<object>> operation, int status = 200)
     {
         var userId = VenueAccess.UserId(User);
-        if (!userId.HasValue) return Forbid();
-        try { return StatusCode(status, await operation(userId.Value)); }
-        catch (BookingRequestException exception) { return StatusCode(exception.StatusCode, new { message = exception.Message }); }
+        if (!userId.HasValue)
+        {
+            return Forbid();
+        }
+        try
+        {
+            return StatusCode(status, await operation(userId.Value));
+        }
+        catch (BookingRequestException exception)
+        {
+            return StatusCode(exception.StatusCode, new
+            {
+                message = exception.Message
+            });
+        }
     }
 }
 

@@ -15,11 +15,27 @@ public sealed class SupportNotificationOutboxConfiguration : IEntityTypeConfigur
         builder.Property(x => x.State).HasMaxLength(16).UseCollation("utf8mb4_bin");
         builder.HasIndex(x => x.EventId).IsUnique();
         builder.HasIndex(x => x.MessageId).IsUnique();
-        builder.HasIndex(x => new { x.State, x.Id });
-        builder.HasOne(x => x.Message).WithMany().HasForeignKey(x => x.MessageId).OnDelete(DeleteBehavior.Restrict);
-        builder.HasOne(x => x.Conversation).WithMany().HasForeignKey(x => x.ConversationId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(x => new
+        {
+            x.State,
+            x.Id
+        });
+        builder
+            .HasOne(x => x.Message)
+            .WithMany()
+            .HasForeignKey(x => x.MessageId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder
+            .HasOne(x => x.Conversation)
+            .WithMany()
+            .HasForeignKey(x => x.ConversationId)
+            .OnDelete(DeleteBehavior.Restrict);
 
         // Composite FK prevents a ledger row from associating a different message with an outbox.
-        builder.HasAlternateKey(x => new { x.Id, x.MessageId });
+        builder.HasAlternateKey(x => new
+        {
+            x.Id,
+            x.MessageId
+        });
     }
 }

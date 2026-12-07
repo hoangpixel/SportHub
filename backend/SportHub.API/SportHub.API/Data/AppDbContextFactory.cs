@@ -11,9 +11,11 @@ public sealed class AppDbContextFactory : IDesignTimeDbContextFactory<AppDbConte
         // SQL-generation path: no config files, user secrets, .env, host or credentials.
         // UseMySQL with an explicit string does not auto-detect/open a server.
         if (args.SequenceEqual(new[] { "--offline-schema" }))
+        {
             return new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
                 .UseMySQL("Server=offline.invalid;Database=sporthub_manual_test;User ID=offline_export;Pooling=false")
                 .Options);
+        }
         var environment = Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT")
             ?? Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT")
             ?? "Development";
@@ -38,8 +40,12 @@ public sealed class AppDbContextFactory : IDesignTimeDbContextFactory<AppDbConte
 
     // Source overrides let offline verification supply synthetic private providers;
     // normal EF execution uses the standard User Secrets/process providers.
-    public static ConfigurationManager BuildConfiguration(string contentRoot, string environment,
-        string[] args, IConfigurationSource? developmentSecrets = null, IConfigurationSource? processEnvironment = null)
+    public static ConfigurationManager BuildConfiguration(
+        string contentRoot,
+        string environment,
+        string[] args,
+        IConfigurationSource? developmentSecrets = null,
+        IConfigurationSource? processEnvironment = null)
     {
         using var commandLine = new ConfigurationManager();
         commandLine.AddCommandLine(args);
@@ -49,8 +55,14 @@ public sealed class AppDbContextFactory : IDesignTimeDbContextFactory<AppDbConte
         configuration.AddJsonFile("appsettings.json", optional: true);
         if (string.Equals(environment, Environments.Development, StringComparison.OrdinalIgnoreCase))
         {
-            if (developmentSecrets is null) configuration.AddUserSecrets<AppDbContextFactory>(optional: true);
-            else configuration.Sources.Add(developmentSecrets);
+            if (developmentSecrets is null)
+            {
+                configuration.AddUserSecrets<AppDbContextFactory>(optional: true);
+            }
+            else
+            {
+                configuration.Sources.Add(developmentSecrets);
+            }
         }
         configuration.Sources.Add(processEnvironment ?? new EnvironmentVariablesConfigurationSource());
         configuration.AddCommandLine(args);

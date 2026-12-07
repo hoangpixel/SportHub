@@ -29,7 +29,7 @@ namespace SportHub.API.Services
             int userId,
             int sportId)
         {
-            var created=false;
+            var created = false;
             await _repository.WithSeasonBarrierAsync(sportId, false, async () =>
             {
                 if (await _repository.GetByUserAndSportAsync(userId, sportId) is { } existing)
@@ -42,7 +42,7 @@ namespace SportHub.API.Services
 
                 await _repository.AddAsync(rank);
                 await _repository.SaveChangesAsync();
-                created=true;
+                created = true;
             });
             return created;
         }

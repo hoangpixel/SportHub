@@ -21,15 +21,34 @@ public sealed class BookingCheckInCode(IConfiguration configuration, TimeProvide
     public int Read(string value)
     {
         var parts = value.Split('.');
-        if (parts.Length != 4 || parts[0] != Prefix ||
-            !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var bookingId) || bookingId <= 0 ||
-            !long.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out var expiry) ||
+        if (parts.Length != 4 || parts[0] != Prefix
+            ||
+            !int.TryParse(
+                parts[1],
+                NumberStyles.None,
+                CultureInfo.InvariantCulture,
+                out var bookingId)
+            || bookingId <= 0
+            ||
+            !long.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out var expiry)
+            ||
             expiry <= clock.GetUtcNow().ToUnixTimeSeconds())
+        {
             throw Invalid();
+        }
         byte[] supplied;
-        try { supplied = WebEncoders.Base64UrlDecode(parts[3]); }
-        catch (FormatException) { throw Invalid(); }
-        if (!CryptographicOperations.FixedTimeEquals(supplied, Sign(string.Join(".", parts, 0, 3)))) throw Invalid();
+        try
+        {
+            supplied = WebEncoders.Base64UrlDecode(parts[3]);
+        }
+        catch (FormatException)
+        {
+            throw Invalid();
+        }
+        if (!CryptographicOperations.FixedTimeEquals(supplied, Sign(string.Join(".", parts, 0, 3))))
+        {
+            throw Invalid();
+        }
         return bookingId;
     }
 
@@ -39,7 +58,10 @@ public sealed class BookingCheckInCode(IConfiguration configuration, TimeProvide
         var jwt = configuration["Jwt:Key"];
         var key = !string.IsNullOrWhiteSpace(shared) ? Convert.FromBase64String(shared) :
             !string.IsNullOrWhiteSpace(jwt) ? Encoding.UTF8.GetBytes(jwt) : [];
-        if (key.Length == 0) throw new InvalidOperationException("Chưa cấu hình khóa ký mã check-in.");
+        if (key.Length == 0)
+        {
+            throw new InvalidOperationException("Chưa cấu hình khóa ký mã check-in.");
+        }
         return HMACSHA256.HashData(key, Encoding.UTF8.GetBytes(body));
     }
 

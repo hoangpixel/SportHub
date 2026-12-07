@@ -35,7 +35,10 @@ namespace SportHub.API.Services
             string? status = null)
         {
             RequestValidation.Page(page, size);
-            if (!string.IsNullOrWhiteSpace(status)) RequestValidation.UserStatusValue(status);
+            if (!string.IsNullOrWhiteSpace(status))
+            {
+                RequestValidation.UserStatusValue(status);
+            }
             var result = await _userRepository.GetPagedAsync(
                 page,
                 size,
@@ -58,7 +61,10 @@ namespace SportHub.API.Services
         public async Task<AdminUserResponse?> GetUserByIdAsync(int id)
         {
             var user = await _userRepository.GetByIdAsync(id);
-            if (user == null) return null;
+            if (user == null)
+            {
+                return null;
+            }
             return MapAdminUser(user);
         }
 
@@ -107,8 +113,9 @@ namespace SportHub.API.Services
 
             var existingRoles = await _roleRepository.GetByNamesAsync(roleNames);
             if (existingRoles.Count != roleNames.Count)
+            {
                 throw new ArgumentException("Có role không tồn tại trong hệ thống.");
-
+            }
             foreach (var r in existingRoles)
             {
                 user.UserRoles.Add(new UserRole
@@ -138,11 +145,15 @@ namespace SportHub.API.Services
                 var names = RequestValidation.Names(request.Roles);
                 validatedRoles = await _roleRepository.GetByNamesAsync(names);
                 if (validatedRoles.Count != names.Count)
+                {
                     throw new ArgumentException("Có role không tồn tại trong hệ thống.");
+                }
             }
             var user = await _userRepository.GetByIdAsync(id);
-            if (user == null) return null;
-
+            if (user == null)
+            {
+                return null;
+            }
             if (user.Profile == null)
             {
                 user.Profile = new UserProfile
@@ -152,18 +163,44 @@ namespace SportHub.API.Services
                 };
             }
 
-            if (request.FullName != null) user.Profile.FullName = request.FullName.Trim();
-            if (request.Phone != null) user.Profile.Phone = request.Phone.Trim();
-            if (request.Gender != null) user.Profile.Gender = request.Gender.Trim();
-            if (request.DateOfBirth.HasValue) user.Profile.DateOfBirth = request.DateOfBirth;
-            if (request.AvatarUrl != null) user.Profile.AvatarUrl = request.AvatarUrl.Trim();
-            if (request.Address != null) user.Profile.Address = request.Address.Trim();
-            if (request.City != null) user.Profile.City = request.City.Trim();
+            if (request.FullName != null)
+            {
+                user.Profile.FullName = request.FullName.Trim();
+            }
+            if (request.Phone != null)
+            {
+                user.Profile.Phone = request.Phone.Trim();
+            }
+            if (request.Gender != null)
+            {
+                user.Profile.Gender = request.Gender.Trim();
+            }
+            if (request.DateOfBirth.HasValue)
+            {
+                user.Profile.DateOfBirth = request.DateOfBirth;
+            }
+            if (request.AvatarUrl != null)
+            {
+                user.Profile.AvatarUrl = request.AvatarUrl.Trim();
+            }
+            if (request.Address != null)
+            {
+                user.Profile.Address = request.Address.Trim();
+            }
+            if (request.City != null)
+            {
+                user.Profile.City = request.City.Trim();
+            }
             user.Profile.UpdatedAt = DateTime.Now;
 
-            if (validatedStatus.HasValue) user.Status = validatedStatus.Value;
-            if (validatedRoles != null) await _userRepository.ReplaceRolesAsync(user, validatedRoles);
-
+            if (validatedStatus.HasValue)
+            {
+                user.Status = validatedStatus.Value;
+            }
+            if (validatedRoles != null)
+            {
+                await _userRepository.ReplaceRolesAsync(user, validatedRoles);
+            }
             user.UpdatedAt = DateTime.Now;
             await _userRepository.SaveChangesAsync();
 
@@ -175,8 +212,10 @@ namespace SportHub.API.Services
         public async Task<AdminUserResponse?> UpdateStatusAsync(int id, string status)
         {
             var user = await _userRepository.GetByIdAsync(id);
-            if (user == null) return null;
-
+            if (user == null)
+            {
+                return null;
+            }
             var newStatus = RequestValidation.UserStatusValue(status);
 
             user.Status = newStatus;
@@ -190,8 +229,10 @@ namespace SportHub.API.Services
         public async Task<AdminUserResponse?> UpdateRolesAsync(int id, List<string> roles)
         {
             var user = await _userRepository.GetByIdAsync(id);
-            if (user == null) return null;
-
+            if (user == null)
+            {
+                return null;
+            }
             var normalizedRoles = RequestValidation.Names(roles);
 
             if (normalizedRoles.Count == 0)
@@ -223,8 +264,10 @@ namespace SportHub.API.Services
         public async Task<UserMeResponse?> GetCurrentUserAsync(int userId)
         {
             var user = await _userRepository.GetByIdAsync(userId);
-            if (user == null) return null;
-
+            if (user == null)
+            {
+                return null;
+            }
             var permissions = user.UserRoles
                 .SelectMany(ur => ur.Role.RolePermissions.Select(rp => rp.Permission.Name))
                 .Distinct()
@@ -259,8 +302,10 @@ namespace SportHub.API.Services
         public async Task<UserSummaryDto?> GetUserSummaryByIdAsync(int userId)
         {
             var user = await _userRepository.GetByIdAsync(userId);
-            if (user == null) return null;
-
+            if (user == null)
+            {
+                return null;
+            }
             return new UserSummaryDto
             {
                 Id = user.Id,
@@ -276,8 +321,10 @@ namespace SportHub.API.Services
             RequestValidation.Validate(request);
             var phone = string.IsNullOrWhiteSpace(request.Phone) ? null : ContactPhone.Require(request.Phone);
             var user = await _userRepository.GetByIdAsync(userId);
-            if (user == null) return null;
-
+            if (user == null)
+            {
+                return null;
+            }
             if (user.Profile == null)
             {
                 user.Profile = new UserProfile
@@ -312,20 +359,38 @@ namespace SportHub.API.Services
             RequestValidation.Validate(request);
             return await _userRepository.ChangeCredentialAsync(userId, user =>
             {
-                if (user.Status != UserStatus.Active) throw new ArgumentException("Tài khoản hiện không hoạt động.");
+                if (user.Status != UserStatus.Active)
+                {
+                    throw new ArgumentException("Tài khoản hiện không hoạt động.");
+                }
                 if (user.PasswordHash is null)
                 {
-                    var identities = user.AuthProviders.Where(p => p.Provider == UserAuthProvider.Google).ToList();
+                    var identities = user.AuthProviders
+                        .Where(p => p.Provider == UserAuthProvider.Google)
+                        .ToList();
                     if (identities.Count != 1 || string.IsNullOrWhiteSpace(identities[0].ProviderSubject))
+                    {
                         throw new ArgumentException("Tài khoản chưa có phương thức xác thực hợp lệ.");
+                    }
                 }
                 else
                 {
-                    if (string.IsNullOrWhiteSpace(request.OldPassword) || string.IsNullOrEmpty(user.PasswordHash) ||
-                        _passwordHasher.VerifyHashedPassword(user, user.PasswordHash, request.OldPassword) == PasswordVerificationResult.Failed)
+                    if (string.IsNullOrWhiteSpace(request.OldPassword) || string.IsNullOrEmpty(user.PasswordHash)
+                        ||
+                        _passwordHasher.VerifyHashedPassword(
+                            user,
+                            user.PasswordHash,
+                            request.OldPassword) == PasswordVerificationResult.Failed)
+                    {
                         throw new ArgumentException("Mật khẩu hiện tại không chính xác.");
-                    if (_passwordHasher.VerifyHashedPassword(user, user.PasswordHash, request.NewPassword) != PasswordVerificationResult.Failed)
+                    }
+                    if (_passwordHasher.VerifyHashedPassword(
+                        user,
+                        user.PasswordHash,
+                        request.NewPassword) != PasswordVerificationResult.Failed)
+                    {
                         throw new ArgumentException("Mật khẩu mới phải khác mật khẩu hiện tại.");
+                    }
                 }
                 user.PasswordHash = _passwordHasher.HashPassword(user, request.NewPassword);
                 user.UpdatedAt = DateTime.UtcNow;
@@ -336,8 +401,10 @@ namespace SportHub.API.Services
         public async Task<UserMeResponse?> UpdateAvatarAsync(int userId, string avatarUrl)
         {
             var user = await _userRepository.GetByIdAsync(userId);
-            if (user == null) return null;
-
+            if (user == null)
+            {
+                return null;
+            }
             if (user.Profile == null)
             {
                 user.Profile = new UserProfile

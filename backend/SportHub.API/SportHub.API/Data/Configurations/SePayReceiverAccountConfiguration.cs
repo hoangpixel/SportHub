@@ -8,7 +8,16 @@ public sealed class SePayReceiverAccountConfiguration : IEntityTypeConfiguration
 {
     public void Configure(EntityTypeBuilder<SePayReceiverAccount> builder)
     {
-        builder.HasIndex(x => new { x.OwnerId, x.TestMode, x.Status });
-        builder.HasOne<User>().WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(x => new
+        {
+            x.OwnerId,
+            x.TestMode,
+            x.Status
+        });
+        builder
+            .HasOne<User>()
+            .WithMany()
+            .HasForeignKey(x => x.OwnerId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

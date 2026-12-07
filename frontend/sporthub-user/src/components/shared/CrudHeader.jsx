@@ -9,10 +9,10 @@ import { Plus, Search, Filter } from 'lucide-react';
 export const CrudHeader = ({
   title,
   subtitle,
-  searchTerm = '',
+  searchTerm = "",
   onSearchChange,
   onAddClick,
-  addLabel = 'Thêm mới',
+  addLabel = "Thêm mới",
   extraActions = null,
 }) => {
   return (

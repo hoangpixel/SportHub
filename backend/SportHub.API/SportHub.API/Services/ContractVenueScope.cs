@@ -19,7 +19,11 @@ public sealed class ContractVenueScope(AppDbContext db) : IContractVenueScope
     public Task<bool> OwnerEntitled(int owner, DateTime now, CancellationToken token = default) =>
         HasOwnerEntitlement(db, owner, now, token);
 
-    public static Task<bool> HasOwnerEntitlement(AppDbContext db, int owner, DateTime now, CancellationToken token = default) =>
+    public static Task<bool> HasOwnerEntitlement(
+        AppDbContext db,
+        int owner,
+        DateTime now,
+        CancellationToken token = default) =>
         db.Database.SqlQuery<int>($"""
             SELECT p.owner_user_id AS Value FROM owner_platform_contracts p
             JOIN Users u ON u.Id=p.owner_user_id AND u.Status=0
@@ -30,22 +34,42 @@ public sealed class ContractVenueScope(AppDbContext db) : IContractVenueScope
               AND i.period_start_at<={now} AND i.period_end_at>{now}
             """).AnyAsync(token);
 
-    public static async Task<bool> CanOperateVenue(AppDbContext db, int actor, int venue, DateTime now, CancellationToken token = default)
+    public static async Task<bool> CanOperateVenue(
+        AppDbContext db,
+        int actor,
+        int venue,
+        DateTime now,
+        CancellationToken token = default)
     {
-        var roles = await db.UserRoles.AsNoTracking()
+        var roles = await db.UserRoles
+            .AsNoTracking()
             .Where(link => link.UserId == actor && link.User.Status == SportHub.API.Enums.UserStatus.Active)
-            .Select(link => link.Role.Name).ToListAsync(token);
-        if (roles.Contains("ADMIN")) return true;
+            .Select(link => link.Role.Name)
+            .ToListAsync(token);
+        if (roles.Contains("ADMIN"))
+        {
+            return true;
+        }
         if (roles.Contains("OWNER"))
+        {
             return await db.Venues.AnyAsync(item => item.Id == venue && item.OwnerId == actor, token)
                 && await HasOwnerEntitlement(db, actor, now, token);
+        }
         return roles.Contains("STAFF") && await StaffVenues(db, actor, now).ContainsAsync(venue, token);
     }
 
-    public static async Task<bool> CanOperateMatch(AppDbContext db, int actor, int match, DateTime now, CancellationToken token = default)
+    public static async Task<bool> CanOperateMatch(
+        AppDbContext db,
+        int actor,
+        int match,
+        DateTime now,
+        CancellationToken token = default)
     {
         if (await db.UserRoles.AnyAsync(link => link.UserId == actor && link.Role.Name == "ADMIN"
-            && link.User.Status == SportHub.API.Enums.UserStatus.Active, token)) return true;
+            && link.User.Status == SportHub.API.Enums.UserStatus.Active, token))
+        {
+            return true;
+        }
         var venue = await db.Database.SqlQuery<int?>($"""
             SELECT COALESCE(c.venue_id,t.venue_id) AS Value FROM matches m
             JOIN tournaments t ON t.id=m.tournament_id LEFT JOIN courts c ON c.id=m.court_id
@@ -60,11 +84,14 @@ public sealed class ContractVenueScope(AppDbContext db) : IContractVenueScope
         """);
 
     public static IQueryable<int> StaffVenues(AppDbContext db, int? staff, DateTime now) =>
-        new ContractVenueScope(db).StaffAssignments(now).Where(assignment => assignment.StaffId == staff).Select(assignment => assignment.VenueId);
+        new ContractVenueScope(db).StaffAssignments(now)
+            .Where(assignment => assignment.StaffId == staff)
+            .Select(assignment => assignment.VenueId);
 
 
 
-    public IQueryable<ContractVenueAssignment> StaffAssignments(DateTime now) => db.Database.SqlQuery<ContractVenueAssignment>($"""
+    public IQueryable<ContractVenueAssignment> StaffAssignments(DateTime now) =>
+        db.Database.SqlQuery<ContractVenueAssignment>($"""
         SELECT a.VenueId AS VenueId,a.UserId AS StaffId
         FROM venue_staff_assignments a
         JOIN venues v ON v.id=a.VenueId
@@ -103,7 +130,10 @@ public sealed class ContractVenueScope(AppDbContext db) : IContractVenueScope
         return ids.Count == 1 ? ids[0] : null;
     }
 
-    public Task BindAssignment(int venue, int staff, long contract) => db.Database.ExecuteSqlInterpolatedAsync($"""
+    public Task BindAssignment(
+        int venue,
+        int staff,
+        long contract) => db.Database.ExecuteSqlInterpolatedAsync($"""
         UPDATE venue_staff_assignments
         SET AssignedAt=CASE WHEN staff_contract_id <=> {contract} THEN AssignedAt ELSE UTC_TIMESTAMP(6) END,
             staff_contract_id={contract}

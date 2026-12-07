@@ -11,7 +11,8 @@ export default function OpenPlayEditDialog({ session, onClose, onSaved, onConfli
   const [form, setForm] = useState(() => ({
     title: session.title,
     description: session.description ?? '',
-    level: Object.keys(openPlayLevelLabels).find(code => openPlayLevelLabels[code] === session.level) ?? 'ANY',
+    level:
+      Object.keys(openPlayLevelLabels).find((code) => openPlayLevelLabels[code] === session.level) ?? 'ANY',
     capacity: session.maxPlayers,
     joinDeadline: session.joinDeadline.slice(0, 16),
     feePerPersonVnd: session.feePerPersonVnd ?? '',
@@ -30,17 +31,22 @@ export default function OpenPlayEditDialog({ session, onClose, onSaved, onConfli
     const latest = new Date(startMs - 3600000);
     const parts = new Intl.DateTimeFormat('en-CA', {
       timeZone: 'Asia/Ho_Chi_Minh',
-      year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
     }).formatToParts(latest);
-    const get = type => parts.find(p => p.type === type)?.value || '00';
+    const get = (type) => parts.find((p) => p.type === type)?.value || '00';
     return `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}`;
   })();
   const date = start.slice(0, 10).split('-').reverse().join('/');
-  const currentFee = feeLocked ? session.feePerPersonVnd ?? '' : form.feePerPersonVnd;
+  const currentFee = feeLocked ? (session.feePerPersonVnd ?? '') : form.feePerPersonVnd;
 
   function change(event) {
     const { name, value } = event.target;
-    setForm(current => ({ ...current, [name]: value }));
+    setForm((current) => ({ ...current, [name]: value }));
   }
 
   async function submit(event) {
@@ -69,7 +75,12 @@ export default function OpenPlayEditDialog({ session, onClose, onSaved, onConfli
     try {
       const fee = !feeLocked && currentFee !== '' ? Number(currentFee) : undefined;
       const updated = await updateOpenPlay(session.id, {
-        title, description: form.description.trim(), level: form.level, capacity, joinDeadline: deadline, feePerPersonVnd: fee,
+        title,
+        description: form.description.trim(),
+        level: form.level,
+        capacity,
+        joinDeadline: deadline,
+        feePerPersonVnd: fee,
       });
       onSaved(updated);
     } catch (failure) {
@@ -81,46 +92,116 @@ export default function OpenPlayEditDialog({ session, onClose, onSaved, onConfli
     }
   }
 
-  return <Dialog open onOpenChange={open => { if (!open && !submitting.current) onClose(); }}>
-    <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
-      <DialogHeader>
-        <DialogTitle>Chỉnh sửa kèo</DialogTitle>
-        <DialogDescription>{session.venue.name} · {session.court.name}<br />
-          {date} · {start.slice(11)}–{session.endsAt.slice(11, 16)} (giờ Việt Nam)
-        </DialogDescription>
-      </DialogHeader>
-      <form onSubmit={submit} className="space-y-4">
-        <fieldset disabled={pending} className="grid gap-3 sm:grid-cols-2">
-          <label className="grid gap-1 text-sm sm:col-span-2">Tên kèo
-            <Input name="title" required minLength={3} maxLength={100} value={form.title} onChange={change} />
-          </label>
-          <label className="grid gap-1 text-sm">Trình độ
-            <Select2 className="rounded-md border border-input bg-background px-2 py-2" name="level" value={form.level} onChange={change}>
-              {Object.entries(openPlayLevelLabels).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
-            </Select2>
-          </label>
-          <label className="grid gap-1 text-sm">Số người tối đa
-            <Input name="capacity" type="number" required min={minimum} max={maxCapacity} value={form.capacity} onChange={change} />
-            <span className="text-xs text-muted-foreground">Đã giữ {session.participantCount} chỗ</span>
-          </label>
-          <label className="grid gap-1 text-sm">Hạn tham gia (trước giờ chơi ≥ 1 tiếng · UTC+7)
-            <Input name="joinDeadline" type="datetime-local" required max={latestAllowedDeadline} value={form.joinDeadline} onChange={change} />
-          </label>
-          <label className="grid gap-1 text-sm">Phí mỗi người (VND)
-            <Input name="feePerPersonVnd" type="number" min={0} max={9999999999} disabled={feeLocked}
-              required={session.feePerPersonVnd != null} value={currentFee} onChange={change} placeholder="Phí ước tính" />
-            {feeLocked && <span className="text-xs text-muted-foreground">Đã có người đăng ký.</span>}
-          </label>
-          <label className="grid gap-1 text-sm sm:col-span-2">Mô tả
-            <textarea className="rounded-md border border-input bg-background p-2" name="description" rows={3} maxLength={500} value={form.description} onChange={change} />
-          </label>
-        </fieldset>
-        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-        <div className="flex justify-end gap-2">
-          <Button type="button" variant="outline" disabled={pending} onClick={onClose}>Hủy</Button>
-          <Button type="submit" disabled={pending}>{pending ? 'Đang lưu…' : 'Lưu thay đổi'}</Button>
-        </div>
-      </form>
-    </DialogContent>
-  </Dialog>;
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !submitting.current) onClose();
+      }}
+    >
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Chỉnh sửa kèo</DialogTitle>
+          <DialogDescription>
+            {session.venue.name} · {session.court.name}
+            <br />
+            {date} · {start.slice(11)}–{session.endsAt.slice(11, 16)} (giờ Việt Nam)
+          </DialogDescription>
+        </DialogHeader>
+        <form onSubmit={submit} className="space-y-4">
+          <fieldset disabled={pending} className="grid gap-3 sm:grid-cols-2">
+            <label className="grid gap-1 text-sm sm:col-span-2">
+              Tên kèo
+              <Input
+                name="title"
+                required
+                minLength={3}
+                maxLength={100}
+                value={form.title}
+                onChange={change}
+              />
+            </label>
+            <label className="grid gap-1 text-sm">
+              Trình độ
+              <Select2
+                className="rounded-md border border-input bg-background px-2 py-2"
+                name="level"
+                value={form.level}
+                onChange={change}
+              >
+                {Object.entries(openPlayLevelLabels).map(([code, label]) => (
+                  <option key={code} value={code}>
+                    {label}
+                  </option>
+                ))}
+              </Select2>
+            </label>
+            <label className="grid gap-1 text-sm">
+              Số người tối đa
+              <Input
+                name="capacity"
+                type="number"
+                required
+                min={minimum}
+                max={maxCapacity}
+                value={form.capacity}
+                onChange={change}
+              />
+              <span className="text-xs text-muted-foreground">Đã giữ {session.participantCount} chỗ</span>
+            </label>
+            <label className="grid gap-1 text-sm">
+              Hạn tham gia (trước giờ chơi ≥ 1 tiếng · UTC+7)
+              <Input
+                name="joinDeadline"
+                type="datetime-local"
+                required
+                max={latestAllowedDeadline}
+                value={form.joinDeadline}
+                onChange={change}
+              />
+            </label>
+            <label className="grid gap-1 text-sm">
+              Phí mỗi người (VND)
+              <Input
+                name="feePerPersonVnd"
+                type="number"
+                min={0}
+                max={9999999999}
+                disabled={feeLocked}
+                required={session.feePerPersonVnd != null}
+                value={currentFee}
+                onChange={change}
+                placeholder="Phí ước tính"
+              />
+              {feeLocked && <span className="text-xs text-muted-foreground">Đã có người đăng ký.</span>}
+            </label>
+            <label className="grid gap-1 text-sm sm:col-span-2">
+              Mô tả
+              <textarea
+                className="rounded-md border border-input bg-background p-2"
+                name="description"
+                rows={3}
+                maxLength={500}
+                value={form.description}
+                onChange={change}
+              />
+            </label>
+          </fieldset>
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" disabled={pending} onClick={onClose}>
+              Hủy
+            </Button>
+            <Button type="submit" disabled={pending}>
+              {pending ? 'Đang lưu…' : 'Lưu thay đổi'}
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
 }

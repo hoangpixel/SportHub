@@ -12,5 +12,9 @@ public interface ITeamInvitationRepository
     Task<bool> InviterAuthorizedAsync(int inviterId, int ownerId);
     void Add(TeamInvitation invitation);
     Task<TeamInvitationResponse> GetResponseAsync(int id);
-    Task<PagedResponse<TeamInvitationResponse>> PendingAsync(int page, int size, int? teamId = null, int? inviteeId = null);
+    Task<PagedResponse<TeamInvitationResponse>> PendingAsync(
+        int page,
+        int size,
+        int? teamId = null,
+        int? inviteeId = null);
 }

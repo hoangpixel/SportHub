@@ -17,15 +17,52 @@ public sealed class RankSeasonVoidAuditConfiguration : IEntityTypeConfiguration<
         });
         e.HasKey(x => x.Id);
         e.HasIndex(x => x.SeasonId).IsUnique();
-        e.Property(x => x.PreviousStatus).HasMaxLength(30).IsRequired();
-        e.Property(x => x.PolicyId).HasMaxLength(50).IsRequired();
-        e.Property(x => x.EmptyClassification).HasMaxLength(1).IsRequired();
-        e.Property(x => x.Reason).HasMaxLength(500).IsRequired();
-        e.Property(x => x.EvidenceFingerprint).HasMaxLength(64).IsRequired();
-        e.Property(x => x.VoidedAt).HasColumnType("datetime(6)").HasConversion(RankSeasonConfiguration.UtcTimestamp);
-        e.Property(x => x.CreatedAt).HasColumnType("datetime(6)").HasConversion(RankSeasonConfiguration.UtcTimestamp);
-        e.HasOne<RankSeason>().WithMany().HasForeignKey(x => new { x.SeasonId, x.SportId })
-            .HasPrincipalKey(x => new { x.Id, x.SportId }).OnDelete(DeleteBehavior.Restrict);
-        e.HasOne<User>().WithMany().HasForeignKey(x => x.ActorUserId).OnDelete(DeleteBehavior.Restrict);
+        e
+            .Property(x => x.PreviousStatus)
+            .HasMaxLength(30)
+            .IsRequired();
+        e
+            .Property(x => x.PolicyId)
+            .HasMaxLength(50)
+            .IsRequired();
+        e
+            .Property(x => x.EmptyClassification)
+            .HasMaxLength(1)
+            .IsRequired();
+        e
+            .Property(x => x.Reason)
+            .HasMaxLength(500)
+            .IsRequired();
+        e
+            .Property(x => x.EvidenceFingerprint)
+            .HasMaxLength(64)
+            .IsRequired();
+        e
+            .Property(x => x.VoidedAt)
+            .HasColumnType("datetime(6)")
+            .HasConversion(RankSeasonConfiguration.UtcTimestamp);
+        e
+            .Property(x => x.CreatedAt)
+            .HasColumnType("datetime(6)")
+            .HasConversion(RankSeasonConfiguration.UtcTimestamp);
+        e
+            .HasOne<RankSeason>()
+            .WithMany()
+            .HasForeignKey(x => new
+            {
+                x.SeasonId,
+                x.SportId
+            })
+            .HasPrincipalKey(x => new
+            {
+                x.Id,
+                x.SportId
+            })
+            .OnDelete(DeleteBehavior.Restrict);
+        e
+            .HasOne<User>()
+            .WithMany()
+            .HasForeignKey(x => x.ActorUserId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

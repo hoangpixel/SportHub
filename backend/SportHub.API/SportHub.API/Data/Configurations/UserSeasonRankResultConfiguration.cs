@@ -17,11 +17,35 @@ public sealed class UserSeasonRankResultConfiguration : IEntityTypeConfiguration
         });
         entity.HasKey(r => r.Id);
         entity.Property(r => r.Id).ValueGeneratedOnAdd();
-        entity.Property(r => r.FinalTier).HasConversion<string>().HasColumnType("varchar(30)").HasMaxLength(30).IsRequired();
-        entity.Property(r => r.ArchivedAt).HasColumnType("datetime(6)").HasConversion(RankSeasonConfiguration.UtcTimestamp);
-        entity.HasIndex(r => new { r.SeasonId, r.UserId }).IsUnique();
-        entity.HasIndex(r => new { r.SeasonId, r.FinalPosition }).IsUnique();
-        entity.HasOne(r => r.Season).WithMany(s => s.Results).HasForeignKey(r => r.SeasonId).OnDelete(DeleteBehavior.Restrict);
-        entity.HasOne(r => r.User).WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Restrict);
+        entity
+            .Property(r => r.FinalTier)
+            .HasConversion<string>()
+            .HasColumnType("varchar(30)")
+            .HasMaxLength(30)
+            .IsRequired();
+        entity
+            .Property(r => r.ArchivedAt)
+            .HasColumnType("datetime(6)")
+            .HasConversion(RankSeasonConfiguration.UtcTimestamp);
+        entity.HasIndex(r => new
+        {
+            r.SeasonId,
+            r.UserId
+        }).IsUnique();
+        entity.HasIndex(r => new
+        {
+            r.SeasonId,
+            r.FinalPosition
+        }).IsUnique();
+        entity
+            .HasOne(r => r.Season)
+            .WithMany(s => s.Results)
+            .HasForeignKey(r => r.SeasonId)
+            .OnDelete(DeleteBehavior.Restrict);
+        entity
+            .HasOne(r => r.User)
+            .WithMany()
+            .HasForeignKey(r => r.UserId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

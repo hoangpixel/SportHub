@@ -19,15 +19,25 @@ public sealed record PayOSPaymentOptions
         // Legacy DemoEnabled configuration is intentionally ignored. New links always charge the booking total.
         if (options.Enabled && (string.IsNullOrWhiteSpace(options.ClientId) || string.IsNullOrWhiteSpace(options.ApiKey)
             || string.IsNullOrWhiteSpace(options.ChecksumKey)))
+        {
             return options with { Enabled = false };
+        }
         if (options.Enabled && (!Uri.TryCreate(options.FrontendUrl, UriKind.Absolute, out var url)
             || (url.Scheme != "https" && !(environment.IsDevelopment() && url.IsLoopback && url.Scheme == "http"))))
+        {
             throw new InvalidOperationException("payOS FrontendUrl requires HTTPS (localhost HTTP allowed in Development).");
+        }
         return options;
     }
 }
 
-public sealed record PayOSLink(string Id, long OrderCode, long Amount, string CheckoutUrl, string? QrCode, DateTime ExpiresAtUtc);
+public sealed record PayOSLink(
+    string Id,
+    long OrderCode,
+    long Amount,
+    string CheckoutUrl,
+    string? QrCode,
+    DateTime ExpiresAtUtc);
 public interface IPayOSGateway
 {
     Task<PayOSLink> CreateAsync(long orderCode, long amount, DateTime expiresAtUtc, int bookingId);
@@ -41,29 +51,54 @@ public sealed class PayOSGateway(PayOSPaymentOptions options) : IPayOSGateway, I
 {
     private readonly Lazy<PayOSClient> lazyClient = new(() => new(new PayOSOptions
     {
-        ClientId = options.ClientId, ApiKey = options.ApiKey, ChecksumKey = options.ChecksumKey,
-        TimeoutMs = 15000, MaxRetries = 1, LogLevel = Microsoft.Extensions.Logging.LogLevel.None
+        ClientId = options.ClientId,
+        ApiKey = options.ApiKey,
+        ChecksumKey = options.ChecksumKey,
+        TimeoutMs = 15000,
+        MaxRetries = 1,
+        LogLevel = Microsoft.Extensions.Logging.LogLevel.None
     }));
     private PayOSClient client => lazyClient.Value;
 
-    public async Task<PayOSLink> CreateAsync(long orderCode, long amount, DateTime expiresAtUtc, int bookingId)
+    public async Task<PayOSLink> CreateAsync(
+        long orderCode,
+        long amount,
+        DateTime expiresAtUtc,
+        int bookingId)
         => await CreateLinkAsync(orderCode, amount, expiresAtUtc, "bookingId", bookingId);
 
-    public async Task<PayOSLink> CreateGroupAsync(long orderCode, long amount, DateTime expiresAtUtc, int bookingGroupId)
+    public async Task<PayOSLink> CreateGroupAsync(
+        long orderCode,
+        long amount,
+        DateTime expiresAtUtc,
+        int bookingGroupId)
         => await CreateLinkAsync(orderCode, amount, expiresAtUtc, "bookingGroupId", bookingGroupId);
 
-    private async Task<PayOSLink> CreateLinkAsync(long orderCode, long amount, DateTime expiresAtUtc, string targetParameter, int targetId)
+    private async Task<PayOSLink> CreateLinkAsync(
+        long orderCode,
+        long amount,
+        DateTime expiresAtUtc,
+        string targetParameter,
+        int targetId)
     {
         var returnUrl = options.FrontendUrl.TrimEnd('/') + "/payment?" + targetParameter + "=" + targetId;
         // Only creation can establish ownership. A lookup by orderCode can return
         // a link created by another database on the same payOS channel.
         var result = await client.PaymentRequests.CreateAsync(new CreatePaymentLinkRequest
         {
-            OrderCode = orderCode, Amount = amount, Description = "SH" + (orderCode % 10000000).ToString("D7"),
-            CancelUrl = returnUrl, ReturnUrl = returnUrl,
+            OrderCode = orderCode,
+            Amount = amount,
+            Description = "SH" + (orderCode % 10000000).ToString("D7"),
+            CancelUrl = returnUrl,
+            ReturnUrl = returnUrl,
             ExpiredAt = new DateTimeOffset(expiresAtUtc, TimeSpan.Zero).ToUnixTimeSeconds()
         });
-        return new(result.PaymentLinkId, result.OrderCode, result.Amount, result.CheckoutUrl, result.QrCode,
+        return new(
+            result.PaymentLinkId,
+            result.OrderCode,
+            result.Amount,
+            result.CheckoutUrl,
+            result.QrCode,
             result.ExpiredAt.HasValue ? DateTimeOffset.FromUnixTimeSeconds(result.ExpiredAt.Value).UtcDateTime : expiresAtUtc);
     }
 
@@ -73,5 +108,11 @@ public sealed class PayOSGateway(PayOSPaymentOptions options) : IPayOSGateway, I
         var result = await client.PaymentRequests.GetAsync(orderCode);
         return JsonSerializer.SerializeToElement(result, JsonSerializerOptions.Web);
     }
-    public void Dispose() { if (lazyClient.IsValueCreated) lazyClient.Value.Dispose(); }
+    public void Dispose()
+    {
+        if (lazyClient.IsValueCreated)
+        {
+            lazyClient.Value.Dispose();
+        }
+    }
 }

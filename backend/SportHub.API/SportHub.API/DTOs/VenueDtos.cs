@@ -39,7 +39,9 @@
         public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
         {
             if (Latitude.HasValue != Longitude.HasValue)
+            {
                 yield return new ValidationResult("Cần cung cấp đồng thời vĩ độ và kinh độ.", [nameof(Latitude), nameof(Longitude)]);
+            }
         }
     }
 

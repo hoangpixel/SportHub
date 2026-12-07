@@ -35,13 +35,26 @@ public sealed class BookingAttendanceController(BookingAttendanceService attenda
 
     [HttpPut("operations/venues/{venueId:int}/attendance/{sessionId:int}")]
     [Authorize(Policy = Permissions.OperateCourts)]
-    public Task<IActionResult> Update(int venueId, int sessionId, AttendanceUpdate request, CancellationToken token) =>
+    public Task<IActionResult> Update(
+        int venueId,
+        int sessionId,
+        AttendanceUpdate request,
+        CancellationToken token) =>
         Read(async () => Ok(await attendance.Record(User, venueId, request.BookingId, sessionId,
             request.Day!.Value, request.Action, token)));
 
     private async Task<IActionResult> Read(Func<Task<IActionResult>> run)
     {
-        try { return await run(); }
-        catch (BookingRequestException error) { return StatusCode(error.StatusCode, new { message = error.Message }); }
+        try
+        {
+            return await run();
+        }
+        catch (BookingRequestException error)
+        {
+            return StatusCode(error.StatusCode, new
+            {
+                message = error.Message
+            });
+        }
     }
 }

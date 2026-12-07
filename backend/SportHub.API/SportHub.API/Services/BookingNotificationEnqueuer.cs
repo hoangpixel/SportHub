@@ -32,11 +32,13 @@ public static class BookingNotificationEnqueuer
 
         var recipientIds = new HashSet<int>(participantUserIds);
         if (booking.UserId.HasValue)
+        {
             recipientIds.Add(booking.UserId.Value);
-
+        }
         if (recipientIds.Count == 0)
+        {
             return 0;
-
+        }
         var users = await context.Users.AsNoTracking()
             .Where(u => recipientIds.Contains(u.Id))
             .Select(u => new
@@ -52,12 +54,17 @@ public static class BookingNotificationEnqueuer
         foreach (var recipientId in recipientIds)
         {
             if (!usersById.TryGetValue(recipientId, out var user) || string.IsNullOrWhiteSpace(user.Email))
+            {
                 throw new InvalidOperationException(
                     $"Registered user {recipientId} on booking {booking.Id} is missing a valid Email address for notification '{notificationType}'.");
+            }
         }
 
-        var existingRecipientIds = (await context.NotificationOutboxes.AsNoTracking()
-            .Where(o => o.Type == notificationType && o.BookingId == booking.Id && recipientIds.Contains(o.RecipientUserId))
+        var existingRecipientIds = (await context.NotificationOutboxes
+            .AsNoTracking()
+            .Where(o => o.Type == notificationType
+                && o.BookingId == booking.Id
+                && recipientIds.Contains(o.RecipientUserId))
             .Select(o => o.RecipientUserId)
             .ToListAsync(cancellationToken))
             .ToHashSet();
@@ -80,8 +87,9 @@ public static class BookingNotificationEnqueuer
         foreach (var recipientId in recipientIds.Order())
         {
             if (existingRecipientIds.Contains(recipientId))
+            {
                 continue;
-
+            }
             var user = usersById[recipientId];
             var isHost = booking.UserId.HasValue && booking.UserId.Value == recipientId;
             var payload = JsonSerializer.Serialize(new

@@ -15,7 +15,10 @@ public sealed class TeamExceptionFilter : IExceptionFilter
             IOException => (503, "Không thể lưu logo. Vui lòng thử lại."),
             _ => (0, "")
         };
-        if (status == 0) return;
+        if (status == 0)
+        {
+            return;
+        }
         context.Result = new ObjectResult(new { message }) { StatusCode = status };
         context.ExceptionHandled = true;
     }

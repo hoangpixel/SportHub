@@ -25,24 +25,47 @@ namespace SportHub.API.Controllers
 
         [AllowAnonymous]
         [HttpPost("google")]
-        public async Task<ActionResult<LoginResponse>> Google(GoogleLoginRequest request, CancellationToken token)
+        public async Task<ActionResult<LoginResponse>> Google(
+            GoogleLoginRequest request,
+            CancellationToken token)
         {
-            try { return Ok(await (_googleAuth ?? throw GoogleAuthException.Unavailable()).LoginAsync(request, token)); }
-            catch (GoogleAuthException ex) { return StatusCode(ex.StatusCode, new { code = ex.Code, message = ex.Message }); }
+            try
+            {
+                return Ok(await (_googleAuth ?? throw GoogleAuthException.Unavailable()).LoginAsync(request, token));
+            }
+            catch (GoogleAuthException ex)
+            {
+                return StatusCode(ex.StatusCode, new
+                {
+                    code = ex.Code,
+                    message = ex.Message
+                });
+            }
         }
 
         [Authorize]
         [HttpPost("google/link")]
         public async Task<IActionResult> LinkGoogle(GoogleLinkRequest request, CancellationToken token)
         {
-            if (User.Identity?.IsAuthenticated != true || !int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var actor) || actor <= 0)
+            if (User.Identity?.IsAuthenticated != true
+                || !int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var actor)
+                || actor <= 0)
+            {
                 return Unauthorized();
+            }
             try
             {
                 await (_googleAuth ?? throw GoogleAuthException.Unavailable()).LinkAsync(actor, request, token);
                 return NoContent();
             }
-            catch (GoogleAuthException ex) { return StatusCode(ex.StatusCode, new { code = ex.Code, message = ex.Message }); }
+            catch (GoogleAuthException ex)
+            {
+                return StatusCode(ex.StatusCode, new
+                {
+                    code = ex.Code,
+                    message = ex.Message
+                });
+            }
         }
 
         [HttpPost("login")]

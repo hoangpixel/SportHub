@@ -5,7 +5,7 @@ import { searchOpenPlayUsers } from '@/services/openPlayService';
 export default function OpenPlayUserCombobox({ bookingId, ...rest }) {
   const searchFn = useCallback(
     (username, signal) => searchOpenPlayUsers(bookingId, username, signal),
-    [bookingId],
+    [bookingId]
   );
   return (
     <UserCombobox

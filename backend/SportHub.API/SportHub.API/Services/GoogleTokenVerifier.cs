@@ -16,18 +16,45 @@ public sealed class GoogleTokenVerifier(IConfiguration configuration,
     public async Task<VerifiedGoogleIdentity> VerifyAsync(string idToken, CancellationToken token = default)
     {
         var clientId = configuration["GoogleAuth:ClientId"]?.Trim();
-        if (!bool.TryParse(configuration["GoogleAuth:Enabled"], out var enabled) || !enabled || string.IsNullOrWhiteSpace(clientId))
-            throw new GoogleAuthException(503, "GOOGLE_AUTH_NOT_CONFIGURED", "Đăng nhập Google chưa được cấu hình trên máy chủ.");
-        if (string.IsNullOrWhiteSpace(idToken) || idToken.Length > 10000) throw GoogleAuthException.InvalidToken();
-
-        var handler = new JwtSecurityTokenHandler { MapInboundClaims = false, MaximumTokenSizeInBytes = 10000 };
-        if (!handler.CanReadToken(idToken)) throw GoogleAuthException.InvalidToken();
+        if (!bool.TryParse(configuration["GoogleAuth:Enabled"], out var enabled)
+            || !enabled
+            || string.IsNullOrWhiteSpace(clientId))
+        {
+            throw new GoogleAuthException(
+                503,
+                "GOOGLE_AUTH_NOT_CONFIGURED",
+                "Đăng nhập Google chưa được cấu hình trên máy chủ.");
+        }
+        if (string.IsNullOrWhiteSpace(idToken) || idToken.Length > 10000)
+        {
+            throw GoogleAuthException.InvalidToken();
+        }
+        var handler = new JwtSecurityTokenHandler
+        {
+            MapInboundClaims = false,
+            MaximumTokenSizeInBytes = 10000
+        };
+        if (!handler.CanReadToken(idToken))
+        {
+            throw GoogleAuthException.InvalidToken();
+        }
         OpenIdConnectConfiguration discovery;
-        try { discovery = await metadata.GetConfigurationAsync(token); }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
-        catch { throw GoogleAuthException.Unavailable(); }
-        if (discovery.SigningKeys.Count == 0) throw GoogleAuthException.Unavailable();
-
+        try
+        {
+            discovery = await metadata.GetConfigurationAsync(token);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch
+        {
+            throw GoogleAuthException.Unavailable();
+        }
+        if (discovery.SigningKeys.Count == 0)
+        {
+            throw GoogleAuthException.Unavailable();
+        }
         try
         {
             var now = clock.GetUtcNow().UtcDateTime;
@@ -50,12 +77,19 @@ public sealed class GoogleTokenVerifier(IConfiguration configuration,
                     && (!nbf.HasValue || nbf.Value <= now.AddMinutes(5))
             }, out var validated);
             if (validated is not JwtSecurityToken jwt || !jwt.Payload.ContainsKey("iat")
-                || jwt.IssuedAt > now.AddMinutes(5) || string.IsNullOrWhiteSpace(jwt.Subject) || jwt.Subject.Length > 255
-                || !jwt.Payload.TryGetValue("email_verified", out var verified) || verified is not true)
+                || jwt.IssuedAt > now.AddMinutes(5)
+                || string.IsNullOrWhiteSpace(jwt.Subject)
+                || jwt.Subject.Length > 255
+                || !jwt.Payload.TryGetValue("email_verified", out var verified)
+                || verified is not true)
+            {
                 throw GoogleAuthException.InvalidToken();
+            }
             var email = jwt.Claims.FirstOrDefault(c => c.Type == "email")?.Value;
             if (string.IsNullOrWhiteSpace(email) || email.Length > 150 || !new EmailAddressAttribute().IsValid(email))
+            {
                 throw GoogleAuthException.InvalidToken();
+            }
             return new(jwt.Subject, email.Trim().ToLowerInvariant(),
                 jwt.Claims.FirstOrDefault(c => c.Type == "name")?.Value,
                 jwt.Claims.FirstOrDefault(c => c.Type == "picture")?.Value);
@@ -65,8 +99,13 @@ public sealed class GoogleTokenVerifier(IConfiguration configuration,
             metadata.RequestRefresh(); // Key rotation: fail this request; never trust unverified payload.
             throw GoogleAuthException.InvalidToken();
         }
-        catch (GoogleAuthException) { throw; }
+        catch (GoogleAuthException)
+        {
+            throw;
+        }
         catch (Exception ex) when (ex is SecurityTokenException or ArgumentException or FormatException)
-        { throw GoogleAuthException.InvalidToken(); }
+        {
+            throw GoogleAuthException.InvalidToken();
+        }
     }
 }

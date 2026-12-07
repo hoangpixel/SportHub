@@ -6,7 +6,9 @@ public sealed class ReopenSupportConversationRequest
 {
     [Required, Range(0, long.MaxValue)] public long? ExpectedVersion { get; set; }
 }
-public sealed record SupportReplyResponse(SupportMessageResponse Message, SupportConversationResponse Conversation);
+public sealed record SupportReplyResponse(
+    SupportMessageResponse Message,
+    SupportConversationResponse Conversation);
 
 // Mutation response only. GET MessageDto remains unchanged.
 public sealed record SupportLegacyReplyResponse(int Id, int ConversationId, int SenderId, string SenderName,

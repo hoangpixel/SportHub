@@ -12,7 +12,10 @@ internal static class CourtScheduleDefaults
     public static IEnumerable<CourtSchedule> FromVenue(Court court, Venue venue) =>
         Enumerable.Range(1, 7).Select(day => new CourtSchedule
         {
-            Court = court, DayOfWeek = day, OpenTime = venue.OpenTime!.Value, CloseTime = venue.CloseTime!.Value
+            Court = court,
+            DayOfWeek = day,
+            OpenTime = venue.OpenTime!.Value,
+            CloseTime = venue.CloseTime!.Value
         });
 
     public static bool Covers(CourtReservation reservation, TimeSpan open, TimeSpan close) =>

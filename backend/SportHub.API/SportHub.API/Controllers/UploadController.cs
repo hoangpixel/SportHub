@@ -7,7 +7,9 @@ namespace SportHub.API.Controllers;
 
 [ApiController]
 [Route("api/upload")]
-public class UploadController(IImageStorageService imageStorageService, IAuthorizationService authorization) : ControllerBase
+public class UploadController(
+    IImageStorageService imageStorageService,
+    IAuthorizationService authorization) : ControllerBase
 {
     [Authorize]
     [HttpPost("image")]
@@ -22,13 +24,15 @@ public class UploadController(IImageStorageService imageStorageService, IAuthori
 
         folder = folder.ToLowerInvariant();
         if (folder is not ("venues" or "courts"))
+        {
             return BadRequest(new { message = "Thư mục ảnh không hợp lệ." });
-
+        }
         var policy = folder == "venues" ? Permissions.UpdateOwnVenue : Permissions.ManageOwnCourts;
         if (!(await authorization.AuthorizeAsync(User, policy)).Succeeded &&
             !(folder == "venues" && (await authorization.AuthorizeAsync(User, Permissions.CreateVenue)).Succeeded))
+        {
             return Forbid();
-
+        }
         try
         {
             var url = await imageStorageService.UploadAsync(file, folder);

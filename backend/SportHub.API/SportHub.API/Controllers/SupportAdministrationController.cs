@@ -10,10 +10,16 @@ namespace SportHub.API.Controllers;
 public sealed class SupportAdministrationController(ISupportConversationAdminService administration) : ControllerBase
 {
     [HttpPut("api/staff/support/conversations/{id}/assign")]
-    public async Task<ActionResult<SupportConversationResponse>> Assign(int id, [FromBody] AssignSupportConversationRequest request, CancellationToken token) =>
+    public async Task<ActionResult<SupportConversationResponse>> Assign(
+        int id,
+        [FromBody] AssignSupportConversationRequest request,
+        CancellationToken token) =>
         Ok(await administration.AssignAsync(id, request, token));
 
     [HttpPut("api/staff/support/conversations/{id}/status")]
-    public async Task<ActionResult<SupportConversationResponse>> Status(int id, [FromBody] UpdateSupportConversationStatusRequest request, CancellationToken token) =>
+    public async Task<ActionResult<SupportConversationResponse>> Status(
+        int id,
+        [FromBody] UpdateSupportConversationStatusRequest request,
+        CancellationToken token) =>
         Ok(await administration.ChangeStatusAsync(id, request, token));
 }

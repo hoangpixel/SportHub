@@ -20,7 +20,7 @@ namespace SportHub.API.Entities
         public long Version { get; set; }
         public ConversationStatus Status { get; set; }
             = ConversationStatus.Pending;
-        public DateTime CreatedAt { get; set; } 
+        public DateTime CreatedAt { get; set; }
             = DateTime.UtcNow;
         public DateTime UpdatedAt { get; set; }
             = DateTime.UtcNow;

@@ -3,7 +3,9 @@ using SportHub.API.Services.Interfaces;
 
 namespace SportHub.API.Services;
 
-public class LocalStorageService(IWebHostEnvironment environment, IHttpContextAccessor httpContextAccessor) : IImageStorageService
+public class LocalStorageService(
+    IWebHostEnvironment environment,
+    IHttpContextAccessor httpContextAccessor) : IImageStorageService
 {
     private string WebRoot => environment.WebRootPath ?? Path.Combine(environment.ContentRootPath, "wwwroot");
 
@@ -15,10 +17,16 @@ public class LocalStorageService(IWebHostEnvironment environment, IHttpContextAc
         Directory.CreateDirectory(directory);
         var fileName = $"{Guid.NewGuid():N}{image.Extension}";
         var path = Path.Combine(directory, fileName);
-        try { await File.WriteAllBytesAsync(path, image.Bytes); }
+        try
+        {
+            await File.WriteAllBytesAsync(path, image.Bytes);
+        }
         catch
         {
-            if (File.Exists(path)) File.Delete(path);
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
             throw;
         }
         var request = httpContextAccessor.HttpContext?.Request;
@@ -29,19 +37,30 @@ public class LocalStorageService(IWebHostEnvironment environment, IHttpContextAc
     public Task DeleteAsync(string? imageUrl, string folder)
     {
         ImageUpload.ValidateFolder(folder);
-        if (string.IsNullOrWhiteSpace(imageUrl)) return Task.CompletedTask;
+        if (string.IsNullOrWhiteSpace(imageUrl))
+        {
+            return Task.CompletedTask;
+        }
         var request = httpContextAccessor.HttpContext?.Request;
         var path = imageUrl;
         if (Uri.TryCreate(imageUrl, UriKind.Absolute, out var uri))
         {
             if (request == null || !string.Equals(uri.GetLeftPart(UriPartial.Authority),
-                $"{request.Scheme}://{request.Host}", StringComparison.OrdinalIgnoreCase)) return Task.CompletedTask;
+                $"{request.Scheme}://{request.Host}", StringComparison.OrdinalIgnoreCase))
+            {
+                return Task.CompletedTask;
+            }
             path = uri.AbsolutePath;
         }
         if (request?.PathBase.HasValue == true && path.StartsWith(request.PathBase + "/", StringComparison.Ordinal))
+        {
             path = path[request.PathBase.Value!.Length..];
+        }
         path = path.TrimStart('/');
-        if (!ImageUpload.IsManagedPath(path, folder)) return Task.CompletedTask;
+        if (!ImageUpload.IsManagedPath(path, folder))
+        {
+            return Task.CompletedTask;
+        }
         File.Delete(Path.Combine(WebRoot, path.Replace('/', Path.DirectorySeparatorChar)));
         return Task.CompletedTask;
     }

@@ -19,7 +19,8 @@ var builder = WebApplication.CreateBuilder(args.Where(a => a != DevelopmentDemo2
     a != DevelopmentDemoAccountsCommand.Flag && a != DevelopmentQaSeedCommand.Flag).ToArray());
 var environmentSettings = $"appsettings.{builder.Environment.EnvironmentName}.json";
 foreach (var source in builder.Configuration.Sources.OfType<JsonConfigurationSource>()
-    .Where(source => string.Equals(source.Path, environmentSettings, StringComparison.OrdinalIgnoreCase)).ToArray())
+    .Where(source => string.Equals(source.Path, environmentSettings, StringComparison.OrdinalIgnoreCase))
+    .ToArray())
 {
     builder.Configuration.Sources.Remove(source);
 }
@@ -31,11 +32,17 @@ if (args.Contains(DevelopmentQaSeedCommand.Flag))
     return;
 }
 // Pure validation before either legacy command or any startup database work.
-var autoFreshDemoAccounts = FreshDevelopmentAccountsInitializer.ValidateStartup(builder.Configuration, builder.Environment, args);
+var autoFreshDemoAccounts = FreshDevelopmentAccountsInitializer.ValidateStartup(
+    builder.Configuration,
+    builder.Environment,
+    args);
 // Explicit accounts-only workflow always exits; never an ordinary startup/hosted seeder.
 if (args.Contains(DevelopmentDemoAccountsCommand.Flag))
 {
-    Environment.ExitCode = await DevelopmentDemoAccountsCommand.RunAsync(builder.Configuration, builder.Environment, args);
+    Environment.ExitCode = await DevelopmentDemoAccountsCommand.RunAsync(
+        builder.Configuration,
+        builder.Environment,
+        args);
     return;
 }
 var explicitDemoCommand = args.Contains(DevelopmentDemo2026Command.Flag);
@@ -44,8 +51,14 @@ var autoDemoSeedEnabled = builder.Environment.IsDevelopment()
 if (explicitDemoCommand || autoDemoSeedEnabled)
 {
     var seedArgs = explicitDemoCommand ? args : args.Append(DevelopmentDemo2026Command.Flag).ToArray();
-    Environment.ExitCode = await DevelopmentDemo2026Command.RunAsync(builder.Configuration, builder.Environment, seedArgs);
-    if (explicitDemoCommand || Environment.ExitCode != 0) return;
+    Environment.ExitCode = await DevelopmentDemo2026Command.RunAsync(
+        builder.Configuration,
+        builder.Environment,
+        seedArgs);
+    if (explicitDemoCommand || Environment.ExitCode != 0)
+    {
+        return;
+    }
 }
 builder.Services.AddScoped<SportHub.API.Services.CourtUsageReader>();
 builder.Services.AddScoped<CourtBookingStore>();
@@ -91,10 +104,14 @@ builder.Services.AddControllers();
 builder.Services.Configure<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions>(options =>
     ReverseProxyConfiguration.Configure(options, builder.Configuration));
 builder.Services.AddHealthChecks();
-builder.Services.AddHttpClient("VenueGeocoding", client => {
+builder.Services.AddHttpClient("VenueGeocoding", client =>
+{
     client.Timeout = TimeSpan.FromSeconds(8);
     client.DefaultRequestHeaders.UserAgent.ParseAdd("SportHub/1.0 (venue-location)");
-}).RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+}).RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+{
+    AllowAutoRedirect = false
+});
 builder.Services.AddSingleton<IVenueGeocoder, VenueGeocoder>();
 builder.Services.AddScoped<ApiExceptionFilter>();
 builder.Services.AddScoped<CurrentAccountJwtEvents>();
@@ -109,7 +126,7 @@ builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IRoleRepository, RoleRepository>();
 builder.Services.AddScoped<IPermissionRepository, PermissionRepository>();
 builder.Services.AddScoped<ISportRepository, SportRepository>();
-builder.Services.AddScoped<IBookingRepository,BookingRepository>();
+builder.Services.AddScoped<IBookingRepository, BookingRepository>();
 builder.Services.AddScoped<IConversationRepository, ConversationRepository>();
 builder.Services.AddScoped<IMessageRepository, MessageRepository>();
 builder.Services.AddScoped<IUserSportRankRepository, UserSportRankRepository>();
@@ -136,7 +153,10 @@ builder.Services.AddSingleton<Microsoft.IdentityModel.Protocols.IConfigurationMa
     new Microsoft.IdentityModel.Protocols.ConfigurationManager<Microsoft.IdentityModel.Protocols.OpenIdConnect.OpenIdConnectConfiguration>(
         "https://accounts.google.com/.well-known/openid-configuration",
         new Microsoft.IdentityModel.Protocols.OpenIdConnect.OpenIdConnectConfigurationRetriever(),
-        new Microsoft.IdentityModel.Protocols.HttpDocumentRetriever(services.GetRequiredService<IHttpClientFactory>().CreateClient("GoogleIdentityMetadata")) { RequireHttps = true }));
+        new Microsoft.IdentityModel.Protocols.HttpDocumentRetriever(services.GetRequiredService<IHttpClientFactory>().CreateClient("GoogleIdentityMetadata"))
+        {
+            RequireHttps = true
+        }));
 builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.AddScoped<IRoleService, RoleService>();
 builder.Services.AddScoped<ISportService, SportService>();
@@ -178,7 +198,10 @@ builder.Services.AddCors(options =>
     {
         var origins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ??
             (builder.Environment.IsDevelopment() ? new[] { "http://localhost:5173" } : Array.Empty<string>());
-        if (origins.Length > 0) policy.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod().WithExposedHeaders("Retry-After");
+        if (origins.Length > 0)
+        {
+            policy.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod().WithExposedHeaders("Retry-After");
+        }
     });
 });
 

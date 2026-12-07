@@ -33,7 +33,11 @@ public class AzureBlobStorageService : IImageStorageService
         }
         catch
         {
-            try { await blob.DeleteIfExistsAsync(); } catch { /* Preserve the upload failure. */ }
+            try
+            {
+                await blob.DeleteIfExistsAsync();
+            }
+            catch { /* Preserve the upload failure. */ }
             throw;
         }
         return blob.Uri.GetLeftPart(UriPartial.Path);
@@ -42,13 +46,19 @@ public class AzureBlobStorageService : IImageStorageService
     public async Task DeleteAsync(string? imageUrl, string folder)
     {
         var name = ManagedName(imageUrl, folder);
-        if (name != null) await _containerClient.GetBlobClient(name).DeleteIfExistsAsync();
+        if (name != null)
+        {
+            await _containerClient.GetBlobClient(name).DeleteIfExistsAsync();
+        }
     }
 
     public string? GetReadUrl(string? imageUrl, string folder)
     {
         var name = ManagedName(imageUrl, folder);
-        if (name == null) return null;
+        if (name == null)
+        {
+            return null;
+        }
         var blob = _containerClient.GetBlobClient(name);
         // Sign just this blob for read access. Never expose a storage account key,
         // write-capable connection SAS, or change the container's access policy.
@@ -62,9 +72,15 @@ public class AzureBlobStorageService : IImageStorageService
         ImageUpload.ValidateFolder(folder);
         if (!Uri.TryCreate(imageUrl, UriKind.Absolute, out var uri) ||
             !string.Equals(uri.GetLeftPart(UriPartial.Authority),
-                _containerClient.Uri.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase)) return null;
+                _containerClient.Uri.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
         var prefix = _containerClient.Uri.AbsolutePath.TrimEnd('/') + "/";
-        if (!uri.AbsolutePath.StartsWith(prefix, StringComparison.Ordinal)) return null;
+        if (!uri.AbsolutePath.StartsWith(prefix, StringComparison.Ordinal))
+        {
+            return null;
+        }
         var name = uri.AbsolutePath[prefix.Length..];
         return ImageUpload.IsManagedPath("uploads/" + name, folder) ? name : null;
     }

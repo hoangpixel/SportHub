@@ -10,7 +10,9 @@ namespace SportHub.API.Controllers;
 public sealed class SupportContactGrantsController(ISupportContactGrantAdminService grants) : ControllerBase
 {
     [HttpPost("api/staff/support/conversations/contact-grants")]
-    public async Task<ActionResult<int>> Create([FromBody] SupportContactGrantRequest request, CancellationToken token) =>
+    public async Task<ActionResult<int>> Create(
+        [FromBody] SupportContactGrantRequest request,
+        CancellationToken token) =>
         StatusCode(StatusCodes.Status201Created, await grants.CreateAsync(request, token));
 
     [HttpDelete("api/staff/support/conversations/contact-grants/{grantId}")]

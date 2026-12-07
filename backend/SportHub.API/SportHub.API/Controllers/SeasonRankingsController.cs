@@ -13,22 +13,42 @@ public sealed class SeasonRankingsController(SeasonRankingReader reader) : Contr
 {
     // Public rankings follow the existing UserSportRankController leaderboard policy.
     [HttpGet("sports/{sportId:int}/seasons")]
-    public async Task<IActionResult> Seasons(int sportId, CancellationToken token, int page = 1, int size = 20, string? search = null)
+    public async Task<IActionResult> Seasons(
+        int sportId,
+        CancellationToken token,
+        int page = 1,
+        int size = 20,
+        string? search = null)
         => Ok(await reader.SeasonsAsync(sportId, page, size, token, search));
 
     [HttpGet("sports/{sportId:int}/current")]
-    public async Task<IActionResult> Current(int sportId, CancellationToken token, int page = 1, int size = 20)
+    public async Task<IActionResult> Current(
+        int sportId,
+        CancellationToken token,
+        int page = 1,
+        int size = 20)
         => Ok(await reader.CurrentAsync(sportId, page, size, token));
 
     [HttpGet("seasons/{seasonId:int}/leaderboard")]
-    public async Task<IActionResult> Leaderboard(int seasonId, CancellationToken token, int page = 1, int size = 20)
+    public async Task<IActionResult> Leaderboard(
+        int seasonId,
+        CancellationToken token,
+        int page = 1,
+        int size = 20)
         => Ok(await reader.LeaderboardAsync(seasonId, page, size, token));
 
     [Authorize]
     [HttpGet("me")]
-    public async Task<IActionResult> Mine(CancellationToken token, int? sportId = null, int page = 1, int size = 20)
+    public async Task<IActionResult> Mine(
+        CancellationToken token,
+        int? sportId = null,
+        int page = 1,
+        int size = 20)
     {
-        if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var actor) || actor <= 0) return Unauthorized();
+        if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var actor) || actor <= 0)
+        {
+            return Unauthorized();
+        }
         return Ok(await reader.MineAsync(actor, sportId, page, size, token));
     }
 }

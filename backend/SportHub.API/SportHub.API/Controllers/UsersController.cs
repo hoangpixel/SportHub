@@ -17,7 +17,10 @@ namespace SportHub.API.Controllers
         private readonly ILogger<UsersController> _logger;
 
         // Inject UserService để xử lý nghiệp vụ liên quan đến người dùng
-        public UsersController(IUserService userService, IImageStorageService imageStorageService, ILogger<UsersController> logger)
+        public UsersController(
+            IUserService userService,
+            IImageStorageService imageStorageService,
+            ILogger<UsersController> logger)
         {
             _userService = userService;
             _imageStorageService = imageStorageService;
@@ -166,8 +169,10 @@ namespace SportHub.API.Controllers
                 var result = await ImageReplacement.ReplaceAsync(_imageStorageService, file,
                     $"avatars/{userId}", oldAvatar,
                     url => _userService.UpdateAvatarAsync(userId, url), _logger);
-                if (result == null) return NotFound(new { message = "Không tìm thấy người dùng." });
-
+                if (result == null)
+                {
+                    return NotFound(new { message = "Không tìm thấy người dùng." });
+                }
                 return Ok(result);
             }
             catch (ArgumentException ex)

@@ -22,8 +22,10 @@ public sealed class SupportExceptionFilter : IExceptionFilter
             SupportTransactionUnavailableException => (503, "Support transaction unavailable."),
             _ => (0, "")
         };
-        if (response.Item1 == 0) return;
-        // Never expose provider SQL, connection information or internal exception messages.
+        if (response.Item1 == 0)
+        {
+            return;
+        }        // Never expose provider SQL, connection information or internal exception messages.
         context.Result = new ObjectResult(new { message = response.Item2 }) { StatusCode = response.Item1 };
         context.ExceptionHandled = true;
     }

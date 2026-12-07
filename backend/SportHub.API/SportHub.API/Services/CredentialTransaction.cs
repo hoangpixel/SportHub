@@ -13,9 +13,14 @@ public static class CredentialTransaction
     public static async Task<T> RunAsync<T>(AppDbContext db, Func<Task<T>> work)
     {
         if (db.Database.CurrentTransaction is not null || db.ChangeTracker.HasChanges())
+        {
             throw new InvalidOperationException("Credential operation requires a clean unit of work.");
+        }
         var offline = db.Database.ProviderName == "Microsoft.EntityFrameworkCore.InMemory";
-        if (offline) await OfflineGate.WaitAsync();
+        if (offline)
+        {
+            await OfflineGate.WaitAsync();
+        }
         try
         {
             for (var attempt = 0; ; attempt++)
@@ -26,18 +31,36 @@ public static class CredentialTransaction
                 {
                     var result = await work();
                     await db.SaveChangesAsync();
-                    if (tx is not null) await tx.CommitAsync();
+                    if (tx is not null)
+                    {
+                        await tx.CommitAsync();
+                    }
                     return result;
                 }
                 catch (Exception ex) when (Retryable(ex))
                 {
-                    if (tx is not null) await tx.RollbackAsync();
-                    if (attempt >= 2) throw new PasswordResetFault(503);
+                    if (tx is not null)
+                    {
+                        await tx.RollbackAsync();
+                    }
+                    if (attempt >= 2)
+                    {
+                        throw new PasswordResetFault(503);
+                    }
                 }
-                finally { db.ChangeTracker.Clear(); }
+                finally
+                {
+                    db.ChangeTracker.Clear();
+                }
             }
         }
-        finally { if (offline) OfflineGate.Release(); }
+        finally
+        {
+            if (offline)
+            {
+                OfflineGate.Release();
+            }
+        }
     }
     private static bool Retryable(Exception ex) => ex is MySqlException { Number: 1062 or 1213 or 1205 }
         || ex is DbUpdateException { InnerException: MySqlException { Number: 1062 or 1213 or 1205 } };
@@ -45,9 +68,14 @@ public static class CredentialTransaction
     {
         // Clear identity map at the transaction boundary, before reading fresh state under the lock.
         var user = db.Database.IsRelational()
-            ? await db.Users.FromSqlInterpolated($"SELECT * FROM `Users` WHERE `Id`={id} FOR UPDATE").SingleOrDefaultAsync()
+            ? await db.Users
+                .FromSqlInterpolated($"SELECT * FROM `Users` WHERE `Id`={id} FOR UPDATE")
+                .SingleOrDefaultAsync()
             : await db.Users.SingleOrDefaultAsync(u => u.Id == id);
-        if (user is not null) await db.Entry(user).Collection(u => u.AuthProviders).LoadAsync();
+        if (user is not null)
+        {
+            await db.Entry(user).Collection(u => u.AuthProviders).LoadAsync();
+        }
         return user;
     }
 }

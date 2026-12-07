@@ -2,8 +2,21 @@ using SportHub.API.Domain.Tournament;
 
 namespace SportHub.API.DTOs;
 
-public sealed record TournamentStandingDto(int TeamId, string? TeamName, int Played, int Wins, int Draws,
-    int Losses, int GoalDifference, int Points, int Rank, int GoalsFor, int GoalsAgainst, int FairPlay, string Group, int? DrawLot);
+public sealed record TournamentStandingDto(
+    int TeamId,
+    string? TeamName,
+    int Played,
+    int Wins,
+    int Draws,
+    int Losses,
+    int GoalDifference,
+    int Points,
+    int Rank,
+    int GoalsFor,
+    int GoalsAgainst,
+    int FairPlay,
+    string Group,
+    int? DrawLot);
 
 public class TournamentDto
 {
@@ -42,7 +55,11 @@ public class TournamentDto
     public bool AutoGenerateBracket { get; set; }
 }
 
-public sealed record CompetitiveMatchScore(int? PenaltiesHome, int? PenaltiesAway, Cards? HomeCards, Cards? AwayCards);
+public sealed record CompetitiveMatchScore(
+    int? PenaltiesHome,
+    int? PenaltiesAway,
+    Cards? HomeCards,
+    Cards? AwayCards);
 
 public class TournamentRoundDto
 {
@@ -120,8 +137,24 @@ public class RecordMatchResultRequest
     public int? PenaltiesAway { get; set; }
     public Cards? HomeCards { get; set; }
     public Cards? AwayCards { get; set; }
-    public Rank.MatchResultCommand ToCommand() => new(Team1Score, Team2Score, WinnerTeamId, Kind,
-        TieBreakWinnerTeamId, TieBreakType, ForfeitingTeamId, Reason, PenaltiesHome is null && PenaltiesAway is null && HomeCards is null && AwayCards is null ? null : new(PenaltiesHome, PenaltiesAway, HomeCards, AwayCards));
+    public Rank.MatchResultCommand ToCommand() =>
+        new(
+        Team1Score,
+        Team2Score,
+        WinnerTeamId,
+        Kind,
+        TieBreakWinnerTeamId,
+        TieBreakType,
+        ForfeitingTeamId,
+        Reason,
+        PenaltiesHome is null
+            && PenaltiesAway is null
+            && HomeCards is null
+            && AwayCards is null ? null : new(
+            PenaltiesHome,
+            PenaltiesAway,
+            HomeCards,
+            AwayCards));
 }
 
 public sealed class StartMatchRequest

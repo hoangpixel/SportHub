@@ -33,14 +33,21 @@ public class TournamentBracketController(TournamentBracketStore store) : Control
     {
         const string folder = "tournaments";
         var url = await storage.UploadAsync(file, folder);
-        return Ok(new { url, displayUrl = storage.GetReadUrl(url, folder) ?? url });
+        return Ok(new
+        {
+            url,
+            displayUrl = storage.GetReadUrl(url, folder) ?? url
+        });
     }
 
     [HttpGet("tournaments/{id:int}")]
     public async Task<IActionResult> GetTournament(int id)
     {
         var tournament = await store.GetTournamentByIdAsync(id);
-        if (tournament == null) return NotFound(new { message = "Không tìm thấy giải đấu." });
+        if (tournament == null)
+        {
+            return NotFound(new { message = "Không tìm thấy giải đấu." });
+        }
         return Ok(tournament);
     }
 
@@ -73,7 +80,10 @@ public class TournamentBracketController(TournamentBracketStore store) : Control
     public async Task<IActionResult> GetStandings(int id)
     {
         var tournament = await store.GetTournamentByIdAsync(id);
-        if (tournament is null) return NotFound();
+        if (tournament is null)
+        {
+            return NotFound();
+        }
         return Ok(await store.GetRoundRobinStandingsAsync(id));
     }
 
@@ -81,7 +91,12 @@ public class TournamentBracketController(TournamentBracketStore store) : Control
     [HttpPut("matches/{id:int}/schedule")]
     public async Task<IActionResult> ScheduleMatch(int id, [FromBody] ScheduleMatchRequest request)
     {
-        var (status, error) = await store.ScheduleMatchAsync(id, request.CourtId, request.ScheduledStartAt, request.ScheduledEndAt, GetCurrentUserId());
+        var (status, error) = await store.ScheduleMatchAsync(
+            id,
+            request.CourtId,
+            request.ScheduledStartAt,
+            request.ScheduledEndAt,
+            GetCurrentUserId());
         return status switch
         {
             200 => Ok(new { message = "Xếp lịch sân cho trận đấu thành công." }),
@@ -97,10 +112,17 @@ public class TournamentBracketController(TournamentBracketStore store) : Control
     [HttpPost("matches/{id:int}/result")]
     public async Task<IActionResult> RecordResult(int id, [FromBody] RecordMatchResultRequest request)
     {
-        var (success, error) = await store.RecordResultAsync(id, request.ToCommand(), GetCurrentUserId(), HttpContext.RequestAborted);
+        var (success, error) = await store.RecordResultAsync(
+            id,
+            request.ToCommand(),
+            GetCurrentUserId(),
+            HttpContext.RequestAborted);
         if (!success)
         {
-            if (error == "Forbidden") return Forbid();
+            if (error == "Forbidden")
+            {
+                return Forbid();
+            }
             return Conflict(new { message = error });
         }
         return Ok(new { message = "Cập nhật kết quả trận đấu và đẩy nhánh đấu thành công." });
@@ -108,14 +130,23 @@ public class TournamentBracketController(TournamentBracketStore store) : Control
 
     [Authorize(Policy = Permissions.ManageMatches)]
     [HttpGet("matches/{id:int}/start-roster")]
-    public async Task<IActionResult> StartRoster(int id,CancellationToken token)=>Ok(await store.ReadStartRosterAsync(id,GetCurrentUserId(),token));
+    public async Task<IActionResult> StartRoster(
+        int id,
+        CancellationToken token) =>
+        Ok(await store.ReadStartRosterAsync(
+        id,
+        GetCurrentUserId(),
+        token));
 
     [Authorize(Policy = Permissions.ManageMatches)]
     [HttpPost("matches/{id:int}/start")]
     public async Task<IActionResult> StartMatch(int id, [FromBody] StartMatchRequest request)
     {
         var result = await store.StartMatchAsync(id, request.UserIds, GetCurrentUserId(), HttpContext.RequestAborted);
-        if (result.Code == "Forbidden") return Forbid();
+        if (result.Code == "Forbidden")
+        {
+            return Forbid();
+        }
         return result.Success ? Ok(result) : Conflict(result);
     }
 
@@ -127,15 +158,23 @@ public class TournamentBracketController(TournamentBracketStore store) : Control
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
-    public async Task<IActionResult> ConfirmSportsmanship(int id, [FromBody] MatchSportsmanshipRequest request,
+    public async Task<IActionResult> ConfirmSportsmanship(
+        int id,
+        [FromBody] MatchSportsmanshipRequest request,
         CancellationToken token)
     {
         var result = await store.ConfirmSportsmanshipAsync(id, request.Team1Penalty, request.Team2Penalty,
             GetCurrentUserId(), token);
         if (!result.Success)
         {
-            if (result.Code == "Forbidden") return Forbid();
-            if (result.Code == "MatchNotFound") return NotFound(new { message = "Không tìm thấy trận đấu." });
+            if (result.Code == "Forbidden")
+            {
+                return Forbid();
+            }
+            if (result.Code == "MatchNotFound")
+            {
+                return NotFound(new { message = "Không tìm thấy trận đấu." });
+            }
             return Conflict(new { message = result.Code });
         }
 

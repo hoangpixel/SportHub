@@ -21,17 +21,26 @@ public sealed partial class ContractsController
     });
 
     [HttpGet("owner/contracts/venues/{venueId:int}/customers")]
-    public Task<IActionResult> ContractCustomers(int venueId, [FromQuery] string? keyword = null) => Run("OWNER", async () =>
+    public Task<IActionResult> ContractCustomers(
+        int venueId,
+        [FromQuery] string? keyword = null) =>
+        Run("OWNER", async () =>
     {
-        Check(await db.Venues.AnyAsync(venue => venue.Id == venueId && venue.OwnerId == Actor), "Không tìm thấy cơ sở.", 404);
+        Check(
+            await db.Venues.AnyAsync(venue => venue.Id == venueId
+            && venue.OwnerId == Actor),
+            "Không tìm thấy cơ sở.",
+            404);
         var customerIds = (from detail in db.BookingDetails
                            join court in db.Courts on detail.CourtId equals court.Id
                            where court.VenueId == venueId
                            select detail.Booking.UserId).Distinct();
         var customers = db.Users.Where(user => user.Status == UserStatus.Active && customerIds.Contains(user.Id));
         if (!string.IsNullOrWhiteSpace(keyword))
+        {
             customers = customers.Where(user => user.Username.Contains(keyword) ||
                 (user.Profile != null && user.Profile.FullName != null && user.Profile.FullName.Contains(keyword)));
+        }
         return Ok(await customers.OrderBy(user => user.Username).Take(50).Select(user => new
         {
             id = user.Id,
@@ -41,20 +50,34 @@ public sealed partial class ContractsController
     });
 
     [HttpGet("operations/venues/{id:int}/booking-details")]
-    public Task<IActionResult> ScopedBookingDetails(int id, [FromQuery] int page = 1) => Run("ADMIN,OWNER,STAFF", async () =>
+    public Task<IActionResult> ScopedBookingDetails(
+        int id,
+        [FromQuery] int page = 1) =>
+        Run("ADMIN,OWNER,STAFF", async () =>
     {
         var canRead = (await HttpContext.RequestServices.GetRequiredService<IAuthorizationService>()
             .AuthorizeAsync(User, Permissions.ViewOwnerBookings)).Succeeded
             || (await HttpContext.RequestServices.GetRequiredService<IAuthorizationService>()
                 .AuthorizeAsync(User, Permissions.ManageBookings)).Succeeded;
-        if (!canRead) return Forbid();
+        if (!canRead)
+        {
+            return Forbid();
+        }
         Check(page > 0, "Trang không hợp lệ.", 400);
         var venue = await db.Venues.FindAsync(id);
-        if (venue is null) return NotFound();
+        if (venue is null)
+        {
+            return NotFound();
+        }
         if (!VenueAccess.CanManage(User, venue.OwnerId)
-            && (!VenueAccess.HasRole(User, "STAFF") || !await ContractVenueScope.StaffVenues(db, Actor, Now).ContainsAsync(id)))
+            && (!VenueAccess.HasRole(User, "STAFF")
+                || !await ContractVenueScope.StaffVenues(
+                db,
+                Actor,
+                Now).ContainsAsync(id)))
+        {
             return Forbid();
-
+        }
         var details = from detail in db.BookingDetails.AsNoTracking()
                       join court in db.Courts on detail.CourtId equals court.Id
                       join slot in db.TimeSlots on detail.TimeSlotId equals slot.Id

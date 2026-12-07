@@ -12,7 +12,16 @@ public sealed class ReviewConfiguration : IEntityTypeConfiguration<Review>
             .HasOne(r => r.Booking)
             .WithOne(b => b.Review)
             .HasForeignKey<Review>(r => r.BookingId);
-        builder.HasIndex(review => new { review.CourtId, review.IsHidden, review.CreatedAt });
-        builder.HasOne<User>().WithMany().HasForeignKey(review => review.ModeratedByUserId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(review => new
+        {
+            review.CourtId,
+            review.IsHidden,
+            review.CreatedAt
+        });
+        builder
+            .HasOne<User>()
+            .WithMany()
+            .HasForeignKey(review => review.ModeratedByUserId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

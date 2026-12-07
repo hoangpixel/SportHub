@@ -8,7 +8,9 @@ public static class RankSeasonRules
     public static void RequireUtc(DateTime value, string parameter)
     {
         if (value.Kind != DateTimeKind.Utc)
+        {
             throw new ArgumentException("Season timestamps must be UTC.", parameter);
+        }
     }
 
     public static bool IsOccupying(RankSeasonStatus status) =>
@@ -23,9 +25,13 @@ public static class RankSeasonRules
         foreach (var season in existing.Where(s => s.SportId == candidate.SportId))
         {
             if (season.SeasonNumber == candidate.SeasonNumber)
+            {
                 throw new InvalidOperationException("Season number already exists for this sport.");
+            }
             if (Overlaps(candidate.StartAt, candidate.EndAt, season.StartAt, season.EndAt))
+            {
                 throw new InvalidOperationException("Season periods cannot overlap within a sport.");
+            }
         }
     }
 
@@ -34,6 +40,8 @@ public static class RankSeasonRules
         if (!((current == RankSeasonStatus.UPCOMING && next is RankSeasonStatus.ACTIVE or RankSeasonStatus.VOIDED)
             || (current == RankSeasonStatus.ACTIVE && next == RankSeasonStatus.CLOSING)
             || (current == RankSeasonStatus.CLOSING && next is RankSeasonStatus.CLOSED or RankSeasonStatus.VOIDED)))
+        {
             throw new InvalidOperationException($"Invalid season transition: {current} -> {next}.");
+        }
     }
 }

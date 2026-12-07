@@ -27,5 +27,5 @@ export async function generateStandardTimeSlots() {
 export async function getActiveManagedTimeSlots() {
   const slots = await getManagedTimeSlots();
   if (!Array.isArray(slots)) throw new Error('Dữ liệu khung giờ không hợp lệ.');
-  return slots.filter(slot => slot.isActive);
+  return slots.filter((slot) => slot.isActive);
 }

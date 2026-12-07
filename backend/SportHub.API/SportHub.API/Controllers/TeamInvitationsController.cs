@@ -18,13 +18,26 @@ public sealed class TeamInvitationsController(ITeamInvitationService invitations
         return StatusCode(201, result);
     }
     [HttpGet("api/teams/{teamId:int}/invitations")]
-    public async Task<IActionResult> Pending(int teamId, int page = 1, int size = 10) => Ok(await invitations.TeamPendingAsync(teamId, page, size));
+    public async Task<IActionResult> Pending(
+        int teamId,
+        int page = 1,
+        int size = 10) =>
+        Ok(await invitations.TeamPendingAsync(
+        teamId,
+        page,
+        size));
     [HttpGet("api/team-invitations/my")]
-    public async Task<IActionResult> Mine(int page = 1, int size = 10) => Ok(await invitations.MineAsync(page, size));
+    public async Task<IActionResult> Mine(
+        int page = 1,
+        int size = 10) => Ok(await invitations.MineAsync(page, size));
     [HttpPost("api/team-invitations/{id:int}/accept")]
     public async Task<IActionResult> Accept(int id) => Ok(await invitations.RespondAsync(id, true));
     [HttpPost("api/team-invitations/{id:int}/decline")]
     public async Task<IActionResult> Decline(int id) => Ok(await invitations.RespondAsync(id, false));
     [HttpDelete("api/team-invitations/{id:int}")]
-    public async Task<IActionResult> Cancel(int id) { await invitations.CancelAsync(id); return NoContent(); }
+    public async Task<IActionResult> Cancel(int id)
+    {
+        await invitations.CancelAsync(id);
+        return NoContent();
+    }
 }

@@ -30,17 +30,24 @@ public sealed class TeamsController(ITeamService teams) : ControllerBase
 
     // Ownership OR current database MANAGE_TEAMS is enforced by the service.
     [HttpPut("{id:int}")]
-    public async Task<IActionResult> Update(int id, UpdateTeamRequest request) => Ok(await teams.UpdateAsync(id, request));
+    public async Task<IActionResult> Update(
+        int id,
+        UpdateTeamRequest request) => Ok(await teams.UpdateAsync(id, request));
 
     [HttpPatch("{id:int}/status")]
-    public async Task<IActionResult> Status(int id, TeamStatusRequest request) => Ok(await teams.SetStatusAsync(id, request));
+    public async Task<IActionResult> Status(
+        int id,
+        TeamStatusRequest request) =>
+        Ok(await teams.SetStatusAsync(id, request));
 
     [HttpGet("{id:int}/members"), Authorize(Policy = Permissions.ViewTeams)]
     public async Task<IActionResult> Members(int id) => Ok(await teams.GetMembersAsync(id));
 
     [HttpPut("{id:int}/logo"), Consumes("multipart/form-data")]
     [RequestSizeLimit(6 * 1024 * 1024)]
-    public async Task<IActionResult> Logo(int id, IFormFile file) => Ok(await teams.UploadLogoAsync(id, file));
+    public async Task<IActionResult> Logo(
+        int id,
+        IFormFile file) => Ok(await teams.UploadLogoAsync(id, file));
 
     [HttpDelete("{id:int}/members/{userId:int}")]
     public async Task<IActionResult> RemoveMember(int id, int userId)

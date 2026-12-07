@@ -12,7 +12,10 @@ export function usePendingBooking(requestId) {
   const [now, setNow] = useState(Date.now());
   const readRef = useRef(null);
   useEffect(() => {
-    if (!owner) { setState({ owner, loading: false, receipt: null, details: null, error: '' }); return; }
+    if (!owner) {
+      setState({ owner, loading: false, receipt: null, details: null, error: '' });
+      return;
+    }
     let active = true;
     let reading = false;
     const read = async () => {
@@ -24,8 +27,12 @@ export function usePendingBooking(requestId) {
         if (bookingId == null) {
           if (active) setState({ owner, loading: false, receipt: null, details: null, error: '' });
         } else {
-          if (!Number.isSafeInteger(bookingId) || bookingId <= 0) throw new Error('Invalid pending booking ID');
-          const [receipt, details] = await Promise.all([loadBookingPayment(bookingId), getMyBooking(bookingId)]);
+          if (!Number.isSafeInteger(bookingId) || bookingId <= 0)
+            throw new Error('Invalid pending booking ID');
+          const [receipt, details] = await Promise.all([
+            loadBookingPayment(bookingId),
+            getMyBooking(bookingId),
+          ]);
           if (receipt.bookingId !== bookingId) throw new Error('Mismatched booking ID');
           if (active) {
             rememberPendingBooking(bookingId);
@@ -33,8 +40,17 @@ export function usePendingBooking(requestId) {
           }
         }
       } catch {
-        if (active) setState({ owner, loading: false, receipt: null, details: null, error: 'Chưa kiểm tra được đơn chờ. Vui lòng tải lại trước khi đặt tiếp.' });
-      } finally { reading = false; }
+        if (active)
+          setState({
+            owner,
+            loading: false,
+            receipt: null,
+            details: null,
+            error: 'Chưa kiểm tra được đơn chờ. Vui lòng tải lại trước khi đặt tiếp.',
+          });
+      } finally {
+        reading = false;
+      }
     };
     readRef.current = read;
     read();
@@ -42,13 +58,38 @@ export function usePendingBooking(requestId) {
     const tick = setInterval(() => setNow(Date.now()), 1000);
     window.addEventListener('pageshow', read);
     window.addEventListener('focus', read);
-    return () => { active = false; readRef.current = null; clearInterval(poll); clearInterval(tick); window.removeEventListener('pageshow', read); window.removeEventListener('focus', read); };
+    return () => {
+      active = false;
+      readRef.current = null;
+      clearInterval(poll);
+      clearInterval(tick);
+      window.removeEventListener('pageshow', read);
+      window.removeEventListener('focus', read);
+    };
   }, [owner]);
-  const remaining = remainingHoldSeconds(state.receipt?.holdExpiresAtUtc, state.receipt?.serverNowUtc, state.at, now);
+  const remaining = remainingHoldSeconds(
+    state.receipt?.holdExpiresAtUtc,
+    state.receipt?.serverNowUtc,
+    state.at,
+    now
+  );
   const loading = Boolean(owner) && (state.loading || state.owner !== owner);
-  const pending = !loading && state.receipt?.bookingStatus === 'PENDING' && state.receipt?.payment?.status !== 'SUCCESS' && remaining > 0;
-  useEffect(() => { if (remaining === 0) readRef.current?.(); }, [remaining]);
+  const pending =
+    !loading &&
+    state.receipt?.bookingStatus === 'PENDING' &&
+    state.receipt?.payment?.status !== 'SUCCESS' &&
+    remaining > 0;
+  useEffect(() => {
+    if (remaining === 0) readRef.current?.();
+  }, [remaining]);
   // Keep an already submitted confirmation immutable. New selections get a new request ID.
   const consumed = Boolean(owner && requestId && recalledPendingBooking(requestId));
-  return { ...state, loading, remaining, pending, consumed, blocked: consumed || loading || Boolean(state.error) || pending };
+  return {
+    ...state,
+    loading,
+    remaining,
+    pending,
+    consumed,
+    blocked: consumed || loading || Boolean(state.error) || pending,
+  };
 }

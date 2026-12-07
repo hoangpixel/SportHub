@@ -9,6 +9,10 @@ public sealed class SePayAttemptConfiguration : IEntityTypeConfiguration<SePayAt
     public void Configure(EntityTypeBuilder<SePayAttempt> builder)
     {
         builder.HasIndex(x => x.Code).IsUnique();
-        builder.HasOne(x => x.Payment).WithOne().HasForeignKey<SePayAttempt>(x => x.PaymentId).OnDelete(DeleteBehavior.Restrict);
+        builder
+            .HasOne(x => x.Payment)
+            .WithOne()
+            .HasForeignKey<SePayAttempt>(x => x.PaymentId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

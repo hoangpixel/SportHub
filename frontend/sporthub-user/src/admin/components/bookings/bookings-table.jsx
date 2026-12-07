@@ -1,5 +1,15 @@
 import { useState } from 'react';
-import { Banknote, CalendarClock, CheckCircle2, Copy, Download, ExternalLink, Lock, QrCode, XCircle } from 'lucide-react';
+import {
+  Banknote,
+  CalendarClock,
+  CheckCircle2,
+  Copy,
+  Download,
+  ExternalLink,
+  Lock,
+  QrCode,
+  XCircle,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -26,18 +36,24 @@ const pillBase =
 
 const TONE = {
   // Nhóm phân loại (Loại & Thanh toán)
-  indigo: 'border-indigo-200/80 bg-indigo-50/80 text-indigo-700 dark:border-indigo-800/60 dark:bg-indigo-950/40 dark:text-indigo-300',
-  violet: 'border-violet-200/80 bg-violet-50/80 text-violet-700 dark:border-violet-800/60 dark:bg-violet-950/40 dark:text-violet-300',
+  indigo:
+    'border-indigo-200/80 bg-indigo-50/80 text-indigo-700 dark:border-indigo-800/60 dark:bg-indigo-950/40 dark:text-indigo-300',
+  violet:
+    'border-violet-200/80 bg-violet-50/80 text-violet-700 dark:border-violet-800/60 dark:bg-violet-950/40 dark:text-violet-300',
   sky: 'border-sky-200/80 bg-sky-50/80 text-sky-700 dark:border-sky-800/60 dark:bg-sky-950/40 dark:text-sky-300',
   teal: 'border-teal-200/80 bg-teal-50/80 text-teal-700 dark:border-teal-800/60 dark:bg-teal-950/40 dark:text-teal-300',
 
   // Nhóm trạng thái nghiệp vụ
-  amber: 'border-amber-200/90 bg-amber-50/90 text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300',
-  orange: 'border-orange-300/90 bg-orange-50 text-orange-800 font-semibold dark:border-orange-800/70 dark:bg-orange-950/50 dark:text-orange-300',
-  emerald: 'border-emerald-200/90 bg-emerald-50/90 text-emerald-700 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300',
+  amber:
+    'border-amber-200/90 bg-amber-50/90 text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300',
+  orange:
+    'border-orange-300/90 bg-orange-50 text-orange-800 font-semibold dark:border-orange-800/70 dark:bg-orange-950/50 dark:text-orange-300',
+  emerald:
+    'border-emerald-200/90 bg-emerald-50/90 text-emerald-700 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300',
   blue: 'border-blue-200/90 bg-blue-50/90 text-blue-700 dark:border-blue-800/60 dark:bg-blue-950/40 dark:text-blue-300',
   rose: 'border-rose-200/90 bg-rose-50/90 text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300',
-  slate: 'border-slate-200/90 bg-slate-100/80 text-slate-600 dark:border-slate-700/70 dark:bg-slate-800/60 dark:text-slate-300',
+  slate:
+    'border-slate-200/90 bg-slate-100/80 text-slate-600 dark:border-slate-700/70 dark:bg-slate-800/60 dark:text-slate-300',
   zinc: 'border-zinc-200 bg-zinc-100/70 text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900/60 dark:text-zinc-400',
 };
 
@@ -95,34 +111,49 @@ const actions = { CHECK_IN: 'Check-in', CHECK_OUT: 'Check-out', COMPLETE: 'Hoàn
 const tabs = [['ALL', 'Tất cả'], ...Object.entries(orderStatus).map(([key, [label]]) => [key, label])];
 
 const formatMoney = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' });
-export const formatBookingMoney = amount => formatMoney.format(amount);
-export const formatBookingDate = date => date.split('-').reverse().join('/');
-const slotTime = slot => {
+export const formatBookingMoney = (amount) => formatMoney.format(amount);
+export const formatBookingDate = (date) => date.split('-').reverse().join('/');
+const slotTime = (slot) => {
   if (!slot.startsAt || !slot.endsAt) return 'Chưa có giờ';
   const endDate = slot.endsAt.slice(0, 10);
   const nextDay = endDate !== slot.startsAt.slice(0, 10) ? ` (${formatBookingDate(endDate)})` : '';
   return `${slot.startsAt.slice(11, 16)}–${slot.endsAt.slice(11, 16)}${nextDay}`;
 };
-const location = booking => [...new Set(booking.slots.map(slot => [slot.venueName, slot.courtName].filter(Boolean).join(' · ')))]
-  .filter(Boolean).join(', ') || '—';
-const code = booking => booking.bookingCode || `#${booking.id}`;
+const location = (booking) =>
+  [...new Set(booking.slots.map((slot) => [slot.venueName, slot.courtName].filter(Boolean).join(' · ')))]
+    .filter(Boolean)
+    .join(', ') || '—';
+const code = (booking) => booking.bookingCode || `#${booking.id}`;
 
 function exportBookings(bookings) {
-  const cell = value => {
+  const cell = (value) => {
     const raw = String(value ?? '');
     const safe = /^[\s\uFEFF]*[=+\-@]|^[\t\r\n]/.test(raw) ? "'" + raw : raw;
     return '"' + safe.replaceAll('"', '""') + '"';
   };
   const rows = [
-    ['Mã phiếu', 'Loại', 'Khách hàng', 'SĐT', 'Cơ sở / Sân', 'Ngày chơi', 'Khung giờ', 'Tiền phải trả (VND)', 'Thanh toán', 'Trạng thái đơn', 'Hoàn tiền', 'Sử dụng sân'],
-    ...bookings.map(booking => [
+    [
+      'Mã phiếu',
+      'Loại',
+      'Khách hàng',
+      'SĐT',
+      'Cơ sở / Sân',
+      'Ngày chơi',
+      'Khung giờ',
+      'Tiền phải trả (VND)',
+      'Thanh toán',
+      'Trạng thái đơn',
+      'Hoàn tiền',
+      'Sử dụng sân',
+    ],
+    ...bookings.map((booking) => [
       code(booking),
       typeStyles[booking.bookingType]?.[0] ?? 'Private',
       booking.customer.isGuest ? `${booking.customer.name} (Guest)` : booking.customer.name,
       booking.customer.phone || '',
       location(booking),
       formatBookingDate(booking.date),
-      booking.slots.map(slot => `${formatBookingDate(slot.date)} ${slotTime(slot)}`).join(', '),
+      booking.slots.map((slot) => `${formatBookingDate(slot.date)} ${slotTime(slot)}`).join(', '),
       booking.totalAmount,
       resolvePaymentBadge(booking.payment)[0],
       orderStatus[booking.status]?.[0] ?? booking.status,
@@ -130,7 +161,7 @@ function exportBookings(bookings) {
       usageStatus[booking.usage]?.[0] ?? 'Chưa nhận sân',
     ]),
   ];
-  const csv = '\uFEFF' + rows.map(row => row.map(cell).join(',')).join('\r\n');
+  const csv = '\uFEFF' + rows.map((row) => row.map(cell).join(',')).join('\r\n');
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
   const link = document.createElement('a');
   link.href = url;
@@ -162,12 +193,12 @@ export function BookingsTable({
   canRefund = false,
 }) {
   const [activeId, setActiveId] = useState(initialBookingId);
-  const selected = bookings.find(booking => booking.id === activeId);
+  const selected = bookings.find((booking) => booking.id === activeId);
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Tabs value={statusFilter} onValueChange={val => onStatusChange?.(val)}>
+        <Tabs value={statusFilter} onValueChange={(val) => onStatusChange?.(val)}>
           <TabsList className="h-auto w-fit max-w-full flex-wrap justify-start">
             {tabs.map(([value, label]) => (
               <TabsTrigger key={value} value={value} className="gap-1.5 px-2.5">
@@ -179,7 +210,11 @@ export function BookingsTable({
             ))}
           </TabsList>
         </Tabs>
-        <Button variant="outline" onClick={() => exportBookings(bookings)} disabled={loading || bookings.length === 0}>
+        <Button
+          variant="outline"
+          onClick={() => exportBookings(bookings)}
+          disabled={loading || bookings.length === 0}
+        >
           <Download /> Xuất CSV
         </Button>
       </div>
@@ -202,7 +237,7 @@ export function BookingsTable({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {bookings.map(booking => (
+              {bookings.map((booking) => (
                 <TableRow key={booking.id}>
                   <TableCell>
                     <Button
@@ -223,11 +258,15 @@ export function BookingsTable({
                         Guest
                       </span>
                     )}
-                    {booking.customer.phone && <span className="block text-xs text-muted-foreground">{booking.customer.phone}</span>}
+                    {booking.customer.phone && (
+                      <span className="block text-xs text-muted-foreground">{booking.customer.phone}</span>
+                    )}
                   </TableCell>
                   <TableCell className="whitespace-normal">{location(booking)}</TableCell>
                   <TableCell>{formatBookingDate(booking.date)}</TableCell>
-                  <TableCell className="text-right font-mono">{formatBookingMoney(booking.totalAmount)}</TableCell>
+                  <TableCell className="text-right font-mono">
+                    {formatBookingMoney(booking.totalAmount)}
+                  </TableCell>
                   <TableCell>
                     <PillBadge meta={resolvePaymentBadge(booking.payment)} />
                   </TableCell>
@@ -290,7 +329,9 @@ function BookingSheet({ booking, loading, canManageBookings, canRefund, onClose,
 
   // Edit JoinDeadline form
   const [deadlineOpen, setDeadlineOpen] = useState(false);
-  const [deadlineValue, setDeadlineValue] = useState(() => booking?.joinDeadline ? booking.joinDeadline.slice(0, 16) : '');
+  const [deadlineValue, setDeadlineValue] = useState(() =>
+    booking?.joinDeadline ? booking.joinDeadline.slice(0, 16) : ''
+  );
   const [deadlineReason, setDeadlineReason] = useState('');
 
   // Close Open Play manually
@@ -300,16 +341,27 @@ function BookingSheet({ booking, loading, canManageBookings, canRefund, onClose,
   if (!booking) return null;
 
   const isExpired = booking.status === 'EXPIRED';
-  const canCreateQr = !isExpired && canManageBookings && booking.status === 'PENDING' && booking.payment?.status !== 'SUCCESS';
-  const canConfirmCash = !isExpired && canManageBookings && booking.status === 'PENDING' && booking.payment?.status !== 'SUCCESS';
-  const canCancel = !isExpired && canManageBookings && !booking.hasUsage && ['PENDING', 'CONFIRMED', 'UNVERIFIED'].includes(booking.status);
+  const canCreateQr =
+    !isExpired && canManageBookings && booking.status === 'PENDING' && booking.payment?.status !== 'SUCCESS';
+  const canConfirmCash =
+    !isExpired && canManageBookings && booking.status === 'PENDING' && booking.payment?.status !== 'SUCCESS';
+  const canCancel =
+    !isExpired &&
+    canManageBookings &&
+    !booking.hasUsage &&
+    ['PENDING', 'CONFIRMED', 'UNVERIFIED'].includes(booking.status);
   const canMarkRefunded = canRefund && booking.refundStatus === 'REFUND_PENDING';
-  const canEditDeadline = canManageBookings && booking.bookingType === 'OPEN_PLAY' && booking.status === 'CONFIRMED' && !booking.openPlayClosedAt;
-  const canCloseOpenPlay = booking.bookingType === 'OPEN_PLAY'
-    && booking.status === 'CONFIRMED'
-    && !booking.openPlayClosedAt
-    && hasPermission(['MANAGE_OPEN_PLAY_PARTICIPANTS'])
-    && hasRole(['ADMIN', 'OWNER']);
+  const canEditDeadline =
+    canManageBookings &&
+    booking.bookingType === 'OPEN_PLAY' &&
+    booking.status === 'CONFIRMED' &&
+    !booking.openPlayClosedAt;
+  const canCloseOpenPlay =
+    booking.bookingType === 'OPEN_PLAY' &&
+    booking.status === 'CONFIRMED' &&
+    !booking.openPlayClosedAt &&
+    hasPermission(['MANAGE_OPEN_PLAY_PARTICIPANTS']) &&
+    hasRole(['ADMIN', 'OWNER']);
 
   async function operate() {
     setBusy(true);
@@ -319,9 +371,12 @@ function BookingSheet({ booking, loading, canManageBookings, canRefund, onClose,
       await runBookingOperation(booking);
       setNotice('Đã thực hiện thao tác vận hành sân.');
     } catch (err) {
-      setError(err.response?.data?.message || (err.response?.status === 409
-        ? 'Lịch sân hoặc trạng thái đơn vừa thay đổi. Danh sách đang được tải lại.'
-        : 'Không thực hiện được thao tác.'));
+      setError(
+        err.response?.data?.message ||
+          (err.response?.status === 409
+            ? 'Lịch sân hoặc trạng thái đơn vừa thay đổi. Danh sách đang được tải lại.'
+            : 'Không thực hiện được thao tác.')
+      );
     } finally {
       onRefresh();
       setBusy(false);
@@ -459,12 +514,19 @@ function BookingSheet({ booking, loading, canManageBookings, canRefund, onClose,
 
   return (
     <>
-      <Sheet open onOpenChange={open => { if (!open) onClose(); }}>
+      <Sheet
+        open
+        onOpenChange={(open) => {
+          if (!open) onClose();
+        }}
+      >
         <SheetContent className="flex w-full flex-col gap-0 overflow-y-auto sm:max-w-lg">
           <SheetHeader>
             <SheetTitle>Phiếu đặt sân {code(booking)}</SheetTitle>
             <SheetDescription>
-              {booking.bookingType === 'OPEN_PLAY' ? 'Open Play' : 'Private Booking'} · Ngày chơi {formatBookingDate(booking.date)}
+              {booking.bookingType === 'OPEN_PLAY' ? 'Open Play' : 'Private Booking'}
+              {" · Ngày chơi "}
+              {formatBookingDate(booking.date)}
             </SheetDescription>
           </SheetHeader>
           <div className="grid gap-5 px-4 pb-6">
@@ -478,8 +540,14 @@ function BookingSheet({ booking, loading, canManageBookings, canRefund, onClose,
                   </span>
                 )}
               </p>
-              <p className="break-all text-sm">{[booking.customer.phone, booking.customer.email].filter(Boolean).join(' · ')}</p>
-              {booking.createdBy && <p className="mt-2 text-sm text-muted-foreground">Người lập phiếu · {booking.createdBy.name}</p>}
+              <p className="break-all text-sm">
+                {[booking.customer.phone, booking.customer.email].filter(Boolean).join(' · ')}
+              </p>
+              {booking.createdBy && (
+                <p className="mt-2 text-sm text-muted-foreground">
+                  Người lập phiếu · {booking.createdBy.name}
+                </p>
+              )}
             </section>
 
             {booking.bookingType === 'OPEN_PLAY' && (
@@ -493,57 +561,127 @@ function BookingSheet({ booking, loading, canManageBookings, canRefund, onClose,
             )}
 
             <dl className="grid grid-cols-[1fr_auto] items-center gap-2 text-sm">
-              <dt>Loại</dt><dd><PillBadge meta={typeStyles[booking.bookingType] ?? typeStyles.PRIVATE} /></dd>
-              <dt>Trạng thái đơn</dt><dd><PillBadge meta={orderStatus[booking.status]} dot /></dd>
-              <dt>Thanh toán</dt><dd><PillBadge meta={resolvePaymentBadge(booking.payment)} /></dd>
-              {booking.payment?.reconciliationReason && <>
-                <dt>Đối soát</dt><dd className="font-mono text-xs text-amber-700 dark:text-amber-300">{booking.payment.reconciliationReason}</dd>
-              </>}
-              {refundStatusMeta[booking.refundStatus] && <>
-                <dt>Hoàn tiền</dt><dd><PillBadge meta={refundStatusMeta[booking.refundStatus]} dot /></dd>
-                {booking.refundAmount != null && <><dt>Số tiền hoàn</dt><dd className="font-mono font-semibold">{formatBookingMoney(booking.refundAmount)}</dd></>}
-              </>}
-              <dt>Sử dụng sân</dt><dd><PillBadge meta={usageStatus[booking.usage]} dot /></dd>
-              {booking.joinDeadline && <>
-                <dt>Hạn chốt Open Play</dt><dd className="font-mono text-xs">{booking.joinDeadline.slice(0, 16).replace('T', ' ')} (UTC+7)</dd>
-              </>}
+              <dt>Loại</dt>
+              <dd>
+                <PillBadge meta={typeStyles[booking.bookingType] ?? typeStyles.PRIVATE} />
+              </dd>
+              <dt>Trạng thái đơn</dt>
+              <dd>
+                <PillBadge meta={orderStatus[booking.status]} dot />
+              </dd>
+              <dt>Thanh toán</dt>
+              <dd>
+                <PillBadge meta={resolvePaymentBadge(booking.payment)} />
+              </dd>
+              {booking.payment?.reconciliationReason && (
+                <>
+                  <dt>Đối soát</dt>
+                  <dd className="font-mono text-xs text-amber-700 dark:text-amber-300">
+                    {booking.payment.reconciliationReason}
+                  </dd>
+                </>
+              )}
+              {refundStatusMeta[booking.refundStatus] && (
+                <>
+                  <dt>Hoàn tiền</dt>
+                  <dd>
+                    <PillBadge meta={refundStatusMeta[booking.refundStatus]} dot />
+                  </dd>
+                  {booking.refundAmount != null && (
+                    <>
+                      <dt>Số tiền hoàn</dt>
+                      <dd className="font-mono font-semibold">{formatBookingMoney(booking.refundAmount)}</dd>
+                    </>
+                  )}
+                </>
+              )}
+              <dt>Sử dụng sân</dt>
+              <dd>
+                <PillBadge meta={usageStatus[booking.usage]} dot />
+              </dd>
+              {booking.joinDeadline && (
+                <>
+                  <dt>Hạn chốt Open Play</dt>
+                  <dd className="font-mono text-xs">
+                    {booking.joinDeadline.slice(0, 16).replace('T', ' ')} (UTC+7)
+                  </dd>
+                </>
+              )}
               {booking.openPlayClosedAt && (
                 <dd className="col-span-2 rounded bg-muted p-2 text-xs">
                   Đã đóng nhận người lúc {booking.openPlayClosedAt.slice(0, 16).replace('T', ' ')} (UTC+7)
                 </dd>
               )}
-              {booking.cancelReasonText && <dd className="col-span-2 rounded bg-destructive/10 p-2 text-xs text-destructive">Lý do hủy: {booking.cancelReasonText}</dd>}
-              {booking.refundNote && <dd className="col-span-2 rounded bg-muted p-2 text-xs">Ghi chú hoàn tiền: {booking.refundNote}</dd>}
+              {booking.cancelReasonText && (
+                <dd className="col-span-2 rounded bg-destructive/10 p-2 text-xs text-destructive">
+                  Lý do hủy: {booking.cancelReasonText}
+                </dd>
+              )}
+              {booking.refundNote && (
+                <dd className="col-span-2 rounded bg-muted p-2 text-xs">
+                  Ghi chú hoàn tiền: {booking.refundNote}
+                </dd>
+              )}
             </dl>
 
             <section className="grid gap-2">
               <h3 className="font-semibold">Khung giờ đặt</h3>
-              {booking.slots.length === 0 && <p className="text-sm text-muted-foreground">Chưa có thông tin khung giờ.</p>}
+              {booking.slots.length === 0 && (
+                <p className="text-sm text-muted-foreground">Chưa có thông tin khung giờ.</p>
+              )}
               <ul className="divide-y rounded-lg border">
-                {booking.slots.map(slot => (
+                {booking.slots.map((slot) => (
                   <li key={slot.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
                     <div>
-                      <p className="font-medium">{[slot.venueName, slot.courtName].filter(Boolean).join(' · ') || 'Chưa có thông tin sân'}</p>
-                      <p className="text-muted-foreground">{formatBookingDate(slot.date)} · {slotTime(slot)}</p>
+                      <p className="font-medium">
+                        {[slot.venueName, slot.courtName].filter(Boolean).join(' · ') ||
+                          'Chưa có thông tin sân'}
+                      </p>
+                      <p className="text-muted-foreground">
+                        {formatBookingDate(slot.date)} · {slotTime(slot)}
+                      </p>
                     </div>
                     <span className="shrink-0 font-mono">{formatBookingMoney(slot.price)}</span>
                   </li>
                 ))}
               </ul>
               <dl className="grid grid-cols-[1fr_auto] gap-2 rounded-lg bg-muted/50 p-3 text-sm">
-                <dt>Tiền sân</dt><dd className="text-right">{formatBookingMoney(booking.subtotal)}</dd>
-                <dt>Giảm giá {booking.voucherCode && <span className="text-muted-foreground">({booking.voucherCode})</span>}</dt>
+                <dt>Tiền sân</dt>
+                <dd className="text-right">{formatBookingMoney(booking.subtotal)}</dd>
+                <dt>
+                  {"Giảm giá "}
+                  {booking.voucherCode && (
+                    <span className="text-muted-foreground">({booking.voucherCode})</span>
+                  )}
+                </dt>
                 <dd className="text-right">{formatBookingMoney(booking.discount)}</dd>
-                <dt className="font-semibold">Tiền phải trả</dt><dd className="text-right font-semibold">{formatBookingMoney(booking.totalAmount)}</dd>
+                <dt className="font-semibold">Tiền phải trả</dt>
+                <dd className="text-right font-semibold">{formatBookingMoney(booking.totalAmount)}</dd>
               </dl>
             </section>
 
-            {error && <p role="alert" className="rounded-md border border-destructive/40 p-2.5 text-sm text-destructive">{error}</p>}
-            {notice && <p role="status" className="rounded-md border border-emerald-500/40 p-2.5 text-sm text-emerald-700 dark:text-emerald-300">{notice}</p>}
+            {error && (
+              <p
+                role="alert"
+                className="rounded-md border border-destructive/40 p-2.5 text-sm text-destructive"
+              >
+                {error}
+              </p>
+            )}
+            {notice && (
+              <p
+                role="status"
+                className="rounded-md border border-emerald-500/40 p-2.5 text-sm text-emerald-700 dark:text-emerald-300"
+              >
+                {notice}
+              </p>
+            )}
 
             <div className="grid gap-2">
               {booking.action && (
-                <Button onClick={operate} disabled={busy || loading}>{actions[booking.action.type]}</Button>
+                <Button onClick={operate} disabled={busy || loading}>
+                  {actions[booking.action.type]}
+                </Button>
               )}
 
               {canCreateQr && (
@@ -553,83 +691,197 @@ function BookingSheet({ booking, loading, canManageBookings, canRefund, onClose,
               )}
 
               {canConfirmCash && !cashOpen && (
-                <Button type="button" variant="default" disabled={busy || loading} onClick={() => setCashOpen(true)}>
-                  <Banknote className="size-4" /> Xác nhận thu tiền mặt ({formatBookingMoney(booking.totalAmount)})
+                <Button
+                  type="button"
+                  variant="default"
+                  disabled={busy || loading}
+                  onClick={() => setCashOpen(true)}
+                >
+                  <Banknote className="size-4" /> Xác nhận thu tiền mặt (
+                  {formatBookingMoney(booking.totalAmount)})
                 </Button>
               )}
               {cashOpen && (
                 <form onSubmit={submitConfirmCash} className="grid gap-2 rounded-lg border p-3">
                   <p className="text-sm font-semibold">Xác nhận thanh toán Tiền mặt</p>
-                  <p className="text-xs text-muted-foreground">Số tiền cần thu: <strong>{formatBookingMoney(booking.totalAmount)}</strong></p>
-                  <Input placeholder="Ghi chú (tùy chọn)" maxLength={500} value={cashNote} onChange={e => setCashNote(e.target.value)} />
+                  <p className="text-xs text-muted-foreground">
+                    Số tiền cần thu: <strong>{formatBookingMoney(booking.totalAmount)}</strong>
+                  </p>
+                  <Input
+                    placeholder="Ghi chú (tùy chọn)"
+                    maxLength={500}
+                    value={cashNote}
+                    onChange={(e) => setCashNote(e.target.value)}
+                  />
                   <div className="flex gap-2">
-                    <Button type="button" variant="outline" disabled={busy} onClick={() => setCashOpen(false)}>Đóng</Button>
-                    <Button type="submit" disabled={busy}>{busy ? 'Đang xử lý…' : 'Xác nhận đã thu tiền mặt'}</Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => setCashOpen(false)}
+                    >
+                      Đóng
+                    </Button>
+                    <Button type="submit" disabled={busy}>
+                      {busy ? 'Đang xử lý…' : 'Xác nhận đã thu tiền mặt'}
+                    </Button>
                   </div>
                 </form>
               )}
 
               {canEditDeadline && !deadlineOpen && (
-                <Button type="button" variant="outline" disabled={busy || loading} onClick={() => setDeadlineOpen(true)}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={busy || loading}
+                  onClick={() => setDeadlineOpen(true)}
+                >
                   <CalendarClock className="size-4" /> Sửa thời gian chốt tham gia
                 </Button>
               )}
               {deadlineOpen && (
                 <form onSubmit={submitDeadline} className="grid gap-2 rounded-lg border p-3">
-                  <p className="text-sm font-semibold">Sửa hạn chốt tham gia (trước giờ chơi ≥ 1 tiếng · UTC+7)</p>
-                  <Input type="datetime-local" required value={deadlineValue} onChange={e => setDeadlineValue(e.target.value)} />
-                  <Input placeholder="Lý do chỉnh sửa (tùy chọn)" maxLength={500} value={deadlineReason} onChange={e => setDeadlineReason(e.target.value)} />
+                  <p className="text-sm font-semibold">
+                    Sửa hạn chốt tham gia (trước giờ chơi ≥ 1 tiếng · UTC+7)
+                  </p>
+                  <Input
+                    type="datetime-local"
+                    required
+                    value={deadlineValue}
+                    onChange={(e) => setDeadlineValue(e.target.value)}
+                  />
+                  <Input
+                    placeholder="Lý do chỉnh sửa (tùy chọn)"
+                    maxLength={500}
+                    value={deadlineReason}
+                    onChange={(e) => setDeadlineReason(e.target.value)}
+                  />
                   <div className="flex gap-2">
-                    <Button type="button" variant="outline" disabled={busy} onClick={() => setDeadlineOpen(false)}>Đóng</Button>
-                    <Button type="submit" disabled={busy || !deadlineValue}>{busy ? 'Đang lưu…' : 'Lưu hạn chốt'}</Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => setDeadlineOpen(false)}
+                    >
+                      Đóng
+                    </Button>
+                    <Button type="submit" disabled={busy || !deadlineValue}>
+                      {busy ? 'Đang lưu…' : 'Lưu hạn chốt'}
+                    </Button>
                   </div>
                 </form>
               )}
 
               {canCloseOpenPlay && !closeOpenPlayOpen && (
-                <Button type="button" variant="outline" disabled={busy || loading} onClick={() => setCloseOpenPlayOpen(true)}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={busy || loading}
+                  onClick={() => setCloseOpenPlayOpen(true)}
+                >
                   <Lock className="size-4" /> Đóng nhận người thủ công
                 </Button>
               )}
               {closeOpenPlayOpen && (
                 <form onSubmit={submitCloseOpenPlay} className="grid gap-2 rounded-lg border p-3">
                   <p className="text-sm font-semibold">Đóng nhận người cho buổi Open Play</p>
-                  <Input required minLength={1} maxLength={500} placeholder="Nhập lý do đóng nhận người..." value={closeOpenPlayReason} onChange={e => setCloseOpenPlayReason(e.target.value)} />
+                  <Input
+                    required
+                    minLength={1}
+                    maxLength={500}
+                    placeholder="Nhập lý do đóng nhận người..."
+                    value={closeOpenPlayReason}
+                    onChange={(e) => setCloseOpenPlayReason(e.target.value)}
+                  />
                   <div className="flex gap-2">
-                    <Button type="button" variant="outline" disabled={busy} onClick={() => setCloseOpenPlayOpen(false)}>Đóng</Button>
-                    <Button type="submit" disabled={busy || !closeOpenPlayReason.trim()}>{busy ? 'Đang xử lý…' : 'Xác nhận đóng nhận người'}</Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => setCloseOpenPlayOpen(false)}
+                    >
+                      Đóng
+                    </Button>
+                    <Button type="submit" disabled={busy || !closeOpenPlayReason.trim()}>
+                      {busy ? 'Đang xử lý…' : 'Xác nhận đóng nhận người'}
+                    </Button>
                   </div>
                 </form>
               )}
 
               {canMarkRefunded && !refundOpen && (
-                <Button type="button" variant="outline" disabled={busy || loading} onClick={() => setRefundOpen(true)}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={busy || loading}
+                  onClick={() => setRefundOpen(true)}
+                >
                   <CheckCircle2 className="size-4" /> Xác nhận đã hoàn tiền
                 </Button>
               )}
               {refundOpen && (
                 <form onSubmit={submitMarkRefunded} className="grid gap-2 rounded-lg border p-3">
-                  <p className="text-sm font-semibold">Xác nhận đã hoàn tiền ({formatBookingMoney(booking.refundAmount ?? booking.totalAmount)})</p>
-                  <Input placeholder="Ghi chú hoàn tiền (tùy chọn)" maxLength={500} value={refundNote} onChange={e => setRefundNote(e.target.value)} />
+                  <p className="text-sm font-semibold">
+                    Xác nhận đã hoàn tiền ({formatBookingMoney(booking.refundAmount ?? booking.totalAmount)})
+                  </p>
+                  <Input
+                    placeholder="Ghi chú hoàn tiền (tùy chọn)"
+                    maxLength={500}
+                    value={refundNote}
+                    onChange={(e) => setRefundNote(e.target.value)}
+                  />
                   <div className="flex gap-2">
-                    <Button type="button" variant="outline" disabled={busy} onClick={() => setRefundOpen(false)}>Đóng</Button>
-                    <Button type="submit" disabled={busy}>{busy ? 'Đang xử lý…' : 'Xác nhận đã hoàn'}</Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => setRefundOpen(false)}
+                    >
+                      Đóng
+                    </Button>
+                    <Button type="submit" disabled={busy}>
+                      {busy ? 'Đang xử lý…' : 'Xác nhận đã hoàn'}
+                    </Button>
                   </div>
                 </form>
               )}
 
               {canCancel && !cancelOpen && (
-                <Button type="button" variant="destructive" disabled={busy || loading} onClick={() => setCancelOpen(true)}>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  disabled={busy || loading}
+                  onClick={() => setCancelOpen(true)}
+                >
                   <XCircle className="size-4" /> Hủy đơn đặt sân
                 </Button>
               )}
               {cancelOpen && (
-                <form onSubmit={submitCancel} className="grid gap-2 rounded-lg border border-destructive/40 p-3">
+                <form
+                  onSubmit={submitCancel}
+                  className="grid gap-2 rounded-lg border border-destructive/40 p-3"
+                >
                   <p className="text-sm font-semibold text-destructive">Hủy đơn đặt sân</p>
-                  <Input required minLength={1} maxLength={500} placeholder="Nhập lý do hủy (bắt buộc)..." value={cancelReason} onChange={e => setCancelReason(e.target.value)} />
+                  <Input
+                    required
+                    minLength={1}
+                    maxLength={500}
+                    placeholder="Nhập lý do hủy (bắt buộc)..."
+                    value={cancelReason}
+                    onChange={(e) => setCancelReason(e.target.value)}
+                  />
                   <div className="flex gap-2">
-                    <Button type="button" variant="outline" disabled={busy} onClick={() => setCancelOpen(false)}>Quay lại</Button>
-                    <Button type="submit" variant="destructive" disabled={busy || !cancelReason.trim()}>{busy ? 'Đang hủy…' : 'Xác nhận hủy'}</Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => setCancelOpen(false)}
+                    >
+                      Quay lại
+                    </Button>
+                    <Button type="submit" variant="destructive" disabled={busy || !cancelReason.trim()}>
+                      {busy ? 'Đang hủy…' : 'Xác nhận hủy'}
+                    </Button>
                   </div>
                 </form>
               )}
@@ -638,7 +890,12 @@ function BookingSheet({ booking, loading, canManageBookings, canRefund, onClose,
         </SheetContent>
       </Sheet>
 
-      <Dialog open={Boolean(qrReceipt)} onOpenChange={open => { if (!open) setQrReceipt(null); }}>
+      <Dialog
+        open={Boolean(qrReceipt)}
+        onOpenChange={(open) => {
+          if (!open) setQrReceipt(null);
+        }}
+      >
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
           <DialogHeader>
             <DialogTitle>QR thanh toán payOS · {code(booking)}</DialogTitle>

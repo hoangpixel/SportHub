@@ -49,7 +49,8 @@ export const createSport = (data) => {
     name: data.name?.trim(),
     description: data.description?.trim() || null,
     iconUrl: data.iconUrl || null,
-    defaultMatchDurationMinutes: data.defaultMatchDurationMinutes == null ? 60 : Number(data.defaultMatchDurationMinutes),
+    defaultMatchDurationMinutes:
+      data.defaultMatchDurationMinutes == null ? 60 : Number(data.defaultMatchDurationMinutes),
     status: data.status || 'ACTIVE',
   });
 };
@@ -59,7 +60,8 @@ export const updateSport = (id, data) => {
     name: data.name?.trim(),
     description: data.description?.trim() || null,
     iconUrl: data.iconUrl || null,
-    defaultMatchDurationMinutes: data.defaultMatchDurationMinutes == null ? 60 : Number(data.defaultMatchDurationMinutes),
+    defaultMatchDurationMinutes:
+      data.defaultMatchDurationMinutes == null ? 60 : Number(data.defaultMatchDurationMinutes),
     status: data.status ?? null,
   });
 };

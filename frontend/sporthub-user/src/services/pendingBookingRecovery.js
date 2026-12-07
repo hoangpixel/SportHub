@@ -7,12 +7,16 @@ export function rememberPendingBooking(bookingId, requestId) {
   try {
     sessionStorage.setItem(key(), String(bookingId));
     if (requestId) sessionStorage.setItem(key() + '.request.' + requestId, String(bookingId));
-  } catch { /* Storage can be disabled; the payment URL remains authoritative. */ }
+  } catch {
+    /* Storage can be disabled; the payment URL remains authoritative. */
+  }
 }
 
 export function recalledPendingBooking(requestId) {
   try {
     const id = Number(sessionStorage.getItem(key() + (requestId ? '.request.' + requestId : '')));
     return Number.isSafeInteger(id) && id > 0 ? id : null;
-  } catch { return null; }
+  } catch {
+    return null;
+  }
 }

@@ -30,7 +30,9 @@ public sealed class RankSeasonRuntimePolicy
         var mode = configuration?[$"{Section}:Mode"] ?? "Disabled";
         Mode = mode;
         if (mode is not ("Disabled" or ControlledE2EMode or "ControlledManualSandbox" or LocalDevelopmentMode or ProductionMode))
+        {
             throw new InvalidOperationException("Invalid Rank Seasons finalization mode.");
+        }
         ControlledEnabled = mode != "Disabled";
         var target = ControlledEnabled
             ? DatabaseConfiguration.ParseMySqlTarget(configuration?.GetConnectionString("DefaultConnection"))
@@ -39,13 +41,24 @@ public sealed class RankSeasonRuntimePolicy
         Database = target?.Database ?? "";
         Port = target?.Port ?? 0;
         Username = target?.UserID ?? "";
-        var ids = GlobalAutomation || !ControlledEnabled ? [] : configuration?.GetSection($"{Section}:SeasonIds").Get<int[]>() ?? [];
+        var ids = GlobalAutomation
+            || !ControlledEnabled ? [] : configuration?.GetSection($"{Section}:SeasonIds").Get<int[]>() ?? [];
         if (mode == "ControlledManualSandbox")
         {
-            if (environment?.EnvironmentName != Environments.Development || ids.Length == 0 || ids.Any(i => i <= 0) || ids.Distinct().Count() != ids.Length)
+            if (environment?.EnvironmentName != Environments.Development
+                || ids.Length == 0
+                || ids.Any(i => i <= 0)
+                || ids
+                .Distinct()
+                .Count() != ids.Length)
+            {
                 throw new InvalidOperationException("Manual finalization requires Development and explicit owned Season scope.");
+            }
             ManualSportId = configuration!.GetValue<int?>($"{Section}:SportId");
-            if (ManualSportId is null or <= 0) throw new InvalidOperationException("Manual finalization requires explicit Sport scope.");
+            if (ManualSportId is null or <= 0)
+            {
+                throw new InvalidOperationException("Manual finalization requires explicit Sport scope.");
+            }
         }
         else if (mode == LocalDevelopmentMode)
         {
@@ -54,9 +67,14 @@ public sealed class RankSeasonRuntimePolicy
         else if (mode == ProductionMode)
         {
             if (environment?.IsProduction() != true)
+            {
                 throw new InvalidOperationException("Production finalization requires the Production environment.");
+            }
         }
-        else if (ControlledEnabled) RequireControlledTarget(configuration!, environment, ids);
+        else if (ControlledEnabled)
+        {
+            RequireControlledTarget(configuration!, environment, ids);
+        }
         SeasonIds = ids.ToHashSet();
     }
 
@@ -64,17 +82,26 @@ public sealed class RankSeasonRuntimePolicy
         (GlobalAutomation || SeasonIds.Contains(seasonId) &&
             (sportId is null || ManualSportId is null || ManualSportId == sportId));
 
-    public static void RequireControlledTarget(IConfiguration configuration, IHostEnvironment? environment, IReadOnlyCollection<int> ids)
+    public static void RequireControlledTarget(
+        IConfiguration configuration,
+        IHostEnvironment? environment,
+        IReadOnlyCollection<int> ids)
     {
         if (ids.Count == 0 || ids.Any(id => id <= 0) || ids.Distinct().Count() != ids.Count)
+        {
             throw new InvalidOperationException("Controlled activation requires Development and explicit unique owned Season IDs.");
+        }
         RequireDevelopmentConnection(configuration, environment);
     }
 
-    public static void RequireDevelopmentConnection(IConfiguration configuration, IHostEnvironment? environment)
+    public static void RequireDevelopmentConnection(
+        IConfiguration configuration,
+        IHostEnvironment? environment)
     {
         if (environment?.EnvironmentName != Environments.Development)
+        {
             throw new InvalidOperationException("Controlled activation requires Development.");
+        }
         _ = DatabaseConfiguration.ParseMySqlTarget(configuration.GetConnectionString("DefaultConnection"));
     }
 
@@ -84,10 +111,14 @@ public sealed class RankSeasonRuntimePolicy
         if (configuration.GetValue<bool>("RankSeasons:LifecycleScheduler:Enabled"))
         {
             if (runtime.Mode == "ControlledManualSandbox")
+            {
                 throw new InvalidOperationException("Manual finalization and the lifecycle scheduler cannot be enabled together.");
+            }
             if (runtime.Mode == ControlledE2EMode)
+            {
                 RequireControlledTarget(configuration, environment,
                     configuration.GetSection("RankSeasons:LifecycleScheduler:SeasonIds").Get<int[]>() ?? []);
+            }
         }
     }
 }
@@ -100,7 +131,10 @@ public sealed class ControlledSeasonCompletionGate(AppDbContext context, RankSea
     public bool Allows(int seasonId, int sportId) => policy.Allows(seasonId, sportId);
     public async Task ValidateEffectiveTargetAsync(CancellationToken token)
     {
-        if (context.Database.CurrentTransaction is null) throw new InvalidOperationException("Database target validation requires a transaction.");
+        if (context.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("Database target validation requires a transaction.");
+        }
         await using var command = context.Database.GetDbConnection().CreateCommand();
         command.Transaction = context.Database.CurrentTransaction.GetDbTransaction();
         command.CommandText = "SELECT DATABASE(), CURRENT_USER(), @@port";
@@ -108,12 +142,22 @@ public sealed class ControlledSeasonCompletionGate(AppDbContext context, RankSea
         if (!await reader.ReadAsync(token) || reader.GetString(0) != policy.Database
             || !DatabaseConfiguration.MatchesConfiguredUsername(reader.GetString(1), policy.Username)
             || Convert.ToUInt32(reader.GetValue(2)) != policy.Port)
+        {
             throw new InvalidOperationException("Rank Season runtime refused effective database/principal.");
+        }
     }
-    public async Task<bool> IsCompleteAsync(SeasonMatchCompletionRequest request, CancellationToken token = default)
+    public async Task<bool> IsCompleteAsync(
+        SeasonMatchCompletionRequest request,
+        CancellationToken token = default)
     {
-        if (!Allows(request.SeasonId, request.SportId)) return false;
-        if (context.Database.CurrentTransaction is null) throw new InvalidOperationException("Controlled gate requires engine transaction.");
+        if (!Allows(request.SeasonId, request.SportId))
+        {
+            return false;
+        }
+        if (context.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("Controlled gate requires engine transaction.");
+        }
         await ValidateEffectiveTargetAsync(token);
         return await candidate.IsCompleteAsync(request, token);
     }

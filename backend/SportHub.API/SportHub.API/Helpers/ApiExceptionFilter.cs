@@ -19,8 +19,17 @@ public sealed class ApiExceptionFilter : IExceptionFilter
             KeyNotFoundException => StatusCodes.Status404NotFound,
             _ => 0
         };
-        if (status == 0) return;
-        context.Result = new ObjectResult(new { message = context.Exception.Message }) { StatusCode = status };
+        if (status == 0)
+        {
+            return;
+        }
+        context.Result = new ObjectResult(new
+        {
+            message = context.Exception.Message
+        })
+        {
+            StatusCode = status
+        };
         context.ExceptionHandled = true;
     }
 }

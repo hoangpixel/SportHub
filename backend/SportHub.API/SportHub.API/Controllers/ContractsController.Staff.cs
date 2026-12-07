@@ -8,7 +8,10 @@ namespace SportHub.API.Controllers;
 public sealed partial class ContractsController
 {
     private static bool IsVndCurrency(object? currency) =>
-        string.Equals(Convert.ToString(currency, CultureInfo.InvariantCulture)?.Trim(), "VND", StringComparison.OrdinalIgnoreCase);
+        string.Equals(
+            Convert.ToString(currency, CultureInfo.InvariantCulture)?.Trim(),
+            "VND",
+            StringComparison.OrdinalIgnoreCase);
 
     private static decimal PayrollAmount(decimal amount, object? currency) =>
         IsVndCurrency(currency) ? decimal.Round(amount, 0, MidpointRounding.AwayFromZero) : amount;
@@ -24,21 +27,27 @@ public sealed partial class ContractsController
     [HttpGet("staff/contracts")]
     public Task<IActionResult> StaffMine() => StaffList(false);
 
-    private Task<IActionResult> StaffList(bool owner) => Run(owner ? "OWNER" : "STAFF", async () =>
+    private Task<IActionResult> StaffList(bool owner) =>
+        Run(owner ? "OWNER" : "STAFF", async () =>
     {
-        var rows = await Rows("""
+        var rows = await Rows(
+            """
             SELECT c.id,c.owner_user_id,c.staff_user_id,c.start_at,c.end_at,c.agreed_rate,c.currency,c.terms,c.status,
                    c.owner_signed_at,c.staff_signed_at,c.terminated_at,o.Username AS owner_username,s.Username AS staff_username
             FROM owner_staff_contracts c JOIN Users o ON o.Id=c.owner_user_id JOIN Users s ON s.Id=c.staff_user_id
             WHERE CASE WHEN @p0 THEN c.owner_user_id ELSE c.staff_user_id END=@p1 ORDER BY c.id DESC
-            """, owner, Actor);
+            """,
+            owner,
+            Actor);
         var now = Now;
         foreach (var row in rows)
         {
             var stored = row["status"];
             row["stored_status"] = stored;
             if (Date(row, "end_at") <= now && stored is "OFFERED" or "SCHEDULED" or "ACTIVE")
+            {
                 row["status"] = Equals(stored, "OFFERED") ? "EXPIRED" : "ENDED";
+            }
         }
         return Ok(rows);
     });
@@ -49,8 +58,10 @@ public sealed partial class ContractsController
         var query = db.Users.Where(user => user.Id != Actor && user.Status == UserStatus.Active
             && user.UserRoles.Any(role => role.Role.Name == "STAFF" || role.Role.Name == "ROLE_STAFF"));
         if (!string.IsNullOrWhiteSpace(keyword))
+        {
             query = query.Where(user => user.Username.Contains(keyword) ||
                 (user.Profile != null && user.Profile.FullName != null && user.Profile.FullName.Contains(keyword)));
+        }
         return Ok(await query.OrderBy(user => user.Username).Take(50).Select(user => new
         {
             id = user.Id,
@@ -60,21 +71,31 @@ public sealed partial class ContractsController
     });
 
     [HttpPost("owner/staff-contracts")]
-    public Task<IActionResult> Offer(StaffOffer request) => Run("OWNER", async () =>
+    public Task<IActionResult> Offer(StaffOffer request) =>
+        Run("OWNER", async () =>
     {
         Check(ValidAmount(request.Rate) && request.Rate >= 0 && ValidCurrency(request.Currency)
             && ValidText(request.Terms, 2000), "Điều khoản nhân viên không hợp lệ.", 400);
         Check(Actor != request.StaffId && await IsStaff(request.StaffId), "Tài khoản nhân viên không hợp lệ.");
         Check(await Entitlement(Actor, Now) is not null, "Owner chưa có kỳ phí còn hiệu lực.", 403);
-        await Write("""
+        await Write(
+            """
             INSERT INTO owner_staff_contracts(owner_user_id,staff_user_id,start_at,end_at,agreed_rate,currency,terms,status,owner_signed_at)
             VALUES(@p0,@p1,@p2,@p3,@p4,@p5,@p6,'OFFERED',@p7)
-            """, Actor, request.StaffId, request.StartAt.UtcDateTime, End(request.StartAt, request.DurationMonths),
-            request.Rate, request.Currency, request.Terms, Now);
+            """,
+            Actor,
+            request.StaffId,
+            request.StartAt.UtcDateTime,
+            End(request.StartAt, request.DurationMonths),
+            request.Rate,
+            request.Currency,
+            request.Terms,
+            Now);
         return NoContent();
     });
 
-    private Task<bool> IsStaff(int staff) => db.Users.AnyAsync(user => user.Id == staff && user.Status == UserStatus.Active
+    private Task<bool> IsStaff(int staff) => db.Users.AnyAsync(user => user.Id == staff
+        && user.Status == UserStatus.Active
         && user.UserRoles.Any(role => role.Role.Name == "STAFF" || role.Role.Name == "ROLE_STAFF"));
 
     [HttpPost("staff/contracts/{id:long}/accept")]
@@ -101,7 +122,9 @@ public sealed partial class ContractsController
         var owner = Convert.ToInt32(identity["owner_user_id"]);
         var staff = Convert.ToInt32(identity["staff_user_id"]);
         foreach (var user in new[] { owner, staff }.Order())
+        {
             await RequireRow("SELECT Id FROM Users WHERE Id=@p0 FOR UPDATE", user);
+        }
         var contract = await RequireRow("SELECT * FROM owner_staff_contracts WHERE id=@p0 FOR UPDATE", id);
         var state = (string)contract["status"]!;
         var now = Now;
@@ -141,7 +164,9 @@ public sealed partial class ContractsController
                 AND status IN ('ACTIVE','SCHEDULED') AND start_at<@p2 AND end_at>@p3 LIMIT 1
                 """, staff, id, end, start), "Nhân viên đã có hợp đồng trùng thời gian.");
             if (entitlement!["max_staff"] is int limit)
+            {
                 await CheckStaffCapacity(owner, limit, start, end, id);
+            }
             await Write("""
                 UPDATE owner_staff_contracts SET status=@p1,staff_signed_at=COALESCE(staff_signed_at,@p2) WHERE id=@p0
                 """, id, start > now ? "SCHEDULED" : "ACTIVE", now);
@@ -159,18 +184,25 @@ public sealed partial class ContractsController
     [HttpGet("staff/payslips")]
     public Task<IActionResult> Payslips() => PayrollList(false);
 
-    private Task<IActionResult> PayrollList(bool owner) => Run(owner ? "OWNER" : "STAFF", async () =>
+    private Task<IActionResult> PayrollList(bool owner) =>
+        Run(owner ? "OWNER" : "STAFF", async () =>
     {
-        var periods = await Rows("""
+        var periods = await Rows(
+            """
             SELECT p.*,c.owner_user_id,c.staff_user_id,c.currency,o.Username AS owner_username,s.Username AS staff_username,
                    COALESCE((SELECT SUM(y.amount) FROM staff_salary_payments y WHERE y.payroll_period_id=p.id),0) AS paid_amount
             FROM staff_payroll_periods p JOIN owner_staff_contracts c ON c.id=p.staff_contract_id
             JOIN Users o ON o.Id=c.owner_user_id JOIN Users s ON s.Id=c.staff_user_id
             WHERE CASE WHEN @p0 THEN c.owner_user_id ELSE c.staff_user_id END=@p1 ORDER BY p.period_start_at DESC,p.id DESC
-            """, owner, Actor);
+            """,
+            owner,
+            Actor);
         foreach (var period in periods)
         {
-            if (IsVndCurrency(period["currency"])) period["currency"] = "VND";
+            if (IsVndCurrency(period["currency"]))
+            {
+                period["currency"] = "VND";
+            }
             period["net_amount"] = PayrollAmount(Money(period, "net_amount"), period["currency"]);
             period["paid_amount"] = PayrollAmount(Money(period, "paid_amount"), period["currency"]);
         }
@@ -178,9 +210,13 @@ public sealed partial class ContractsController
     });
 
     [HttpPost("owner/staff-contracts/{id:long}/payroll")]
-    public Task<IActionResult> FinalizePayroll(long id, PayrollPeriod request) => Run("OWNER", async () =>
+    public Task<IActionResult> FinalizePayroll(long id, PayrollPeriod request) =>
+        Run("OWNER", async () =>
     {
-        var contract = await RequireRow("SELECT * FROM owner_staff_contracts WHERE id=@p0 AND owner_user_id=@p1 FOR UPDATE", id, Actor);
+        var contract = await RequireRow(
+            "SELECT * FROM owner_staff_contracts WHERE id=@p0 AND owner_user_id=@p1 FOR UPDATE",
+            id,
+            Actor);
         var start = request.StartAt.UtcDateTime;
         var end = request.EndAt.UtcDateTime;
         var due = request.DueAt.UtcDateTime;
@@ -188,22 +224,37 @@ public sealed partial class ContractsController
             && start >= Date(contract, "start_at") && end <= Date(contract, "end_at")
             && (contract["terminated_at"] is not DateTime terminated || end <= terminated),
             "Kỳ lương phải thuộc thời gian đã làm việc theo hợp đồng.");
-        Check(!await Exists("""
+        Check(!await Exists(
+            """
             SELECT id FROM staff_payroll_periods WHERE staff_contract_id=@p0 AND period_start_at<@p1 AND period_end_at>@p2
-            """, id, end, start), "Kỳ lương đã chốt hoặc trùng kỳ đã chốt.");
+            """,
+            id,
+            end,
+            start), "Kỳ lương đã chốt hoặc trùng kỳ đã chốt.");
         Check(ValidAmount(request.Gross) && request.Gross >= 0 && ValidAmount(request.Adjustment),
             "Số tiền không hợp lệ.", 400);
         var net = PayrollAmount(request.Gross + request.Adjustment, contract["currency"]);
         Check(ValidAmount(net) && net >= 0, "Tiền lương thực nhận không hợp lệ.", 400);
-        await Write("""
+        await Write(
+            """
             INSERT INTO staff_payroll_periods(staff_contract_id,period_start_at,period_end_at,gross_amount,adjustment_amount,
                 net_amount,due_at,finalized_by,finalized_at) VALUES(@p0,@p1,@p2,@p3,@p4,@p5,@p6,@p7,@p8)
-            """, id, start, end, request.Gross, request.Adjustment, net, due, Actor, Now);
+            """,
+            id,
+            start,
+            end,
+            request.Gross,
+            request.Adjustment,
+            net,
+            due,
+            Actor,
+            Now);
         return NoContent();
     });
 
     [HttpPost("owner/payroll/{id:long}/payments")]
-    public Task<IActionResult> Salary(long id, Receipt request) => Run("OWNER", async () =>
+    public Task<IActionResult> Salary(long id, Receipt request) =>
+        Run("OWNER", async () =>
     {
         var payroll = await RequireRow("""
             SELECT p.net_amount,c.currency,

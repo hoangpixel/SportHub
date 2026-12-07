@@ -14,7 +14,21 @@ public sealed class BookingGroupPaymentController(PayOSPaymentService payments) 
     public Task<IActionResult> Start(int groupId) => Execute(userId => payments.StartGroupAsync(userId, groupId));
     private async Task<IActionResult> Execute<T>(Func<int, Task<T>> operation)
     {
-        var userId = VenueAccess.UserId(User); if (!userId.HasValue) return Forbid();
-        try { return Ok(await operation(userId.Value)); } catch (BookingRequestException e) { return StatusCode(e.StatusCode, new { message = e.Message }); }
+        var userId = VenueAccess.UserId(User);
+        if (!userId.HasValue)
+        {
+            return Forbid();
+        }
+        try
+        {
+            return Ok(await operation(userId.Value));
+        }
+        catch (BookingRequestException e)
+        {
+            return StatusCode(e.StatusCode, new
+            {
+                message = e.Message
+            });
+        }
     }
 }

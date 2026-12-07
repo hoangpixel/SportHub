@@ -8,7 +8,10 @@ public sealed class PermissionConfiguration : IEntityTypeConfiguration<Permissio
 {
     public void Configure(EntityTypeBuilder<Permission> builder)
     {
-        builder.Property(p => p.Name).HasMaxLength(100).IsRequired();
+        builder
+            .Property(p => p.Name)
+            .HasMaxLength(100)
+            .IsRequired();
         builder.Property(p => p.Description).HasMaxLength(255);
         builder
             .HasIndex(p => p.Name)
