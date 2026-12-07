@@ -8,7 +8,7 @@ import { RemoteState, selectClass, useRemote } from '@/components/shared/venue-a
 import { tournamentService as api } from '@/services/tournamentService';
 import { getTournamentBracket, apiError } from '@/services/venueService';
 import { getAuthClaims } from '@/services/authz';
-import { formatMatchDuration, formatTournamentFee, registrationIsOpen, registrationStates, tournamentStates } from '@/services/tournament-workflow';
+import { formatMatchDuration, formatTournamentFee, registrationIsOpen, registrationStates, tournamentImageUrl, tournamentStates } from '@/services/tournament-workflow';
 import { Bracket } from '@/admin/components/tournaments/bracket';
 import { ChampionCelebration } from './ChampionCelebration';
 
@@ -177,7 +177,7 @@ const dates = t => displayDate(t.startDate) + ' – ' + displayDate(t.endDate);
 const venue = t => t.venueName || 'Chưa chọn địa điểm';
 
 function Cover({ tournament, hero = false }) {
-  const imageUrl = tournament.imageDisplayUrl || tournament.imageUrl || tournament.bannerUrl;
+  const imageUrl = tournamentImageUrl(tournament);
   const [failedUrl, setFailedUrl] = useState(null);
   const src = imageUrl && failedUrl !== imageUrl ? imageUrl : coverImage;
   return <div className={hero ? 'relative aspect-video overflow-hidden rounded-3xl bg-muted' : 'relative aspect-[16/10] overflow-hidden bg-muted'}>

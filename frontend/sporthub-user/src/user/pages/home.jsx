@@ -28,7 +28,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { RemoteState, useRemote } from '@/components/shared/venue-api';
 import SearchableSelect from '@/components/shared/SearchableSelect';
-import { formatTournamentFee, registrationIsOpen, tournamentStates } from '@/services/tournament-workflow';
+import { formatTournamentFee, registrationIsOpen, tournamentImageUrl, tournamentStates } from '@/services/tournament-workflow';
 import { apiError, getVenues, getSports, getTournaments, getDefaultSportImage, getDefaultVenueImage, getVenueActiveFacilityNames } from '@/services/venueService';
 import { cn } from '@/services/utils';
 import { venueReferencePrices } from '@/services/venue-reference-price.mjs';
@@ -135,6 +135,10 @@ export default function UserHomePage() {
 
   const featuredVenues = realVenues.slice(0, 3);
   const featuredTournament = realTournaments[featuredTournamentIndex % realTournaments.length] ?? null;
+  const featuredImage = tournamentImageUrl(featuredTournament);
+  const featuredFallbackImage = featuredTournament
+    ? getDefaultSportImage(featuredTournament.sportName, featuredTournament.sportId)
+    : null;
 
   const venueSearchUrl = (sport = selectedSport) => {
     const params = new URLSearchParams({ sport });
@@ -620,7 +624,7 @@ export default function UserHomePage() {
               <ScrollReveal animation="fade-right" delay={120} duration={650} className="space-y-4">
                 <div className="flex flex-wrap items-center gap-2.5">
                   <span className="bg-white text-slate-950 px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider shadow-xs">
-                    GIẢI ĐẤU PHONG TRÀO
+                    {featuredTournament.isRanked ? 'Giải đấu xếp hạng' : 'Giải đấu phong trào'}
                   </span>
                   <span className="inline-flex items-center gap-1.5 bg-emerald-500/25 border border-emerald-400/60 text-emerald-300 font-bold px-3 py-1 rounded-full text-xs shadow-[0_0_12px_rgba(16,185,129,0.35)] backdrop-blur-md">
                     <span className="size-2 rounded-full bg-emerald-400 animate-pulse" />
@@ -659,9 +663,14 @@ export default function UserHomePage() {
               <ScrollReveal animation="fade-left" delay={220} duration={650} className="flex justify-center md:justify-end">
                 <div className="relative group overflow-hidden rounded-2xl border border-white/20 shadow-md">
                   <img
-                    src={getDefaultSportImage(featuredTournament.sportName)}
+                    key={featuredTournament.id + ':' + (featuredImage || featuredFallbackImage)}
+                    src={featuredImage || featuredFallbackImage}
                     alt=""
                     className="max-h-56 sm:max-h-64 object-cover transition-transform duration-500 group-hover:scale-108"
+                    onError={event => {
+                      const image = event.currentTarget;
+                      if (image.getAttribute('src') !== featuredFallbackImage) image.src = featuredFallbackImage;
+                    }}
                   />
                   {/* Badge giải thưởng nổi bật với tông vàng kim hoàng gia */}
                   <div className="absolute bottom-3.5 left-3.5 bg-gradient-to-r from-amber-400 via-amber-300 to-yellow-400 text-slate-950 px-3.5 py-1.5 rounded-full text-xs font-black shadow-[0_4px_18px_rgba(245,158,11,0.5)] border border-amber-200/90 flex items-center gap-2">
