@@ -98,6 +98,7 @@ export function resultCommand(state,draft,canManage=true){
 export function tournamentError(error){
   const code = error.response?.data?.code;
   const message = error.response?.data?.message;
+  if (code === 'SportInactive') return 'Môn thể thao đang ngừng hoạt động.';
   if (code === 'ActiveSeasonRequired') return 'Môn này cần mùa xếp hạng đang hoạt động và trong thời hạn để bắt đầu trận Elo.';
   if (code === 'ValidEnrollmentRequired') return 'Có người chơi chưa có đăng ký hợp lệ trong mùa xếp hạng đang hoạt động.';
   if (code === 'RegisteredRanksRequired') return 'Có người chơi chưa có Rank của môn thi đấu.';

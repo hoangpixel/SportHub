@@ -30,7 +30,7 @@ export default function UserVenueDetailPage() {
     Promise.allSettled([
       getVenue(id),
       getCourts({ venueId: id }),
-      getSports(),
+      getSports(true),
     ])
       .then(async ([venueRes, courtsRes, sportsRes]) => {
         const failure = [venueRes, courtsRes, sportsRes].find(result => result.status === 'rejected');

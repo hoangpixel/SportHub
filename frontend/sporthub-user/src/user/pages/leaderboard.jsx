@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Trophy } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { seasonService as api } from '@/services/seasonService';
-import { getPublicSports } from '@/services/sportService';
+import { getActiveSports } from '@/services/sportService';
 import { DataNotice, ReadState, SeasonPager, SeasonSummary, Standings, useSeasonRead } from '@/components/shared/season-ui';
 import { SeasonPicker } from '@/components/shared/season-picker';
 import { SportPicker } from '@/components/shared/sport-picker';
@@ -55,12 +55,14 @@ export function PersonalRankCard({ rank }) {
   </CardContent></Card>;
 }
 export default function LeaderboardPage() {
-  const sports = useSeasonRead(() => getPublicSports().then(r => r.data));
+  const sports = useSeasonRead(() => getActiveSports().then(r => r.data));
   const [selection,setSelection] = useState('');
   const sportTriggerRef = useRef(null);
   // A sport switch replaces the keyed season/board scope; restore keyboard focus to its new trigger.
   useEffect(()=>{if(selection)sportTriggerRef.current?.focus();},[selection]);
-  const sportId = selection || String(sports.data?.[0]?.id || '');
+  const sportId = sports.data?.some(sport => String(sport.id) === selection)
+    ? selection
+    : String(sports.data?.[0]?.id || '');
   return <div className="mx-auto max-w-6xl px-4 py-10 space-y-6"><header><p className="text-primary font-semibold flex gap-2 items-center"><Trophy size={18} aria-hidden="true"/> Xếp hạng SportHub</p><h1 className="text-3xl font-bold mt-2">Bảng xếp hạng theo mùa</h1><p className="text-muted-foreground mt-2">Theo dõi phong độ hiện tại và thành tích các mùa đã chốt.</p></header>
     {sports.data?.length > 0 ? <SportLeaderboard key={sportId} sportId={sportId} sports={sports.data} onSportChange={setSelection} sportTriggerRef={sportTriggerRef}/> : <Card><CardContent><SportPicker sports={sports.data || []} onChange={sport=>setSelection(String(sport.id))} loading={sports.loading} error={sports.error} retry={sports.retry}/></CardContent></Card>}
     {getAuthClaims().userId && <ProfileSeasonHistory/>}

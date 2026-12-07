@@ -52,7 +52,7 @@ export default function UserVenuesPage() {
     setIsLoading(true);
     setLoadError('');
 
-    Promise.allSettled([getVenues(), getCourts(), getSports()])
+    Promise.allSettled([getVenues(), getCourts(), getSports(true)])
       .then(([vRes, cRes, sRes]) => {
         if (!active) return;
         const failed = [vRes, cRes, sRes].find(result => result.status === 'rejected');

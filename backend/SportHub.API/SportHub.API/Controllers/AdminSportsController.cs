@@ -123,6 +123,14 @@ namespace SportHub.API.Controllers
         }
 
 
+        [Authorize(Policy = Permissions.UpdateSport)]
+        [HttpPatch("{id:int}/status")]
+        public async Task<IActionResult> UpdateStatus(int id, [FromBody] UpdateSportStatusRequest request)
+        {
+            var result = await _sportService.UpdateStatusAsync(id, request.Status);
+            return result is null ? NotFound(new { message = "Không tìm thấy môn thể thao." }) : Ok(result);
+        }
+
         // Xóa môn thể thao
         [Authorize(Policy = Permissions.DeleteSport)]
         [HttpDelete("{id:int}")]

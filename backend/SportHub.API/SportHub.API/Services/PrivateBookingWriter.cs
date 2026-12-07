@@ -69,7 +69,7 @@ public class PrivateBookingWriter(AppDbContext context, CourtUsageReader usage, 
         if (gate != null) await gate.WaitAsync();
         try
         {
-            await using var transaction = await CourtWriteLock.BeginAsync(context, request.CourtId, createdByUserId);
+            await using var transaction = await CourtWriteLock.BeginAsync(context, request.CourtId, createdByUserId, lockSport: true);
             var code = "SH" + request.RequestId.ToString("N");
             var existing = await store.FindAsync(code);
             if (existing != null)
@@ -164,7 +164,7 @@ public class PrivateBookingWriter(AppDbContext context, CourtUsageReader usage, 
             {
                 // Lock the account before the court: requests from different tabs/courts
                 // must observe the hold committed by the preceding request, on any API instance.
-                await using var transaction = await CourtWriteLock.BeginAsync(context, request.CourtId, userId);
+                await using var transaction = await CourtWriteLock.BeginAsync(context, request.CourtId, userId, lockSport: true);
                 var code = "SH" + request.RequestId.ToString("N");
                 var existing = await store.FindAsync(code);
                 if (existing != null)

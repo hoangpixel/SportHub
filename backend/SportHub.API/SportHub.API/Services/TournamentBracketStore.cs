@@ -226,7 +226,8 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
         var value = await routing.ExecuteScalarAsync();
         if (value is null || value == DBNull.Value) return false;
         await using var transaction = await context.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted);
-        await RankSeasonWriteLock.AcquireAsync(context, Convert.ToInt32(value));
+        var sport = await RankSeasonWriteLock.FindAsync(context, Convert.ToInt32(value));
+        if (sport?.Status != "ACTIVE") return false;
         await using var lifecycle = CreateCommand("SELECT status FROM tournaments WHERE id=@id AND bracket_type='SINGLE_ELIMINATION' FOR UPDATE", ("@id", tournamentId));
         if (Convert.ToString(await lifecycle.ExecuteScalarAsync()) != "REGISTRATION_CLOSED") return false;
         if (!await context.Users.AnyAsync(u => u.Id == userId && u.Status == Enums.UserStatus.Active &&
@@ -426,7 +427,14 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
         var match = await repository.FindAsync(matchId, false);
         if (match is null) return (404, "Không tìm thấy trận đấu.");
         await using var transaction = await context.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted);
-        await RankSeasonWriteLock.AcquireAsync(context, match.SportId);
+        var courtSportId = await context.Courts.Where(court => court.Id == courtId)
+            .Select(court => (int?)court.SportId).SingleOrDefaultAsync();
+        if (courtSportId is null) return (404, "Không tìm thấy sân thi đấu.");
+        foreach (var sportId in new[] { match.SportId, courtSportId.Value }.Distinct().Order())
+        {
+            var sport = await RankSeasonWriteLock.FindAsync(context, sportId);
+            if (sport?.Status != "ACTIVE") return (409, "Môn thể thao đang ngừng hoạt động.");
+        }
         if (!await ContractVenueScope.CanOperateMatch(context, userId, matchId, DateTime.UtcNow))
             return (403, null);
         var courts = await context.Courts.FromSqlInterpolated($"SELECT * FROM courts WHERE id={courtId} FOR UPDATE").AsNoTracking().ToListAsync();
@@ -434,6 +442,7 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
         if (court is null) return (404, "Không tìm thấy sân thi đấu.");
         if (!await ContractVenueScope.CanOperateVenue(context, userId, court.VenueId, DateTime.UtcNow))
             return (403, null);
+        if (court.SportId != courtSportId) return (409, "Môn của sân vừa thay đổi. Vui lòng thử lại.");
         if (court.Status != "AVAILABLE")
             return (409, "Sân thi đấu không ở trạng thái sẵn sàng.");
 

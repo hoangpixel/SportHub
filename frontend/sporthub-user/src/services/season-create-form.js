@@ -1,6 +1,9 @@
 import { localToUtc } from './season-contract.js';
 
-export const validCreationSports = sports => sports.filter(s=>Number.isSafeInteger(Number(s.id))&&Number(s.id)>0&&Number(s.id)<=2147483647);
+export const validCreationSports = sports => sports.filter(sport => {
+  const id = Number(sport.id);
+  return sport.status !== 'INACTIVE' && Number.isSafeInteger(id) && id > 0 && id <= 2147483647;
+});
 export function validateSeasonCreation(form,sports) {
   const errors={};
   if(!validCreationSports(sports).some(s=>String(s.id)===String(form.sportId)))errors.sportId='Chọn một môn thể thao cụ thể trong danh sách.';

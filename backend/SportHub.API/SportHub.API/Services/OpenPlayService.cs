@@ -28,6 +28,9 @@ public sealed partial class OpenPlayService(AppDbContext context, TimeProvider t
             booking.BookingType == OpenPlayType && booking.Status == BookingStatus.Confirmed);
         var now = LocalNow;
         var openOnly = request.OnlyAvailable || (!request.IncludeClosed && !request.JoinedOnly && !request.OwnedOnly);
+        if (!request.JoinedOnly && !request.OwnedOnly)
+            query = query.Where(booking => !booking.BookingDetails.Any(detail => context.Courts
+                .Any(court => court.Id == detail.CourtId && court.Sport!.Status != "ACTIVE")));
         if (!request.JoinedOnly)
             query = query.Where(booking => booking.BookingDetails.Any() &&
                 !booking.BookingDetails.Any(detail => context.TimeSlots.Any(time => time.Id == detail.TimeSlotId &&

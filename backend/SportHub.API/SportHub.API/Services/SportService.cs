@@ -19,9 +19,9 @@ namespace SportHub.API.Services
         }
 
         // Lấy danh sách môn thể thao
-        public async Task<List<SportResponse>> GetAllAsync()
+        public async Task<List<SportResponse>> GetAllAsync(bool activeOnly = false)
         {
-            var sports = await _sportRepository.GetAllAsync();
+            var sports = await _sportRepository.GetAllAsync(activeOnly);
 
             return sports
                 .Select(sport => MapSport(sport))
@@ -135,46 +135,30 @@ namespace SportHub.API.Services
             UpdateSportRequest request)
         {
             RequestValidation.Validate(request);
-            var sport = await _sportRepository.GetByIdAsync(id);
-
-            if (sport == null)
+            var status = request.Status is null ? null : RequestValidation.SportStatus(request.Status);
+            var updated = await _sportRepository.UpdateAsync(id, status, async sport =>
             {
-                return null;
-            }
+                var name = request.Name.Trim();
+                if (await _sportRepository.ExistsByNameAsync(name, id))
+                    throw new ConflictException("Tên môn thể thao đã tồn tại.");
 
-            string name = request.Name.Trim();
+                sport.Name = name;
+                sport.Description = request.Description?.Trim();
+                sport.IconUrl = request.IconUrl?.Trim();
+                sport.DefaultMatchDurationMinutes = request.DefaultMatchDurationMinutes;
+                sport.UpdatedAt = DateTime.Now;
+            });
 
-            bool exists = await _sportRepository.ExistsByNameAsync(
-                name,
-                id
-            );
+            return updated is { } result ? MapSport(result.Sport, result.RankInitialization) : null;
+        }
 
-            if (exists)
-            {
-                throw new ConflictException(
-                    "Tên môn thể thao đã tồn tại."
-                );
-            }
+        public async Task<SportResponse?> UpdateStatusAsync(int id, string? status)
+        {
+            if (id <= 0) throw new ArgumentException("SportId phải lớn hơn 0.");
+            var normalized = RequestValidation.SportStatus(status);
+            var updated = await _sportRepository.UpdateAsync(id, normalized);
 
-            string status = request.Status == null ? sport.Status : RequestValidation.SportStatus(request.Status);
-
-            if (status != "ACTIVE" && status != "INACTIVE")
-            {
-                throw new ArgumentException(
-                    "Status chỉ chấp nhận ACTIVE hoặc INACTIVE."
-                );
-            }
-
-            sport.Name = name;
-            sport.Description = request.Description?.Trim();
-            sport.IconUrl = request.IconUrl?.Trim();
-            sport.DefaultMatchDurationMinutes = request.DefaultMatchDurationMinutes;
-            sport.Status = status;
-            sport.UpdatedAt = DateTime.Now;
-
-            var rankInitialization = await _sportRepository.SaveChangesAsync();
-
-            return MapSport(sport, rankInitialization);
+            return updated is { } result ? MapSport(result.Sport, result.RankInitialization) : null;
         }
 
         // Xóa môn thể thao

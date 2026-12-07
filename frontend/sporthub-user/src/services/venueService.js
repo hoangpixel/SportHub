@@ -77,7 +77,9 @@ export const deleteVenue = (id) => axiosClient.delete(`/owner/venues/${id}`);
 export const deactivateCourt = (id) => axiosClient.put(`/owner/courts/${id}/status`, null, { params: { isActive: false } });
 export const deleteCourt = (id) => axiosClient.delete(`/owner/courts/${id}`);
 export const getCourt = async (id) => (await axiosClient.get(`/courts/${id}`)).data;
-export const getSports = async () => (await axiosClient.get('/sports')).data;
+export const getSports = async (activeOnly = false) => (await axiosClient.get('/sports', {
+  params: activeOnly ? { activeOnly: true } : undefined,
+})).data;
 export const getTimeSlots = async () => (await axiosClient.get('/timeslots')).data;
 export const getCourtBaseSlots = async (id, date) => validateAvailability((await axiosClient.get(`/courts/${id}/base-slots`, { params: { date } })).data);
 export const getAvailability = async (id, date, signal) =>

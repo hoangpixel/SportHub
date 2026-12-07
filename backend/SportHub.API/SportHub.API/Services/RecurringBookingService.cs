@@ -84,6 +84,8 @@ public sealed class RecurringBookingService(AppDbContext db, CourtUsageReader us
             .Include(x => x.CourtPrices).ThenInclude(x => x.TimeSlot)
             .SingleOrDefaultAsync(x => x.Id == selection.CourtId, token)
             ?? throw new BookingRequestException(404, "Khong tim thay san.");
+        if (!await db.Sports.AnyAsync(sport => sport.Id == court.SportId && sport.Status == "ACTIVE", token))
+            throw new BookingRequestException(409, "Môn thể thao đang ngừng hoạt động.");
         if (!court.RecurringEnabled) throw new BookingRequestException(409, "San chua mo dat san co dinh.");
         ValidateSelection(selection);
         if (negotiatedDiscount is < 0 or > 100)
@@ -142,6 +144,7 @@ public sealed class RecurringBookingService(AppDbContext db, CourtUsageReader us
     public async Task<RecurringRequestView> SubmitAsync(int userId, RecurringSelection selection, string contact, string? note, CancellationToken token = default)
     {
         if (string.IsNullOrWhiteSpace(contact) || contact.Count(char.IsDigit) < 7) throw new BookingRequestException(400, "So lien he khong hop le.");
+        await using var courtLock = await CourtWriteLock.BeginAsync(db, selection.CourtId, userId, lockSport: true);
         var court = await db.Courts.Include(x => x.Venue).SingleOrDefaultAsync(x => x.Id == selection.CourtId, token)
             ?? throw new BookingRequestException(404, "Khong tim thay san.");
         var quote = await QuoteAsync(selection, null, token);
@@ -155,6 +158,7 @@ public sealed class RecurringBookingService(AppDbContext db, CourtUsageReader us
             CreatedAt = now, ExpiresAt = responseDeadline, Status = "REQUESTED" };
         db.RecurringBookingRequests.Add(request);
         await db.SaveChangesAsync(token);
+        if (courtLock is not null) await courtLock.CommitAsync(token);
         return await ViewAsync(request.Id, token);
     }
 
@@ -244,7 +248,7 @@ public sealed class RecurringBookingService(AppDbContext db, CourtUsageReader us
     {
         var request = await LoadRequestAsync(id, token);
         CheckOfferAccess(request, ownerId, isAdmin, selection, version);
-        await using var courtLock = await CourtWriteLock.BeginAsync(db, request.CourtId, request.UserId);
+        await using var courtLock = await CourtWriteLock.BeginAsync(db, request.CourtId, request.UserId, lockSport: true);
         await db.Entry(request).ReloadAsync(token);
         CheckOfferAccess(request, ownerId, isAdmin, selection, version);
         var quote = await QuoteAsync(selection, discountPercent, token);
@@ -269,7 +273,7 @@ public sealed class RecurringBookingService(AppDbContext db, CourtUsageReader us
         if (request.Status != "OFFERED" || request.OfferVersion != version || request.ExpiresAt <= clock.GetUtcNow().UtcDateTime) throw new BookingRequestException(409, "De nghi da het han hoac da thay doi.");
         var selection = JsonSerializer.Deserialize<RecurringSelection>(request.OfferedSelection!, JsonOptions)!;
         var quote = JsonSerializer.Deserialize<RecurringQuote>(request.OfferedQuote!, JsonOptions)!;
-        await using var courtLock = await CourtWriteLock.BeginAsync(db, request.CourtId, userId);
+        await using var courtLock = await CourtWriteLock.BeginAsync(db, request.CourtId, userId, lockSport: true);
         await db.Entry(request).ReloadAsync(token);
         if (request.UserId != userId || request.Status != "OFFERED" || request.OfferVersion != version || request.ExpiresAt <= clock.GetUtcNow().UtcDateTime)
             throw new BookingRequestException(409, "De nghi da het han hoac da thay doi.");
@@ -288,7 +292,7 @@ public sealed class RecurringBookingService(AppDbContext db, CourtUsageReader us
         var request = await LoadRequestAsync(id, token);
         if (!isAdmin && request.Court.Venue?.OwnerId != actorId)
             throw new BookingRequestException(403, "Bạn không có quyền duyệt yêu cầu tại cơ sở này.");
-        await using var courtLock = await CourtWriteLock.BeginAsync(db, request.CourtId, request.UserId);
+        await using var courtLock = await CourtWriteLock.BeginAsync(db, request.CourtId, request.UserId, lockSport: true);
         await db.Entry(request).ReloadAsync(token);
         if (request.Status == "ACCEPTED") return await ViewAsync(id, token);
         if (request.Status != "REQUESTED" || request.OfferVersion != version || RequestDeadline(request) <= clock.GetUtcNow().UtcDateTime)
@@ -310,7 +314,7 @@ public sealed class RecurringBookingService(AppDbContext db, CourtUsageReader us
     {
         var request = await LoadRequestAsync(id, token);
         if (owner ? !isAdmin && request.Court.Venue?.OwnerId != userId : request.UserId != userId) throw new BookingRequestException(403, "Khong co quyen xu ly yeu cau.");
-        await using var courtLock = await CourtWriteLock.BeginAsync(db, request.CourtId, request.UserId);
+        await using var courtLock = await CourtWriteLock.BeginAsync(db, request.CourtId, request.UserId, lockSport: true);
         await db.Entry(request).ReloadAsync(token);
         if (request.OfferVersion != version || request.Status is not ("REQUESTED" or "OFFERED") || RequestDeadline(request) <= clock.GetUtcNow().UtcDateTime) throw new BookingRequestException(409, "Yeu cau da thay doi hoac het han.");
         if (owner && string.IsNullOrWhiteSpace(reason)) throw new BookingRequestException(400, "Owner can nhap ly do tu choi.");

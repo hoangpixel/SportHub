@@ -87,7 +87,7 @@ export default function UserHomePage() {
     return items;
   });
   const sportsResource = useRemote(async () => {
-    const items = await getSports();
+    const items = await getSports(true);
     if (!Array.isArray(items)) throw new Error('Dữ liệu môn thể thao không hợp lệ.');
     return items.filter(item => item.status === 'ACTIVE');
   });

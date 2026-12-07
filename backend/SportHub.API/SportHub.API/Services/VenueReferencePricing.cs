@@ -11,7 +11,7 @@ public static class VenueReferencePricing
         if (venues.Count == 0) return;
         var ids = venues.Select(venue => venue.Id).ToList();
         var courts = await context.Courts.AsNoTracking().Where(court => ids.Contains(court.VenueId)
-                && court.Status == "AVAILABLE" && court.Venue!.Status == "ACTIVE")
+                && court.Status == "AVAILABLE" && court.Venue!.Status == "ACTIVE" && court.Sport!.Status == "ACTIVE")
             .Include(court => court.Venue).Include(court => court.CourtSchedules)
             .Include(court => court.CourtPrices).ThenInclude(price => price.TimeSlot).AsSplitQuery().ToListAsync();
         foreach (var venue in venues)

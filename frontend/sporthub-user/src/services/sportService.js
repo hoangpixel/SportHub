@@ -36,9 +36,9 @@ export const getSports = async (keyword = '', page = 0, size = 10, status = null
 /**
  * Lấy danh sách môn thể thao cho Public (User)
  */
-export const getPublicSports = () => {
-  return axiosClient.get('/sports');
-};
+export const getPublicSports = () => axiosClient.get('/sports');
+
+export const getActiveSports = () => axiosClient.get('/sports', { params: { activeOnly: true } });
 
 export const getSportById = (id) => {
   return axiosClient.get(`/sports/${id}`);
@@ -64,6 +64,8 @@ export const updateSport = (id, data) => {
   });
 };
 
+export const updateSportStatus = (id, status) => axiosClient.patch(`/admin/sports/${id}/status`, { status });
+
 export const updateSportIcon = (id, file) => {
   const formData = new FormData();
   formData.append('file', file);
@@ -81,9 +83,11 @@ export const deleteSport = (id) => {
 export const sportService = {
   getSports,
   getPublicSports,
+  getActiveSports,
   getSportById,
   createSport,
   updateSport,
+  updateSportStatus,
   updateSportIcon,
   deleteSport,
 };

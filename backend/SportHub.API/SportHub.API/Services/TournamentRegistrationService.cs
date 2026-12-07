@@ -262,6 +262,9 @@ public sealed class TournamentRegistrationService(AppDbContext context, MatchInt
                     ("@id", id), ("@now", Now));
                 await cancelMatches.ExecuteNonQueryAsync(token);
             }
+            if (next == "REGISTRATION_OPEN"
+                && !await context.Sports.AnyAsync(sport => sport.Id == tournament.SportId && sport.Status == "ACTIVE", token))
+                throw new ConflictException("Môn thể thao đang ngừng hoạt động.");
             if (next == "REGISTRATION_OPEN" && !WithinRegistrationDates(tournament))
                 throw new ConflictException("Registration dates are not open.");
             if (next is "ONGOING" or "COMPLETED")
@@ -295,6 +298,8 @@ public sealed class TournamentRegistrationService(AppDbContext context, MatchInt
         WriteAsync(tournamentId, async tournament =>
         {
             RegistrationOpen(tournament);
+            if (!await context.Sports.AnyAsync(sport => sport.Id == tournament.SportId && sport.Status == "ACTIVE", token))
+                throw new ConflictException("Môn thể thao đang ngừng hoạt động.");
             var team = await ValidTeam(teamId, tournament.SportId, token);
             await RequireRegistrant(actor, team, token);
             await ValidateNominees(team.Id, users, tournament, token);

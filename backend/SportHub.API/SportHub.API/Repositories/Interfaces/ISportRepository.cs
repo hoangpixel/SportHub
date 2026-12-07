@@ -5,7 +5,7 @@ namespace SportHub.API.Repositories.Interfaces
 {
     public interface ISportRepository
     {
-        Task<List<Sport>> GetAllAsync();
+        Task<List<Sport>> GetAllAsync(bool activeOnly = false);
 
         Task<(List<Sport> Sports, int TotalCount)> GetPagedAsync(
             int page,
@@ -20,6 +20,9 @@ namespace SportHub.API.Repositories.Interfaces
             string name,
             int? excludeId = null
         );
+
+        Task<(Sport Sport, RankInitializationResult? RankInitialization)?> UpdateAsync(
+            int id, string? status, Func<Sport, Task>? update = null);
 
         Task AddAsync(Sport sport);
 

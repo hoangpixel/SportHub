@@ -5,7 +5,7 @@ namespace SportHub.API.Services.Interfaces
 {
     public interface ISportService
     {
-        Task<List<SportResponse>> GetAllAsync();
+        Task<List<SportResponse>> GetAllAsync(bool activeOnly = false);
 
         Task<PagedResponse<SportResponse>> GetPagedAsync(
             int page,
@@ -28,6 +28,8 @@ namespace SportHub.API.Services.Interfaces
             int id,
             UpdateSportRequest request
         );
+
+        Task<SportResponse?> UpdateStatusAsync(int id, string? status);
 
         Task<bool> DeleteAsync(int id);
 

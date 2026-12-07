@@ -194,7 +194,9 @@ export default function VenueDetailPage() {
             label: 'Môn thể thao',
             type: 'select',
             required: true,
-            options: sportsList.map(s => ({ value: String(s.id), label: s.name }))
+            options: sportsList
+                .filter(sport => sport.status === 'ACTIVE' || String(sport.id) === String(editingCourt?.sportId))
+                .map(sport => ({ value: String(sport.id), label: sport.name }))
         },
         {
             name: 'image',
