@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SportHub.API.Data;
 using SportHub.API.DTOs.Booking;
+using SportHub.API.Entities;
 using SportHub.API.Enums;
 using SportHub.API.Helpers;
 using SportHub.API.Services;
@@ -22,6 +23,7 @@ public sealed class AdminBookingsQuery
 {
     public int Page { get; set; } = 1;
     public int PageSize { get; set; } = 20;
+    public bool NewestFirst { get; set; }
     public DateOnly? From { get; set; }
     public DateOnly? To { get; set; }
     public DateOnly? DateFrom { get; set; }
@@ -423,21 +425,23 @@ public sealed class AdminBookingsController(AppDbContext context, PendingBooking
             };
         }
 
+        IOrderedQueryable<Booking> OrderBookings(IQueryable<Booking> bookings) => query.NewestFirst
+            ? bookings.OrderByDescending(booking => booking.Id)
+            : bookings.OrderByDescending(booking => booking.BookingDate).ThenByDescending(booking => booking.Id);
+
         var totalCount = await filteredQuery.CountAsync(cancellationToken);
-        var pageIds = await filteredQuery
-            .OrderByDescending(booking => booking.BookingDate).ThenByDescending(booking => booking.Id)
+        var pageIds = await OrderBookings(filteredQuery)
             .Skip((query.Page - 1) * query.PageSize).Take(query.PageSize)
             .Select(booking => booking.Id)
             .ToListAsync(cancellationToken);
 
         var records = pageIds.Count == 0
-            ? new List<SportHub.API.Entities.Booking>()
-            : await context.Bookings.AsNoTracking()
+            ? new List<Booking>()
+            : await OrderBookings(context.Bookings.AsNoTracking()
                 .Where(b => pageIds.Contains(b.Id))
                 .Include(booking => booking.User).ThenInclude(user => user!.Profile)
                 .Include(booking => booking.Payments)
-                .Include(booking => booking.CreatedByUser).ThenInclude(user => user!.Profile)
-                .OrderByDescending(booking => booking.BookingDate).ThenByDescending(booking => booking.Id)
+                .Include(booking => booking.CreatedByUser).ThenInclude(user => user!.Profile))
                 .AsSingleQuery()
                 .ToListAsync(cancellationToken);
 

@@ -146,6 +146,29 @@ public class PrivateBookingTests
     }
 
     [Fact]
+    public async Task AdminListCanShowTheNewestBookingBeforeLaterPlayDates()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await using var context = fixture.Context();
+        var playDate = new DateTime(2026, 12, 7);
+        context.Bookings.AddRange(Enumerable.Range(1, 20).Select(id =>
+            new Booking { Id = id, UserId = fixture.SecondUserId, BookingDate = playDate.AddDays(1) }));
+        context.Bookings.Add(new Booking { Id = 21, UserId = fixture.SecondUserId, BookingDate = playDate });
+        await context.SaveChangesAsync();
+
+        var controller = AdminController(context, fixture.FirstUserId);
+        var query = new AdminBookingsQuery { DateFrom = new(2026, 12, 1), DateTo = new(2026, 12, 31) };
+        var byPlayDate = Assert.IsType<OkObjectResult>(await controller.List(query, CancellationToken.None));
+        var scheduledRows = JsonSerializer.SerializeToElement(byPlayDate.Value).GetProperty("Items");
+        Assert.DoesNotContain(scheduledRows.EnumerateArray(), item => item.GetProperty("Id").GetInt32() == 21);
+
+        query.NewestFirst = true;
+        var newestFirst = Assert.IsType<OkObjectResult>(await controller.List(query, CancellationToken.None));
+        var newestRows = JsonSerializer.SerializeToElement(newestFirst.Value).GetProperty("Items");
+        Assert.Equal(Enumerable.Range(2, 20).Reverse(), newestRows.EnumerateArray().Select(item => item.GetProperty("Id").GetInt32()));
+    }
+
+    [Fact]
     public async Task AdminCreationRejectsStaleTotalAndInactiveCustomerWithoutWriting()
     {
         await using var fixture = await Fixture.CreateAsync();

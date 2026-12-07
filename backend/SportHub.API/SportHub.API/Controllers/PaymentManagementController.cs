@@ -45,7 +45,8 @@ public sealed class PaymentManagementController(AppDbContext db, TimeProvider cl
         var total = await revenue.SumAsync(x => (decimal?)x.Amount) ?? 0;
         var ids = query.Select(x => x.PaymentId).Distinct();
         var records = await db.Payments.AsNoTracking().Where(x => ids.Contains(x.Id)).OrderByDescending(x => x.Id)
-            .Skip((page - 1) * 50).Take(50).Select(x => new { x.Id, x.BookingId, x.Booking.BookingCode, x.OrderCode,
+            .Skip((page - 1) * 50).Take(50).Select(x => new { x.Id, x.BookingId, x.BookingGroupId,
+                BookingCode = x.Booking != null ? x.Booking.BookingCode : null, x.OrderCode,
                 Status = x.Status.ToString(), x.Amount, x.ReceivedAmount, x.PaidAt, x.IsDemo, x.ReconciliationReason }).ToListAsync();
         var paymentIds = records.Select(x => x.Id).ToArray();
         var allocations = await query.Where(x => paymentIds.Contains(x.PaymentId)).Select(x => new { x.PaymentId, x.OwnerId, x.VenueId, x.CourtId, x.Amount }).ToListAsync();

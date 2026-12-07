@@ -34,7 +34,11 @@ test('staff stays on normal bookings while admin sees a recurring navigation lin
 async function bookingsPage(listAdminBookings, { search = '', state = null, role = 'STAFF' } = {}) {
   const { default: Page } = loadComponent('admin/pages/bookings.jsx', {
     'lucide-react': icons,
-    'react-router-dom': { useLocation: () => ({ search, state }), Link: ({ to, ...props }) => element('a', { ...props, href: to }) },
+    'react-router-dom': {
+      useLocation: () => ({ state }),
+      useSearchParams: () => [new URLSearchParams(search)],
+      Link: ({ to, ...props }) => element('a', { ...props, href: to }),
+    },
     '@/services/authz': { hasRole: roles => roles.includes(role) },
     '@/admin/components/bookings/recurring-request-inbox': { RecurringRequestInbox: ({ scope }) => element('section', { 'data-recurring-scope': scope }, 'Yêu cầu đặt sân cố định') },
     '@/services/adminBookingsService': { listAdminBookings },
@@ -47,6 +51,7 @@ async function bookingsPage(listAdminBookings, { search = '', state = null, role
     },
     '@/components/ui/button': { Button: props => element('button', props) },
     '@/components/ui/input': { Input: props => element('input', { ...props, onInput: props.onChange }) },
+    '@/components/ui/select2': { Select2: props => element('select', props) },
     '@/admin/components/bookings/bookings-table': {
       BookingsTable: ({ initialBookingId }) => element('table', { 'data-booking-id': initialBookingId ?? '' }, element('tbody')),
       formatBookingDate: value => value,
@@ -61,12 +66,15 @@ test('dashboard link scopes the date and venue before selecting a booking', asyn
   const view = await bookingsPage(async filters => { requests.push(filters); return response; },
     { search: '?bookingId=32&venueId=7&date=2026-11-23' });
   try {
-    assert.deepEqual(requests, [{ from: '2026-11-23', to: '2026-11-23', today: false, venueId: '7' }]);
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].dateFrom, '2026-11-23');
+    assert.equal(requests[0].dateTo, '2026-11-23');
+    assert.equal(requests[0].venueId, '7');
     assert.equal(view.container.querySelector('table').dataset.bookingId, '32');
   } finally { await view.cleanup(); }
 });
 
-test('initial load omits venueId, keeps filters while pending and displays zero only after success', async () => {
+test('initial load requests the current month with newest bookings first and displays zero only after success', async () => {
   let resolve;
   let request;
   const view = await bookingsPage(params => {
@@ -74,12 +82,13 @@ test('initial load omits venueId, keeps filters while pending and displays zero 
     return new Promise(done => { resolve = done; });
   });
   try {
-    assert.equal(Object.hasOwn(request, 'venueId'), false);
-    assert.equal(request.from, venueDate());
-    assert.equal(request.to, request.from);
+    assert.equal(request.venueId, '');
+    assert.equal(request.newestFirst, true);
+    assert.equal(request.dateFrom, venueDate().slice(0, 7) + '-01');
+    assert.equal(request.dateTo.slice(0, 7), request.dateFrom.slice(0, 7));
     assert.equal(view.container.querySelector('select').value, '');
-    assert.equal(view.container.querySelector('input[name=from]').value, '');
-    assert.equal(view.container.querySelector('input[name=to]').value, '');
+    assert.equal(view.container.querySelector('input[name=dateFrom]').value, request.dateFrom);
+    assert.equal(view.container.querySelector('input[name=dateTo]').value, request.dateTo);
     assert.ok(view.container.querySelector('form'));
     assert.equal(view.container.querySelectorAll('[data-stat]').length, 0);
     resolve(response);
@@ -96,7 +105,8 @@ test('arrival from the schedule loads the created booking play date', async () =
   });
   try {
     await view.flush();
-    assert.deepEqual(calls[0], { from: '2099-12-31', to: '2099-12-31', today: false });
+    assert.equal(calls[0].dateFrom, '2099-12-31');
+    assert.equal(calls[0].dateTo, '2099-12-31');
     assert.match(view.container.querySelector('[data-applied-filters]').textContent, /2099-12-31/);
     assert.equal(view.container.querySelector('table').dataset.bookingId, '99');
   } finally { await view.cleanup(); }
@@ -128,15 +138,42 @@ test('selected venue losing access preserves filters and recovers through all pe
     await view.event(view.container.querySelector('form'), 'submit');
     await view.flush();
     assert.match(view.container.querySelector('[role=alert]').textContent, /Cơ sở đã chọn/);
-    assert.equal(view.container.querySelector('select').value, '7');
+    assert.equal(requests.at(-1).venueId, '7');
     assert.equal(view.container.querySelectorAll('[data-stat]').length, 0);
     const recover = [...view.container.querySelectorAll('button')].find(button => button.textContent === 'Xem tất cả cơ sở được phép');
     await view.event(recover, 'click');
     await view.flush();
-    assert.equal(Object.hasOwn(requests.at(-1), 'venueId'), false);
+    assert.equal(requests.at(-1).venueId, '');
     assert.equal(view.container.querySelector('select').value, '');
     assert.equal(view.container.querySelector('[role=alert]'), null);
     assert.equal(view.container.querySelectorAll('[data-stat]').length, 4);
+  } finally { await view.cleanup(); }
+});
+
+test('court labels identify their venue and changing the venue clears the selected court', async () => {
+  const courts = [
+    { id: 1, venueId: 7, name: 'Sân 1', venueName: 'Cơ sở được phép' },
+    { id: 2, venueId: 8, name: 'Sân 1', venueName: 'Cơ sở khác' },
+  ];
+  const requests = [];
+  const view = await bookingsPage(async filters => { requests.push(filters); return { ...response, courts }; });
+  try {
+    const venue = view.container.querySelector('select[name=venueId]');
+    const court = view.container.querySelector('select[name=courtId]');
+    assert.deepEqual([...court.options].slice(1).map(option => option.text), [
+      'Sân 1 · Cơ sở được phép', 'Sân 1 · Cơ sở khác',
+    ]);
+    court.value = '2';
+    await view.event(court, 'change');
+    venue.value = '7';
+    await view.event(venue, 'change');
+    assert.equal(court.value, '');
+    assert.deepEqual([...court.options].slice(1).map(option => option.text), ['Sân 1']);
+    court.value = '1';
+    await view.event(court, 'change');
+    await view.event(view.container.querySelector('form'), 'submit');
+    assert.equal(requests.at(-1).venueId, '7');
+    assert.equal(requests.at(-1).courtId, '1');
   } finally { await view.cleanup(); }
 });
 
@@ -152,69 +189,72 @@ test('unauthorized, forbidden and server failures have distinct messages and no 
   }
 });
 
-test('editing one date changes the summary only after applying and refresh preserves the applied day', async () => {
+test('editing the date range changes the summary only after applying and refresh preserves the applied range', async () => {
   const requests = [];
   const view = await bookingsPage(async params => {
     requests.push(params);
-    return { ...response, from: params.from, to: params.to };
+    return { ...response, from: params.dateFrom, to: params.dateTo };
   });
   const summary = () => view.container.querySelector('[data-applied-filters]').textContent;
   const button = text => [...view.container.querySelectorAll('button')].find(button => button.textContent === text);
   try {
     await view.flush();
     const applied = summary();
-    const from = view.container.querySelector('input[name=from]');
+    const from = view.container.querySelector('input[name=dateFrom]');
+    const to = view.container.querySelector('input[name=dateTo]');
     from.value = '2026-11-29';
     await view.event(from, 'input');
+    to.value = '2026-11-29';
+    await view.event(to, 'input');
     assert.equal(summary(), applied);
     assert.equal(requests.length, 1);
     await view.event(view.container.querySelector('form'), 'submit');
     await view.flush();
-    assert.equal(requests.at(-1).from, '2026-11-29');
-    assert.equal(requests.at(-1).to, '2026-11-29');
+    assert.equal(requests.at(-1).dateFrom, '2026-11-29');
+    assert.equal(requests.at(-1).dateTo, '2026-11-29');
     assert.match(summary(), /2026-11-29/);
-    const to = view.container.querySelector('input[name=to]');
     to.value = '2026-11-30';
     await view.event(to, 'input');
     await view.event(button(' Làm mới'), 'click');
     await view.flush();
-    assert.equal(requests.at(-1).to, '2026-11-29');
+    assert.equal(requests.at(-1).dateTo, '2026-11-29');
     assert.doesNotMatch(summary(), /2026-11-30/);
-    await view.event(button('Xóa bộ lọc'), 'click');
+    await view.event(button('Xóa lọc'), 'click');
     await view.flush();
-    assert.equal(view.container.querySelector('input[name=from]').value, '');
-    assert.equal(view.container.querySelector('input[name=to]').value, '');
-    assert.equal(requests.at(-1).from, venueDate());
-    assert.equal(requests.at(-1).to, venueDate());
-    assert.match(summary(), /hôm nay/);
+    assert.equal(from.value, requests[0].dateFrom);
+    assert.equal(to.value, requests[0].dateTo);
+    assert.equal(requests.at(-1).dateFrom, requests[0].dateFrom);
+    assert.equal(requests.at(-1).dateTo, requests[0].dateTo);
   } finally { await view.cleanup(); }
 });
 
-test('today refresh recalculates Vietnam date across midnight and an end date alone selects just that day', async () => {
+test('current month follows Vietnam time and an end date alone selects just that day', async () => {
   const originalNow = Date.now;
-  let now = Date.parse('2026-11-23T16:59:59Z');
+  let now = Date.parse('2026-11-30T16:59:59Z');
   Date.now = () => now;
   const requests = [];
   const view = await bookingsPage(async params => {
     requests.push(params);
-    return { ...response, from: params.from, to: params.to };
+    return { ...response, from: params.dateFrom, to: params.dateTo };
   });
   try {
     await view.flush();
-    assert.equal(requests.at(-1).from, '2026-11-23');
-    now = Date.parse('2026-11-23T17:00:01Z');
-    const refresh = [...view.container.querySelectorAll('button')].find(button => button.textContent.trim() === 'Làm mới');
-    await view.event(refresh, 'click');
+    assert.equal(requests.at(-1).dateFrom, '2026-11-01');
+    now = Date.parse('2026-11-30T17:00:01Z');
+    const month = [...view.container.querySelectorAll('button')].find(button => button.textContent.trim() === 'Tháng hiện tại');
+    await view.event(month, 'click');
     await view.flush();
-    assert.equal(requests.at(-1).from, '2026-11-24');
-    assert.equal(requests.at(-1).to, '2026-11-24');
-    const to = view.container.querySelector('input[name=to]');
+    assert.equal(requests.at(-1).dateFrom, '2026-12-01');
+    const from = view.container.querySelector('input[name=dateFrom]');
+    from.value = '';
+    await view.event(from, 'input');
+    const to = view.container.querySelector('input[name=dateTo]');
     to.value = '2026-11-29';
     await view.event(to, 'input');
     await view.event(view.container.querySelector('form'), 'submit');
     await view.flush();
-    assert.equal(requests.at(-1).from, '2026-11-29');
-    assert.equal(requests.at(-1).to, '2026-11-29');
+    assert.equal(requests.at(-1).dateFrom, '2026-11-29');
+    assert.equal(requests.at(-1).dateTo, '2026-11-29');
   } finally {
     await view.cleanup();
     Date.now = originalNow;

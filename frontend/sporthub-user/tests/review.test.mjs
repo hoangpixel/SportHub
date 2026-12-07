@@ -99,6 +99,25 @@ test('history reads real bookings and links reviews only according to server eli
   assert.equal(nodes(confirmed, node => /complete-booking/.test(node.props?.to || '')).length, 0);
 });
 
+test('booking history explains cancellation reasons in Vietnamese', async () => {
+  const cases = [
+    ['EXPIRED', 'HOLD_EXPIRED', 'Đơn đã hết thời gian giữ chỗ.'],
+    ['EXPIRED', null, 'Đơn đã hết thời gian giữ chỗ.'],
+    ['CANCELLED', 'CUSTOMER_CANCELLED', 'Bạn đã hủy đơn đặt sân này.'],
+    ['CANCELLED', 'OPEN_PLAY_MIN_NOT_MET', 'Buổi Open Play bị hủy vì chưa đủ người tham gia.'],
+    ['CANCELLED', 'INTERNAL_CODE', 'Đơn đặt sân đã được hủy.'],
+    ['CANCELLED', 'Sân đang bảo trì', 'Lý do hủy: Sân đang bảo trì'],
+  ];
+  for (const [status, cancellationReason, message] of cases) {
+    fixture.booking = { ...booking, canReview: false, status, cancellationReason };
+    fixture.slots = [];
+    fixture.effects.clear();
+    const rendered = text(await loaded(History));
+    assert.ok(rendered.includes(message));
+    assert.doesNotMatch(rendered, /HOLD_EXPIRED|CUSTOMER_CANCELLED|OPEN_PLAY_MIN_NOT_MET|INTERNAL_CODE/);
+  }
+});
+
 
 test('edit link opens a prefilled review form even for an old hidden review', async () => {
   fixture.location.search = '?bookingId=921&edit=1';

@@ -69,6 +69,35 @@ public sealed class AdminPaymentsTests
     }
 
     [Fact]
+    public async Task RefundTotalIncludesCompletedManualRefundsOncePerBooking()
+    {
+        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        Booking AddBooking(string refundStatus, decimal refundAmount, params Payment[] payments)
+        {
+            var booking = new Booking { RefundStatus = refundStatus, RefundAmount = refundAmount, Payments = payments };
+            db.Bookings.Add(booking);
+            return booking;
+        }
+
+        var refundedPayment = new Payment { Status = PaymentStatus.Success, Amount = 2000 };
+        var refunded = AddBooking("REFUNDED", 2000, refundedPayment,
+            new Payment { Status = PaymentStatus.Failed, Amount = 2000 });
+        AddBooking("REFUND_PENDING", 4000, new Payment { Status = PaymentStatus.Success, Amount = 4000 });
+        AddBooking("REFUNDED", 8000, new Payment { Status = PaymentStatus.Success, Amount = 8000, IsDemo = true });
+        AddBooking("REFUNDED", 1000, new Payment { Status = PaymentStatus.Failed, ReceivedAmount = 1000 });
+        var historicalPayment = new Payment { Status = PaymentStatus.Success, Amount = 200 };
+        var historical = AddBooking("NONE", 0, historicalPayment);
+        db.BookingRefunds.AddRange(
+            new BookingRefund { Booking = refunded, Payment = refundedPayment, Amount = 2000, Reference = "duplicate", RequestId = "duplicate" },
+            new BookingRefund { Booking = historical, Payment = historicalPayment, Amount = 200, Reference = "historical", RequestId = "historical" });
+        await db.SaveChangesAsync();
+
+        var result = Json(Assert.IsType<OkObjectResult>(await Controller(db, "ADMIN").List(size: 1)));
+        Assert.Equal(3200m, result.GetProperty("RefundTotal").GetDecimal());
+    }
+
+    [Fact]
     public async Task ListingRequiresExistingPaymentPolicyAndAValidManagementRole()
     {
         var policy = Assert.Single(typeof(AdminPaymentsController).GetCustomAttributes(typeof(AuthorizeAttribute), false));
