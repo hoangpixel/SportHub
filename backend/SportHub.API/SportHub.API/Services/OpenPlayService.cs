@@ -390,11 +390,8 @@ public sealed partial class OpenPlayService(AppDbContext context, TimeProvider t
         if (!managerOnly && VenueAccess.UserId(principal) == booking.UserId) return;
         if (!principal.HasClaim("permission", Permissions.ManageOpenPlayParticipants))
             throw new BookingRequestException(403, "Bạn không có quyền quản lý người tham gia buổi chơi này.");
-        var venueIds = VenueAccess.OperationalVenues(context, principal).Select(venue => venue.Id);
-        var courtIds = await context.BookingDetails.AsNoTracking().Where(detail => detail.BookingId == booking.Id)
-            .Select(detail => detail.CourtId).Distinct().ToListAsync(cancellationToken);
-        var inScope = courtIds.Count > 0 && await context.Courts.AsNoTracking()
-            .Where(court => courtIds.Contains(court.Id)).AllAsync(court => venueIds.Contains(court.VenueId), cancellationToken);
+        var inScope = await ManagedOpenPlayBookings(principal)
+            .AnyAsync(item => item.Id == booking.Id, cancellationToken);
         if (!inScope) throw new BookingRequestException(403, "Buổi chơi không thuộc phạm vi cơ sở bạn được quản lý.");
     }
 

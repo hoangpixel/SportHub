@@ -80,8 +80,18 @@ public sealed partial class OpenPlayService
 
     private IQueryable<Court> ManagedCourts(ClaimsPrincipal principal)
     {
+        if (!VenueAccess.IsAdmin(principal) && VenueAccess.UserId(principal) is null)
+            return context.Courts.AsNoTracking().Where(court => false);
         var venues = VenueAccess.OperationalVenues(context, principal).Select(item => item.Id);
         return context.Courts.AsNoTracking().Where(item => venues.Contains(item.VenueId));
+    }
+
+    private IQueryable<Booking> ManagedOpenPlayBookings(ClaimsPrincipal principal)
+    {
+        var courts = ManagedCourts(principal);
+        return context.Bookings.AsNoTracking().Where(booking => booking.BookingType == OpenPlayType &&
+            booking.BookingDetails.Any() &&
+            !booking.BookingDetails.Any(detail => !courts.Any(court => court.Id == detail.CourtId)));
     }
 
     public Task<List<ManagedOpenPlayCourt>> GetManagedCourtsAsync(ClaimsPrincipal principal, CancellationToken token) =>
@@ -110,14 +120,15 @@ public sealed partial class OpenPlayService
         if (!principal.HasClaim("permission", Permissions.ManageOpenPlayParticipants))
             throw new BookingRequestException(403, "Bạn không có quyền quản lý Open Play.");
 
-        var courts = ManagedCourts(principal);
-        var query = context.Bookings.AsNoTracking().Where(item => item.BookingType == OpenPlayType &&
-            item.BookingDetails.Any() && !item.BookingDetails.Any(detail => !courts.Any(court => court.Id == detail.CourtId)));
+        var query = ManagedOpenPlayBookings(principal);
         if (filters.CourtId is int courtId)
             query = query.Where(item => item.BookingDetails.Any(detail => detail.CourtId == courtId));
         if (filters.SportId is int sportId)
+        {
+            var sportCourts = ManagedCourts(principal).Where(court => court.SportId == sportId);
             query = query.Where(item => item.BookingDetails.Any(detail =>
-                courts.Any(court => court.Id == detail.CourtId && court.SportId == sportId)));
+                sportCourts.Any(court => court.Id == detail.CourtId)));
+        }
         if (filters.Day is DateOnly day)
         {
             var date = day.ToDateTime(TimeOnly.MinValue);
