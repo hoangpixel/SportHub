@@ -46,7 +46,8 @@ public sealed class SupportSchemaMigrationTests : IDisposable
         Assert.True(position > 0); Assert.Equal(Previous, ids[position - 1]);
         Assert.Equal(new[] { "20261127064707_AddPayOSPayments", "20261127093647_AddReviewEditTimestamp", "20261128023345_AddSupportNotificationOutbox", "20261128030000_AddOwnerContracts", "20261129150000_AddContractReceivingAccounts", "20261129160000_AddPlatformInvoiceQrRecipients", "20261130010000_AddBookingContactPhone", "20261201124648_AddBankHubSandbox", "20261202055020_AddSePayWebhooks", "20261202072246_AddSePayOwnerReceivers", "20261202124137_CompleteBankHubOwnerOnboarding", "20261202151304_AddPaymentRevenueAttribution",
             "20261202155841_AddOpenPlayGuestParticipants", "20261204084643_RepairOpenPlayBookingColumns", "20261205013815_AddRecurringBookingAndGroupPayment", "20261205014756_AddRecurringVoucherPolicies", "20261205023633_AddVoucherReservations", "20261205093814_AddBookingAttendance", "20261205164447_AddMatchSportsmanship", "20261206120000_ConsolidateBookingDetails", "20261206153804_AddRankSeasonFinalizationAuditSource",
-            "20261206162858_PublishOpenPlayFromBooking" }, ids.Skip(position + 1));
+            "20261206162858_PublishOpenPlayFromBooking",
+            "20261206201440_UpgradeBookingAndOpenPlayFlows", "20261207000000_AddTournamentImageUrl" }, ids.Skip(position + 1));
         Assert.IsType<AddSupportPolicyB>(assembly.CreateMigration(assembly.Migrations[Current], db.Database.ProviderName!));
     }
 
@@ -233,8 +234,9 @@ public sealed class SupportSchemaMigrationTests : IDisposable
             else
             {
                 // The frozen CP7 Designer retains old Rank CHECKs. Develop explicitly migrates those two CHECKs.
-                // Allow exactly that independently sourced delta plus the two notification tables.
-                Assert.Equal(new[] { "SupportNotificationDeliveries", "SupportNotificationOutbox" },
+                // The later support and booking migrations add these four independently owned tables.
+                string[] laterTables = ["SupportNotificationDeliveries", "SupportNotificationOutbox", "booking_audit_logs", "notification_outbox"];
+                Assert.Equal(laterTables,
                     delta.OfType<CreateTableOperation>().Select(t => t.Name).Order(StringComparer.Ordinal));
                 var rankChecks = new[] { "RankSeasons:CK_RankSeasons_VoidedAt", "RankSeasonVoidAudits:CK_VoidAudit_Decision" };
                 Assert.Equal(rankChecks.Order(), delta.OfType<DropCheckConstraintOperation>().Select(c => c.Table + ":" + c.Name).Order());
@@ -242,10 +244,17 @@ public sealed class SupportSchemaMigrationTests : IDisposable
                 var approvedRankSql = string.Join("\n", new AllowVoidExpiredUpcomingRankSeason().UpOperations.OfType<SqlOperation>().Select(o => o.Sql));
                 foreach (var check in delta.OfType<AddCheckConstraintOperation>())
                     Assert.Contains("ADD CONSTRAINT " + check.Name + " CHECK (" + check.Sql + ")", approvedRankSql);
-                Assert.All(delta.Where(op => op is not (DropCheckConstraintOperation or AddCheckConstraintOperation)), op => {
+                var profilePhoneIndex = Assert.Single(delta.OfType<CreateIndexOperation>(), index => index.Table == "UserProfiles");
+                var approvedPhoneIndex = Assert.Single(new UpgradeBookingAndOpenPlayFlows().UpOperations
+                    .OfType<CreateIndexOperation>(), index => index.Table == "UserProfiles");
+                Assert.Equal(approvedPhoneIndex.Name, profilePhoneIndex.Name);
+                Assert.Equal(approvedPhoneIndex.Columns, profilePhoneIndex.Columns);
+                Assert.Equal(approvedPhoneIndex.IsUnique, profilePhoneIndex.IsUnique);
+                Assert.All(delta.Where(op => op != profilePhoneIndex &&
+                    op is not (DropCheckConstraintOperation or AddCheckConstraintOperation)), op => {
                     Assert.True(op is CreateTableOperation or CreateIndexOperation);
                     var table = op is CreateTableOperation t ? t.Name : ((CreateIndexOperation)op).Table;
-                    Assert.Contains(table, new[] { "SupportNotificationOutbox", "SupportNotificationDeliveries" });
+                    Assert.Contains(table, laterTables);
                 });
             }
             var external = model.FindEntityType("SportHub.API.Data.ReadModels.SupportTournamentOwnershipRow")!;

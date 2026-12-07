@@ -34,7 +34,8 @@ public sealed class RecurringApprovalTests : IAsyncDisposable
     {
         db.Users.AddRange(new User { Id = 1, Username = "customer" }, new User { Id = 10, Username = "owner" });
         db.Venues.Add(new Venue { Id = 1, OwnerId = 10, Name = "Club", Address = "Test" });
-        db.Courts.Add(new Court { Id = 1, VenueId = 1, Name = "Court", RecurringEnabled = true, RecurringMinSessions = 2, RecurringDiscountOne = 5 });
+        db.Sports.Add(new Sport { Id = 1, Name = "Fixture Sport", Status = "ACTIVE" });
+        db.Courts.Add(new Court { Id = 1, VenueId = 1, SportId = 1, Name = "Court", RecurringEnabled = true, RecurringMinSessions = 2, RecurringDiscountOne = 5 });
         db.TimeSlots.AddRange(new TimeSlot { Id = 1, StartTime = TimeSpan.FromHours(18), EndTime = TimeSpan.FromHours(19) },
             new TimeSlot { Id = 2, StartTime = TimeSpan.FromHours(19), EndTime = TimeSpan.FromHours(20) });
         db.CourtSchedules.Add(new CourtSchedule { CourtId = 1, DayOfWeek = (int)start.DayOfWeek == 0 ? 7 : (int)start.DayOfWeek, OpenTime = TimeSpan.FromHours(6), CloseTime = TimeSpan.FromHours(22) });

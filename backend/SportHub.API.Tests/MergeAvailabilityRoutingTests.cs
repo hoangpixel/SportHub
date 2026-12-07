@@ -35,6 +35,7 @@ public sealed class MergeAvailabilityRoutingTests
         {
             var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             context.Venues.Add(new Venue { Id = 1, OwnerId = 1, Name = "Merge venue", Address = "Test" });
+            context.Sports.Add(new Sport { Id = 1, Name = "Fixture Sport", Status = "ACTIVE" });
             context.Courts.Add(new Court { Id = 1, VenueId = 1, SportId = 1, Name = "Merge court" });
             context.TimeSlots.Add(new TimeSlot { Id = 1, StartTime = TimeSpan.FromHours(8), EndTime = TimeSpan.FromHours(9) });
             context.CourtSchedules.Add(new CourtSchedule

@@ -55,8 +55,8 @@ public sealed class MatchRosterLockingTests
         var get = source[source.IndexOf("ReadStartRosterAsync", StringComparison.Ordinal)..source.IndexOf("public Task<MatchIntegrationResult> StartAsync", StringComparison.Ordinal)];
         var start = source[source.IndexOf("public Task<MatchIntegrationResult> StartAsync", StringComparison.Ordinal)..source.IndexOf("public Task<MatchIntegrationResult> RecordResultAsync", StringComparison.Ordinal)];
         Assert.Contains("ReadOnlyInspectionTransaction.BeginAsync", get);
-        Assert.Contains("RosterAsync(match,token,lockEligibility:false)", get);
-        Assert.Contains("RosterAsync(m, token, lockEligibility:true)", start);
+        Assert.Matches(@"RosterAsync\(match,\s*token,\s*lockEligibility:\s*false\)", get);
+        Assert.Matches(@"RosterAsync\(m,\s*token,\s*lockEligibility:\s*true\)", start);
     }
 
     private sealed class CaptureConnection(bool readOnly) : DbConnection

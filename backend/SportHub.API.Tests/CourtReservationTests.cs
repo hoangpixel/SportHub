@@ -25,6 +25,7 @@ public sealed class CourtReservationTests : IDisposable
         context = new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
         context.Users.Add(new User { Id = 1, Username = "customer", Profile = new() { Phone = "0901234567" } });
         context.Venues.Add(new Venue { Id = 1, OwnerId = 2, Name = "Venue", Address = "A" });
+        context.Sports.Add(new Sport { Id = 1, Name = "Fixture Sport", Status = "ACTIVE" });
         context.Courts.Add(new Court { Id = 1, VenueId = 1, SportId = 1, Name = "Court" });
         context.TimeSlots.Add(new TimeSlot { Id = 1, StartTime = TimeSpan.FromHours(8), EndTime = TimeSpan.FromHours(9) });
         context.CourtSchedules.Add(new CourtSchedule { CourtId = 1, DayOfWeek = date.DayOfWeek == DayOfWeek.Sunday ? 7 : (int)date.DayOfWeek, OpenTime = TimeSpan.FromHours(6), CloseTime = TimeSpan.FromHours(22) });
