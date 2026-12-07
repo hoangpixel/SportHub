@@ -1,6 +1,7 @@
 import { Select2 } from '@/components/ui/select2';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { showConfirmAlert } from '@/services/toast';
 import { Trophy, CalendarDays, MapPin, Users, Clock, ChevronRight, ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -117,6 +118,34 @@ function MyRegistrations({ tournament, refresh }) {
         resource.reload();
         refresh();
       }
+    } finally {
+      writing.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function withdraw(row) {
+    if (writing.current || resource.loading || !open) return;
+    writing.current = true;
+    setBusy(true);
+    try {
+      const confirmed = await showConfirmAlert(
+        "Hủy đăng ký giải đấu?",
+        `Hồ sơ của đội ${row.teamName} sẽ được rút. Đội có thể đăng ký lại khi giải còn mở đăng ký.`,
+        { confirmButtonText: "Hủy đăng ký", cancelButtonText: "Giữ hồ sơ", focusCancel: true, heightAuto: false }
+      );
+      if (!confirmed) return;
+      setError("");
+      setMessage("");
+      await api.withdraw(id, row.id);
+      setMessage("Đã hủy đăng ký.");
+      if (draft?.registrationId === row.id) setDraft(null);
+      resource.reload();
+      refresh();
+    } catch (failure) {
+      setError(apiError(failure));
+      resource.reload();
+      refresh();
     } finally {
       writing.current = false;
       setBusy(false);
@@ -247,6 +276,7 @@ function MyRegistrations({ tournament, refresh }) {
                     </p>
                   )}
                   {row.status === "PENDING" && open && teams.some((team) => team.id === row.teamId) && (
+                    <div className="flex flex-wrap gap-2">
                     <Button
                       type="button"
                       size="sm"
@@ -264,6 +294,16 @@ function MyRegistrations({ tournament, refresh }) {
                     >
                       Sửa đề cử
                     </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={busy || resource.loading}
+                      onClick={() => withdraw(row)}
+                    >
+                      Hủy đăng ký
+                    </Button>
+                    </div>
                   )}
                 </li>
               ))}

@@ -90,6 +90,14 @@ public sealed class TournamentRegistrationController(TournamentRegistrationServi
         CancellationToken token) =>
         Ok(await tournaments.NominateAsync(id, registrationId, request.UserIds, Actor, token));
 
+    [Authorize(Policy = TournamentRegistrationService.RegistrationPolicy)]
+    [HttpDelete("{id:int}/registrations/{registrationId:int}")]
+    public async Task<IActionResult> Withdraw(int id, int registrationId, CancellationToken token)
+    {
+        await tournaments.WithdrawAsync(id, registrationId, Actor, token);
+        return NoContent();
+    }
+
     [Authorize(Policy = Permissions.ManageTournaments)]
     [HttpPost("{id:int}/registrations/{registrationId:int}/review")]
     public async Task<IActionResult> Review(

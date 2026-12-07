@@ -245,6 +245,7 @@ test('captain picks eligible teammates, saves a pending roster, and sees locked 
     '@/components/ui/button': { Button: button },
   });
   const { default: Workspace } = loadComponent('components/tournaments/TournamentWorkspace.jsx', {
+    '@/services/toast': { showConfirmAlert: async () => true },
     './ChampionCelebration': {
       ChampionCelebration: ({ name, logoUrl }) => element('img', { alt: 'Vô địch: ' + name, src: logoUrl }),
     },

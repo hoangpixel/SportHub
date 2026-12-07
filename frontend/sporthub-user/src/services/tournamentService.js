@@ -20,6 +20,7 @@ export const tournamentService = {
   remove: (id) => axiosClient.delete(`/tournaments/${id}`),
   eligibleTeams: async (id) => (await axiosClient.get(`/tournaments/${id}/eligible-teams`)).data,
   registrations: async (id) => (await axiosClient.get(`/tournaments/${id}/registrations/my`)).data,
+  withdraw: (id, registrationId) => axiosClient.delete(`/tournaments/${id}/registrations/${registrationId}`),
   listRegistrations: async (id) =>
     (await axiosClient.get(`/tournaments/${id}/registrations`, { timeout: 30000 })).data,
   registration: async (id, registrationId) =>

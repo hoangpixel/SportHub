@@ -599,6 +599,33 @@ public sealed class TournamentRegistrationService(
         },
             token);
 
+    public Task WithdrawAsync(int tournamentId, int registrationId, int actor, CancellationToken token = default) =>
+        WriteAsync(tournamentId, async tournament =>
+        {
+            RegistrationOpen(tournament);
+            var registration = await RequiredRegistration(registrationId, tournamentId, token);
+            var team = await ValidTeam(registration.TeamId, tournament.SportId, token);
+            await RequireRegistrant(actor, team, token);
+            if (registration.Status != "PENDING")
+            {
+                throw new ConflictException("Chỉ có thể hủy hồ sơ đang chờ duyệt.");
+            }
+
+            await using (var nominations = sql.Command(
+                "DELETE FROM tournament_roster_nominations WHERE tournament_team_id=@id", ("@id", registrationId)))
+            {
+                await nominations.ExecuteNonQueryAsync(token);
+            }
+            await using var registrationDelete = sql.Command(
+                "DELETE FROM tournament_teams WHERE id=@id AND tournament_id=@t AND registration_status='PENDING'",
+                ("@id", registrationId), ("@t", tournamentId));
+            if (await registrationDelete.ExecuteNonQueryAsync(token) != 1)
+            {
+                throw new ConflictException("Hồ sơ đã thay đổi. Vui lòng tải lại.");
+            }
+            return true;
+        }, token);
+
     public Task<TournamentRegistrationState> ReviewAsync(
         int tournamentId,
         int registrationId,
@@ -642,17 +669,10 @@ public sealed class TournamentRegistrationService(
                     users.Add(reader.GetInt32(0));
                 }
             await ValidateNominees(registration.TeamId, users, tournament, token);
+            await EnsurePlayersAvailableAsync(tournament.Id, registration.Id, token);
             var snapshots = new List<(int UserId, int Rating, string Tier)>();
             foreach (var user in users)
             {
-                await using (var duplicate = sql.Command(
-                    "SELECT COUNT(*) FROM tournament_team_members WHERE tournament_id=@t AND user_id=@user",
-                    ("@t", tournament.Id),
-                    ("@user", user)))
-                    if (Convert.ToInt32(await duplicate.ExecuteScalarAsync(token)) != 0)
-                    {
-                        throw new ConflictException("Player already represents another team in this Tournament.");
-                    }
                 var ranks = await context.UserSportRanks
                     .FromSqlInterpolated($"SELECT * FROM UserSportRanks WHERE SportId={tournament.SportId} AND UserId={user} FOR UPDATE")
                     .AsNoTracking()
@@ -989,6 +1009,38 @@ public sealed class TournamentRegistrationService(
         }
         context.ChangeTracker.Clear();
     }
+    private async Task EnsurePlayersAvailableAsync(int tournamentId, int registrationId, CancellationToken token)
+    {
+        var duplicates = new List<(int UserId, int TeamId)>();
+        await using (var command = sql.Command(
+            """
+            SELECT member.user_id, entry.team_id
+            FROM tournament_roster_nominations AS nomination
+            JOIN tournament_team_members AS member ON member.user_id = nomination.user_id
+            JOIN tournament_teams AS entry ON entry.id = member.tournament_team_id
+            WHERE nomination.tournament_team_id = @registration AND member.tournament_id = @tournament
+            ORDER BY member.user_id
+            """,
+            ("@registration", registrationId), ("@tournament", tournamentId)))
+        await using (var reader = await command.ExecuteReaderAsync(token))
+        {
+            while (await reader.ReadAsync(token))
+            {
+                duplicates.Add((reader.GetInt32(0), reader.GetInt32(1)));
+            }
+        }
+        if (duplicates.Count == 0) return;
+
+        var userIds = duplicates.Select(row => row.UserId).ToArray();
+        var teamIds = duplicates.Select(row => row.TeamId).ToArray();
+        var names = await context.Users.AsNoTracking().Where(user => userIds.Contains(user.Id))
+            .ToDictionaryAsync(user => user.Id, user => user.Profile!.FullName ?? user.Username, token);
+        var teams = await context.Teams.AsNoTracking().Where(team => teamIds.Contains(team.Id))
+            .ToDictionaryAsync(team => team.Id, team => team.Name, token);
+        var details = duplicates.Select(row => $"{names[row.UserId]} ({teams[row.TeamId]})");
+        throw new ConflictException($"Trùng cầu thủ đã chốt ở đội khác: {string.Join(", ", details)}. Hãy sửa đề cử trước khi duyệt.");
+    }
+
     private async Task<T> WriteAsync<T>(
         int id,
         Func<TournamentDefinition, Task<T>> action,

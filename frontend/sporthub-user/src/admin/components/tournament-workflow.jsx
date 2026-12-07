@@ -8,7 +8,7 @@ import * as api from '@/services/venueService';
 import { tournamentService as registrationApi } from '@/services/tournamentService';
 import { teamService } from '@/services/teamService';
 import { hasPermission } from '@/services/authz';
-import { showConfirmAlert } from '@/services/toast';
+import { showConfirmAlert, showErrorAlert } from '@/services/toast';
 import { RemoteState, useRemote } from '@/components/shared/venue-api';
 import {
   canCancelTournament,
@@ -316,12 +316,12 @@ export function TournamentMatchWorkflow({
               {isGroup && state.status === "IN_PROGRESS" && (
                 <WorkflowStep
                   number="02"
-                  title="Xác nhận tinh thần thể thao"
-                  description="Nhập điểm trừ cộng thêm vào Fair Play từ thẻ phạt. Nhập 0 nếu không có điểm trừ bổ sung."
+                  title="Xác nhận điểm trừ Fair Play bổ sung"
+                  description="Chỉ nhập điểm trừ ngoài thẻ phạt. Nhập 0 nếu đội không có điểm trừ bổ sung. Thẻ phạt được nhập riêng ở bước 03."
                 >
                   {sportsmanshipConfirmed ? (
                     <p role="status" className="rounded-lg bg-muted/40 p-3 text-sm">
-                      Đã xác nhận điểm trừ: {teamLabel(0)} {state.sportsmanshipTeam1Penalty} · {teamLabel(1)}{" "}
+                      Đã xác nhận điểm trừ bổ sung: {teamLabel(0)} {state.sportsmanshipTeam1Penalty} · {teamLabel(1)}{" "}
                       {state.sportsmanshipTeam2Penalty}.
                     </p>
                   ) : (
@@ -329,7 +329,7 @@ export function TournamentMatchWorkflow({
                       <div className="grid gap-3 sm:grid-cols-2">
                         {teamIds.map((team, index) => (
                           <label key={team || index} className="min-w-0 space-y-1.5 text-sm font-medium">
-                            <span>Tinh thần thể thao · {teamLabel(index)}</span>
+                            <span>Điểm trừ bổ sung · {teamLabel(index)}</span>
                             <Input
                               type="number"
                               min="0"
@@ -358,15 +358,14 @@ export function TournamentMatchWorkflow({
                           }
                         />
                         <span>
-                          Tôi xác nhận đây là tổng điểm trừ cuối cùng của cả hai đội, bao gồm cả giá trị 0
-                          được nhập có chủ đích.
+                          Tôi xác nhận điểm trừ bổ sung của cả hai đội, kể cả khi bằng 0.
                         </span>
                       </label>
                       <Button
                         disabled={disabled || !sportsmanship.accepted || !sportsmanshipValid}
                         onClick={confirmSportsmanship}
                       >
-                        Xác nhận tinh thần thể thao
+                        Xác nhận điểm trừ bổ sung
                       </Button>
                     </fieldset>
                   )}
@@ -376,7 +375,7 @@ export function TournamentMatchWorkflow({
                 <WorkflowStep number="03" title="Ghi nhận kết quả trận đấu" tone="info">
                   {isGroup && state.status === "IN_PROGRESS" && !sportsmanshipConfirmed && (
                     <p role="status" className="rounded-lg border border-warning/40 bg-warning/5 p-3 text-xs">
-                      Vui lòng xác nhận tinh thần thể thao trước khi ghi kết quả trận vòng bảng.
+                      Vui lòng xác nhận điểm trừ bổ sung trước khi ghi kết quả trận vòng bảng.
                     </p>
                   )}
                   <fieldset
@@ -423,7 +422,7 @@ export function TournamentMatchWorkflow({
                         {(state.groupName || state.bracketType === "ROUND_ROBIN") &&
                           ["home", "away"].map((side, index) => (
                             <fieldset key={side} className="grid gap-2 sm:grid-cols-3">
-                              <legend>Thẻ phạt · {teamLabel(index)}</legend>
+                                <legend>Số thẻ phạt thực tế · {teamLabel(index)}</legend>
                               {Object.entries({
                                 yellow: "Thẻ vàng",
                                 indirectRed: "Thẻ đỏ gián tiếp",
@@ -697,6 +696,10 @@ export function TournamentRegistrationWorkflow({ tournament, canManage, onChange
     } catch (failure) {
       setError(failure);
       setPending(!failure.response && !acknowledged ? { write: action } : null);
+      const message = api.apiError(failure);
+      if (failure.response?.status === 409 && message.startsWith("Trùng cầu thủ đã chốt ở đội khác:")) {
+        await showErrorAlert("Trùng cầu thủ", message);
+      }
       if (failure.response?.status === 403) {
         setDenied(true);
         setRows([]);

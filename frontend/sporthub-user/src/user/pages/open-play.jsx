@@ -1,6 +1,7 @@
 import { Select2 } from '@/components/ui/select2';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import Swal from 'sweetalert2';
 import {
   ArrowDown,
   ArrowLeft,
@@ -744,14 +745,6 @@ function OpenPlayDetail({ id }) {
   async function executeParticipation(quantity = 1) {
     if (participationLock.current || loading || !auth.isAuthenticated || !(joined ? canLeave : canJoin))
       return;
-    if (
-      joined &&
-      groupSize > 1 &&
-      !window.confirm(
-        `Bạn đang giữ chỗ cho cả nhóm ${groupSize} người. Rời buổi chơi sẽ trả lại toàn bộ ${groupSize} chỗ cho kèo. Bạn có chắc chắn muốn rời không?`
-      )
-    )
-      return;
     if (!joined) {
       if (!Number.isInteger(quantity) || quantity < 1 || quantity > session.availableSlots) {
         setError(`Số người tham gia phải từ 1 đến ${session.availableSlots}.`);
@@ -760,25 +753,57 @@ function OpenPlayDetail({ id }) {
     }
     participationLock.current = true;
     setBusy(true);
-    setError("");
-    setNotice("");
     try {
+      if (joined) {
+        const confirmation = await Swal.fire({
+          icon: 'warning',
+          title: 'Rời buổi chơi?',
+          text: groupSize > 1
+            ? `Bạn đang giữ chỗ cho cả nhóm ${groupSize} người. Rời buổi chơi sẽ trả lại toàn bộ ${groupSize} chỗ cho kèo.`
+            : 'Chỗ của bạn sẽ được mở lại cho người khác tham gia.',
+          showCancelButton: true,
+          confirmButtonText: 'Rời buổi chơi',
+          cancelButtonText: 'Ở lại',
+          focusCancel: true,
+          heightAuto: false,
+        });
+        if (!confirmation.isConfirmed) return;
+      }
+      setError("");
+      setNotice("");
       if (joined) await leaveOpenPlaySession(session.id);
       else await joinOpenPlaySession(session.id, quantity);
       setJoinDialogOpen(false);
       setJoinQuantity("1");
-      setNotice(
-        joined
-          ? `Bạn đã rời buổi chơi${groupSize > 1 ? ` cùng nhóm ${groupSize} người` : ""}.`
-          : `Bạn đã tham gia buổi chơi${quantity > 1 ? ` (${quantity} người)` : ""}.`
-      );
       reload();
+      if (joined) {
+        await Swal.fire({
+          icon: 'success',
+          title: 'Đã rời buổi chơi',
+          text: groupSize > 1 ? `Toàn bộ ${groupSize} chỗ của nhóm đã được trả lại cho kèo.` : undefined,
+          confirmButtonText: 'Đã hiểu',
+          heightAuto: false,
+        });
+      } else {
+        setNotice(`Bạn đã tham gia buổi chơi${quantity > 1 ? ` (${quantity} người)` : ""}.`);
+      }
     } catch (failure) {
-      setError(describeApiError(failure));
+      const message = describeApiError(failure);
       if (failure.response?.status === 409) {
         setJoinDialogOpen(false);
         setLoading(true);
         setRevision((value) => value + 1);
+      }
+      if (joined) {
+        await Swal.fire({
+          icon: 'error',
+          title: 'Không thể rời buổi chơi',
+          text: message,
+          confirmButtonText: 'Đã hiểu',
+          heightAuto: false,
+        });
+      } else {
+        setError(message);
       }
     } finally {
       participationLock.current = false;

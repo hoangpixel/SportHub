@@ -4,7 +4,7 @@ import { act } from 'react';
 import { loadComponent, render, element, wrapper, icons } from './helpers/render-component.mjs';
 import * as venueMap from '../src/services/venue-map.mjs';
 
-function openPlayPage({ id, listSessions, getSession, joinSession = async () => {}, leaveSession = async () => {}, updateSession, getVenues = async () => [] }) {
+function openPlayPage({ id, listSessions, getSession, joinSession = async () => {}, leaveSession = async () => {}, updateSession, getVenues = async () => [], alert = async () => ({ isConfirmed: true }) }) {
   const levels = loadComponent('services/open-play.js', {});
   const button = { Button: ({ children, ...props }) => element('button', props, children) };
   const input = { Input: props => element('input', props) };
@@ -32,6 +32,7 @@ function openPlayPage({ id, listSessions, getSession, joinSession = async () => 
       useParams: () => ({ id }),
     },
     'lucide-react': icons,
+    sweetalert2: { __esModule: true, default: { fire: alert } },
     '@/components/ui/button': button,
     '@/components/ui/input': input,
     '@/components/ui/card': { Card: wrapper, CardContent: wrapper },
@@ -232,6 +233,7 @@ test('joined-session tab is requested as an account-specific server filter', asy
 test('Join updates the public session and never renders participant phone data', async () => {
   let joined = false;
   const joinQuantities = [];
+  const alerts = [];
   const detail = () => session({
     currentUserParticipationStatus: joined ? 'JOINED' : null,
     currentUserCanLeave: joined,
@@ -248,6 +250,7 @@ test('Join updates the public session and never renders participant phone data',
     getSession: async () => detail(),
     joinSession: async (_id, quantity) => { joinQuantities.push(quantity); joined = true; },
     leaveSession: async () => { joined = false; },
+    alert: async options => { alerts.push(options); return { isConfirmed: true }; },
   });
   try {
     await view.flush();
@@ -272,7 +275,7 @@ test('Join updates the public session and never renders participant phone data',
     await view.event(leave, 'click');
     await view.flush();
     assert.equal(joined, false);
-    assert.match(view.container.textContent, /Bạn đã rời buổi chơi/);
+    assert.deepEqual(alerts.map(({ icon }) => icon), ['warning', 'success']);
     assert.match(view.container.textContent, /Tham gia/);
   } finally { await view.cleanup(); }
 });
@@ -311,6 +314,7 @@ test('host edits the session and has no public participant form', async () => {
 test('leaving a group asks to release all held slots', async () => {
   let leaveCalls = 0;
   let confirmation = '';
+  let confirmed = false;
   const detail = session({
     currentUserCanLeave: true,
     currentUserParticipationStatus: 'JOINED',
@@ -323,20 +327,23 @@ test('leaving a group asks to release all held slots', async () => {
     id: 21,
     getSession: async () => detail,
     leaveSession: async () => { leaveCalls++; },
+    alert: async options => {
+      if (options.icon === 'warning') confirmation = options.text;
+      return { isConfirmed: confirmed };
+    },
   });
   try {
     await view.flush();
     assert.match(view.container.textContent, /Bạn đã tham gia \(2 người\)/);
 
     const leave = [...view.container.querySelectorAll('button')].find(button => button.textContent.includes('Rời buổi chơi'));
-    view.window.confirm = message => { confirmation = message; return false; };
     await view.event(leave, 'click');
     await view.flush();
     assert.equal(leaveCalls, 0);
     assert.match(confirmation, /cả nhóm 2 người/);
     assert.match(confirmation, /toàn bộ 2 chỗ/);
 
-    view.window.confirm = message => { confirmation = message; return true; };
+    confirmed = true;
     await view.event(leave, 'click');
     await view.flush();
     assert.equal(leaveCalls, 1);
