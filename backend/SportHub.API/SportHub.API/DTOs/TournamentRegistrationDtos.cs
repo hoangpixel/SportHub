@@ -7,6 +7,7 @@ public sealed class CreateTournamentRequest
     [Range(1, int.MaxValue)] public int SportId { get; set; }
     [Required, MaxLength(200)] public string Name { get; set; } = "";
     [MaxLength(10000)] public string? Description { get; set; }
+    [MaxLength(2048)] public string? ImageUrl { get; set; }
     [Range(1, int.MaxValue)] public int? VenueId { get; set; }
     [Range(typeof(decimal), "0", "9999999999.99", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true)] public decimal EntryFee { get; set; }
     [Range(1, 1440)] public int? MatchDurationMinutes { get; set; }
@@ -18,6 +19,11 @@ public sealed class CreateTournamentRequest
     public bool IsRanked { get; set; } = true;
     [Range(3, 32)] public int MaxTeams { get; set; } = 8;
     public string BracketType { get; set; } = "SINGLE_ELIMINATION";
+}
+
+public sealed class UpdateTournamentImageRequest
+{
+    [Required(AllowEmptyStrings = true), MaxLength(2048)] public string? ImageUrl { get; set; }
 }
 
 public sealed class TournamentStatusRequest

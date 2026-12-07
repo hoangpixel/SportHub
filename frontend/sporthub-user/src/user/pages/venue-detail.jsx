@@ -1,3 +1,4 @@
+import { Select2 } from '@/components/ui/select2';
 import { useParams, Link } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import { MapPin, Clock, Phone, ChevronRight, AlertCircle, Navigation } from 'lucide-react';
@@ -340,13 +341,13 @@ export default function UserVenueDetailPage() {
             {venueCourts.length > 1 ? (
               <label className="flex flex-col gap-2 text-sm font-semibold sm:max-w-md">
                 <span>Chọn sân để xem đánh giá</span>
-                <select
+                <Select2
                   value={String(reviewCourt.id)}
                   onChange={event => setReviewCourtId(event.target.value)}
                   className="h-10 rounded-lg border border-border bg-card px-3 text-foreground"
                 >
                   {venueCourts.map(court => <option key={court.id} value={String(court.id)}>{court.name}</option>)}
-                </select>
+                </Select2>
               </label>
             ) : <p className="text-sm font-semibold">{reviewCourt.name}</p>}
             <CourtReviews key={`${id}:${reviewCourt.id}`} courtId={reviewCourt.id} />

@@ -1,3 +1,4 @@
+import { Select2 } from '@/components/ui/select2';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -107,7 +108,7 @@ export function TournamentMatchWorkflow({matchId,canManage,onChanged,onBusy,exte
         {(available.result||available.walkover)&&<WorkflowStep number="03" title="Ghi nhận kết quả trận đấu" tone="info">
           {isGroup&&state.status==='IN_PROGRESS'&&!sportsmanshipConfirmed&&<p role="status" className="rounded-lg border border-warning/40 bg-warning/5 p-3 text-xs">Vui lòng xác nhận tinh thần thể thao trước khi ghi kết quả trận vòng bảng.</p>}
           <fieldset disabled={disabled||(isGroup&&state.status==='IN_PROGRESS'&&!sportsmanshipConfirmed)} className="space-y-3">
-          <label className="block space-y-1"><span>Loại kết quả</span><select aria-label="Loại kết quả" className={selectClass} value={available.result?draft.kind:'WALKOVER'} onChange={e=>change('kind',e.target.value)}>{available.result?<><option value="NORMAL">Tỉ số (thắng, thua hoặc hòa)</option><option value="FORFEIT">Bỏ cuộc sau khi bắt đầu</option></>:<option value="WALKOVER">Thắng không thi đấu (trận chưa bắt đầu)</option>}</select></label>
+          <label className="block space-y-1"><span>Loại kết quả</span><Select2 aria-label="Loại kết quả" className={selectClass} value={available.result?draft.kind:'WALKOVER'} onChange={e=>change('kind',e.target.value)}>{available.result?<><option value="NORMAL">Tỉ số (thắng, thua hoặc hòa)</option><option value="FORFEIT">Bỏ cuộc sau khi bắt đầu</option></>:<option value="WALKOVER">Thắng không thi đấu (trận chưa bắt đầu)</option>}</Select2></label>
           {available.result&&draft.kind==='NORMAL'?<>
             <div className="grid grid-cols-2 gap-3">{['team1Score','team2Score'].map((key,i)=><label key={key} className="space-y-1"><span>Tỉ số · {teamLabel(i)}</span><Input type="number" min="0" max="2147483647" step="1" value={draft[key]} onChange={e=>change(key,e.target.value)}/></label>)}</div>
                         {(state.groupName || state.bracketType === 'ROUND_ROBIN') && ['home', 'away'].map((side, index) => (
@@ -124,8 +125,8 @@ export function TournamentMatchWorkflow({matchId,canManage,onChanged,onBusy,exte
                 <label>Luân lưu đội 1<Input type="number" min={0} step={1} value={draft.penaltiesHome ?? ''} onChange={event => change('penaltiesHome', event.target.value)} /></label>
                 <label>Luân lưu đội 2<Input type="number" min={0} step={1} value={draft.penaltiesAway ?? ''} onChange={event => change('penaltiesAway', event.target.value)} /></label>
               </div>}
-            {!state.groupName&&!state.usesTournamentEngine&&state.bracketType!=='ROUND_ROBIN'&&Number(draft.team1Score)===Number(draft.team2Score)&&<div className="space-y-3"><p>Trận hòa vẫn tính Elo HÒA. Cần phân định đội đi tiếp/thắng chung kết.</p><label className="block space-y-1"><span>Đội thắng phân định</span><select aria-label="Đội thắng phân định" className={selectClass} value={draft.tieBreakWinnerTeamId} onChange={e=>change('tieBreakWinnerTeamId',e.target.value)}><option value="">Chọn đội</option>{[state.team1Id,state.team2Id].map((id,index)=><option key={id} value={id}>{teamLabel(index)}</option>)}</select></label><label className="block space-y-1"><span>Hình thức phân định</span><Input maxLength={50} value={draft.tieBreakType} onChange={e=>change('tieBreakType',e.target.value)}/></label></div>}
-          </>:<><p>Không tạo điểm Elo hoặc bộ đếm trận xếp hạng từ kết quả hành chính này.</p><label className="block space-y-1"><span>Đội bỏ cuộc</span><select aria-label="Đội bỏ cuộc" className={selectClass} value={draft.forfeitingTeamId} onChange={e=>change('forfeitingTeamId',e.target.value)}><option value="">Chọn đội</option>{[state.team1Id,state.team2Id].map((id,index)=><option key={id} value={id}>{teamLabel(index)}</option>)}</select></label><label className="block space-y-1"><span>Lý do (1–500 ký tự)</span><textarea className={selectClass+' h-20 py-2'} maxLength={500} value={draft.reason} onChange={e=>change('reason',e.target.value)}/></label></>}
+            {!state.groupName&&!state.usesTournamentEngine&&state.bracketType!=='ROUND_ROBIN'&&Number(draft.team1Score)===Number(draft.team2Score)&&<div className="space-y-3"><p>Trận hòa vẫn tính Elo HÒA. Cần phân định đội đi tiếp/thắng chung kết.</p><label className="block space-y-1"><span>Đội thắng phân định</span><Select2 aria-label="Đội thắng phân định" className={selectClass} value={draft.tieBreakWinnerTeamId} onChange={e=>change('tieBreakWinnerTeamId',e.target.value)}><option value="">Chọn đội</option>{[state.team1Id,state.team2Id].map((id,index)=><option key={id} value={id}>{teamLabel(index)}</option>)}</Select2></label><label className="block space-y-1"><span>Hình thức phân định</span><Input maxLength={50} value={draft.tieBreakType} onChange={e=>change('tieBreakType',e.target.value)}/></label></div>}
+          </>:<><p>Không tạo điểm Elo hoặc bộ đếm trận xếp hạng từ kết quả hành chính này.</p><label className="block space-y-1"><span>Đội bỏ cuộc</span><Select2 aria-label="Đội bỏ cuộc" className={selectClass} value={draft.forfeitingTeamId} onChange={e=>change('forfeitingTeamId',e.target.value)}><option value="">Chọn đội</option>{[state.team1Id,state.team2Id].map((id,index)=><option key={id} value={id}>{teamLabel(index)}</option>)}</Select2></label><label className="block space-y-1"><span>Lý do (1–500 ký tự)</span><textarea className={selectClass+' h-20 py-2'} maxLength={500} value={draft.reason} onChange={e=>change('reason',e.target.value)}/></label></>}
           <Button disabled={disabled} onClick={()=>{if(!available.result){try{submit({action:'result',body:resultCommand(state,{...draft,kind:'WALKOVER'},canManage)});}catch(e){setError(e);}}else result();}}>Xác nhận ghi kết quả</Button>
           </fieldset>
         </WorkflowStep>}
@@ -307,14 +308,14 @@ export function TournamentRegistrationWorkflow({ tournament, canManage, onChange
           {useTeamDirectory ? <>
             <RemoteState resource={teams} />
             <label className="block space-y-1"><span>Đội</span>
-              <select className={selectClass} disabled={!!editing || teams.loading || !!teams.error} value={team}
+              <Select2 className={selectClass} disabled={!!editing || teams.loading || !!teams.error} value={team}
                 onChange={event => { setTeam(event.target.value); setUsers(''); }}>
                 <option value="">Chọn đội</option>
                 {editing
                   ? <option value={team}>{rows.find(row => row.id === editing)?.teamName || 'Đội #' + team}</option>
                   : teams.data?.filter(candidate => !rows.some(row => row.teamId === candidate.id))
                     .map(candidate => <option key={candidate.id} value={candidate.id}>{candidate.name}</option>)}
-              </select>
+              </Select2>
             </label>
             {team && <>
               <RemoteState resource={members} />

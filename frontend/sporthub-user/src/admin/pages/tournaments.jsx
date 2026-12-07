@@ -1,5 +1,6 @@
+import { Select2 } from '@/components/ui/select2';
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { CalendarDays, Gamepad2, Pencil, Plus, Search, ShieldAlert, SlidersHorizontal, Trophy, Users, XCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -24,7 +25,6 @@ const normalizeSearch = value => String(value ?? '').toLocaleLowerCase('vi')
     .normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').trim();
 
 export default function TournamentsPage() {
-    const navigate = useNavigate();
     const [creating, setCreating] = useState(false);
     const [error, setError] = useState('');
     const [tourneyList, setTourneyList] = useState([]);
@@ -77,13 +77,24 @@ export default function TournamentsPage() {
     const currentPage = Math.min(page, Math.max(1, Math.ceil(sorted.length / pageSize)));
     const visibleTournaments = sorted.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
+    const handleSaved = async () => {
+        const message = creating === true ? 'Đã tạo giải đấu.' : 'Đã lưu thay đổi.';
+        setCreating(false);
+        showToast(message, 'success');
+        try {
+            setTourneyList(await getTournaments());
+        } catch (failure) {
+            showToast(`Đã lưu, nhưng chưa thể tải lại danh sách. ${apiError(failure)}`, 'error');
+        }
+    };
+
     return (<>
       <PageHeader title="Giải đấu" description="Quản lý giải đấu, đăng ký đội và thể thức thi đấu.">
         {canManage && <Button onClick={() => setCreating(true)}>
           <Plus className="size-4"/> Tạo giải đấu
         </Button>}
       </PageHeader>
-      {creating && <TournamentForm tournament={creating === true ? undefined : creating} onCancel={() => setCreating(false)} onSaved={id => { setCreating(false); navigate(`/admin/tournaments/${id}`); }} />}
+      {creating && <TournamentForm tournament={creating === true ? undefined : creating} onCancel={() => setCreating(false)} onSaved={handleSaved} />}
       {error && <p role="alert" className="text-destructive">{error}</p>}
       {loading && <p role="status">Đang tải giải đấu…</p>}
       {!loading && !error && <section aria-label="Tìm giải đấu" className="mb-4 space-y-4 rounded-2xl border bg-card p-4">
@@ -102,22 +113,22 @@ export default function TournamentsPage() {
         <div id="tournament-advanced-filters" hidden={!advancedOpen}>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <label className="space-y-1 text-sm"><span>Môn thể thao</span>
-              <select className={filterField} value={filters.sport} onChange={change('sport')}>
+              <Select2 className={filterField} value={filters.sport} onChange={change('sport')}>
                 <option value="">Tất cả môn</option>
                 {[...sports].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-              </select>
+              </Select2>
             </label>
             <label className="space-y-1 text-sm"><span>Trạng thái</span>
-              <select className={filterField} value={filters.status} onChange={change('status')}>
+              <Select2 className={filterField} value={filters.status} onChange={change('status')}>
                 <option value="">Tất cả trạng thái</option>
                 {statuses.map(status => <option key={status} value={status}>{tournamentStates[status] || status}</option>)}
-              </select>
+              </Select2>
             </label>
             <label className="space-y-1 text-sm"><span>Thể thức</span>
-              <select className={filterField} value={filters.format} onChange={change('format')}>
+              <Select2 className={filterField} value={filters.format} onChange={change('format')}>
                 <option value="">Tất cả thể thức</option>
                 {formats.map(format => <option key={format} value={format}>{formatLabels[format] || format}</option>)}
-              </select>
+              </Select2>
             </label>
             <label className="space-y-1 text-sm"><span>Diễn ra từ ngày</span>
               <input type="date" className={filterField} value={filters.from} onChange={change('from')} />
@@ -145,6 +156,7 @@ export default function TournamentsPage() {
             const endDate = t.endDate ? String(t.endDate).slice(0, 10).split('-').reverse().join('/') : '--';
 
             const editable = canManage && ['DRAFT', 'UPCOMING', 'REGISTRATION_OPEN', 'REGISTRATION_CLOSED'].includes(t.status);
+            const editLabel = t.status === 'DRAFT' ? 'Chỉnh sửa' : 'Sửa ảnh giải đấu';
             const cancelable = canManage && ['DRAFT', 'UPCOMING', 'REGISTRATION_OPEN', 'REGISTRATION_CLOSED'].includes(t.status);
             return (<Card key={t.id} onClick={event => {
               if (!event.target.closest('a, button')) setDetails(t);
@@ -190,7 +202,7 @@ export default function TournamentsPage() {
                   <div className="text-xs text-muted-foreground"><p>{t.registeredTeamsCount ?? 0} đội đăng ký</p><p>{formatMatchDuration(t.matchDurationMinutes)}</p></div>
                   <div className="flex flex-wrap justify-end gap-1">
                     <Button variant="ghost" size="icon-sm" nativeButton={false} render={<Link to={`/admin/matches?tournamentId=${t.id}`}><Gamepad2 className="size-4" /></Link>} title="Điều hành trận đấu" aria-label="Điều hành trận đấu" />
-                    {editable && <Button variant="ghost" size="icon-sm" onClick={() => setCreating(t)} title="Chỉnh sửa" aria-label="Chỉnh sửa"><Pencil className="size-4" /></Button>}
+                    {editable && <Button variant="ghost" size="icon-sm" onClick={() => setCreating(t)} title={editLabel} aria-label={editLabel}><Pencil className="size-4" /></Button>}
                     <Button variant="ghost" size="icon-sm" onClick={() => setPreview(t)} title="Xem trước thể thức" aria-label="Xem trước thể thức"><ShieldAlert className="size-4" /></Button>
                     {cancelable && <Button variant="ghost" size="icon-sm" className="text-destructive" title="Hủy giải đấu" aria-label="Hủy giải đấu" onClick={async () => {
                       if (await showConfirmAlert('Hủy giải đấu?', `Bạn sắp hủy giải “${t.name}”.`)) {

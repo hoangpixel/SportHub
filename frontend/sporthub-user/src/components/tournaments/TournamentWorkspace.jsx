@@ -1,3 +1,4 @@
+import { Select2 } from '@/components/ui/select2';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Trophy, CalendarDays, MapPin, Users, Clock, ChevronRight, ArrowLeft } from 'lucide-react';
@@ -106,12 +107,12 @@ function MyRegistrations({ tournament, refresh }) {
     {resource.data && <>
       {open && <form onSubmit={save} className="space-y-3">
         <label className="grid gap-1 text-sm">Đội bạn đại diện
-          <select className={selectClass} disabled={busy || !!draft?.registrationId} value={selected?.id ?? ''}
+          <Select2 className={selectClass} disabled={busy || !!draft?.registrationId} value={selected?.id ?? ''}
             onChange={event => setDraft(event.target.value ? { teamId: Number(event.target.value), userIds: [] } : null)}>
             <option value="">Chọn đội</option>
             {(draft?.registrationId && selected ? [selected] : selectable).map(team =>
               <option key={team.id} value={team.id}>{team.name}{team.representativeRole === 'OWNER' ? ' · Chủ đội' : team.representativeRole === 'CAPTAIN' ? ' · Đội trưởng' : ''}</option>)}
-          </select>
+          </Select2>
         </label>
         {!selectable.length && !draft?.registrationId && <p>Không còn đội đủ điều kiện chưa đăng ký.</p>}
         {selected && !members && <div role="alert" className="space-y-2">
@@ -176,11 +177,12 @@ const dates = t => displayDate(t.startDate) + ' – ' + displayDate(t.endDate);
 const venue = t => t.venueName || 'Chưa chọn địa điểm';
 
 function Cover({ tournament, hero = false }) {
+  const imageUrl = tournament.imageDisplayUrl || tournament.imageUrl || tournament.bannerUrl;
+  const [failedUrl, setFailedUrl] = useState(null);
+  const src = imageUrl && failedUrl !== imageUrl ? imageUrl : coverImage;
   return <div className={hero ? 'relative aspect-video overflow-hidden rounded-3xl bg-muted' : 'relative aspect-[16/10] overflow-hidden bg-muted'}>
-    <img src={tournament.bannerUrl || coverImage} alt="" loading={hero ? 'eager' : 'lazy'}
-      className="size-full object-cover" onError={event => {
-        if (event.currentTarget.getAttribute('src') !== coverImage) event.currentTarget.src = coverImage;
-      }} />
+    <img src={src} alt="" loading={hero ? 'eager' : 'lazy'} className="size-full object-cover"
+      onError={src === coverImage ? undefined : () => setFailedUrl(imageUrl)} />
     {hero ? <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent px-5 pb-5 pt-14 text-white sm:px-7 sm:pb-7">
       <p className="font-serif text-xl italic sm:text-3xl">Play Move Belong</p>
       <p className="mt-1 font-bold sm:text-xl">Chinh phục đỉnh cao phong trào</p>
@@ -422,14 +424,14 @@ function TournamentList() {
     {results && <>
       <form className="grid gap-3 rounded-3xl border bg-card p-3 shadow-xs sm:grid-cols-2 lg:grid-cols-4" onSubmit={event => { event.preventDefault(); setFilters(draft); }}>
         <input className={filterClass} aria-label="Tên giải đấu" placeholder="Tên giải đấu..." value={draft.search} onChange={change('search')} />
-        <select className={filterClass} aria-label="Môn thể thao" value={draft.sport} onChange={change('sport')}>
+        <Select2 className={filterClass} aria-label="Môn thể thao" value={draft.sport} onChange={change('sport')}>
           <option value="">Tất cả môn</option>
           {[...sports].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-        </select>
-        <select className={filterClass} aria-label="Trạng thái" value={draft.status} onChange={change('status')}>
+        </Select2>
+        <Select2 className={filterClass} aria-label="Trạng thái" value={draft.status} onChange={change('status')}>
           <option value="">Tất cả trạng thái</option>
           {statuses.map(status => <option key={status} value={status}>{statusLabel(status)}</option>)}
-        </select>
+        </Select2>
         <Button type="submit" className={actionClass + ' h-10'}>Lọc giải đấu</Button>
       </form>
       {!results.length && <p className="rounded-3xl border bg-card p-6 text-muted-foreground">{tournaments.length ? 'Không tìm thấy giải phù hợp.' : 'Chưa có giải đấu.'}</p>}

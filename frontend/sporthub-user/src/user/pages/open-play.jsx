@@ -1,3 +1,4 @@
+import { Select2 } from '@/components/ui/select2';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
@@ -285,10 +286,10 @@ function OpenPlayList() {
               </div>
               <div className="space-y-1.5">
                 <label htmlFor="open-play-level" className="text-xs font-semibold text-foreground">Trình độ</label>
-                <select id="open-play-level" value={level} onChange={event => setLevel(event.target.value)} className="h-9 w-full rounded-xl border border-border bg-background px-2 text-xs">
+                <Select2 id="open-play-level" value={level} onChange={event => setLevel(event.target.value)} className="h-9 w-full rounded-xl border border-border bg-background px-2 text-xs">
                   <option value="all">Tất cả trình độ</option>
                   {openPlayLevels.map(item => <option key={item}>{item}</option>)}
-                </select>
+                </Select2>
               </div>
               <div className="space-y-2.5 border-t border-border pt-3">
                 <label className="flex cursor-pointer items-center gap-2 text-xs font-medium">
@@ -319,11 +320,11 @@ function OpenPlayList() {
                   className={cn('cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-bold transition-all', tab === value ? 'bg-foreground text-background shadow-xs' : 'text-muted-foreground hover:text-foreground')}>{label}</button>
               ))}
             </div>
-            <select aria-label="Sắp xếp kèo" value={nearby.position ? 'distance' : sort} disabled={Boolean(nearby.position)}
+            <Select2 aria-label="Sắp xếp kèo" value={nearby.position ? 'distance' : sort} disabled={Boolean(nearby.position)}
               onChange={event => setSort(event.target.value)} className="h-9 rounded-full border border-border bg-card px-3 text-xs">
               {nearby.position && <option value="distance">Khoảng cách gần nhất</option>}
               <option value="date">Ngày chơi gần nhất</option><option value="price">Phí mỗi người thấp nhất</option>
-            </select>
+            </Select2>
           </div>
           {loading && <p role="status" className="rounded-2xl border bg-card p-5 text-sm">Đang tải các buổi Open Play…</p>}
           {error && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-destructive/40 bg-card p-4 text-sm text-destructive">

@@ -1,3 +1,4 @@
+import { Select2 } from '@/components/ui/select2';
 export { VenueStaffManager } from './venue-staff-manager';
 import { useState, useEffect } from 'react';
 import { Field, RemoteState, selectClass, useRemote } from '@/components/shared/venue-api';
@@ -73,7 +74,7 @@ export function PeoplePicker({ role, value, onChange, label }) {
 
       <label className="grid gap-1 text-sm font-medium">
         <span>Chọn tài khoản {roleLabel}</span>
-        <select
+        <Select2
           required
           className={selectClass}
           value={value || ''}
@@ -92,7 +93,7 @@ export function PeoplePicker({ role, value, onChange, label }) {
               {person.fullName ? `${person.fullName} (@${person.username})` : `@${person.username}`} — Mã tài khoản: {person.id}
             </option>
           ))}
-        </select>
+        </Select2>
       </label>
 
       {keyword && people.data && people.data.length > 0 && (
@@ -178,21 +179,21 @@ export function CourtOperations({ initialVenueId = '' }) {
         <Field label="Tìm sân" value={filters.keyword} onChange={value => change('keyword', value)} placeholder="Tên sân..." />
         {!initialVenueId && <label className="space-y-1">
           <span className="font-semibold block">Cơ sở</span>
-          <select className={selectClass} value={filters.venueId} onChange={event => change('venueId', event.target.value)}>
+          <Select2 className={selectClass} value={filters.venueId} onChange={event => change('venueId', event.target.value)}>
             <option value="">Tất cả trong phạm vi</option>
             {venues.data?.map(venue => (
               <option key={venue.id} value={venue.id}>{venue.name}</option>
             ))}
-          </select>
+          </Select2>
         </label>}
         <label className="space-y-1">
           <span className="font-semibold block">Trạng thái sân</span>
-          <select className={selectClass} value={filters.status} onChange={event => change('status', event.target.value)}>
+          <Select2 className={selectClass} value={filters.status} onChange={event => change('status', event.target.value)}>
             <option value="">Tất cả</option>
             {['AVAILABLE', 'RESERVED', 'IN_USE', 'MAINTENANCE', 'UNAVAILABLE', 'INACTIVE', 'UNKNOWN'].map(status => (
               <option key={status} value={status}>{courtStatusLabels[status]}</option>
             ))}
-          </select>
+          </Select2>
         </label>
       </div>}
 

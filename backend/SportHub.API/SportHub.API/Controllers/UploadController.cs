@@ -1,15 +1,15 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SportHub.API.Helpers;
 using SportHub.API.Services.Interfaces;
 
 namespace SportHub.API.Controllers;
 
 [ApiController]
 [Route("api/upload")]
-[Route("api/[controller]")]
-public class UploadController(IImageStorageService imageStorageService) : ControllerBase
+public class UploadController(IImageStorageService imageStorageService, IAuthorizationService authorization) : ControllerBase
 {
-    [AllowAnonymous]
+    [Authorize]
     [HttpPost("image")]
     [HttpPost("")]
     [Consumes("multipart/form-data")]
@@ -20,14 +20,17 @@ public class UploadController(IImageStorageService imageStorageService) : Contro
             return BadRequest(new { message = "Vui lòng chọn file ảnh để tải lên." });
         }
 
+        folder = folder.ToLowerInvariant();
+        if (folder is not ("venues" or "courts"))
+            return BadRequest(new { message = "Thư mục ảnh không hợp lệ." });
+
+        var policy = folder == "venues" ? Permissions.UpdateOwnVenue : Permissions.ManageOwnCourts;
+        if (!(await authorization.AuthorizeAsync(User, policy)).Succeeded &&
+            !(folder == "venues" && (await authorization.AuthorizeAsync(User, Permissions.CreateVenue)).Succeeded))
+            return Forbid();
+
         try
         {
-            var allowedFolders = new[] { "venues", "courts", "sports", "tournaments", "avatars" };
-            if (!allowedFolders.Contains(folder.ToLowerInvariant()))
-            {
-                folder = "venues";
-            }
-
             var url = await imageStorageService.UploadAsync(file, folder);
             return Ok(new { url });
         }

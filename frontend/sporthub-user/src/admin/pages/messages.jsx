@@ -1,3 +1,4 @@
+import { Select2 } from '@/components/ui/select2';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PageHeader } from '@/components/shared';
@@ -393,9 +394,9 @@ function OperatorSupport({ session }) {
           <label className="support-field">Tìm hội thoại<div className="support-search"><SupportIcon name="search" /><input aria-label="Tìm hội thoại trong trang" className={input} placeholder="Tìm khách hàng / chủ đề..." value={search} onChange={event => setSearch(event.target.value)} maxLength={100} /></div></label>
           {canCreate ? <button type="button" className={`${button} support-button-primary`} disabled={busy} onClick={() => setCreateOpen(true)}><SupportIcon name="plus" />Tạo cuộc hội thoại</button>
             : <p className="text-xs text-muted-foreground">Chế độ chỉ xem: bạn không có quyền tạo hội thoại.</p>}
-          <label className="support-field">Lọc trạng thái<select aria-label="Trạng thái inbox" className={input} value={filter} disabled={pending || !!unknown} onChange={event => { setFilter(event.target.value); setDraft(''); setReason(''); void readInbox(0, event.target.value); }}>
+          <label className="support-field">Lọc trạng thái<Select2 aria-label="Trạng thái inbox" className={input} value={filter} disabled={pending || !!unknown} onChange={event => { setFilter(event.target.value); setDraft(''); setReason(''); void readInbox(0, event.target.value); }}>
             <option value="">Tất cả trạng thái</option>{Object.entries(statusLabel).map(([value, label]) => <option key={value} value={value}>{value === 'OPEN' ? 'Đang xử lý' : label}</option>)}
-          </select></label>
+          </Select2></label>
 
         </div>
         <div className="support-inbox-scroll" aria-busy={loading}>
@@ -439,9 +440,9 @@ function OperatorSupport({ session }) {
                 onClick={() => void mutate('transfer')}>Xác nhận chuyển giao</button>
             </div>}
             {caps.status && <div className="admin-support-actions">
-              <label className="support-field">Trạng thái mới<select aria-label="Trạng thái mới" className={input} value={nextStatus} disabled={pending} onChange={event => setNextStatus(event.target.value)}>
+              <label className="support-field">Trạng thái mới<Select2 aria-label="Trạng thái mới" className={input} value={nextStatus} disabled={pending} onChange={event => setNextStatus(event.target.value)}>
                 {Object.entries(statusLabel).filter(([value]) => value === detail.status || (value === 'OPEN' ? caps.manage : detail.status !== 'CLOSED')).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select></label>
+              </Select2></label>
               <button type="button" className={button} disabled={busy || !valid} onClick={() => void mutate('status')}>Cập nhật trạng thái</button>
             </div>}
           </details>}
@@ -504,7 +505,7 @@ function CreateOperatorConversation({ session, onClose, onCreated, onDenied, onR
   useEffect(() => {
     alive.current = true; const opener = document.activeElement; panel.current?.querySelector('input')?.focus();
     const keyboard = event => {
-      if (event.key === 'Escape') { event.preventDefault(); if (!lock.current && !unknown.current && live()) onClose(); }
+      if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); if (!lock.current && !unknown.current && live()) onClose(); }
       if (event.key === 'Tab') {
         const nodes = [...(panel.current?.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled)') || [])];
         const first = nodes[0], last = nodes.at(-1);
@@ -579,18 +580,36 @@ function CreateOperatorConversation({ session, onClose, onCreated, onDenied, onR
       <div className="support-field"><label htmlFor="support-customer-search">Khách hàng <span aria-hidden="true">*</span></label><div className="support-search"><SupportIcon name="search" /><input id="support-customer-search" aria-label="Tìm khách hàng" className={input} maxLength={100} placeholder="Tìm tên hoặc username…" disabled={pending || uncertain} value={query} onChange={event => { setQuery(event.target.value); setContactPage(0); }} /></div>
         {customer && <span className="support-field-hint">Đã chọn: {supportName(customer)} · Khách hàng #{customer.id}</span>}
         {loading && <p role="status" className="support-field-hint">Đang tìm khách hàng…</p>}
-        {contacts && <div role="listbox" aria-label="Khách hàng có thể liên hệ" className="support-customer-options">{contacts.content.map(item => <button type="button" role="option" aria-selected={customer?.id === item.id} key={item.id} disabled={pending || uncertain} className="support-customer-option" onClick={() => { setVenueScope(null); setVenueId(''); setCustomer({ ...item }); }}><SupportAvatar person={item} /><span>{supportName(item)}<small>@{item.username} · Khách hàng #{item.id}</small></span></button>)}{contacts.empty && <p className="p-3 text-xs text-muted-foreground">Không tìm thấy khách hàng được phép liên hệ.</p>}</div>}
+        {contacts && <>
+          <Select2 aria-label="Khách hàng có thể liên hệ" className={input} value={customer?.id ?? ''}
+            disabled={pending || uncertain} placeholder="Chọn khách hàng từ kết quả" onChange={event => {
+              const item = contacts.content.find(person => String(person.id) === event.target.value);
+              if (!item) return;
+              setVenueScope(null);
+              setVenueId('');
+              setCustomer({ ...item });
+            }}>
+            <option value="" />
+            {customer && !contacts.content.some(item => item.id === customer.id) && (
+              <option value={customer.id}>{supportName(customer)} · Khách hàng #{customer.id}</option>
+            )}
+            {contacts.content.map(item => (
+              <option key={item.id} value={item.id}>{supportName(item)} · @{item.username} · Khách hàng #{item.id}</option>
+            ))}
+          </Select2>
+          {contacts.empty && <p className="p-3 text-xs text-muted-foreground">Không tìm thấy khách hàng được phép liên hệ.</p>}
+        </>}
         {contacts && (!contacts.first || !contacts.last) && <div className="flex gap-2"><button type="button" className={button} disabled={loading || pending || uncertain || contacts.first} onClick={() => setContactPage(value => value - 1)}>Khách hàng trước</button><button type="button" className={button} disabled={loading || pending || uncertain || contacts.last} onClick={() => setContactPage(value => value + 1)}>Khách hàng sau</button></div>}
       </div>
       {checkVenueScope && customer && !currentScope && <p role="status" className="support-field-hint">Đang kiểm tra cơ sở của khách hàng…</p>}
       {currentScope?.error && <p role="alert" className="support-field-hint">Không tải được cơ sở. Chọn lại khách hàng hoặc tải lại trang.</p>}
       {currentScope?.requiresVenue && <label className="support-field">Cơ sở hỗ trợ
-        <select className={input} value={venueId} onChange={event => setVenueId(event.target.value)} disabled={pending || uncertain || !currentScope.venues.length}>
+        <Select2 className={input} value={venueId} onChange={event => setVenueId(event.target.value)} disabled={pending || uncertain || !currentScope.venues.length}>
           <option value="">{currentScope.venues.length ? 'Chọn cơ sở' : 'Khách chưa đặt sân tại cơ sở được phân công'}</option>
           {currentScope.venues.map(venue => <option key={venue.id} value={venue.id}>{venue.name}</option>)}
-        </select>
+        </Select2>
       </label>}
-      <label className="support-field"><span>Chủ đề <span aria-hidden="true">*</span></span><select aria-label="Chủ đề hội thoại mới" className={input} disabled={pending || uncertain} value={subject} onChange={event => setSubject(event.target.value)}>{supportSubjects.map(value => <option key={value}>{value}</option>)}</select></label>
+      <label className="support-field"><span>Chủ đề <span aria-hidden="true">*</span></span><Select2 aria-label="Chủ đề hội thoại mới" className={input} disabled={pending || uncertain} value={subject} onChange={event => setSubject(event.target.value)}>{supportSubjects.map(value => <option key={value}>{value}</option>)}</Select2></label>
       <label className="support-field">Tiêu đề chi tiết (tùy chọn)<input aria-label="Tiêu đề chi tiết" className={input} maxLength={Math.max(0, 200 - subject.length - 3)} value={heading} disabled={pending || uncertain} onChange={event => setHeading(event.target.value)} placeholder="Thêm thông tin ngắn về yêu cầu" /></label>
       <label className="support-field"><span>Nội dung tin nhắn <span aria-hidden="true">*</span></span><textarea aria-label="Tin nhắn đầu tiên của operator" className={input} maxLength={10000} value={content} disabled={pending || uncertain} onChange={event => setContent(event.target.value)} placeholder="Nhập lời nhắn đầu tiên…" /><span className="support-field-hint">{content.length.toLocaleString('vi-VN')} / 10.000 ký tự</span></label>
       <div className="support-modal-actions"><button type="button" className={button} disabled={pending || uncertain} onClick={onClose}>Hủy</button><button type="submit" className={`${button} support-button-primary`} disabled={!valid || pending || uncertain}><SupportIcon name="send" />{pending ? 'Đang tạo…' : 'Tạo & gửi tin nhắn'}</button></div>

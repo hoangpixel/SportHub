@@ -1,3 +1,4 @@
+import { Select2 } from '@/components/ui/select2';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import customerChatService from '@/services/support-chat/customerChatService';
@@ -51,7 +52,7 @@ function SupportSessionWidget({ session, open, onClose, inert }) {
   const [notice, setNotice] = useState('');
   const [denied, setDenied] = useState(false);
   const [subject, setSubject] = useState('');
-  const [heading, setHeading] = useState(''), [historyOpen, setHistoryOpen] = useState(false), [historySearch, setHistorySearch] = useState('');
+  const [heading, setHeading] = useState(''), [historySearch, setHistorySearch] = useState('');
   const [initialMessage, setInitialMessage] = useState('');
   const [draft, setDraft] = useState('');
   const [uncertain, setUncertainState] = useState(null);
@@ -113,7 +114,7 @@ function SupportSessionWidget({ session, open, onClose, inert }) {
   }
   async function readConversation(id) {
     invalidate(); selected.current = id;
-    setMode('detail'); setHistoryOpen(false); setConversation(null); setMessages(null); setRecentReplies([]); setLoading(true);
+    setMode('detail'); setConversation(null); setMessages(null); setRecentReplies([]); setLoading(true);
     const generation = epoch.current, identity = live.current.session;
     const controller = new AbortController(); controllers.current.add(controller);
     try {
@@ -151,7 +152,7 @@ function SupportSessionWidget({ session, open, onClose, inert }) {
   function newConversation() {
     if (mutation.current || uncertainRef.current) return;
     invalidate(); selected.current = null; setConversation(null); setMessages(null);
-    setMode('create'); setNotice(''); setLoading(false); setDraft(''); setHeading(''); setHistoryOpen(false); setSubject(value => value || 'Đặt sân');
+    setMode('create'); setNotice(''); setLoading(false); setDraft(''); setHeading(''); setSubject(value => value || 'Đặt sân');
   }
   async function submit(event) {
     event.preventDefault();
@@ -277,6 +278,8 @@ function SupportSessionWidget({ session, open, onClose, inert }) {
     ...recentReplies, ...messages.content,
   ].map(item => [item.id, item])).values()].slice(0, messages.size).reverse() : [];
   const historyItems = (list?.content || []).filter(item => `${item.id} ${item.subject || ''} ${statusLabel[item.status]}`.toLocaleLowerCase('vi').includes(historySearch.toLocaleLowerCase('vi')));
+  const historyOptions = list?.content ?? [];
+  const historyLabel = item => `#${item.id} · ${item.subject ?? 'Không có chủ đề'} · ${statusLabel[item.status] ?? ''}`;
   const creatingSubject = heading.trim() ? `${subject} — ${heading}` : subject;
   const createValid = !!subject.trim() && creatingSubject.length <= 200 && !!initialMessage.trim() && initialMessage.length <= 10000;
   const historyRows = <>
@@ -294,10 +297,28 @@ function SupportSessionWidget({ session, open, onClose, inert }) {
       </header>
       {!authenticated ? <SupportEmpty title="Chào bạn!"><span>Vui lòng <Link to="/login" className="font-semibold text-primary underline">đăng nhập</Link> để được hỗ trợ.</span></SupportEmpty> : <>
         <div className="support-widget-nav">
-          <div className="support-widget-nav-heading"><span className="mr-auto">Lịch sử hội thoại</span><button type="button" className={button} aria-label="Danh sách" title="Về danh sách hội thoại" disabled={pending} onClick={() => { setHistoryOpen(false); setNotice(''); void readList(); }}><SupportIcon name="refresh" /><span className="sr-only">Danh sách</span></button><button type="button" disabled={pending || !!uncertain || denied} onClick={newConversation} className={`${button} support-button-primary`}><SupportIcon name="plus" />Yêu cầu mới</button></div>
-          <button type="button" className="support-history-trigger" aria-expanded={historyOpen} aria-controls="support-history-options" disabled={pending} onClick={() => setHistoryOpen(value => !value)}><span>{mode === 'create' ? 'Đang tạo yêu cầu mới' : conversation ? `#${conversation.id} · ${conversation.subject ?? 'Yêu cầu hỗ trợ'}` : 'Chọn cuộc hội thoại'}</span><SupportIcon name="chevron" /></button>
+          <div className="support-widget-nav-heading"><span className="mr-auto">Lịch sử hội thoại</span><button type="button" className={button} aria-label="Danh sách" title="Về danh sách hội thoại" disabled={pending} onClick={() => { setNotice(''); void readList(); }}><SupportIcon name="refresh" /><span className="sr-only">Danh sách</span></button><button type="button" disabled={pending || !!uncertain || denied} onClick={newConversation} className={`${button} support-button-primary`}><SupportIcon name="plus" />Yêu cầu mới</button></div>
+          <Select2 aria-label="Chọn cuộc hội thoại" className="support-input w-full"
+            searchLabel="Tìm lịch sử trong trang" searchPlaceholder="Tìm chủ đề, mã hoặc trạng thái…"
+            value={mode === 'detail' ? conversation?.id ?? '' : ''}
+            disabled={pending || uncertain?.kind === 'reply'}
+            placeholder={mode === 'create' ? 'Đang tạo yêu cầu mới' : 'Chọn cuộc hội thoại'}
+            emptyMessage="Không tìm thấy yêu cầu trong trang hiện tại."
+            onChange={event => {
+              const item = historyOptions.find(entry => String(entry.id) === event.target.value);
+              if (!item) return;
+              setNotice('');
+              setDraft('');
+              void readConversation(item.id);
+            }}>
+            <option value="" />
+            {conversation && !historyOptions.some(item => item.id === conversation.id) && (
+              <option value={conversation.id}>{historyLabel(conversation)}</option>
+            )}
+            {historyOptions.map(item => <option key={item.id} value={item.id}>{historyLabel(item)}</option>)}
+          </Select2>
           {conversation && mode === 'detail' && <p className="support-field-hint mt-2">Người phụ trách: <strong>{conversation.assignedStaff?.fullName || conversation.assignedStaff?.username || 'Chưa phân công'}</strong></p>}
-          {historyOpen && <div id="support-history-options" className="support-history-menu"><div className="support-search"><SupportIcon name="search" /><input aria-label="Tìm lịch sử trong trang" className={input} placeholder="Tìm chủ đề, mã hoặc trạng thái…" maxLength={100} value={historySearch} onChange={event => setHistorySearch(event.target.value)} /></div><p className="support-field-hint px-2 py-1">Tìm trong trang lịch sử hiện tại.</p>{historyRows}<button type="button" className={button} disabled={pending} onClick={() => { setHistoryOpen(false); setNotice(''); void readList(); }}>Danh sách</button></div>}
+
 
         </div>
         {notice && <p role="alert" className="support-widget-notice">{notice}</p>}

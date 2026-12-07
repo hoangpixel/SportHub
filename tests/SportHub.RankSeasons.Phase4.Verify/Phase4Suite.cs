@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using MySql.Data.MySqlClient;
 using SportHub.API.Data;
@@ -23,7 +24,15 @@ internal sealed class Phase4Suite(string connection,string folder,MatchFixtures 
     private void Check(bool value,string message) { Assertions++;if(!value) throw new Exception(message); }
     private static RankedMatchService Service(AppDbContext c,MatchIntegrationRepository? repo=null)=>
         new(c,repo??new(c),new TeamEloPolicyV1(new EloRatingService()),TimeProvider.System);
-    private static TournamentRegistrationService Registration(AppDbContext c)=>new(c,new(c),TimeProvider.System);
+    internal static TournamentRegistrationService Registration(AppDbContext context) =>
+        new(context, new MatchIntegrationRepository(context), TimeProvider.System, new ReadOnlyImages());
+
+    private sealed class ReadOnlyImages : IImageStorageService
+    {
+        public Task<string> UploadAsync(IFormFile file, string folder) => throw new NotSupportedException();
+
+        public Task DeleteAsync(string? imageUrl, string folder) => throw new NotSupportedException();
+    }
     public IEnumerable<(string,Func<Task>)> Cases()
     {
         yield return ("A Team Elo 2v2/2v3/current selected/reserves/negative/overflow",TeamElo);

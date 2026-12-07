@@ -25,7 +25,8 @@ dgram.Socket.prototype.connect = function () { return blocked('connection'); };
 syncBuiltinESMExports();
 export const offlineHarnessStats = () => ({ listenerAttempts, connectionAttempts, viteInstances });
 globalThis[bridge] = async (create, options = {}) => {
-  const server = await create({ ...options, envDir: false,
+  const server = await create({ configLoader: 'native', ...options, envDir: false,
+    resolve: { preserveSymlinks: true, ...options.resolve },
     server: { ...options.server, middlewareMode: true, hmr: false, ws: false } });
   viteInstances++;
   if (server.httpServer !== null || server.config.server.ws !== false ||
@@ -65,6 +66,10 @@ export function loadComponent(path, mocks) {
   const module = { exports: {} };
   new Function('require', 'module', 'exports', code)(name => {
     if (Object.hasOwn(mocks, name)) return mocks[name];
+    if (name === '@/components/ui/select2') return loadComponent('components/ui/select2.jsx', {
+      jquery: require('jquery'), select2: require('select2'),
+      'select2/dist/css/select2.css': {}, './select2.css': {},
+    });
     if (name.startsWith('react')) return require(name);
     throw new Error(`Unmocked component dependency: ${name}`);
   }, module, module.exports);

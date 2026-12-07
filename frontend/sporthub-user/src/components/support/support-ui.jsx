@@ -1,40 +1,18 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
+import { Select2 } from '@/components/ui/select2';
 import './support-chat.css';
 
 export const supportSubjects = ['Đặt sân', 'Thanh toán', 'Tài khoản', 'Góp ý', 'Khác'];
 export function SupportSubjectPicker({ value, onChange, disabled }) {
-  const [open, setOpen] = useState(false), [active, setActive] = useState(0);
-  const input = useRef(null), options = useRef(null), id = useId();
-  const expanded = open && !disabled;
-  function choose(index) { onChange(supportSubjects[index]); setOpen(false); input.current?.focus(); }
-  useEffect(() => { if (expanded) options.current?.children[active]?.scrollIntoView?.({ block: 'nearest' }); }, [active, expanded]);
-  function keyboard(event) {
-    if (event.nativeEvent?.isComposing || event.keyCode === 229) return;
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault(); const direction = event.key === 'ArrowDown' ? 1 : -1;
-      setActive(current => expanded ? (current + direction + supportSubjects.length) % supportSubjects.length : Math.max(0, supportSubjects.indexOf(value)));
-      setOpen(true);
-    } else if (expanded && (event.key === 'Home' || event.key === 'End')) {
-      event.preventDefault(); setActive(event.key === 'Home' ? 0 : supportSubjects.length - 1);
-    } else if (expanded && event.key === 'Enter') { event.preventDefault(); choose(active); }
-    else if (event.key === 'Escape' && expanded) { event.preventDefault(); event.stopPropagation(); setOpen(false); }
-    else if (event.key === 'Tab') setOpen(false);
-  }
-  return <div className="support-subject-picker" onBlur={event => {
-    if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
-  }}>
-    <div className="support-subject-control"><input ref={input} role="combobox" aria-label="Chủ đề" aria-autocomplete="list"
-      aria-expanded={expanded} aria-controls={`${id}-options`} aria-activedescendant={expanded ? `${id}-${active}` : undefined}
-      className="support-input" placeholder="Chọn hoặc nhập chủ đề" maxLength={200} value={value} disabled={disabled}
-      spellCheck={false} autoComplete="off" onKeyDown={keyboard} onChange={event => { onChange(event.target.value); setOpen(false); }} />
-      <button type="button" aria-label="Chọn chủ đề" aria-expanded={expanded} aria-controls={`${id}-options`} disabled={disabled}
-        onClick={() => { input.current?.focus(); setActive(Math.max(0, supportSubjects.indexOf(value))); setOpen(current => !current); }}><SupportIcon name="chevron" /></button></div>
-    {expanded && <div ref={options} id={`${id}-options`} role="listbox" aria-label="Các chủ đề hỗ trợ" className="support-subject-options">
-      {supportSubjects.map((subject, index) => <button key={subject} id={`${id}-${index}`} type="button" role="option" tabIndex={-1}
-        aria-selected={value === subject} data-active={active === index} onMouseDown={event => event.preventDefault()}
-        onClick={() => choose(index)}>{subject}{value === subject && <span aria-hidden="true">✓</span>}</button>)}
-    </div>}
-  </div>;
+  const options = value && !supportSubjects.includes(value) ? [...supportSubjects, value] : supportSubjects;
+  return (
+    <Select2 aria-label="Chủ đề" searchLabel="Tìm hoặc nhập chủ đề" searchPlaceholder="Tìm hoặc nhập chủ đề…"
+      className="support-input w-full" placeholder="Chọn hoặc nhập chủ đề" maxTagLength={200}
+      value={value ?? ''} disabled={disabled} onChange={event => onChange(event.target.value)}>
+      <option value="" data-select2-option />
+      {options.map(subject => <option key={subject} value={subject} data-select2-option>{subject}</option>)}
+    </Select2>
+  );
 }
 export const supportStatusLabels = { OPEN: 'Đang mở', RESOLVED: 'Đã xử lý', CLOSED: 'Đã đóng' };
 export const supportName = person => person?.fullName || person?.username || 'Khách hàng';

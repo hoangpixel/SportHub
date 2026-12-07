@@ -1,3 +1,4 @@
+import { Select2 } from '@/components/ui/select2';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CalendarDays, Clock3, MapPin, ScanLine, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -156,10 +157,10 @@ function AttendanceList({ venueId }) {
         </label>
         <label className="grid min-w-0 gap-1 text-xs font-semibold">
           Sân
-          <select className="h-10 min-w-0 rounded-md border border-input bg-background px-3 text-sm font-normal" value={courtId} onChange={event => setCourtId(event.target.value)}>
+          <Select2 className="h-10 min-w-0 rounded-md border border-input bg-background px-3 text-sm font-normal" value={courtId} onChange={event => setCourtId(event.target.value)}>
             <option value="">Tất cả sân</option>
             {courts.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-          </select>
+          </Select2>
         </label>
       </div>
     {actionError && <p role="alert" className="text-sm text-destructive">{actionError}</p>}

@@ -1,3 +1,4 @@
+import { Select2 } from '@/components/ui/select2';
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { MapPin, ArrowRight, Clock } from 'lucide-react';
@@ -54,7 +55,7 @@ export function VenueCatalog() {
         </label>
         <Field label="Loại sân" value={draft.courtType} onChange={value => change('courtType', value)} />
         <Field label="Sức chứa tối thiểu" type="number" min="1" max="10000" value={draft.minCapacity} onChange={value => change('minCapacity', value)} />
-        <label className="grid gap-1.5 text-sm font-medium">Sắp xếp<select className={selectClass} value={draft.sortBy} onChange={event => change('sortBy', event.target.value)}><option value="name">Tên sân</option><option value="price_asc">Giá tăng dần</option><option value="price_desc">Giá giảm dần</option><option value="newest">Mới nhất</option></select></label>
+        <label className="grid gap-1.5 text-sm font-medium">Sắp xếp<Select2 className={selectClass} value={draft.sortBy} onChange={event => change('sortBy', event.target.value)}><option value="name">Tên sân</option><option value="price_asc">Giá tăng dần</option><option value="price_desc">Giá giảm dần</option><option value="newest">Mới nhất</option></Select2></label>
         <Field label="Giá từ (đ)" type="number" min="0" value={draft.minPrice} onChange={value => change('minPrice', value)} />
         <Field label="Giá đến (đ)" type="number" min="0" value={draft.maxPrice} onChange={value => change('maxPrice', value)} />
         <Field label="Ngày chơi" type="date" min={localDate()} value={draft.date} onChange={value => change('date', value)} required={draft.onlyAvailable || Boolean(draft.startTime || draft.endTime)} />

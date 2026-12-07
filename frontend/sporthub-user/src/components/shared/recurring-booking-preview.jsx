@@ -1,3 +1,4 @@
+import { Select2 } from '@/components/ui/select2';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Card, CardContent } from '@/components/ui/card';
@@ -42,9 +43,9 @@ export default function RecurringBookingPreview({ courts, courtId, date }) {
     <p className="text-sm text-muted-foreground">Đọc lịch trống và giá thật, không giữ chỗ và không tạo đơn. Chưa có API lưu chuỗi; cần chốt cách xử lý buổi trùng và thanh toán trước khi mở đặt lịch cố định.</p>
     <form onSubmit={submit}>
       <fieldset disabled={busy} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <label className="grid gap-1 text-sm">Sân<select className="rounded border bg-background p-2" value={form.courtId} onChange={change('courtId')}>
+        <label className="grid gap-1 text-sm">Sân<Select2 className="rounded border bg-background p-2" value={form.courtId} onChange={change('courtId')}>
           {courts.map(court => <option key={court.id} value={court.id}>{court.name}</option>)}
-        </select></label>
+        </Select2></label>
         <label className="grid gap-1 text-sm">Ngày đầu (lặp mỗi 7 ngày)<input className="rounded border bg-background p-2" type="date" required value={form.startDate} onChange={change('startDate')} /></label>
         <label className="grid gap-1 text-sm">Từ giờ<input className="rounded border bg-background p-2" type="time" required value={form.startTime} onChange={change('startTime')} /></label>
         <label className="grid gap-1 text-sm">Đến giờ<input className="rounded border bg-background p-2" type="time" required value={form.endTime} onChange={change('endTime')} /></label>

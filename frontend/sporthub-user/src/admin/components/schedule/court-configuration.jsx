@@ -1,3 +1,4 @@
+import { Select2 } from '@/components/ui/select2';
 import { getActiveManagedTimeSlots } from '@/services/timeSlotService';
 import { deduplicatePrices, configuredPriceDefaults, slotTime } from '@/services/court-contract.mjs';
 import { useState, useMemo, useRef } from 'react';
@@ -487,7 +488,7 @@ function ConfigurationForm({ courtId, data: [savedSchedule, savedPrices, initial
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5 items-end text-xs">
               <div className="space-y-1">
                 <Label className="text-[11px] font-semibold text-muted-foreground">Độ dài mỗi khung giờ</Label>
-                <select
+                <Select2
                   className="h-9 w-full rounded-md border border-border bg-background px-2.5 text-xs font-medium"
                   value={autoGenForm.durationMinutes}
                   onChange={event => changeGenerationScope('durationMinutes', Number(event.target.value))}
@@ -498,7 +499,7 @@ function ConfigurationForm({ courtId, data: [savedSchedule, savedPrices, initial
                   {![30, 60, 90].includes(autoGenForm.durationMinutes) && (
                     <option value={autoGenForm.durationMinutes}>{autoGenForm.durationMinutes} phút / ca (Đã lưu)</option>
                   )}
-                </select>
+                </Select2>
               </div>
 
               <div className="space-y-1">
@@ -535,14 +536,14 @@ function ConfigurationForm({ courtId, data: [savedSchedule, savedPrices, initial
 
               <div className="space-y-1">
                 <Label className="text-[11px] font-semibold text-muted-foreground">Áp dụng cho ngày</Label>
-                <select
+                <Select2
                   className="h-9 w-full rounded-md border border-border bg-background px-2.5 text-xs font-medium"
                   value={autoGenForm.dayOfWeek}
                   onChange={event => changeGenerationScope('dayOfWeek', event.target.value)}
                 >
                   <option value="">Mọi ngày (Mặc định)</option>
                   {days.map((day, index) => <option key={index} value={index}>{day}</option>)}
-                </select>
+                </Select2>
               </div>
 
               <div className="space-y-1">
@@ -609,7 +610,7 @@ function ConfigurationForm({ courtId, data: [savedSchedule, savedPrices, initial
                       className="h-8 pl-8 text-xs bg-background"
                     />
                   </div>
-                  <select
+                  <Select2
                     className="h-8 rounded-md border border-border bg-background px-2.5 text-xs"
                     value={priceFilter.day}
                     onChange={event => filterPrices('day', event.target.value)}
@@ -619,8 +620,8 @@ function ConfigurationForm({ courtId, data: [savedSchedule, savedPrices, initial
                     {days.map((day, position) => (
                       <option key={day} value={position}>{day}</option>
                     ))}
-                  </select>
-                  <select
+                  </Select2>
+                  <Select2
                     className="h-8 rounded-md border border-border bg-background px-2.5 text-xs"
                     value={priceFilter.active}
                     onChange={event => filterPrices('active', event.target.value)}
@@ -628,7 +629,7 @@ function ConfigurationForm({ courtId, data: [savedSchedule, savedPrices, initial
                     <option value="">Tất cả trạng thái</option>
                     <option value="true">Đang bật</option>
                     <option value="false">Đang tắt</option>
-                  </select>
+                  </Select2>
                 </div>
 
                 <div className="flex items-center gap-2 text-[11px] text-muted-foreground font-medium shrink-0">
@@ -673,7 +674,7 @@ function ConfigurationForm({ courtId, data: [savedSchedule, savedPrices, initial
                           )}
                         >
                           <td className="py-2 px-3 min-w-[220px]">
-                            <select
+                            <Select2
                               className={cn(
                                 "h-8 w-full min-w-[205px] rounded-md border bg-background px-2.5 font-mono text-xs",
                                 isConflict ? "border-destructive/30 focus:ring-destructive" : "border-border"
@@ -693,7 +694,7 @@ function ConfigurationForm({ courtId, data: [savedSchedule, savedPrices, initial
                                   {timeText(slot.startTime)} - {timeText(slot.endTime)} ({slotDurationMinutes(slot)} phút)
                                 </option>
                               ))}
-                            </select>
+                            </Select2>
                           </td>
 
                           <td className="py-2 px-4">
@@ -708,15 +709,15 @@ function ConfigurationForm({ courtId, data: [savedSchedule, savedPrices, initial
                             ) : (
                               <span className="text-xs text-muted-foreground">Chưa xác định (dữ liệu cũ)</span>
                             )}
-                            {!row.peakStartTime && <select aria-label={`Cao điểm dòng ${index + 1}`}
+                            {!row.peakStartTime && <Select2 aria-label={`Cao điểm dòng ${index + 1}`}
                               className="mt-1 h-7 rounded border bg-background text-xs" value={row.isPeak == null ? '' : String(row.isPeak)}
                               onChange={event => changePrice(index, 'isPeak', event.target.value === '' ? null : event.target.value === 'true')}>
                               <option value="">Chưa xác định</option><option value="false">Giờ thường</option><option value="true">Cao điểm</option>
-                            </select>}
+                            </Select2>}
                           </td>
 
                           <td className="py-2 px-4">
-                            <select
+                            <Select2
                               className={cn(
                                 "h-8 w-full rounded-md border bg-background px-2.5 text-xs font-medium",
                                 isConflict ? "border-destructive/30 focus:ring-destructive" : "border-border"
@@ -730,7 +731,7 @@ function ConfigurationForm({ courtId, data: [savedSchedule, savedPrices, initial
                                   {day} {position === 0 || position === 6 ? '(Cuối tuần)' : ''}
                                 </option>
                               ))}
-                            </select>
+                            </Select2>
                           </td>
 
                           <td className="py-2 px-4">

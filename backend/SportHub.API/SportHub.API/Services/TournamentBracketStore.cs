@@ -39,7 +39,7 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
                    COALESCE(t.entry_fee, 0), COALESCE(t.max_teams, 8),
                    (SELECT COUNT(1) FROM tournament_teams tt WHERE tt.tournament_id = t.id) AS reg_teams,
                    (SELECT COUNT(1) FROM matches m WHERE m.tournament_id = t.id) AS match_count, t.registration_start, t.registration_end, (SELECT COUNT(*) FROM tournament_teams approved WHERE approved.tournament_id=t.id AND approved.registration_status='APPROVED'),t.format_options,t.is_ranked,t.cancellation_reason,
-                   NOT EXISTS ({string.Format(TournamentRegistrationService.MatchDurationLockedSql, "t.id")})
+                   NOT EXISTS ({string.Format(TournamentRegistrationService.MatchDurationLockedSql, "t.id")}), t.image_url
             FROM tournaments t
             LEFT JOIN sports s ON t.sport_id = s.Id
             LEFT JOIN venues v ON t.venue_id = v.id
@@ -49,11 +49,14 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
         await using var reader = await cmd.ExecuteReaderAsync();
         while (await reader.ReadAsync())
         {
+            var imageUrl = reader.IsDBNull(23) ? null : reader.GetString(23);
             list.Add(new TournamentDto
             {
                 Id = reader.GetInt32(0),
                 Name = reader.GetString(1),
                 Description = reader.IsDBNull(2) ? null : reader.GetString(2),
+                ImageUrl = imageUrl,
+                ImageDisplayUrl = imageStorage?.GetReadUrl(imageUrl, "tournaments") ?? imageUrl,
                 SportId = reader.GetInt32(3),
                 SportName = reader.IsDBNull(4) ? "Thể thao" : reader.GetString(4),
                 VenueId = reader.IsDBNull(5) ? null : reader.GetInt32(5),
@@ -82,7 +85,7 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
                    COALESCE(t.entry_fee, 0), COALESCE(t.max_teams, 8),
                    (SELECT COUNT(1) FROM tournament_teams tt WHERE tt.tournament_id = t.id) AS reg_teams,
                    (SELECT COUNT(1) FROM matches m WHERE m.tournament_id = t.id) AS match_count, t.registration_start, t.registration_end, (SELECT COUNT(*) FROM tournament_teams approved WHERE approved.tournament_id=t.id AND approved.registration_status='APPROVED'),t.format_options,t.is_ranked,t.cancellation_reason,
-                   NOT EXISTS ({string.Format(TournamentRegistrationService.MatchDurationLockedSql, "t.id")})
+                   NOT EXISTS ({string.Format(TournamentRegistrationService.MatchDurationLockedSql, "t.id")}), t.image_url
             FROM tournaments t
             LEFT JOIN sports s ON t.sport_id = s.Id
             LEFT JOIN venues v ON t.venue_id = v.id
@@ -92,11 +95,14 @@ public class TournamentBracketStore(AppDbContext context, RankedMatchService? ma
         await using var reader = await cmd.ExecuteReaderAsync();
         if (!await reader.ReadAsync()) return null;
 
+        var imageUrl = reader.IsDBNull(23) ? null : reader.GetString(23);
         return new TournamentDto
         {
             Id = reader.GetInt32(0),
             Name = reader.GetString(1),
             Description = reader.IsDBNull(2) ? null : reader.GetString(2),
+            ImageUrl = imageUrl,
+            ImageDisplayUrl = imageStorage?.GetReadUrl(imageUrl, "tournaments") ?? imageUrl,
             SportId = reader.GetInt32(3),
             SportName = reader.IsDBNull(4) ? "Thể thao" : reader.GetString(4),
             VenueId = reader.IsDBNull(5) ? null : reader.GetInt32(5),

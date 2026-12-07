@@ -1,0 +1,119 @@
+.sporthub-select2 {
+  display: inline-grid;
+  position: relative;
+  min-width: 0;
+  vertical-align: middle;
+}
+
+.sporthub-select2 > select {
+  width: 100%;
+  min-width: 0;
+}
+
+.sporthub-select2 > select.select2-hidden-accessible[hidden] {
+  display: none !important;
+}
+
+.sporthub-select2-validation {
+  position: absolute;
+  z-index: 2;
+  inset: calc(100% + 4px) auto auto 0;
+  width: max-content;
+  max-width: min(20rem, 85vw);
+  padding: .375rem .5rem;
+  color: var(--destructive);
+  background: var(--popover);
+  border: 1px solid var(--border);
+  border-radius: .375rem;
+  font-size: .75rem;
+}
+
+.sporthub-select2 > .select2-container {
+  grid-area: 1 / 1;
+  min-height: 2.25rem;
+  min-width: 0;
+  font: inherit;
+}
+
+.sporthub-select2 .selection {
+  display: flex;
+  min-height: inherit;
+  height: 100%;
+}
+
+.sporthub-select2 .select2-container .select2-selection {
+  display: flex;
+  align-items: center;
+  min-height: inherit;
+  height: 100%;
+  width: 100%;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.sporthub-select2:not([class*="border"]) {
+  border: 1px solid var(--input);
+  border-radius: var(--radius);
+}
+
+.sporthub-select2:focus-within {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.sporthub-select2:has(.select2-selection[aria-disabled="true"]) {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+.sporthub-select2 .select2-selection--single .select2-selection__rendered {
+  padding-inline: 0 .9rem;
+  color: inherit;
+  line-height: normal;
+}
+
+.sporthub-select2 .select2-selection--single .select2-selection__arrow {
+  top: 50%;
+  right: 0;
+  height: 1rem;
+  transform: translateY(-50%);
+}
+
+.select2-container--open:has(.sporthub-select2-dropdown) {
+  z-index: 120;
+}
+
+.select2-container .sporthub-select2-dropdown {
+  overflow: hidden;
+  color: var(--popover-foreground);
+  background: var(--popover);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgb(0 0 0 / .15);
+  font-size: .875rem;
+}
+
+.select2-container .sporthub-select2-dropdown .select2-search {
+  padding: .5rem;
+}
+
+.select2-container .sporthub-select2-dropdown .select2-search__field {
+  color: var(--foreground);
+  background: var(--background);
+  border: 1px solid var(--input);
+  border-radius: .375rem;
+  padding: .375rem .5rem;
+}
+
+.select2-container .sporthub-select2-dropdown .select2-results__option--selected {
+  color: var(--accent-foreground);
+  background: var(--accent);
+}
+
+.select2-container .sporthub-select2-dropdown .select2-results__option--highlighted.select2-results__option--selectable {
+  color: var(--primary-foreground);
+  background: var(--primary);
+}

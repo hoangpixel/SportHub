@@ -54,8 +54,8 @@ test('absent user entry and network errors remain distinct; ambiguous current is
   await assert.rejects(logic.ownSelectedSeason({mine:async()=>{throw Error('network');}},1,1),/network/);
   await assert.rejects(logic.defaultProfileSeason({current:async()=>({season:null,dataStatus:'AMBIGUOUS_CURRENT_SEASON'})},1),/duy nhất/);
 });
-test('season/sport selectors render the shared accessible combobox components',()=>{
+test('season/sport selectors render native form controls for Select2 enhancement',()=>{
   const html=renderToStaticMarkup(React.createElement(MemoryRouter,null,React.createElement(ui.SportProfileHistory,{sportId:1,sports:[{id:1,name:'Football'},{id:2,name:'Tennis'}],onSportChange:()=>{}})));
-  assert.ok(html.includes('Chọn mùa giải'));assert.ok(html.includes('Môn thể thao'));assert.equal((html.match(/role="combobox"/g)||[]).length,2);
+  assert.ok(html.includes('Chọn mùa giải'));assert.ok(html.includes('Môn thể thao'));assert.equal((html.match(/<select\b/g)||[]).length,2);
   assert.ok(!html.includes('Thứ hạng trong mùa')); // loading does not display stale metrics
 });

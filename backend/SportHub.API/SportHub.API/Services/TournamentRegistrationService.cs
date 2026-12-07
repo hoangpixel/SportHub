@@ -76,9 +76,10 @@ public sealed class TournamentRegistrationService(AppDbContext context, MatchInt
     private void ValidateDefinition(CreateTournamentRequest request)
     {
         RequestValidation.Validate(request);
+        ValidateImageUrl(request.ImageUrl);
         if (string.IsNullOrWhiteSpace(request.Name) || decimal.Round(request.EntryFee, 2) != request.EntryFee ||
             request.BracketType != "SINGLE_ELIMINATION" || !SportHub.API.Domain.Tournament.TournamentEngine.Supports(request.MaxTeams) || request.Options is null || !Enum.IsDefined(request.Options.FourTeams) || !Enum.IsDefined(request.Options.TwelveTeams) || !Enum.IsDefined(request.Options.TieBreaker) ||
-            request.StartDate!.Value.Date < Today || request.EndDate!.Value.Date < request.StartDate.Value.Date ||
+            request.EndDate!.Value.Date < request.StartDate!.Value.Date ||
             request.RegistrationStart!.Value.Date > request.RegistrationEnd!.Value.Date ||
             request.RegistrationEnd.Value.Date > request.StartDate.Value.Date)
             throw new ArgumentException("Use a supported team capacity, format options, and valid registration dates.");
@@ -93,6 +94,7 @@ public sealed class TournamentRegistrationService(AppDbContext context, MatchInt
     public async Task<int> CreateAsync(CreateTournamentRequest request, int actor, CancellationToken token = default)
     {
         ValidateDefinition(request);
+        ValidateStartDate(request.StartDate!.Value);
         EnsureClean();
         await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, token);
         try
@@ -108,10 +110,10 @@ public sealed class TournamentRegistrationService(AppDbContext context, MatchInt
             await ValidateVenue(request.VenueId, token);
             await sql.ExecuteAsync("""
                 INSERT INTO tournaments(sport_id,created_by,name,description,venue_id,start_date,end_date,registration_start,registration_end,
-                    max_teams,entry_fee,match_duration_minutes,bracket_type,is_ranked,status,auto_generate_bracket,created_at,format_options)
-                VALUES(@sport,@actor,@name,@description,@venue,@start,@end,@regStart,@regEnd,@max,@fee,@duration,'SINGLE_ELIMINATION',@ranked,'DRAFT',0,@now,@options)
+                    max_teams,entry_fee,match_duration_minutes,bracket_type,is_ranked,status,auto_generate_bracket,created_at,format_options,image_url)
+                VALUES(@sport,@actor,@name,@description,@venue,@start,@end,@regStart,@regEnd,@max,@fee,@duration,'SINGLE_ELIMINATION',@ranked,'DRAFT',0,@now,@options,NULLIF(@image,''))
                 """, ("@sport", request.SportId), ("@actor", actor), ("@name", request.Name.Trim()),
-                ("@description", request.Description), ("@venue", request.VenueId), ("@fee", request.EntryFee), ("@duration", duration),
+                ("@description", request.Description), ("@image", request.ImageUrl), ("@venue", request.VenueId), ("@fee", request.EntryFee), ("@duration", duration),
                 ("@start", request.StartDate!.Value.Date), ("@end", request.EndDate!.Value.Date),
                 ("@regStart", request.RegistrationStart!.Value.Date), ("@regEnd", request.RegistrationEnd!.Value.Date),
                 ("@max", request.MaxTeams), ("@options", System.Text.Json.JsonSerializer.Serialize(request.Options)), ("@ranked", request.IsRanked), ("@now", Now));
@@ -129,19 +131,49 @@ public sealed class TournamentRegistrationService(AppDbContext context, MatchInt
         {
             await RequireManager(actor, token);
             if (tournament.Status != "DRAFT" || tournament.SportId != request.SportId) throw new ConflictException("Only DRAFT fields may change; Sport is fixed.");
+            if (request.StartDate!.Value.Date != tournament.Start.Date)
+                ValidateStartDate(request.StartDate.Value);
             if (request.MatchDurationMinutes is int duration && duration != tournament.MatchDurationMinutes)
                 await RequireEditableMatchDuration(tournament, token);
             await ValidateVenue(request.VenueId, token);
             await sql.ExecuteAsync("""
                 UPDATE tournaments SET name=@name,description=@description,venue_id=@venue,entry_fee=@fee,match_duration_minutes=COALESCE(@duration,match_duration_minutes),
                     start_date=@start,end_date=@end,registration_start=@regStart,
-                    registration_end=@regEnd,max_teams=@max,format_options=@options,is_ranked=@ranked,updated_at=@now WHERE id=@id
+                    registration_end=@regEnd,max_teams=@max,format_options=@options,is_ranked=@ranked,
+                    image_url=CASE WHEN @image IS NULL THEN image_url ELSE NULLIF(@image,'') END,updated_at=@now WHERE id=@id
                 """, ("@name", request.Name.Trim()), ("@start", request.StartDate!.Value.Date), ("@end", request.EndDate!.Value.Date),
-                ("@description", request.Description), ("@venue", request.VenueId), ("@fee", request.EntryFee), ("@duration", request.MatchDurationMinutes),
+                ("@description", request.Description), ("@image", request.ImageUrl), ("@venue", request.VenueId), ("@fee", request.EntryFee), ("@duration", request.MatchDurationMinutes),
                 ("@regStart", request.RegistrationStart!.Value.Date), ("@regEnd", request.RegistrationEnd!.Value.Date),
                 ("@max", request.MaxTeams), ("@options", System.Text.Json.JsonSerializer.Serialize(request.Options)), ("@ranked", request.IsRanked), ("@now", Now), ("@id", id));
             return (await ReadAsync(id, token: token))!;
         }, token);
+    }
+
+    public Task UpdateImageAsync(int id, UpdateTournamentImageRequest request, int actor, CancellationToken token = default)
+    {
+        RequestValidation.Validate(request);
+        ValidateImageUrl(request.ImageUrl);
+        return WriteAsync(id, async tournament =>
+        {
+            await RequireManager(actor, token);
+            await sql.ExecuteAsync("UPDATE tournaments SET image_url=NULLIF(@image,''),updated_at=@now WHERE id=@id",
+                ("@image", request.ImageUrl), ("@now", Now), ("@id", tournament.Id));
+            return true;
+        }, token);
+    }
+
+    private static void ValidateImageUrl(string? imageUrl)
+    {
+        if (!string.IsNullOrEmpty(imageUrl) &&
+            (!Uri.TryCreate(imageUrl, UriKind.Absolute, out var uri) ||
+             uri.Scheme is not ("http" or "https") || string.IsNullOrEmpty(uri.Host)))
+            throw new ArgumentException("URL ảnh phải bắt đầu bằng http:// hoặc https://.");
+    }
+
+    private void ValidateStartDate(DateTime startDate)
+    {
+        if (startDate.Date < Today)
+            throw new ArgumentException("Ngày bắt đầu giải không được ở trong quá khứ.");
     }
 
     public Task UpdateMatchDurationAsync(int id, UpdateTournamentMatchDurationRequest request, int actor, CancellationToken token = default)

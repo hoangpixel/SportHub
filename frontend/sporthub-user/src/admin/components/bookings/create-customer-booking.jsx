@@ -1,3 +1,4 @@
+import { Select2 } from '@/components/ui/select2';
 import { useCallback, useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -292,20 +293,20 @@ function CustomerBookingForm({ initialSelection, onCreated, onOpenBooking, onSav
 
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="grid gap-1 text-sm">Cơ sở
-            <select required name="createVenueId" value={selection.venueId} disabled={loadingVenues}
+            <Select2 required name="createVenueId" value={selection.venueId} disabled={loadingVenues}
               onChange={event => updateSelection({ venueId: event.target.value, courtId: '', slotIds: [] })}
               className="h-10 w-full rounded-md border bg-background px-3">
               <option value="">{loadingVenues ? 'Đang tải cơ sở…' : 'Chọn cơ sở'}</option>
               {venues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
-            </select>
+            </Select2>
           </label>
           <label className="grid gap-1 text-sm">Sân
-            <select required name="courtId" value={selection.courtId} disabled={!venue}
+            <Select2 required name="courtId" value={selection.courtId} disabled={!venue}
               onChange={event => updateSelection({ courtId: event.target.value, slotIds: [] })}
               className="h-10 w-full rounded-md border bg-background px-3">
               <option value="">Chọn sân</option>
               {venue?.courts.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
+            </Select2>
           </label>
         </div>
 

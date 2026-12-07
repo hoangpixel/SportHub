@@ -82,10 +82,6 @@ textarea.support-input{resize:vertical;min-height:72px;max-height:180px}
 .support-widget-nav{position:relative;flex-shrink:0;border-bottom:1px solid var(--border);padding:13px 15px;background:var(--card)}
 .support-widget-nav-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;font-weight:700;margin-bottom:9px}
 .support-widget-nav-heading .support-button{min-height:26px;padding:5px 9px;font-size:10px}
-.support-history-trigger{display:flex;justify-content:space-between;gap:8px;align-items:center;width:100%;text-align:left;border:1px solid var(--border);background:var(--background);border-radius:12px;padding:10px 12px;font-size:12px;cursor:pointer}
-.support-history-trigger span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.support-history-menu{position:absolute;top:100%;left:12px;right:12px;z-index:5;max-height:min(320px,50dvh);overflow:auto;border:1px solid var(--border);border-radius:15px;background:var(--card);box-shadow:0 10px 30px color-mix(in srgb,var(--foreground) 12%,transparent);padding:7px}
-.support-history-menu .support-conversation-row{border:0;border-radius:10px;padding:11px 9px}
 .support-widget .support-message-scroll{padding:13px 15px}
 .support-widget .support-message{margin:11px 0}
 .support-widget .support-bubble{padding:9px 12px}
@@ -102,12 +98,6 @@ textarea.support-input{resize:vertical;min-height:72px;max-height:180px}
 .support-modal form{display:grid;gap:17px}
 .support-modal textarea{min-height:115px}
 .support-modal-actions{display:flex;align-items:center;justify-content:flex-end;gap:9px;margin-top:3px}
-.support-customer-options{max-height:200px;overflow:auto;border:1px solid var(--border);border-radius:12px;margin-top:7px}
-.support-customer-option{width:100%;display:flex;align-items:center;gap:10px;padding:10px 12px;text-align:left;border:0;border-bottom:1px solid var(--border);background:var(--card);cursor:pointer;font-size:12px}
-.support-customer-option:last-child{border-bottom:0}
-.support-customer-option:hover,.support-customer-option[aria-selected=true]{background:color-mix(in srgb,var(--primary) 8%,var(--card))}
-.support-customer-option span{display:block}
-.support-customer-option small{display:block;font-size:10px;color:var(--muted-foreground);margin-top:3px}
 @media(min-width:1500px){.support-admin-grid{grid-template-columns:minmax(290px,1fr) minmax(420px,2.8fr) minmax(240px,.9fr)}}
 @media(max-width:1199px){.support-workspace{height:auto;min-height:0}.support-admin-grid{grid-template-columns:260px minmax(0,1fr);height:auto;min-height:650px;flex:none}.support-chat-main{height:650px}.support-info{grid-column:1 / -1;border-left:0;border-top:1px solid var(--border);display:grid;grid-template-columns:200px minmax(0,1fr);gap:22px}.support-info dl{border:0;padding:0;grid-template-columns:repeat(3,minmax(0,1fr))}.support-info-actions{grid-column:1/-1;display:flex;flex-flow:row wrap;align-items:flex-end}.support-info-actions h4{width:100%}.support-info-actions form{display:flex;gap:10px;align-items:flex-end}.support-info-actions .support-field{max-width:300px}}
 @media(max-width:767px){.support-admin-grid{display:flex;flex-direction:column;min-height:0;border-radius:17px}.support-inbox{border-right:0}.support-inbox-scroll{max-height:240px}.support-inbox-tools{padding:15px;gap:10px}.support-chat-main{height:min(650px,80dvh);min-height:410px;border-top:1px solid var(--border)}.support-chat-header{padding:14px}.support-chat-person h2{font-size:13px}.support-message-scroll{padding:14px}.support-info{display:block;padding:18px}.support-info dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.support-info-person{padding-bottom:18px}.support-info-actions{margin-top:18px}.support-info-actions form{display:grid}.support-widget{right:12px;bottom:82px;height:min(650px,calc(100dvh - 105px))}.support-modal-overlay{padding:12px}.support-modal{padding:20px;max-height:calc(100dvh - 24px);border-radius:20px}.support-bubble{max-width:88%}.support-modal-actions{flex-wrap:wrap}.support-pagination{font-size:10px}}
@@ -115,16 +105,6 @@ textarea.support-input{resize:vertical;min-height:72px;max-height:180px}
 
 .support-widget-create .support-empty{height:auto;min-height:0;padding:20px 8px}.support-widget-create .support-empty-icon{width:34px;height:34px;border-radius:12px;margin-bottom:10px}.support-widget-create .support-empty h3{font-size:12px}.support-widget-create .support-empty p{font-size:11px}
 .support-unread-floating{position:fixed;right:18px;bottom:64px;z-index:55;border-radius:999px;min-width:22px;padding:2px 6px;background:var(--primary);color:var(--primary-foreground);font-size:12px;text-align:center;pointer-events:none;border:2px solid var(--background)}
-.support-subject-picker{position:relative;width:100%;min-width:0}
-.support-subject-control{position:relative;display:flex;align-items:center}
-.support-subject-control>.support-input{width:100%;padding-right:42px}
-.support-subject-control>button{position:absolute;right:4px;display:grid;place-items:center;width:32px;height:32px;border:0;border-radius:8px;background:transparent;color:var(--muted-foreground);cursor:pointer}
-.support-subject-control>button:hover{background:var(--accent);color:var(--accent-foreground)}
-.support-subject-control>button:focus-visible{outline:2px solid var(--ring);outline-offset:1px}
-.support-subject-control>button:disabled{opacity:.5;cursor:not-allowed}
-.support-subject-options{position:absolute;z-index:30;top:calc(100% + 4px);left:0;right:0;max-height:min(180px,25dvh);overflow:auto;overscroll-behavior:contain;padding:4px;border:1px solid var(--border);border-radius:12px;background:var(--popover,var(--card));color:var(--popover-foreground,var(--foreground));box-shadow:0 8px 24px color-mix(in srgb,var(--foreground) 12%,transparent)}
-.support-subject-options>[role=option]{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;padding:9px 10px;border:0;border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:12px;overflow-wrap:anywhere;cursor:pointer}
-.support-subject-options>[role=option][aria-selected=true],.support-subject-options>[role=option][data-active=true],.support-subject-options>[role=option]:hover{background:color-mix(in srgb,var(--primary) 12%,var(--card));color: var(--primary-text)}
 
 .support-admin-page { height: auto; min-height: 0; }
 .support-admin-page .support-admin-grid { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 650px; border-radius: 16px; box-shadow: 0 1px 3px rgb(0 0 0 / 7%); }
