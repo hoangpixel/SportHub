@@ -25,8 +25,24 @@ const statusStyles = {
   CANCELLED: 'bg-destructive/10 text-destructive',
   REJECTED: 'bg-destructive/10 text-destructive',
 };
+const cancellationMessages = new Map([
+  ['HOLD_EXPIRED', 'Đơn đã hết thời gian giữ chỗ.'],
+  ['CUSTOMER_CANCELLED', 'Bạn đã hủy đơn đặt sân này.'],
+  ['ADMIN_CANCELLED', 'Quản trị viên đã hủy đơn đặt sân này.'],
+  ['OWNER_CANCELLED', 'Chủ sân đã hủy đơn đặt sân này.'],
+  ['OPEN_PLAY_MIN_NOT_MET', 'Buổi Open Play bị hủy vì chưa đủ người tham gia.'],
+]);
 const currency = value => Number(value ?? 0).toLocaleString('vi-VN');
 const money = value => currency(value) + 'đ';
+
+function cancellationMessage(booking) {
+  const reason = booking.cancellationReason?.trim();
+  if (booking.status === 'EXPIRED') return cancellationMessages.get('HOLD_EXPIRED');
+  if (!reason) return null;
+
+  return cancellationMessages.get(reason)
+    ?? (/^[A-Z0-9_]+$/.test(reason) ? 'Đơn đặt sân đã được hủy.' : `Lý do hủy: ${reason}`);
+}
 
 export default function UserMyBookingsPage() {
   const [activeTab, setActiveTab] = useState('all');
@@ -173,6 +189,7 @@ export default function UserMyBookingsPage() {
               const slots = groupPaymentSlots(booking.slots ?? []);
               const firstSlot = slots[0];
               const paymentUrl = '/payment?bookingId=' + booking.id;
+              const cancellation = cancellationMessage(booking);
               return <Card key={booking.id} className="gap-0 border border-border py-0 ring-0">
                 <CardContent className="grid gap-4 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(185px,29%)] sm:p-5">
                   <div className="flex min-w-0 items-start gap-3 sm:gap-5">
@@ -196,7 +213,7 @@ export default function UserMyBookingsPage() {
                         <span className="break-all">Mã đặt sân: {booking.bookingCode || '#' + booking.id}</span>
                       </p>
                       {booking.voucherCode && <p className="break-words text-xs font-semibold text-success">Voucher: {booking.voucherCode}</p>}
-                      {booking.cancellationReason && <p className="break-words text-xs text-destructive">Lý do hủy: {booking.cancellationReason}</p>}
+                      {cancellation && <p className={cn('break-words text-xs', booking.status === 'EXPIRED' ? 'text-muted-foreground' : 'text-destructive')}>{cancellation}</p>}
                       {booking.review && <p className="inline-flex items-center gap-1 text-xs font-semibold text-warning-text"><Star className="size-3.5 fill-warning" aria-hidden="true" />Đã đánh giá {booking.review.rating}/5 sao</p>}
                       {booking.review?.updatedAtUtc && <p className="text-xs text-muted-foreground">Đã chỉnh sửa</p>}
                       {booking.status === 'PENDING' && <BookingHold deadline={booking.holdExpiresAtUtc} serverNow={booking.serverNowUtc} onExpired={() => refreshBooking(booking.id)} />}

@@ -40,16 +40,22 @@ public sealed class AdminPaymentsController(AppDbContext context) : ControllerBa
             .Select(group => new { group.Key.Status, group.Key.PaymentMethod, Count = group.Count(),
                 Amount = group.Sum(payment => payment.ReceivedAmount > 0 ? payment.ReceivedAmount : payment.Amount) })
             .ToListAsync(cancellationToken);
-        var refundTotal = await context.BookingRefunds.AsNoTracking()
-            .Where(refund => !refund.IsMock && realPayments.Any(payment =>
-                payment.Id == refund.PaymentId && payment.BookingId == refund.BookingId))
+        var manuallyRefunded = context.Bookings.AsNoTracking()
+            .Where(booking => booking.RefundStatus == "REFUNDED" && booking.RefundAmount > 0
+                && realPayments.Any(payment => payment.BookingId == booking.Id
+                    && (payment.Status == PaymentStatus.Success || payment.ReceivedAmount > 0)));
+        var manualRefundTotal = await manuallyRefunded.SumAsync(booking => booking.RefundAmount, cancellationToken) ?? 0;
+        // A completed manual refund already records the amount for the whole booking.
+        var legacyRefundTotal = await context.BookingRefunds.AsNoTracking()
+            .Where(refund => !refund.IsMock && !manuallyRefunded.Any(booking => booking.Id == refund.BookingId)
+                && realPayments.Any(payment => payment.Id == refund.PaymentId && payment.BookingId == refund.BookingId))
             .SumAsync(refund => (decimal?)refund.Amount, cancellationToken) ?? 0;
 
         var rows = await payments.OrderByDescending(payment => payment.Id)
             .Skip((page - 1) * size).Take(size)
             .Select(payment => new
             {
-                payment.Id, payment.BookingId,
+                payment.Id, payment.BookingId, payment.BookingGroupId,
                 BookingCode = payment.Booking != null ? payment.Booking.BookingCode : null,
                 CustomerName = payment.Booking == null ? null
                     : payment.Booking.User != null
@@ -70,12 +76,12 @@ public sealed class AdminPaymentsController(AppDbContext context) : ControllerBa
             TotalReceived = successful.Sum(group => group.Amount),
             SuccessfulCount = successful.Sum(group => group.Count),
             FailedCount = paymentStats.Where(group => group.Status == PaymentStatus.Failed).Sum(group => group.Count),
-            RefundTotal = refundTotal,
+            RefundTotal = manualRefundTotal + legacyRefundTotal,
             Methods = paymentStats.GroupBy(group => group.PaymentMethod)
                 .Select(group => new { Method = group.Key.ToString(), Count = group.Sum(row => row.Count) }),
             Items = rows.Select(row => new
             {
-                row.Id, row.BookingId, row.BookingCode, row.CustomerName, row.Amount, row.ReceivedAmount,
+                row.Id, row.BookingId, row.BookingGroupId, row.BookingCode, row.CustomerName, row.Amount, row.ReceivedAmount,
                 PaidAt = row.PaidAt.HasValue ? DateTime.SpecifyKind(row.PaidAt.Value, DateTimeKind.Utc) : (DateTime?)null,
                 Status = row.Status.ToString(), Method = row.PaymentMethod.ToString(), row.OrderCode, row.IsMock, row.IsDemo,
                 row.ReconciliationReason, row.BookingRefundStatus

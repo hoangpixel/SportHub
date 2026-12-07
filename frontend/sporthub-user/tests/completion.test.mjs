@@ -100,25 +100,45 @@ test('admin screens read API lists instead of mock collections', async () => {
 
 test('payment reports render scoped backend revenue and reserve review actions for admin', async () => {
   const report = { revenue: 90000, legacyUnattributedRevenue: 0, note: 'Revenue is not a withdrawable balance',
-    records: [{ id: 8, bookingId: 10, bookingCode: 'SHREPORT', orderCode: 123, amount: 90000, receivedAmount: 90000, status: 'SUCCESS' }], allocations: [], reviewNotes: [] };
+    records: [{ id: 8, bookingId: null, bookingGroupId: 10, orderCode: 123, amount: 90000, receivedAmount: 90000, status: 'SUCCESS' }],
+    allocations: Array.from({ length: 3 }, () => ({ paymentId: 8, ownerId: 2, venueId: 6, courtId: 12, amount: 30000 })),
+    reviewNotes: [] };
   const adminReport = { totalItems: 1, totalReceived: 90000, successfulCount: 1, failedCount: 0, refundTotal: 0,
     methods: [], items: [{ id: 8, bookingId: 10, bookingCode: 'SHREPORT', orderCode: 123, amount: 90000, receivedAmount: 90000,
-      status: 'SUCCESS', method: 'BankTransfer', paidAt: null }] };
+      status: 'SUCCESS', method: 'BankTransfer', paidAt: null, bookingRefundStatus: 'REFUNDED',
+      reconciliationReason: 'ADMIN_CANCELLED_REFUND_REQUIRED' }] };
   client.defaults.adapter = async config => {
     fixture.calls.push(config);
     return response(config, config.url === '/admin/payments' ? adminReport : report);
   };
   let tree = await loaded(AdminPayments);
   assert.equal(fixture.calls[0].url, '/admin/payments');
-  assert.ok(text(tree).includes('90.000')); assert.ok(text(tree).includes('SHREPORT'));
+  const rows = current => {
+    const component = nodes(current, node => node.type?.name === 'PaymentRows')[0];
+    return component.type(component.props);
+  };
+  assert.match(text(rows(tree)), /90\.000/);
+  assert.match(text(rows(tree)), /SHREPORT/);
+  const status = nodes(rows(tree), node => node.type?.name === 'PaymentStatus')[0];
+  const statusText = text(status.type(status.props));
+  assert.match(statusText, /Đã hoàn tiền/);
+  assert.doesNotMatch(statusText, /cần hoàn tiền/);
   assert.equal(nodes(tree, n => n.type === 'textarea').length, 0);
   fixture.isAdmin = true;
   fixture.slots = []; fixture.effects.clear(); fixture.cleanups.clear(); fixture.calls = [];
   tree = await loaded(PaymentReconciliation);
   assert.equal(fixture.calls[0].url, '/payments');
+  assert.match(text(rows(tree)), /Nhóm đặt sân #10/);
+  assert.doesNotMatch(text(rows(tree)), /#null/);
+  assert.match(text(rows(tree)), /1 phân bổ/);
+  assert.equal(nodes(tree, n => n.type === 'textarea').length, 0);
+  button(rows(tree), 'Chi tiết').props.onClick({ currentTarget: null });
+  tree = render(PaymentReconciliation);
+  const allocation = nodes(tree, node => node.type?.name === 'Allocations')[0];
+  assert.match(text(allocation.type(allocation.props)), /Sân #1290\.000\s*₫.*3 × 30\.000\s*₫/);
   nodes(tree, n => n.type === 'textarea')[0].props.onChange({ target: { value: 'Bank statement reviewed' } });
-  const action = nodes(render(PaymentReconciliation), n => typeof n.props?.onClick === 'function' && text(n).includes('Lưu ghi chú'))[0];
-  await action.props.onClick();
+  const form = nodes(render(PaymentReconciliation), n => n.type === 'form')[0];
+  await form.props.onSubmit({ preventDefault() {} });
   const post = fixture.calls.find(call => call.method === 'post');
   assert.equal(post.url, '/payments/8/review');
   assert.deepEqual(JSON.parse(post.data), { note: 'Bank statement reviewed' });

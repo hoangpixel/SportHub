@@ -90,8 +90,9 @@ export default function BookingsPage() {
       };
     }
 
-    const from = searchParams.get('from');
-    const to = searchParams.get('to');
+    const date = searchParams.get('date');
+    const from = searchParams.get('from') || date;
+    const to = searchParams.get('to') || date;
     const venueId = searchParams.get('venueId');
     const bookingId = searchParams.get('bookingId');
 
@@ -137,7 +138,7 @@ export default function BookingsPage() {
   useEffect(() => {
     if (recurring) return;
     const controller = new AbortController();
-    listAdminBookings(filters, controller.signal).then(res => {
+    listAdminBookings({ ...filters, newestFirst: true }, controller.signal).then(res => {
       if (!controller.signal.aborted) {
         setResult({ filters, revision, data: res });
         setVenues(res.venues ?? []);
@@ -269,7 +270,7 @@ export default function BookingsPage() {
             </Button>
           </div>
 
-          <form className="grid gap-3 rounded-lg border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4" onSubmit={applyFilters}>
+          <form className="grid grid-cols-1 gap-3 rounded-lg border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4 [&>label]:min-w-0" onSubmit={applyFilters}>
             <label className="grid gap-1 text-sm">
               Mã booking
               <Input
@@ -294,7 +295,7 @@ export default function BookingsPage() {
                 name="venueId"
                 value={draft.venueId}
                 onChange={e => setDraft({ ...draft, venueId: e.target.value, courtId: '' })}
-                className="h-9 rounded-md border bg-background px-3"
+                className="h-9 w-full min-w-0 truncate rounded-md border bg-background px-3"
               >
                 <option value="">Tất cả cơ sở</option>
                 {venues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
@@ -306,10 +307,12 @@ export default function BookingsPage() {
                 name="courtId"
                 value={draft.courtId}
                 onChange={e => setDraft({ ...draft, courtId: e.target.value })}
-                className="h-9 rounded-md border bg-background px-3"
+                className="h-9 w-full min-w-0 truncate rounded-md border bg-background px-3"
               >
                 <option value="">Tất cả sân</option>
-                {filteredCourts.map(c => <option key={c.id} value={c.id}>{c.venueName} · {c.name}</option>)}
+                {filteredCourts.map(c => (
+                  <option key={c.id} value={c.id}>{draft.venueId ? c.name : `${c.name} · ${c.venueName}`}</option>
+                ))}
               </Select2>
             </label>
             <label className="grid gap-1 text-sm">
@@ -318,7 +321,7 @@ export default function BookingsPage() {
                 name="type"
                 value={draft.type}
                 onChange={e => setDraft({ ...draft, type: e.target.value })}
-                className="h-9 rounded-md border bg-background px-3"
+                className="h-9 w-full min-w-0 truncate rounded-md border bg-background px-3"
               >
                 <option value="ALL">Tất cả loại</option>
                 <option value="PRIVATE">Private Booking</option>
@@ -349,7 +352,7 @@ export default function BookingsPage() {
                 }}
               />
             </label>
-            <div className="flex items-end gap-2">
+            <div className="flex flex-wrap items-end gap-2">
               <Button type="submit" variant="default" disabled={loading}>Áp dụng bộ lọc</Button>
               <Button type="button" variant="ghost" onClick={clearFilters} disabled={loading}>Xóa lọc</Button>
             </div>
