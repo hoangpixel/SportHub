@@ -102,6 +102,13 @@ public sealed class OpenPlayServiceTests
             new Claim(ClaimTypes.Role, "OWNER"), new Claim("permission", Permissions.ManageOpenPlayParticipants)], "test"));
         Assert.Empty(await service.GetManagedCourtsAsync(outside, default));
         Assert.Empty((await service.ListManagedAsync(outside, filters, default)).Items);
+        Assert.Equal(403, (await Assert.ThrowsAsync<BookingRequestException>(() =>
+            service.GetManagedAsync(12, outside, default))).StatusCode);
+        var owner = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, "4"),
+            new Claim(ClaimTypes.Role, "OWNER"), new Claim("permission", Permissions.ManageOpenPlayParticipants)], "test"));
+        Assert.Equal(1, Assert.Single(await service.GetManagedCourtsAsync(owner, default)).Id);
+        Assert.Equal(12, Assert.Single((await service.ListManagedAsync(owner, filters, default)).Items).Id);
+        Assert.Equal(12, (await service.GetManagedAsync(12, owner, default)).Id);
     }
 
     [Fact]
