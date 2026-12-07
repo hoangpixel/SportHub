@@ -1,3 +1,4 @@
+import { Select2 } from '@/components/ui/select2';
 import { useState } from 'react';
 import { ArrowLeft, CalendarDays, ChevronRight, Clock3, RefreshCw, Search, SlidersHorizontal, Swords, Trophy } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -132,7 +133,7 @@ function TournamentMatches({ tournament }) {
       </div>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[1.4fr_1fr_1fr]">
         <label className="grid gap-1 text-xs font-semibold"><span>Tên đội</span><span className="relative"><Search className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground"/><input className="h-10 w-full rounded-lg border bg-background pl-9 pr-3 text-sm font-normal" placeholder="Tìm tên đội thi đấu..." value={filters.keyword} onChange={event => change('keyword', event.target.value)}/></span></label>
-        <label className="grid gap-1 text-xs font-semibold"><span>Trạng thái</span><select className="h-10 rounded-lg border bg-background px-3 text-sm font-normal" value={filters.status} onChange={event => change('status', event.target.value)}><option value="">Tất cả trạng thái</option>{Object.entries(statusMeta).map(([value, [label]]) => <option key={value} value={value}>{label}</option>)}</select></label>
+        <label className="grid gap-1 text-xs font-semibold"><span>Trạng thái</span><Select2 className="h-10 rounded-lg border bg-background px-3 text-sm font-normal" value={filters.status} onChange={event => change('status', event.target.value)}><option value="">Tất cả trạng thái</option>{Object.entries(statusMeta).map(([value, [label]]) => <option key={value} value={value}>{label}</option>)}</Select2></label>
         <label className="grid gap-1 text-xs font-semibold"><span>Ngày thi đấu</span><input className="h-10 rounded-lg border bg-background px-3 text-sm font-normal" type="date" value={filters.day} onChange={event => change('day', event.target.value)}/></label>
       </div>
     </section>

@@ -1,3 +1,4 @@
+import { Select2 } from '@/components/ui/select2';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -80,7 +81,7 @@ export function RecurringRequestInbox({ scope = 'owner' }) {
     } finally { lock.current = false; if (current === generation.current) setBusy(false); }
   }
 
-  return <Card><CardHeader><div className="flex flex-wrap items-center justify-between gap-3"><CardTitle>Yêu cầu đặt sân cố định</CardTitle><select className="h-9 rounded-md border bg-background px-3 text-sm" aria-label="Trạng thái yêu cầu" value={status} disabled={busy || editing} onChange={event => { setSkip(0); setStatus(event.target.value); }}><option value="REQUESTED">Mới gửi</option><option value="OFFERED">Đã gửi đề nghị</option><option value="ACCEPTED">Đã đồng ý</option><option value="REJECTED">Đã từ chối</option><option value="EXPIRED">Đã hết hạn</option><option value="">Tất cả</option></select></div></CardHeader>
+  return <Card><CardHeader><div className="flex flex-wrap items-center justify-between gap-3"><CardTitle>Yêu cầu đặt sân cố định</CardTitle><Select2 className="h-9 rounded-md border bg-background px-3 text-sm" aria-label="Trạng thái yêu cầu" value={status} disabled={busy || editing} onChange={event => { setSkip(0); setStatus(event.target.value); }}><option value="REQUESTED">Mới gửi</option><option value="OFFERED">Đã gửi đề nghị</option><option value="ACCEPTED">Đã đồng ý</option><option value="REJECTED">Đã từ chối</option><option value="EXPIRED">Đã hết hạn</option><option value="">Tất cả</option></Select2></div></CardHeader>
     <CardContent className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-muted-foreground">{scope === 'admin' ? 'Yêu cầu từ tất cả cơ sở.' : 'Yêu cầu tại cơ sở của bạn.'} Đồng ý giữ nguyên lịch và giá khách đã gửi; sau đó khách thanh toán để xác nhận từng buổi.</p><Button variant="outline" size="sm" disabled={busy || editing} onClick={() => setRevision(value => value + 1)}>Làm mới yêu cầu</Button></div>
       {page && <p className="text-xs text-muted-foreground">{page.total} yêu cầu phù hợp · {page.items.length} yêu cầu trên trang</p>}

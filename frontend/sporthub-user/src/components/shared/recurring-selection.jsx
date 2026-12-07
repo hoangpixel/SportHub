@@ -1,3 +1,4 @@
+import { Select2 } from '@/components/ui/select2';
 import { CalendarDays, Clock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -14,9 +15,9 @@ export function RecurringSelection({ selection, onChange, slots, disabled, polic
         <Input id="recurring-start" type="date" min={minimumDate} value={selection.startDate} className="h-9 bg-background" onChange={event => change('startDate', event.target.value)} />
       </label>
       <div className="grid gap-1.5 text-sm font-medium"><label htmlFor="recurring-months">Thời hạn</label>
-        <select id="recurring-months" className="h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm" value={selection.months} disabled={disabled || fixedMonths} onChange={event => change('months', Number(event.target.value))}>
+        <Select2 id="recurring-months" className="h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm" value={selection.months} disabled={disabled || fixedMonths} onChange={event => change('months', Number(event.target.value))}>
           {[1, 2, 3].map(month => <option key={month} value={month}>{month} tháng{Number.isFinite(discounts[month - 1]) ? ` · gợi ý giảm ${discounts[month - 1]}%` : ''}</option>)}
-        </select>
+        </Select2>
       </div>
     </div>
     <fieldset className="space-y-2"><legend className="mb-2 text-sm font-medium">Ngày chơi hằng tuần</legend>

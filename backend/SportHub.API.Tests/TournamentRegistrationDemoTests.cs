@@ -24,6 +24,42 @@ public sealed class TournamentRegistrationDemoTests
     }
 
     [MySqlVerificationFact]
+    public async Task ManagerCanSaveImageWhileRegistrationIsOpen()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var id = fixture.TournamentId;
+        var request = new UpdateTournamentImageRequest { ImageUrl = "https://example.test/tournament.png" };
+        await Assert.ThrowsAsync<TeamException>(() =>
+            fixture.Service.UpdateImageAsync(id, request, fixture.Owner.Id));
+
+        var before = await fixture.Service.ReadAsync(id);
+        await fixture.Service.UpdateImageAsync(id, request, fixture.Manager.Id);
+        var saved = Assert.IsType<TournamentDto>(await fixture.Store.GetTournamentByIdAsync(id));
+        Assert.Equal(request.ImageUrl, saved.ImageUrl);
+        Assert.Equal(before, await fixture.Service.ReadAsync(id));
+    }
+
+    [MySqlVerificationFact]
+    public async Task DraftWithPastStartDateCanSaveAnImageWithoutRescheduling()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var request = fixture.Configure();
+        var id = await fixture.Service.CreateAsync(request, fixture.Manager.Id);
+        fixture.Clock.UtcNow = fixture.Clock.UtcNow.AddDays(3);
+        request.ImageUrl = "https://example.test/tournament.png";
+
+        await fixture.Service.UpdateAsync(id, request, fixture.Manager.Id);
+        var saved = Assert.IsType<TournamentDto>(await fixture.Store.GetTournamentByIdAsync(id));
+        Assert.Equal(request.ImageUrl, saved.ImageUrl);
+        Assert.Equal(request.StartDate!.Value.Date, saved.StartDate.Date);
+
+        request.StartDate = request.StartDate.Value.AddDays(1);
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            fixture.Service.UpdateAsync(id, request, fixture.Manager.Id));
+        await Assert.ThrowsAsync<ArgumentException>(() => fixture.Service.CreateAsync(request, fixture.Manager.Id));
+    }
+
+    [MySqlVerificationFact]
     public async Task OnlyManagerCanDeleteUnusedTournamentAndRegisteredTournamentIsPreserved()
     {
         await using var fixture = await Fixture.CreateAsync();

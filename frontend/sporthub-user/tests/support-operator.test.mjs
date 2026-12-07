@@ -347,8 +347,14 @@ async function openCreateDialog() {
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 240)); }); await ui.flush();
 }
 async function fillCreateDialog() {
-  await openCreateDialog(); const option = ui.container.querySelector('[role="option"]'); assert.ok(option);
-  await ui.event(option, 'click'); await fill('Tin nhắn đầu tiên của operator', 'Chào bạn, SportHub có thể hỗ trợ gì?');
+  await openCreateDialog();
+  const picker = ui.container.querySelector('[role="combobox"][aria-label="Khách hàng có thể liên hệ"]');
+  assert.ok(picker);
+  await ui.event(picker, 'mousedown', { button: 0, which: 1 });
+  const option = document.querySelector('.select2-results__option--selectable');
+  assert.ok(option);
+  await ui.event(option, 'mouseup');
+  await fill('Tin nhắn đầu tiên của operator', 'Chào bạn, SportHub có thể hỗ trợ gì?');
 }
 
 test('UI operator conversation search filters only loaded page without an API authority change', async () => {

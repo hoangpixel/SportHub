@@ -1,3 +1,4 @@
+import { Select2 } from '@/components/ui/select2';
 import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -94,9 +95,9 @@ export default function OpenPlayEditDialog({ session, onClose, onSaved, onConfli
             <Input name="title" required minLength={3} maxLength={100} value={form.title} onChange={change} />
           </label>
           <label className="grid gap-1 text-sm">Trình độ
-            <select className="rounded-md border border-input bg-background px-2 py-2" name="level" value={form.level} onChange={change}>
+            <Select2 className="rounded-md border border-input bg-background px-2 py-2" name="level" value={form.level} onChange={change}>
               {Object.entries(openPlayLevelLabels).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
-            </select>
+            </Select2>
           </label>
           <label className="grid gap-1 text-sm">Số người tối đa
             <Input name="capacity" type="number" required min={minimum} max={maxCapacity} value={form.capacity} onChange={change} />

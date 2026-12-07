@@ -1,6 +1,9 @@
+using System.Security.Claims;
 using System.Security.Cryptography;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Configuration;
 using SportHub.API.Entities;
 using SportHub.API.Helpers;
@@ -67,15 +70,31 @@ internal static class ModuleRegression
             catch (InvalidOperationException exception) when (exception.Message.Contains("clean unit of work")) { }
             FinalizeSuite.Check((await rankService.GetByUserAndSportAsync(ownerId, group.SportId))?.RatingPoints == 350,
                 "UserSportRankService unit-of-work guard regression.");
-            var support = new SupportChatService(new ConversationRepository(context), new MessageRepository(context), users);
-            var conversation = await support.CreateConversationAsync(ownerId);
+            // Seed the read fixture in this rollback scope. The creation service owns its own transaction.
+            var message = new Message { SenderId = ownerId, Content = registry.Prefix + "_Support" };
+            var conversation = new Conversation
+            {
+                CustomerId = ownerId,
+                InitiatedByUserId = ownerId,
+                Subject = registry.Prefix + "_Support",
+                LastMessageAt = message.SentAt,
+                Messages = [message]
+            };
+            context.Conversations.Add(conversation);
+            await context.SaveChangesAsync();
             Record("conversations", conversation.Id);
-            var message = await support.SendMessageAsync(conversation.Id, ownerId, registry.Prefix + "_Support");
             Record("messages", message.Id);
-            FinalizeSuite.Check((await support.GetMessagesAsync(conversation.Id, ownerId)).TotalItems == 1 &&
+
+            var http = new DefaultHttpContext { User = FixturePrincipal(ownerId) };
+            var actors = new SupportActorContext(new HttpContextAccessor { HttpContext = http }, context);
+            var ownership = new SupportResourceOwnershipReader(context.Database.GetDbConnection(), transaction.GetDbTransaction());
+            var support = new SupportReadService(context, actors, new SupportAccessPolicy(context, ownership));
+            var messages = await support.MessagesAsync(conversation.Id, 0, 10);
+            FinalizeSuite.Check(messages.TotalElements == 1 && messages.Content.Single().Id == message.Id &&
                 await context.Venues.AsNoTracking().AnyAsync(v => v.Id == venue.Id && v.OwnerId == ownerId), "Venue/Support regression.");
-            try { await support.GetMessagesAsync(conversation.Id, inviteeId); throw new Exception("Support scope check was bypassed."); }
-            catch (UnauthorizedAccessException) { }
+            http.User = FixturePrincipal(inviteeId);
+            try { await support.MessagesAsync(conversation.Id, 0, 10); throw new Exception("Support scope check was bypassed."); }
+            catch (SupportAccessDeniedException) { }
         }
         finally
         {
@@ -98,4 +117,7 @@ internal static class ModuleRegression
             registry.Save(registryPath);
         }
     }
+
+    private static ClaimsPrincipal FixturePrincipal(int userId) =>
+        new(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, userId.ToString())], "RankSeasonsVerifier"));
 }

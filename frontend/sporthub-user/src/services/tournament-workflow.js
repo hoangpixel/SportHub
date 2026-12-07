@@ -3,6 +3,8 @@ export const tournamentStates={DRAFT:'Bản nháp',REGISTRATION_OPEN:'Đang đă
 export const registrationStates = { PENDING: 'Chờ duyệt', APPROVED: 'Đã duyệt và chốt', REJECTED: 'Đã từ chối' };
 const tournamentFeeFormat = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 2 });
 export const formatTournamentFee = amount => tournamentFeeFormat.format(amount);
+export const tournamentImageUrl = tournament =>
+  tournament?.imageDisplayUrl || tournament?.imageUrl || tournament?.bannerUrl;
 export const isMatchDuration = value => Number.isInteger(Number(value)) && Number(value) >= 1 && Number(value) <= 1440;
 export const formatMatchDuration = value => isMatchDuration(value) ? `${value} phút/trận` : 'Chưa cấu hình';
 

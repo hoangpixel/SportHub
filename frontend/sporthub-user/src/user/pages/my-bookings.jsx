@@ -1,3 +1,4 @@
+import { Select2 } from '@/components/ui/select2';
 import { useEffect, useState } from 'react';
 import { BookingCheckInQr } from '@/user/components/booking-check-in-qr';
 import { hasPermission } from '@/services/authz';
@@ -146,11 +147,11 @@ export default function UserMyBookingsPage() {
             </label>
             <label className="grid min-w-0 gap-1.5 text-xs font-semibold">
               Trạng thái
-              <select className="min-h-10 w-full rounded-lg border border-input bg-background px-3 text-sm"
+              <Select2 className="min-h-10 w-full rounded-lg border border-input bg-background px-3 text-sm"
                 value={activeTab} onChange={event => { setActiveTab(event.target.value); setPage(1); }}>
                 <option value="all">Tất cả trạng thái</option>
                 {Object.entries(statusLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-              </select>
+              </Select2>
             </label>
           </section>
         </>}

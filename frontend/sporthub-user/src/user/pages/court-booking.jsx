@@ -1,3 +1,4 @@
+import { Select2 } from '@/components/ui/select2';
 import { RecurringBookingForm } from '@/user/components/recurring-booking-form';
 import { usePendingBooking } from '@/components/shared/use-pending-booking';
 import { BookingSummaryBar } from '@/components/shared/booking-summary-bar';
@@ -1067,13 +1068,13 @@ export default function UserCourtBookingPage() {
                 </label>
                 <label className="grid gap-1 text-xs font-semibold">
                   Trình độ
-                  <select
+                  <Select2
                     value={openPlayLevel}
                     onChange={e => setOpenPlayLevel(e.target.value)}
                     className="h-9 rounded-md border border-input bg-background px-2 text-xs"
                   >
                     {openPlayLevels.map(item => <option key={item} value={item}>{item}</option>)}
-                  </select>
+                  </Select2>
                 </label>
                 <label className="grid gap-1 text-xs font-semibold">
                   Số người tối thiểu (≥ 2)

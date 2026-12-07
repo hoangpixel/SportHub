@@ -132,7 +132,10 @@ export const decideCourtReservation = (id, bookingCode, status) => axiosClient.p
 export const uploadImage = async (file, folder = 'venues') => {
   const formData = new FormData();
   formData.append('file', file);
-  const response = await axiosClient.post(`/upload/image?folder=${folder}`, formData);
+  const response = await axiosClient.post('/upload/image', formData, {
+    params: { folder },
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
   if (!response.data?.url) throw new Error('Máy chủ không trả về đường dẫn ảnh.');
   return response.data;
 };

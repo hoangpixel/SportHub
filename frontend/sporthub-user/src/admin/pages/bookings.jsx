@@ -1,3 +1,4 @@
+import { Select2 } from '@/components/ui/select2';
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { CalendarClock, CheckCircle2, ChevronLeft, ChevronRight, Hourglass, Info, RotateCw, XCircle } from 'lucide-react';
@@ -289,7 +290,7 @@ export default function BookingsPage() {
             </label>
             <label className="grid gap-1 text-sm">
               Cơ sở
-              <select
+              <Select2
                 name="venueId"
                 value={draft.venueId}
                 onChange={e => setDraft({ ...draft, venueId: e.target.value, courtId: '' })}
@@ -297,11 +298,11 @@ export default function BookingsPage() {
               >
                 <option value="">Tất cả cơ sở</option>
                 {venues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
-              </select>
+              </Select2>
             </label>
             <label className="grid gap-1 text-sm">
               Sân
-              <select
+              <Select2
                 name="courtId"
                 value={draft.courtId}
                 onChange={e => setDraft({ ...draft, courtId: e.target.value })}
@@ -309,11 +310,11 @@ export default function BookingsPage() {
               >
                 <option value="">Tất cả sân</option>
                 {filteredCourts.map(c => <option key={c.id} value={c.id}>{c.venueName} · {c.name}</option>)}
-              </select>
+              </Select2>
             </label>
             <label className="grid gap-1 text-sm">
               Loại đặt sân
-              <select
+              <Select2
                 name="type"
                 value={draft.type}
                 onChange={e => setDraft({ ...draft, type: e.target.value })}
@@ -322,7 +323,7 @@ export default function BookingsPage() {
                 <option value="ALL">Tất cả loại</option>
                 <option value="PRIVATE">Private Booking</option>
                 <option value="OPEN_PLAY">Open Play</option>
-              </select>
+              </Select2>
             </label>
             <label className="grid gap-1 text-sm">
               Từ ngày chơi

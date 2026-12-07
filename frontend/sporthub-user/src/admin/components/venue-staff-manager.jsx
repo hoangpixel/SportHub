@@ -1,3 +1,4 @@
+import { Select2 } from '@/components/ui/select2';
 import { OwnerOperationsProvider, useOwnerOperations } from '@/components/shared/owner-operations';
 import { getAuthClaims, hasPermission, hasRole } from '@/services/authz';
 import SweetNotice from '@/components/shared/sweet-notice';
@@ -161,7 +162,7 @@ function StaffAssignments({ venueId, venueActive }) {
     {!venueActive && <p role="status" className="venue-operations-notice">Cơ sở đã ngừng hoạt động, không thể phân công mới. Bạn vẫn có thể thu hồi phân công hiện có.</p>}
     {mutation.error && <SweetNotice>{mutation.error}</SweetNotice>}
     {mutation.message && <p role="status" className="venue-operations-success">{mutation.message}</p>}
-    <div className="venue-operations-filters"><label>Tìm nhân viên đã phân công<input placeholder="Tìm theo tên, username..." value={keyword} onChange={(event) => setKeyword(event.target.value)} /></label><label>Trạng thái phân công<select value={status} onChange={(event) => setStatus(event.target.value)}><option value="">Tất cả</option><option value="true">Đang phụ trách</option><option value="false">Đã thu hồi</option></select></label></div>
+    <div className="venue-operations-filters"><label>Tìm nhân viên đã phân công<input placeholder="Tìm theo tên, username..." value={keyword} onChange={(event) => setKeyword(event.target.value)} /></label><label>Trạng thái phân công<Select2 value={status} onChange={(event) => setStatus(event.target.value)}><option value="">Tất cả</option><option value="true">Đang phụ trách</option><option value="false">Đã thu hồi</option></Select2></label></div>
     <RemoteState resource={staff} label="nhân viên đã phân công" />
     {!staff.loading && !staff.error && <div className="venue-staff-list">{visible.map((person) => (
       <div key={person.userId} className="venue-staff-row">

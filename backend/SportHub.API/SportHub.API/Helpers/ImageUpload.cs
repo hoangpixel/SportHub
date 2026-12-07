@@ -6,9 +6,9 @@ namespace SportHub.API.Helpers;
 public static partial class ImageUpload
 {
     public const int MaxBytes = 5 * 1024 * 1024;
-    [GeneratedRegex(@"^(avatars|sports|teams)/[1-9][0-9]*$")]
+    [GeneratedRegex(@"^(?:(?:avatars|sports|teams)/[1-9][0-9]*|tournaments|venues|courts)$")]
     private static partial Regex FolderPattern();
-    [GeneratedRegex(@"^uploads/(avatars|sports|teams)/[1-9][0-9]*/[a-f0-9]{32}\.(jpg|png|webp)$")]
+    [GeneratedRegex(@"^uploads/(?:(?:avatars|sports|teams)/[1-9][0-9]*|tournaments|venues|courts)/[a-f0-9]{32}\.(jpg|png|webp)$")]
     private static partial Regex ManagedPathPattern();
 
     public static void ValidateFolder(string folder)

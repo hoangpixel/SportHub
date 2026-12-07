@@ -11,6 +11,8 @@ public class TournamentDto
     public int Id { get; set; }
     public string Name { get; set; } = string.Empty;
     public string? Description { get; set; }
+    public string? ImageUrl { get; set; }
+    public string? ImageDisplayUrl { get; set; }
     public int SportId { get; set; }
     public string SportName { get; set; } = string.Empty;
     public int? VenueId { get; set; }

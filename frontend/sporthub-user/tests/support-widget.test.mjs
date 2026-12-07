@@ -76,6 +76,11 @@ const buttons = () => [...ui.container.querySelectorAll('button')];
 async function click(label) { const target = buttons().find(item => item.textContent.trim() === label); assert.ok(target, label); await ui.event(target, 'click'); await ui.flush(); }
 async function fill(label, value) {
   const target = ui.container.querySelector(`[aria-label="${label}"]`); assert.ok(target, label);
+  if (target.tagName === 'SELECT') {
+    const key = Object.keys(target).find(key => key.startsWith('__reactProps'));
+    await act(async () => target[key].onChange({ target: { value } }));
+    return;
+  }
   const prototype = target.tagName === 'TEXTAREA' ? ui.window.HTMLTextAreaElement.prototype : ui.window.HTMLInputElement.prototype;
   Object.getOwnPropertyDescriptor(prototype, 'value').set.call(target, value); await ui.event(target, 'input');
   // React's delegated input plumbing is installed before this JSDOM document in native-node tests.
@@ -95,50 +100,38 @@ function deferred() { let resolve, reject; const promise = new Promise((yes, no)
 
 test('A1 closed widget never fetches', async () => { await mount(Fixture, { initiallyOpen: false }); assert.equal(calls.length, 0); });
 
-async function subjectKey(key) {
-  const input = ui.container.querySelector('[aria-label="Chủ đề"]');
-  await act(async () => { input.focus(); input.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); });
+const subjectControl = () => ui.container.querySelector('[role="combobox"][aria-label="Chủ đề"]');
+const subjectValue = () => ui.container.querySelector('select[aria-label="Chủ đề"]').value;
+async function openSubjects() {
+  await ui.event(subjectControl(), 'mousedown', { button: 0, which: 1 });
+  return document.querySelector('.sporthub-select2-dropdown');
 }
-test('subject picker has no native datalist, tooltip or spellcheck popup', async () => {
-  await mount(); await click('Yêu cầu mới'); const input = ui.container.querySelector('[aria-label="Chủ đề"]');
-  assert.equal(input.value, 'Đặt sân'); assert.equal(input.getAttribute('spellcheck'), 'false');
-  assert.equal(input.getAttribute('autocomplete'), 'off'); assert.equal(input.hasAttribute('list'), false);
-  assert.equal(ui.container.querySelector('datalist,[role="tooltip"]'), null);
-  assert.equal(input.getAttribute('aria-expanded'), 'false'); assert.equal(ui.container.querySelector('[role="listbox"]'), null);
-});
-test('subject picker opens branded list only on explicit selection and keeps actual selection', async () => {
-  await mount(); await click('Yêu cầu mới'); await ui.event(ui.container.querySelector('[aria-label="Chọn chủ đề"]'), 'click');
-  const list = ui.container.querySelector('[aria-label="Các chủ đề hỗ trợ"]'); assert.ok(list.classList.contains('support-subject-options'));
-  assert.equal(list.querySelectorAll('[role="option"]').length, 5);
-  await ui.event([...list.children].find(node => node.textContent.includes('Thanh toán')), 'click'); await ui.flush();
-  const input = ui.container.querySelector('[aria-label="Chủ đề"]'); assert.equal(input.value, 'Thanh toán');
-  assert.equal(input.getAttribute('aria-expanded'), 'false'); assert.equal(document.activeElement, input);
+
+test('subject picker opens Select2 and saves a preset without submitting the form', async () => {
+  await mount(); await click('Yêu cầu mới');
+  assert.equal(subjectValue(), 'Đặt sân');
+  assert.equal(subjectControl().getAttribute('aria-expanded'), 'false');
+  const dropdown = await openSubjects();
+  assert.ok(dropdown);
+  const options = [...dropdown.querySelectorAll('[role="option"]')];
+  assert.equal(options.length, 5);
+  await ui.event(options.find(node => node.textContent === 'Thanh toán'), 'mouseup');
+  assert.equal(subjectValue(), 'Thanh toán');
+  assert.equal(subjectControl().getAttribute('aria-expanded'), 'false');
   assert.equal(sent('createConversation').length, 0);
 });
-test('subject picker Arrow Down/Up Home/End and Enter select without submitting', async () => {
-  await mount(); await click('Yêu cầu mới'); await subjectKey('ArrowDown'); await subjectKey('ArrowDown');
-  const input = ui.container.querySelector('[aria-label="Chủ đề"]');
-  assert.equal(document.getElementById(input.getAttribute('aria-activedescendant')).textContent, 'Thanh toán');
-  await subjectKey('ArrowUp'); await subjectKey('End'); await subjectKey('Home'); await subjectKey('ArrowDown'); await subjectKey('Enter');
-  assert.equal(input.value, 'Thanh toán'); assert.equal(input.getAttribute('aria-expanded'), 'false'); assert.equal(sent('createConversation').length, 0);
-});
-test('subject picker Escape and Tab dismiss without changing selection or trapping focus', async () => {
-  await mount(); await click('Yêu cầu mới'); await subjectKey('ArrowDown'); await subjectKey('End'); await subjectKey('Escape');
-  const input = ui.container.querySelector('[aria-label="Chủ đề"]'); assert.equal(input.value, 'Đặt sân');
-  assert.equal(input.getAttribute('aria-expanded'), 'false'); await subjectKey('ArrowDown'); await subjectKey('Tab');
-  assert.equal(input.getAttribute('aria-expanded'), 'false'); assert.equal(sent('createConversation').length, 0);
-});
-test('subject picker preserves custom subjects and selected value in canonical create request', async () => {
-  await mount(); await click('Yêu cầu mới'); await ui.event(ui.container.querySelector('[aria-label="Chọn chủ đề"]'), 'click');
-  await ui.event([...ui.container.querySelectorAll('[role="option"]')].find(node => node.textContent.includes('Tài khoản')), 'click');
+
+test('subject picker sends a custom Select2 tag in the canonical create request', async () => {
+  await mount(); await click('Yêu cầu mới');
+  const dropdown = await openSubjects();
+  const search = dropdown.querySelector('.select2-search__field');
+  search.value = 'Yêu cầu tùy chỉnh';
+  await ui.event(search, 'input');
+  const option = [...dropdown.querySelectorAll('[role="option"]')].find(node => node.textContent === search.value);
+  assert.ok(option);
+  await ui.event(option, 'mouseup');
   await fill('Tin nhắn đầu tiên', 'Need account help'); await submit();
-  assert.equal(sent('createConversation')[0].args[0].subject, 'Tài khoản');
-});
-test('subject picker panel is width-bound and viewport-height bounded using existing design tokens', () => {
-  const css = readFileSync(new URL('../src/components/support/support-chat.css', import.meta.url), 'utf8');
-  assert.match(css, /\.support-subject-options\{[^}]*left:0;right:0;[^}]*max-height:min\(180px,25dvh\);overflow:auto/);
-  assert.match(css, /\.support-subject-options\{[^}]*var\(--popover,var\(--card\)\)/);
-  assert.match(css, /\.support-subject-options>\[role=option\][^}]*var\(--primary\)/);
+  assert.equal(sent('createConversation')[0].args[0].subject, 'Yêu cầu tùy chỉnh');
 });
 
 test('realtime customer refreshes actual widget via GET and preserves an unsent draft', async () => {
@@ -264,7 +257,10 @@ test('A1 selection generation prevents late conversation A from contaminating B'
   overrides.getConversation = id => id === 10 ? gate.promise : conversation(id);
   await mount(); await select(10); await click('Danh sách'); await select(11);
   const oldSignal = sent('getConversation')[0].args[1].signal; assert.equal(oldSignal.aborted, true);
-  await act(async () => gate.resolve(conversation(10))); assert.match(text(), /#11/); assert.doesNotMatch(text(), /#10/);
+  await act(async () => gate.resolve(conversation(10)));
+  const heading = ui.container.querySelector('.support-message-scroll h3');
+  assert.match(heading.textContent, /#11/);
+  assert.doesNotMatch(heading.textContent, /#10/);
   assert.equal(sent('getMessages').filter(call => call.args[0] === 10).length, 0);
 });
 test('A1 close aborts read and ignores even a valid late response after reopening', async () => {
@@ -380,12 +376,18 @@ for (const viaLogout of [false, true]) test('R1 every commit excludes previous-s
 test('UI customer history search keeps server pagination metadata intact', async () => {
   overrides.getMyConversations = () => page([conversation(10), conversation(11, { subject: 'Thanh toán' })]);
   await mount(); await fill('Tìm yêu cầu trong trang', 'Thanh toán');
-  assert.doesNotMatch(text(), /Topic 10/); assert.match(text(), /Thanh toán/); assert.match(text(), /2 yêu cầu/); assert.equal(sent('getMyConversations').length, 1);
+  const results = ui.container.querySelector('.support-message-scroll').textContent;
+  assert.doesNotMatch(results, /Topic 10/); assert.match(results, /Thanh toán/);
+  assert.match(results, /2 yêu cầu/); assert.equal(sent('getMyConversations').length, 1);
 });
 test('UI customer history dropdown exposes searchable session-owned history', async () => {
-  await mount(); await select(); const toggle = ui.container.querySelector('[aria-controls="support-history-options"]');
-  await ui.event(toggle, 'click'); await ui.flush(); assert.equal(toggle.getAttribute('aria-expanded'), 'true');
-  assert.ok(ui.container.querySelector('[aria-label="Tìm lịch sử trong trang"]')); assert.match(ui.container.querySelector('#support-history-options').textContent, /Topic 10/);
+  await mount(); await select();
+  const toggle = ui.container.querySelector('[role="combobox"][aria-label="Chọn cuộc hội thoại"]');
+  await ui.event(toggle, 'mousedown', { button: 0, which: 1 });
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+  const dropdown = document.querySelector('.sporthub-select2-dropdown');
+  assert.ok(dropdown.querySelector('[aria-label="Tìm lịch sử trong trang"]'));
+  assert.match(dropdown.textContent, /Topic 10/);
 });
 test('UI customer quick reply edits a draft and never sends automatically', async () => {
   await mount(); await select(); await click('Thanh toán');

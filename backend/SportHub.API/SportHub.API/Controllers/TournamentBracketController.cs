@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using SportHub.API.DTOs;
 using SportHub.API.Helpers;
 using SportHub.API.Services;
+using SportHub.API.Services.Interfaces;
 
 namespace SportHub.API.Controllers;
 
@@ -23,6 +24,16 @@ public class TournamentBracketController(TournamentBracketStore store) : Control
     {
         var tournaments = await store.GetTournamentsAsync();
         return Ok(tournaments);
+    }
+
+    [Authorize(Policy = Permissions.ManageTournaments)]
+    [HttpPost("tournaments/image")]
+    [Consumes("multipart/form-data")]
+    public async Task<IActionResult> UploadImage(IFormFile file, [FromServices] IImageStorageService storage)
+    {
+        const string folder = "tournaments";
+        var url = await storage.UploadAsync(file, folder);
+        return Ok(new { url, displayUrl = storage.GetReadUrl(url, folder) ?? url });
     }
 
     [HttpGet("tournaments/{id:int}")]

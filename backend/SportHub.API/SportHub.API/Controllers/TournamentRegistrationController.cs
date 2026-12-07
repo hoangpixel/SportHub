@@ -25,6 +25,14 @@ public sealed class TournamentRegistrationController(TournamentRegistrationServi
         Ok(await tournaments.UpdateAsync(id, request, Actor, token));
 
     [Authorize(Policy = Permissions.ManageTournaments)]
+    [HttpPut("{id:int}/image")]
+    public async Task<IActionResult> UpdateImage(int id, UpdateTournamentImageRequest request, CancellationToken token)
+    {
+        await tournaments.UpdateImageAsync(id, request, Actor, token);
+        return NoContent();
+    }
+
+    [Authorize(Policy = Permissions.ManageTournaments)]
     [HttpPut("{id:int}/match-duration")]
     public async Task<IActionResult> UpdateMatchDuration(int id, UpdateTournamentMatchDurationRequest request, CancellationToken token)
     {

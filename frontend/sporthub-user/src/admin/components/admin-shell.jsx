@@ -4,7 +4,6 @@ import {
   Activity,
   BarChart3,
   CalendarDays,
-  Check,
   ChevronDown,
   CircleDollarSign,
   FileSignature,
@@ -18,7 +17,6 @@ import {
   MessageCircle,
   Moon,
   Newspaper,
-  Settings,
   Shield,
   Sparkles,
   Star,
@@ -82,8 +80,6 @@ export function AdminShell({ children }) {
     return false;
   });
 
-  const [lang, setLang] = useState('vi');
-  const [langOpen, setLangOpen] = useState(false);
 
   const token = typeof window !== 'undefined' ? localStorage.getItem('accessToken') : null;
   const { roles, username: authUsername, isAuthenticated } = getAuthClaims();
@@ -143,7 +139,6 @@ export function AdminShell({ children }) {
   useEffect(() => {
     setMobileOpen(false);
     setAdminMenuOpen(false);
-    setLangOpen(false);
   }, [pathname]);
 
   return (
@@ -282,60 +277,6 @@ export function AdminShell({ children }) {
             >
               {isDark ? <Sun className="size-4 text-warning-text" /> : <Moon className="size-4" />}
             </button>
-
-            {/* Menu chuyển đổi ngôn ngữ */}
-            <div className="relative">
-              <button
-                onClick={() => setLangOpen((v) => !v)}
-                className="relative flex size-9 items-center justify-center rounded-full border border-border bg-card p-2 text-foreground transition-colors hover:bg-muted cursor-pointer"
-                aria-label={`Chuyển đổi ngôn ngữ ${lang.toUpperCase()}`}
-                title={`Ngôn ngữ: ${lang === 'vi' ? 'Tiếng Việt' : 'English'}`}
-              >
-                <Settings className="size-4 transition-transform duration-200 hover:rotate-45" />
-                <span className="absolute -bottom-1 -right-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-primary px-0.5 font-mono text-[8px] font-bold text-primary-foreground shadow-xs">
-                  {lang.toUpperCase()}
-                </span>
-              </button>
-
-              {langOpen && (
-                <>
-                  <div className="fixed inset-0 z-40" onClick={() => setLangOpen(false)} />
-                  <div className="absolute right-0 top-full z-50 mt-2 min-w-[150px] rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-lg">
-                    <p className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                      Ngôn ngữ / Language
-                    </p>
-
-                    <button
-                      onClick={() => {
-                        setLang('vi');
-                        setLangOpen(false);
-                      }}
-                      className={cn(
-                        'flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors hover:bg-accent cursor-pointer',
-                        lang === 'vi' && 'bg-accent/70 font-bold text-primary'
-                      )}
-                    >
-                      <span className="flex items-center gap-1.5">🇻🇳 Tiếng Việt</span>
-                      {lang === 'vi' && <Check className="size-3.5 text-primary" />}
-                    </button>
-
-                    <button
-                      onClick={() => {
-                        setLang('en');
-                        setLangOpen(false);
-                      }}
-                      className={cn(
-                        'flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors hover:bg-accent cursor-pointer',
-                        lang === 'en' && 'bg-accent/70 font-bold text-primary'
-                      )}
-                    >
-                      <span className="flex items-center gap-1.5">🇬🇧 English</span>
-                      {lang === 'en' && <Check className="size-3.5 text-primary" />}
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
 
             {/* Menu tài khoản Admin */}
             <div className="relative">

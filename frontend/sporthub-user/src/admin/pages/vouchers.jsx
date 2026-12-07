@@ -1,3 +1,4 @@
+import { Select2 } from '@/components/ui/select2';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Plus, Search, TicketPercent, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -299,10 +300,10 @@ export default function VouchersPage() {
                 />
                 <div className="min-w-0 space-y-1.5 text-sm">
                   <label htmlFor="voucher-discountType" className="block font-medium">Hình thức giảm</label>
-                  <select id="voucher-discountType" name="discountType" className="block h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50" value={form.discountType} onChange={updateField}>
+                  <Select2 id="voucher-discountType" name="discountType" className="block h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50" value={form.discountType} onChange={updateField}>
                     <option value="PERCENT">Theo phần trăm</option>
                     <option value="FIXED_AMOUNT">Theo số tiền</option>
-                  </select>
+                  </Select2>
                 </div>
                 <VoucherField
                   name="discountValue" label={isPercent ? 'Phần trăm giảm' : 'Số tiền giảm'} suffix={isPercent ? '%' : '₫'}
@@ -378,16 +379,16 @@ export default function VouchersPage() {
           {search && <Button variant="ghost" size="icon-xs" className="absolute right-1 top-1" disabled={busy} onClick={() => { setSearch(''); setSkip(0); }}><X className="size-3.5" /><span className="sr-only">Xóa tìm kiếm</span></Button>}
         </div>
         <label htmlFor="voucher-status-filter" className="sr-only">Lọc theo trạng thái</label>
-        <select id="voucher-status-filter" className="h-8 w-[calc(50%-0.25rem)] min-w-0 rounded-lg border border-input bg-background px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-40" disabled={busy} value={statusFilter} onChange={event => { setStatusFilter(event.target.value); setSkip(0); }}>
+        <Select2 id="voucher-status-filter" className="h-8 w-[calc(50%-0.25rem)] min-w-0 rounded-lg border border-input bg-background px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-40" disabled={busy} value={statusFilter} onChange={event => { setStatusFilter(event.target.value); setSkip(0); }}>
           <option value="all">Tất cả trạng thái</option>
           {Object.entries(statuses).map(([value, status]) => <option key={value} value={value}>{status.label}</option>)}
-        </select>
+        </Select2>
         <label htmlFor="voucher-type-filter" className="sr-only">Lọc theo hình thức giảm</label>
-        <select id="voucher-type-filter" className="h-8 w-[calc(50%-0.25rem)] min-w-0 rounded-lg border border-input bg-background px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-40" disabled={busy} value={discountTypeFilter} onChange={event => { setDiscountTypeFilter(event.target.value); setSkip(0); }}>
+        <Select2 id="voucher-type-filter" className="h-8 w-[calc(50%-0.25rem)] min-w-0 rounded-lg border border-input bg-background px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-40" disabled={busy} value={discountTypeFilter} onChange={event => { setDiscountTypeFilter(event.target.value); setSkip(0); }}>
           <option value="all">Tất cả hình thức</option>
           <option value="PERCENT">Theo phần trăm</option>
           <option value="FIXED_AMOUNT">Theo số tiền</option>
-        </select>
+        </Select2>
         {hasFilters && <Button size="sm" variant="ghost" disabled={busy} onClick={() => { setSearch(''); setStatusFilter('all'); setDiscountTypeFilter('all'); setSkip(0); }}>Xóa bộ lọc</Button>}
         {listLoading && <p className="text-xs text-muted-foreground sm:ml-auto" role="status">Đang tải…</p>}
       </div>

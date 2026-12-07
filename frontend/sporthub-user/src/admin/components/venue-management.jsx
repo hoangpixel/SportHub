@@ -1,3 +1,4 @@
+import { Select2 } from '@/components/ui/select2';
 import { courtStatusOptions, editableCourtStatus } from '@/services/court-contract.mjs';
 import { VenueLocationPanel } from '@/components/shared/venue-location-panel';
 import { venueCoordinatePayload } from '@/services/venue-map.mjs';
@@ -404,7 +405,7 @@ function VenueAddressSelector({ city, district, ward, onChange }) {
         {/* Tỉnh / Thành phố */}
         <label className="grid gap-1 text-sm font-medium">
           <span>Tỉnh / thành phố</span>
-          <select
+          <Select2
             className={selectClass}
             value={selectedProvince ? selectedProvince.name : (city || '')}
             onChange={e => handleCityChange(e.target.value)}
@@ -415,17 +416,17 @@ function VenueAddressSelector({ city, district, ward, onChange }) {
             {provinces.map(p => (
               <option key={p.code} value={p.name}>{p.name}</option>
             ))}
-          </select>
+          </Select2>
         </label>
 
         <label className="grid gap-1 text-sm font-medium">
           <span>Quận / huyện</span>
-          <select className={selectClass} value={selectedDistrict?.name || district || ''}
+          <Select2 className={selectClass} value={selectedDistrict?.name || district || ''}
             disabled={!selectedProvince} onChange={event => handleDistrictChange(event.target.value)}>
             <option value="">{selectedProvince ? '-- Chọn Quận / Huyện --' : 'Chọn Tỉnh/TP trước'}</option>
             {district && !selectedDistrict && <option value={district}>{district} (hiện tại)</option>}
             {districts.map(item => <option key={item.code} value={item.name}>{item.name}</option>)}
-          </select>
+          </Select2>
         </label>
 
         {/* Phường / Xã */}
@@ -433,7 +434,7 @@ function VenueAddressSelector({ city, district, ward, onChange }) {
           <label htmlFor="venue-management-ward">Phường / xã</label>
           <WardSearch key={selectedDistrict?.code} wards={wards} disabled={!selectedDistrict}
             loading={loadingWards} error={wardsError} onSelect={value => onChange('ward', value)} />
-          <select
+          <Select2
             id="venue-management-ward"
             className={selectClass}
             value={ward || ''}
@@ -449,7 +450,7 @@ function VenueAddressSelector({ city, district, ward, onChange }) {
             {wards.map(w => (
               <option key={w.code} value={w.name}>{w.name}</option>
             ))}
-          </select>
+          </Select2>
         </div>
       </div>
 
@@ -682,19 +683,19 @@ function ManagedCourts({ venue, courts, sports, reload }) {
         <Field label="Tìm sân" value={search} onChange={setSearch} />
         <label className="grid gap-1.5 text-sm font-medium">
           Trạng thái
-          <select className={selectClass} value={status} onChange={event => setStatus(event.target.value)}>
+          <Select2 className={selectClass} value={status} onChange={event => setStatus(event.target.value)}>
             <option value="">Tất cả</option>
             {courtStatusOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-          </select>
+          </Select2>
         </label>
       </div>
 
       <label className="grid gap-1 text-sm font-medium">
         Lọc môn thể thao
-        <select className={selectClass} value={sportId} onChange={event => setSportId(event.target.value)}>
+        <Select2 className={selectClass} value={sportId} onChange={event => setSportId(event.target.value)}>
           <option value="">Tất cả</option>
           {sports.map(sport => <option key={sport.id} value={sport.id}>{sport.name}</option>)}
-        </select>
+        </Select2>
       </label>
 
       {/* Modal popup: Thêm sân */}
@@ -853,14 +854,14 @@ function CourtEditor({ initial, venueId, sports, onCancel, onSaved, onSavingChan
         <Field label="Tên sân" value={form.name} onChange={value => change('name', value)} maxLength="150" required placeholder="VD: Sân số 1 (Trong nhà)" />
         <label className="grid gap-1.5 text-sm font-medium">
           Môn thể thao
-          <select className={selectClass} required value={form.sportId} onChange={event => change('sportId', event.target.value)}>
+          <Select2 className={selectClass} required value={form.sportId} onChange={event => change('sportId', event.target.value)}>
             <option value="">Chọn môn</option>
             {initial?.sportId && !sports.some(sport => sport.id === initial.sportId) && (
               <option value={initial.sportId}>Môn #{initial.sportId} (ngừng hoạt động)</option>
             )}
             {sports.filter(sport => sport.status === 'ACTIVE' || sport.id === initial?.sportId)
               .map(sport => <option key={sport.id} value={sport.id}>{sport.name}</option>)}
-          </select>
+          </Select2>
         </label>
         <Field label="Loại sân" value={form.courtType} onChange={value => change('courtType', value)} maxLength="100" placeholder="VD: Sân cỏ nhân tạo, Sân đất nện" />
         <Field label="Sức chứa" type="number" min="1" max="10000" value={form.capacity} onChange={value => change('capacity', value)} placeholder="VD: 10" />
@@ -888,9 +889,9 @@ function CourtEditor({ initial, venueId, sports, onCancel, onSaved, onSavingChan
 
         <label className="grid gap-1.5 text-sm font-medium">
           Trạng thái
-          <select className={selectClass} value={form.status} onChange={event => change('status', event.target.value)}>
+          <Select2 className={selectClass} value={form.status} onChange={event => change('status', event.target.value)}>
             {courtStatusOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-          </select>
+          </Select2>
         </label>
 
         {error && <p role="alert" className="text-destructive sm:col-span-2 text-sm">{error}</p>}

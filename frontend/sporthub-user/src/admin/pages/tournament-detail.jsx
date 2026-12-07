@@ -1,3 +1,4 @@
+import { Select2 } from '@/components/ui/select2';
 import { useState, useEffect, useRef } from 'react';
 import { useParams, Link, Navigate, useNavigate } from 'react-router-dom';
 import { ArrowLeft, CalendarClock, CalendarDays, MapPin, Pause, Pencil, Play, Share2, Trophy, Trash2, Users, RefreshCw, Clock, CheckCircle2, AlertTriangle, X } from 'lucide-react';
@@ -549,10 +550,10 @@ export default function TournamentDetailPage({ embedded = false, tournamentId: s
             <CardContent className="space-y-3">
               <label className="grid max-w-md gap-1.5 text-sm font-medium">
                 Cấu hình hiện tại
-                <select aria-label="Cấu hình thể thức hiện tại" disabled value={String(t.approvedTeamsCount ?? 0)}
+                <Select2 aria-label="Cấu hình thể thức hiện tại" disabled value={String(t.approvedTeamsCount ?? 0)}
                   className="h-10 rounded-lg border border-input bg-background px-3 text-foreground disabled:cursor-default disabled:opacity-100">
                   <option value={String(t.approvedTeamsCount ?? 0)}>{t.approvedTeamsCount ?? 0} đội · {tournamentFormat(t, Number(t.approvedTeamsCount ?? 0))}</option>
-                </select>
+                </Select2>
               </label>
               <p className="text-xs text-muted-foreground">Cấu hình sẽ được dùng khi khởi tạo cấu trúc giải; đội tham dự được đọc trực tiếp từ danh sách đã duyệt.</p>
             </CardContent>
@@ -698,7 +699,7 @@ export default function TournamentDetailPage({ embedded = false, tournamentId: s
           {selectedMatch&&<>
             <fieldset disabled={schedSaving||matchBusy||!canManageMatches||selectedMatch.status!=='SCHEDULED'} className="space-y-3 rounded-lg border p-3">
               <legend className="font-semibold">Xếp lịch cho trận chưa bắt đầu</legend>
-              <label className="block space-y-1"><span>Sân thi đấu</span><select className="h-10 w-full rounded-lg border bg-background px-3" value={schedCourtId} onChange={e=>setSchedCourtId(e.target.value)} disabled={courts.length === 0}><option value="">Chọn sân</option>{courts.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+              <label className="block space-y-1"><span>Sân thi đấu</span><Select2 className="h-10 w-full rounded-lg border bg-background px-3" value={schedCourtId} onChange={e=>setSchedCourtId(e.target.value)} disabled={courts.length === 0}><option value="">Chọn sân</option>{courts.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</Select2></label>
               {courts.length === 0 && <p className="text-sm text-muted-foreground">{tournament.venueId ? 'Không có sân để chọn tại cơ sở của giải đấu.' : 'Giải đấu chưa chọn cơ sở.'}</p>}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3"><label><span>Ngày thi đấu</span><input className="h-10 w-full rounded-lg border bg-background px-2" type="date" value={schedDate} onChange={e=>setSchedDate(e.target.value)}/></label><label><span>Bắt đầu</span><input className="h-10 w-full rounded-lg border bg-background px-2" type="time" value={schedStartTime} onChange={e=>setSchedStartTime(e.target.value)}/></label><label><span>Kết thúc (tự tính)</span><input className="h-10 w-full rounded-lg border bg-muted px-2" type="time" value={schedEndTime} readOnly/></label></div>
               <p className="text-sm text-muted-foreground">Thời lượng của giải: {formatMatchDuration(t.matchDurationMinutes)}.</p>

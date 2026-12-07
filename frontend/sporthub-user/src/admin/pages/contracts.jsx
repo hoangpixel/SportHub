@@ -1,3 +1,4 @@
+import { Select2 } from '@/components/ui/select2';
 import { PlanEditor, PlatformSubscription, ContractChoice, useContractList, limitLabel, contractDate } from '@/admin/components/contract-forms';
 import { useOwnerOperations } from '@/components/shared/owner-operations';
 import SweetNotice from '@/components/shared/sweet-notice';
@@ -206,13 +207,13 @@ function ReceivingAccountPanel({ staff = false }) {
             </label>
             <label className="grid gap-1.5 text-sm font-medium">
               Ngân hàng
-              <select required value={draft.bankBin} onChange={event => setDraft(value => ({ ...value, bankBin: event.target.value }))}
+              <Select2 required value={draft.bankBin} onChange={event => setDraft(value => ({ ...value, bankBin: event.target.value }))}
                 className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm">
                 <option value="" disabled>Chọn ngân hàng nhận tiền</option>
                 {draft.bankBin && !matchingBanks.some(([bin]) => bin === draft.bankBin) &&
                   <option value={draft.bankBin}>{knownBank?.[1] || `Ngân hàng đã lưu (${draft.bankBin})`}</option>}
                 {matchingBanks.map(([bin, name]) => <option key={bin} value={bin}>{name}</option>)}
-              </select>
+              </Select2>
               {!matchingBanks.length && <span role="status" className="text-xs text-muted-foreground">Không tìm thấy ngân hàng phù hợp trong danh sách.</span>}
             </label>
             <label className="grid gap-1.5 text-sm font-medium">
@@ -271,12 +272,12 @@ function PayrollForm({ contract, periods, busy, error, onSubmit }) {
     className="grid gap-2 sm:grid-cols-3" onSubmit={onSubmit}>
     <label className="col-span-full">
       Kỳ lương
-      <select className={field} value={mode} onChange={event => setSelection(event.target.value)}>
+      <Select2 className={field} value={mode} onChange={event => setSelection(event.target.value)}>
         <option value="monthly">Tháng đã hoàn tất</option>
         <option value="today">Chốt đến hôm nay</option>
         {(final || mode === 'final') && <option value="final">Kỳ cuối hợp đồng</option>}
         <option value="custom">Tùy chỉnh kỳ</option>
-      </select>
+      </Select2>
     </label>
     <p className="col-span-full text-sm text-muted-foreground">
       {custom ? 'Nhập khoảng thời gian đã làm việc và hạn trả lương.'

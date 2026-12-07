@@ -308,7 +308,8 @@ internal sealed class Phase5Suite(string cs,string folder,MatchFixtures journal)
         Check((await Result(f,request)).Success && (await Result(f,request)).Code=="AlreadyProcessed","Draw retry failed.");
         Check((await History(f.Match)).All(p=>p.Result=="DRAW") && (await Read(f.Match)).PolicyId==TeamEloPolicyV1.Identity,"Draw changed policy/outcome.");
         await using var c=Context();
-        await Reject(()=>new TournamentRegistrationService(c,new(c),TimeProvider.System).NominateAsync(f.Tournament,f.Registrations[0],[f.Selected[0]],f.Actor),"Approved roster amended.");
+        await Reject(() => Phase4Suite.Registration(c).NominateAsync(f.Tournament, f.Registrations[0], [f.Selected[0]], f.Actor),
+            "Approved roster amended.");
         await Close(f.Group.SeasonId);Check(await Gate(f.Group.SeasonId),"V1 draw enrollment proof failed.");
     }
     private async Task Constraints()
