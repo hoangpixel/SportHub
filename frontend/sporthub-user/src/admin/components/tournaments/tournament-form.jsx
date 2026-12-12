@@ -1,5 +1,5 @@
 import { Select2 } from '@/components/ui/select2';
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { CalendarDays, ChevronDown, ImagePlus, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -29,7 +29,117 @@ const initial = {
   entryFee: 0,
   options: { fourTeams: 0, twelveTeams: 0, hasFinal: false, hasThirdPlace: false, tieBreaker: 0 },
 };
-const formatText = { 0: 'Vòng tròn', 1: 'Loại trực tiếp' };
+const actualTeamCounts = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 16, 24, 32];
+
+function describeFormat(count, options) {
+  if (count === 4 && options.fourTeams === 1) {
+    return ['Loại trực tiếp', '2 bán kết + chung kết', 'Hai trận bán kết, chung kết và tranh hạng ba.'];
+  }
+  if (count <= 5) {
+    const matches = count * (count - 1) / 2;
+    const extra = {
+      3: ' Có thể thêm chung kết giữa hai đội đầu bảng.',
+      5: ' Có thể thêm chung kết và trận tranh hạng ba.',
+    };
+    return [
+      'Vòng tròn',
+      count === 5 ? '10 trận vòng bảng · Có thể thêm play-off' : `${matches} trận · Mỗi đội ${count - 1} trận`,
+      `Một bảng vòng tròn, ${matches} trận.${extra[count] ?? ''}`,
+    ];
+  }
+  if (count <= 8) {
+    return [
+      '2 bảng',
+      'Vòng bảng → bán kết, chung kết',
+      'Hai bảng vòng tròn. Hai đội đầu mỗi bảng vào bán kết, sau đó đá chung kết và tranh hạng ba.',
+    ];
+  }
+  if (count < 12 || (count === 12 && options.twelveTeams === 0)) {
+    return [
+      '3 bảng',
+      '3 đầu bảng + 1 nhì bảng tốt nhất',
+      'Ba đội đầu bảng và đội nhì bảng tốt nhất vào bán kết, sau đó đá chung kết.',
+    ];
+  }
+  return [
+    `${count / 4} bảng`,
+    `Vòng bảng → nhánh ${count === 24 ? 16 : count / 2} đội`,
+    count === 24
+      ? 'Sáu đội đầu bảng, sáu đội nhì bảng và bốn đội hạng ba tốt nhất vào nhánh 16 đội.'
+      : 'Hai đội đầu mỗi bảng vào nhánh loại trực tiếp.',
+  ];
+}
+
+function TournamentFormatOptions({ options, maxTeams, onOptionChange }) {
+  const disclosureGroup = useId();
+  return (
+    <section className="space-y-3">
+      <div>
+        <h3 className="font-semibold">Cấu hình thể thức theo số đội thực tế</h3>
+        <p className="text-xs text-muted-foreground">
+          Chọn mục để xem hoặc chỉnh. Số đội thực tế quyết định thể thức, sức chứa chỉ là giới hạn.
+        </p>
+      </div>
+      <div className="grid items-start gap-2 sm:grid-cols-2">
+        {actualTeamCounts.filter((count) => count <= Number(maxTeams)).map((count) => {
+          const [badge, summary, description] = describeFormat(count, options);
+          const formatKey = count === 4 ? 'fourTeams' : count === 12 ? 'twelveTeams' : null;
+          return (
+            <details key={count} name={disclosureGroup} className="group min-w-0 overflow-hidden rounded-xl border bg-card">
+              <summary className="flex cursor-pointer list-none items-start gap-2.5 p-3 text-left hover:bg-muted/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring group-open:bg-muted/50 [&::-webkit-details-marker]:hidden">
+                <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 font-bold text-primary">
+                  {count}
+                </span>
+                <span className="grid min-w-0 flex-1 gap-1">
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <strong className="text-sm">{count} đội</strong>
+                    <span className="rounded-md bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">{badge}</span>
+                  </span>
+                  <span className="text-xs text-muted-foreground">{summary}</span>
+                </span>
+                <ChevronDown aria-hidden="true" className="mt-1 size-4 shrink-0 text-muted-foreground group-open:rotate-180" />
+              </summary>
+              <div className="grid gap-3 border-t p-3 text-xs">
+                <p className="leading-relaxed text-muted-foreground">{description}</p>
+                {formatKey && (
+                  <label className="grid gap-1.5 font-medium">
+                    {count === 4 ? 'Thể thức 4 đội' : 'Số bảng cho 12 đội'}
+                    <select className={selectClass} value={options[formatKey]} onChange={(event) => onOptionChange(formatKey, Number(event.target.value))}>
+                      <option value={0}>{count === 4 ? 'Vòng tròn' : '3 bảng'}</option>
+                      <option value={1}>{count === 4 ? 'Loại trực tiếp' : '4 bảng'}</option>
+                    </select>
+                  </label>
+                )}
+                {(count === 3 || count === 5) && (
+                  <label className="flex items-center gap-2">
+                    <input type="checkbox" checked={options.hasFinal} onChange={(event) => onOptionChange('hasFinal', event.target.checked)} />
+                    Chung kết sau vòng bảng (dùng chung cho 3 và 5 đội)
+                  </label>
+                )}
+                {count === 5 && (
+                  <label className="flex items-center gap-2">
+                    <input type="checkbox" checked={options.hasThirdPlace} onChange={(event) => onOptionChange('hasThirdPlace', event.target.checked)} />
+                    Tranh hạng ba
+                  </label>
+                )}
+              </div>
+            </details>
+          );
+        })}
+      </div>
+      <div className="grid gap-2 rounded-xl bg-muted/40 p-3">
+        <h4 className="text-xs font-semibold">Thiết lập chung cho vòng bảng</h4>
+        <label className="grid gap-1.5 text-sm">
+          Tiêu chí bằng điểm vòng bảng
+          <Select2 className={selectClass} value={options.tieBreaker} onChange={(event) => onOptionChange('tieBreaker', Number(event.target.value))}>
+            <option value={0}>Đối đầu trước hiệu số</option>
+            <option value={1}>Hiệu số chung</option>
+          </Select2>
+        </label>
+      </div>
+    </section>
+  );
+}
 
 export function TournamentForm({ tournament, onSaved, onCancel }) {
   const imageOnly = Boolean(tournament && tournament.status !== 'DRAFT');
@@ -472,88 +582,11 @@ export function TournamentForm({ tournament, onSaved, onCancel }) {
                       />
                     </div>
                   )}
-                  <section className="space-y-3">
-                    <div>
-                      <h3 className="font-semibold">Cấu hình thể thức theo số đội thực tế</h3>
-                      <p className="text-xs text-muted-foreground">
-                        Chọn mục để xem hoặc chỉnh. Số đội thực tế quyết định thể thức.
-                      </p>
-                    </div>
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      {[3, 4, 5, 6, 7, 8, 12, 16, 24, 32]
-                        .filter((count) => count <= Number(form.maxTeams))
-                        .map((count) => (
-                          <button
-                            type="button"
-                            key={count}
-                            className="flex items-center gap-3 rounded-xl border bg-card p-3 text-left hover:border-primary"
-                            onClick={() => {
-                              if (count === 4) option('fourTeams', 1);
-                              if (count === 12) option('twelveTeams', 1);
-                            }}
-                          >
-                            <span className="grid size-8 place-items-center rounded-lg bg-accent font-bold">
-                              {count}
-                            </span>
-                            <span className="min-w-0 flex-1">
-                              <strong>{count} đội</strong>
-                              <small className="ml-2 rounded bg-muted px-1.5 py-0.5 text-[10px]">
-                                {count === 4
-                                  ? formatText[form.options.fourTeams]
-                                  : count === 12
-                                    ? form.options.twelveTeams
-                                      ? '4 bảng'
-                                      : '3 bảng'
-                                    : count >= 6
-                                      ? '2 bảng'
-                                      : 'Vòng tròn'}
-                              </small>
-                              <em className="block text-xs text-muted-foreground">
-                                {count === 3
-                                  ? '3 trận · Mỗi đội 2 trận'
-                                  : count === 4
-                                    ? '2 bán kết + chung kết'
-                                    : count === 5
-                                      ? '10 trận vòng bảng'
-                                      : count === 12
-                                        ? '3 hoặc 4 bảng theo cấu hình'
-                                        : 'Vòng bảng → bán kết, chung kết'}
-                              </em>
-                            </span>
-                            <ChevronDown className="size-4 text-muted-foreground" />
-                          </button>
-                        ))}
-                    </div>
-                    <div className="grid gap-3 rounded-xl bg-muted/40 p-3 sm:grid-cols-2">
-                      <label className="flex items-center gap-2 text-sm">
-                        <input
-                          type="checkbox"
-                          checked={form.options.hasFinal}
-                          onChange={(event) => option('hasFinal', event.target.checked)}
-                        />
-                        {" Chung kết sau vòng bảng"}
-                      </label>
-                      <label className="flex items-center gap-2 text-sm">
-                        <input
-                          type="checkbox"
-                          checked={form.options.hasThirdPlace}
-                          onChange={(event) => option('hasThirdPlace', event.target.checked)}
-                        />
-                        {" Tranh hạng ba"}
-                      </label>
-                    </div>
-                    <label className="grid gap-1.5 rounded-xl bg-muted/40 p-3 text-sm">
-                      Tiêu chí bảng điểm
-                      <Select2
-                        className={selectClass}
-                        value={form.options.tieBreaker}
-                        onChange={(event) => option('tieBreaker', Number(event.target.value))}
-                      >
-                        <option value={0}>Đối đầu trước hiệu số</option>
-                        <option value={1}>Hiệu số chung</option>
-                      </Select2>
-                    </label>
-                  </section>
+                  <TournamentFormatOptions
+                    options={form.options}
+                    maxTeams={form.maxTeams}
+                    onOptionChange={option}
+                  />
                 </>
               )}
             </div>
@@ -613,7 +646,7 @@ function FormatPreview({ form, onClose }) {
         <div className="rounded-xl border bg-card p-4">
           <strong>Cấu hình thể thức theo số đội thực tế</strong>
           <p className="mt-1 text-xs text-muted-foreground">
-            {count} đội · {count === 4 ? 'Loại trực tiếp' : 'Vòng tròn'}
+            {count} đội · {describeFormat(count, form.options)[0]}
             {" · "}
             {formatMatchDuration(form.matchDurationMinutes)}.
           </p>

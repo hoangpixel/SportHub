@@ -8,7 +8,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { RemoteState, selectClass, useRemote } from '@/components/shared/venue-api';
 import { PublicListPagination, usePublicListPage } from '@/components/shared/public-list-pagination';
 import { tournamentService as api } from '@/services/tournamentService';
-import { getTournamentBracket, apiError } from '@/services/venueService';
+import { getTournamentBracket, getTournamentStandings, apiError } from '@/services/venueService';
 import { getAuthClaims } from '@/services/authz';
 import {
   formatMatchDuration,
@@ -18,7 +18,7 @@ import {
   tournamentImageUrl,
   tournamentStates,
 } from '@/services/tournament-workflow';
-import { Bracket } from '@/admin/components/tournaments/bracket';
+import { CompetitionPresentation } from './CompetitionPresentation';
 import { ChampionCelebration } from './ChampionCelebration';
 
 const day = (value) => value?.slice(0, 10) || "Chưa cấu hình";
@@ -366,198 +366,64 @@ function Cover({ tournament, hero = false }) {
   );
 }
 
-function matchResult(match) {
-  if (match.status === "CANCELLED") return "Đã hủy";
-  if (match.status === "COMPLETED" && match.team1Score != null && match.team2Score != null)
-    return match.team1Score + " : " + match.team2Score;
-  return "Chưa có kết quả";
-}
-
-function pendingKnockout(groups, tournament) {
-  const final = {
-    id: "final",
-    status: "WAITING",
-    team1Name: "Thắng bán kết 1",
-    team2Name: "Thắng bán kết 2",
-  };
-  if (groups.length === 2) {
-    const [a, b] = groups.map((round) => round.groupName.replace(/^Group /, "Bảng "));
-    return [
-      {
-        id: "semi",
-        roundNumber: 1,
-        name: "Bán kết",
-        matches: [
-          {
-            id: "semi-1",
-            matchNumber: 1,
-            status: "WAITING",
-            nextMatchId: final.id,
-            nextMatchSlot: "TEAM1",
-            team1Name: "Nhất " + a,
-            team2Name: "Nhì " + b,
-          },
-          {
-            id: "semi-2",
-            matchNumber: 2,
-            status: "WAITING",
-            nextMatchId: final.id,
-            nextMatchSlot: "TEAM2",
-            team1Name: "Nhất " + b,
-            team2Name: "Nhì " + a,
-          },
-        ],
-      },
-      {
-        id: "final-round",
-        roundNumber: 2,
-        name: "Chung kết",
-        matches: [
-          final,
-          {
-            id: "third-place",
-            status: "WAITING",
-            isThirdPlace: true,
-            team1Name: "Thua bán kết 1",
-            team2Name: "Thua bán kết 2",
-          },
-        ],
-      },
-    ];
-  }
-  if (groups.length === 1 && tournament.options?.hasFinal && [3, 5].includes(tournament.approvedTeamsCount))
-    return [
-      {
-        id: "final-round",
-        roundNumber: 1,
-        name: "Chung kết",
-        matches: [{ ...final, team1Name: "Hạng nhất", team2Name: "Hạng nhì" }],
-      },
-    ];
-  return [];
-}
-
-function TournamentBracketView({ tournament, viewerKey, onBack }) {
+function TournamentBracketView({ tournament, approved, viewerKey, onBack }) {
   const heading = useRef(null);
   useEffect(() => {
     heading.current?.focus();
     heading.current?.scrollIntoView?.({ block: "start" });
   }, []);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshError, setRefreshError] = useState("");
+  const [updated, setUpdated] = useState(null);
   const resource = useRemote(() => getTournamentBracket(tournament.id), [tournament.id]);
-  const rounds = resource.data ?? [];
-  const groups = rounds.filter((round) => round.groupName);
-  const knockout = rounds.filter((round) => !round.groupName);
-  const hasKnockout = tournament.bracketType !== "ROUND_ROBIN" && knockout.length > 0;
-  const final =
-    hasKnockout && tournament.status !== "CANCELLED"
-      ? knockout.find((round) => round.name?.trim().toLowerCase() === "chung kết")?.matches?.[0]
-      : null;
-  const winnerSide =
-    final?.status === "COMPLETED" && final.winnerTeamId
-      ? final.winnerTeamId === final.team1Id
-        ? 1
-        : final.winnerTeamId === final.team2Id
-          ? 2
-          : null
-      : null;
-  const championName = winnerSide ? final[`team${winnerSide}Name`] : null;
-  const preview =
-    !hasKnockout && tournament.status !== "CANCELLED" ? pendingKnockout(groups, tournament) : [];
+  const standings = useRemote(() => getTournamentStandings(tournament.id), [tournament.id]);
+  async function reload() {
+    if (refreshing) return;
+    setRefreshing(true);
+    setRefreshError("");
+    try {
+      const [rounds, table, teams] = await Promise.all([
+        getTournamentBracket(tournament.id), getTournamentStandings(tournament.id), api.approvedTeams(tournament.id),
+      ]);
+      setUpdated({ rounds, table, teams });
+    } catch (error) {
+      setRefreshError(apiError(error));
+    } finally {
+      setRefreshing(false);
+    }
+  }
+  function celebration(final) {
+    if (tournament.status === "CANCELLED" || final?.status !== "COMPLETED" || final.winnerTeamId == null) return null;
+    const side = final.winnerTeamId === final.team1Id ? "team1" : final.winnerTeamId === final.team2Id ? "team2" : null;
+    const name = side && final[side + "Name"];
+    if (!name) return null;
+    return (
+      <ChampionCelebration
+        key={`${viewerKey}:${tournament.id}:${final.id}:${final.winnerTeamId}`}
+        viewerKey={viewerKey}
+        tournamentId={tournament.id}
+        finalId={final.id}
+        teamId={final.winnerTeamId}
+        name={name}
+        logoUrl={final[side + "LogoUrl"]}
+      />
+    );
+  }
   return (
-    <section className="min-w-0 space-y-7">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <p className="inline-flex rounded-full border bg-card px-3 py-1 text-xs font-semibold uppercase text-muted-foreground">
-            Vòng đấu, lịch &amp; kết quả
-          </p>
-          <h2
-            ref={heading}
-            tabIndex={-1}
-            className="mt-2 scroll-mt-32 text-3xl font-extrabold tracking-tight"
-          >
-            {tournament.name}
-          </h2>
-        </div>
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          {championName && (
-            <ChampionCelebration
-              key={`${viewerKey}:${tournament.id}:${final.id}:${final.winnerTeamId}`}
-              viewerKey={viewerKey}
-              tournamentId={tournament.id}
-              finalId={final.id}
-              teamId={final.winnerTeamId}
-              name={championName}
-              logoUrl={final[`team${winnerSide}LogoUrl`]}
-            />
-          )}
-          <Button variant="outline" className="rounded-full" onClick={onBack}>
-            <ArrowLeft className="size-4" /> Chi tiết giải
-          </Button>
-        </div>
+    <section className="min-w-0 space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 ref={heading} tabIndex={-1} className="scroll-mt-32 text-2xl font-extrabold sm:text-3xl">
+          {tournament.name}
+        </h2>
+        <Button variant="outline" className="rounded-full" onClick={onBack}>
+          <ArrowLeft className="size-4" /> Chi tiết giải
+        </Button>
       </div>
       <RemoteState resource={resource} />
-      {(hasKnockout || preview.length > 0) && (
-        <section className="min-w-0 overflow-hidden rounded-3xl border bg-card">
-          <h3 className="flex items-center gap-2 border-b bg-muted/35 px-5 py-5 font-semibold">
-            <Trophy className="size-5 text-warning-text" /> Sơ đồ nhánh đấu loại trực tiếp
-          </h3>
-          {!!preview.length && (
-            <p className="px-5 pt-4 text-sm text-muted-foreground">
-              Vị trí dự kiến. Đội đi tiếp sẽ được xác định sau khi vòng bảng hoàn tất.
-            </p>
-          )}
-          <Bracket bracketRounds={hasKnockout ? knockout : preview} />
-        </section>
-      )}
-      {resource.data && !rounds.length && (
-        <p className="rounded-3xl border bg-card p-6 text-muted-foreground">Chưa có lịch thi đấu.</p>
-      )}
-      {!!groups.length && (
-        <section className="min-w-0 overflow-hidden rounded-3xl border bg-card">
-          <h3 className="flex items-center gap-2 border-b bg-muted/35 px-5 py-5 font-semibold">
-            <Trophy className="size-5 text-warning-text" /> Sơ đồ vòng bảng
-          </h3>
-          <div className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(240px,1fr))]">
-            {groups.map((group) => (
-              <div key={group.id} className="min-w-0 space-y-3 rounded-2xl border bg-muted/25 p-4">
-                <h4 className="font-semibold">{group.groupName.replace(/^Group /, "Bảng ")}</h4>
-                {(group.matches ?? []).map((match) => (
-                  <div key={match.id} className="rounded-xl border bg-card p-3 text-sm">
-                    <p className="break-words font-medium">
-                      {match.team1Name || "Chờ xác định"} – {match.team2Name || "Chờ xác định"}
-                    </p>
-                    <p className="text-muted-foreground">{matchResult(match)}</p>
-                  </div>
-                ))}
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-      {!!rounds.length && (
-        <section className="rounded-3xl border bg-card p-5 sm:p-7">
-          <h3 className="mb-4 font-semibold">Lịch và kết quả thi đấu</h3>
-          <div className="divide-y">
-            {rounds.flatMap((round) =>
-              (round.matches ?? []).map((match) => (
-                <article key={match.id} className="grid gap-1 py-3 text-sm sm:grid-cols-3">
-                  <span className="text-muted-foreground">{round.name}</span>
-                  <span className="font-medium">
-                    {match.team1Name || "Chờ xác định"} – {match.team2Name || "Chờ xác định"}
-                  </span>
-                  <span className="text-muted-foreground">
-                    {matchResult(match)}
-                    {" · "}
-                    {match.scheduledStartAt
-                      ? new Date(match.scheduledStartAt).toLocaleString("vi-VN")
-                      : "Chưa xếp lịch"}
-                    {match.courtName && " · " + match.courtName}
-                  </span>
-                </article>
-              ))
-            )}
-          </div>
-        </section>
+      {resource.data && (
+        <CompetitionPresentation tournament={tournament} rounds={updated?.rounds ?? resource.data} approved={updated?.teams ?? approved}
+          standings={updated?.table ?? standings.data ?? []} standingsError={refreshError || (!updated && standings.error)}
+          onReload={reload} refreshing={refreshing} header={celebration} />
       )}
     </section>
   );
@@ -594,6 +460,7 @@ function TournamentDetails({ id }) {
       {view === "bracket" && (
         <TournamentBracketView
           tournament={t}
+          approved={data.approved}
           viewerKey={claims.userId == null ? "guest" : `user-${claims.userId}`}
           onBack={() => setView("detail")}
         />

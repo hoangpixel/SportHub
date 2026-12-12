@@ -4,7 +4,7 @@ import {createServer} from 'vite';
 import {createRequire} from 'node:module';
 import { loadComponent, render, element, wrapper, icons } from './helpers/render-component.mjs';
 const require=createRequire(import.meta.url),React=require('react'),{renderToStaticMarkup}=require('react-dom/server');
-let server,logic,api,client,ui,bracket;
+let server,logic,api,client,ui,bracket,presentation;
 const state={status:'SCHEDULED',tournamentStatus:'ONGOING',bracketType:'SINGLE_ELIMINATION',ranked:true,team1Id:10,team2Id:20,
   players:[{userId:1,tournamentTeamId:10,eligible:true},{userId:2,tournamentTeamId:20,eligible:true},{userId:3,tournamentTeamId:20,eligible:false}],selectedUserIds:[]};
 before(async()=>{
@@ -13,6 +13,7 @@ before(async()=>{
   logic=await server.ssrLoadModule('/src/services/tournament-workflow.js');api=await server.ssrLoadModule('/src/services/venueService.js');({default:client}=await server.ssrLoadModule('/src/config/axiosClient.js'));
   ui=await server.ssrLoadModule('/src/admin/components/tournament-workflow.jsx');
   bracket=await server.ssrLoadModule('/src/admin/components/tournaments/bracket.jsx');
+  presentation=await server.ssrLoadModule('/src/components/tournaments/CompetitionPresentation.jsx');
   await server.ssrLoadModule('/src/admin/pages/tournament-detail.jsx');
   await server.ssrLoadModule('/src/admin/pages/tournaments.jsx');
 });
@@ -171,7 +172,7 @@ test('bracket team logos keep the shield visible until an image loads and on fai
   } finally { await view.cleanup(); }
 });
 
-test('a 32-team knockout keeps the existing round-by-round layout and all match cards', () => {
+test('a 32-team knockout mirrors all rounds around the final', () => {
   const counts = [16, 8, 4, 2, 1];
   const rounds = counts.map((count, round) => ({
     id: round, roundNumber: round + 1, name: ['Vòng 32 đội', 'Vòng 16 đội', 'Tứ kết', 'Bán kết', 'Chung kết'][round],
@@ -183,9 +184,10 @@ test('a 32-team knockout keeps the existing round-by-round layout and all match 
     })),
   }));
   const html = renderToStaticMarkup(React.createElement(bracket.Bracket, { bracketRounds: rounds }));
-  assert.equal((html.match(/<section /g) ?? []).length, 5);
+  assert.equal((html.match(/<section /g) ?? []).length, 9);
   assert.equal((html.match(/data-bracket-match=/g) ?? []).length, 31);
-  assert.ok(html.indexOf('Round 0, match 15') < html.indexOf('Round 4, match 0'));
+  assert.ok(html.indexOf('Round 0, match 0') < html.indexOf('Round 4, match 0'));
+  assert.ok(html.indexOf('Round 4, match 0') < html.indexOf('Round 0, match 15'));
 });
 
 test('registration window includes the final Vietnamese calendar day even at capacity', () => {
@@ -229,6 +231,7 @@ test('captain picks eligible teammates, saves a pending roster, and sees locked 
   let groupStage = false;
   const venue = {
     apiError: error => error.message,
+    getTournamentStandings: async () => [],
     getTournamentBracket: async () => groupStage ? [
       { id: 1, name: 'Group A', groupName: 'Group A', matches: [{ id: 1, team1Name: 'A1', team2Name: 'A2', status: 'SCHEDULED', team1Score: 0, team2Score: 0 }] },
       { id: 2, name: 'Group B', groupName: 'Group B', matches: [{ id: 2, team1Name: 'B1', team2Name: 'B2', status: 'SCHEDULED' }] },
@@ -255,10 +258,7 @@ test('captain picks eligible teammates, saves a pending roster, and sees locked 
     '@/components/shared/public-list-pagination': pagination,
     '@/services/tournamentService': { tournamentService: service }, '@/services/venueService': venue,
     '@/services/authz': { getAuthClaims: () => ({ isAuthenticated: true, permissions: ['REGISTER_TOURNAMENT'] }) },
-    '@/services/tournament-workflow': logic, '@/admin/components/tournaments/bracket': {
-      Bracket: ({ bracketRounds }) => element('div', {}, bracketRounds.flatMap(round =>
-        round.matches.map(match => element('p', { key: match.id }, match.team1Name + ' – ' + match.team2Name)))),
-    },
+    '@/services/tournament-workflow': logic, './CompetitionPresentation': presentation,
   });
   const view = await render(Workspace);
   try {
@@ -293,17 +293,17 @@ test('captain picks eligible teammates, saves a pending roster, and sees locked 
     assert.equal(reads, 3);
     const showBracket = [...view.container.querySelectorAll('button')].find(item => item.textContent === 'Sơ đồ nhánh đấu');
     await view.event(showBracket, 'click');
-    assert.match(view.container.textContent, /Sơ đồ nhánh đấu loại trực tiếp/);
-    assert.match(view.container.textContent, /Đội Một – Đội Hai/);
+    assert.ok(view.container.querySelector('[role=region][aria-label="Sơ đồ nhánh đấu"]'));
+    assert.ok(view.container.querySelector('article[aria-label="Đội Một – Đội Hai"]'));
     assert.equal(view.container.querySelector('img[alt="Vô địch: Đội Một"]')?.getAttribute('src'), '/winner.png');
     const back = [...view.container.querySelectorAll('button')].find(item => item.textContent.trim() === 'Chi tiết giải');
     await view.event(back, 'click');
-    assert.doesNotMatch(view.container.textContent, /Sơ đồ nhánh đấu loại trực tiếp/);
+    assert.equal(view.container.querySelector('[role=region][aria-label="Sơ đồ nhánh đấu"]'), null);
     groupStage = true;
     await view.event(showBracket, 'click');
-    assert.match(view.container.textContent, /Sơ đồ vòng bảng/);
+    assert.match(view.container.textContent, /Vòng bảng/);
     assert.equal(view.container.querySelector('img[alt^="Vô địch:"]'), null);
-    assert.match(view.container.textContent, /Nhất Bảng A – Nhì Bảng B/);
+    assert.equal(view.container.querySelector('[role=region][aria-label="Sơ đồ nhánh đấu"]'), null);
     assert.doesNotMatch(view.container.textContent, /0 : 0/);
   } finally { await view.cleanup(); }
 

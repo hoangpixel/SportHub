@@ -24,7 +24,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { StatusBadge, tournamentStatusMeta } from '@/components/shared';
 import { TournamentForm } from '@/admin/components/tournaments/tournament-form';
-import { Bracket } from '@/admin/components/tournaments/bracket';
+import { CompetitionPresentation } from '@/components/tournaments/CompetitionPresentation';
 import {
   getTournament,
   getTournamentBracket,
@@ -42,7 +42,6 @@ import {
   isMatchDuration,
   matchEndTime,
   matchScheduleInput,
-  matchStates,
   tournamentStates,
 } from '@/services/tournament-workflow';
 import { confirmDeleteAlert, showConfirmAlert, showErrorAlert, showToast } from '@/services/toast';
@@ -115,103 +114,6 @@ function tournamentFormat(tournament, teamCount) {
   return groups === 1 ? "Vòng bảng" : `${groups} bảng`;
 }
 
-function RoundRobinMatchCard({ match, venueName, onSelectMatch }) {
-  const hasScore = match.status === "IN_PROGRESS" || match.status === "COMPLETED";
-  const tone =
-    match.status === "COMPLETED" ? "success" : match.status === "IN_PROGRESS" ? "warning" : "neutral";
-  return (
-    <button
-      type="button"
-      onClick={() => onSelectMatch(match)}
-      className="w-full rounded-lg border bg-background p-3 text-left transition-colors hover:bg-muted/40"
-    >
-      <div className="mb-2 flex items-center justify-between gap-2 text-xs">
-        <span className="font-semibold">Trận {match.matchNumber}</span>
-        <StatusBadge tone={tone}>{matchStates[match.status] || "Chưa xác định"}</StatusBadge>
-      </div>
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 text-sm">
-        <span className="truncate">{match.team1Name || "Chờ xác định"}</span>
-        <strong className="font-mono">{hasScore ? (match.team1Score ?? "—") : "—"}</strong>
-        <span className="truncate">{match.team2Name || "Chờ xác định"}</span>
-        <strong className="font-mono">{hasScore ? (match.team2Score ?? "—") : "—"}</strong>
-      </div>
-      <p className="mt-2 text-[11px] text-muted-foreground">
-        {match.scheduledStartAt ? vietnamDateTime(match.scheduledStartAt) : "Chưa xếp lịch"}
-        {" · "}
-        {match.courtName || "Chưa xếp sân"}
-        {" · Cơ sở: "}
-        {venueName || "Chưa chọn cơ sở"}
-      </p>
-    </button>
-  );
-}
-
-function RoundRobinSchedule({ rounds, venueName, onSelectMatch }) {
-  const groups = rounds
-    .filter((round) => round.groupName)
-    .map((round) => {
-      const matches = [...round.matches].sort((left, right) => left.matchNumber - right.matchNumber);
-      const teamIds = new Set(
-        matches.flatMap((match) => [match.team1Id, match.team2Id]).filter(Number.isInteger)
-      );
-      const matchesPerRound = Math.max(1, Math.floor(teamIds.size / 2));
-      const scheduledRounds = [];
-      matches.forEach((match, index) => {
-        const roundIndex = Math.floor(index / matchesPerRound);
-        (scheduledRounds[roundIndex] ??= []).push(match);
-      });
-      return { name: round.groupName, rounds: scheduledRounds };
-    });
-  if (!groups.length)
-    return (
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {rounds.map((round) => (
-          <section key={round.id} className="min-w-0 space-y-3 rounded-xl border bg-card p-3">
-            <h3 className="text-sm font-bold">{round.name || `Vòng ${round.roundNumber}`}</h3>
-            <div className="space-y-2">
-              {round.matches.map((match) => (
-                <RoundRobinMatchCard
-                  key={match.id}
-                  match={match}
-                  venueName={venueName}
-                  onSelectMatch={onSelectMatch}
-                />
-              ))}
-            </div>
-          </section>
-        ))}
-      </div>
-    );
-  const roundCount = Math.max(...groups.map((group) => group.rounds.length));
-  return (
-    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-      {Array.from({ length: roundCount }, (_, roundIndex) => (
-        <section key={roundIndex} className="min-w-0 space-y-3 rounded-xl border bg-card p-3">
-          <h3 className="text-sm font-bold">Vòng {roundIndex + 1}</h3>
-          {groups.map((group) => {
-            const matches = group.rounds[roundIndex] || [];
-            return (
-              matches.length > 0 && (
-                <div key={group.name} className="space-y-2">
-                  <h4 className="text-xs font-semibold text-muted-foreground">{group.name}</h4>
-                  {matches.map((match) => (
-                    <RoundRobinMatchCard
-                      key={match.id}
-                      match={match}
-                      venueName={venueName}
-                      onSelectMatch={onSelectMatch}
-                    />
-                  ))}
-                </div>
-              )
-            );
-          })}
-        </section>
-      ))}
-    </div>
-  );
-}
-
 export default function TournamentDetailPage({
   embedded = false,
   tournamentId: suppliedTournamentId,
@@ -226,6 +128,7 @@ export default function TournamentDetailPage({
   const [editing, setEditing] = useState(false);
   const [activeTab, setActiveTab] = useState("overview");
   const [standings, setStandings] = useState([]);
+  const [approved, setApproved] = useState([]);
   const [rankSeason, setRankSeason] = useState(null);
   const [rankSeasonError, setRankSeasonError] = useState(null);
   const [bracketRounds, setBracketRounds] = useState([]);
@@ -267,10 +170,11 @@ export default function TournamentDetailPage({
     const request = ++generation.current;
     setLoadError(null);
     try {
-      const [tData, bData, account] = await Promise.all([
+      const [tData, bData, account, teams] = await Promise.all([
         getTournament(tournamentId),
         getTournamentBracket(tournamentId),
         authService.getMe().catch(() => null),
+        tournamentService.approvedTeams(tournamentId).catch(() => []),
       ]);
       const [table, cData, seasonResult] = await Promise.all([
         bData.some((round) => round.groupName) || tData.bracketType === "ROUND_ROBIN"
@@ -287,6 +191,7 @@ export default function TournamentDetailPage({
       if (request !== generation.current || currentScope.current !== tournamentId) return;
       setCurrentPermissions(Array.isArray(account?.permissions) ? account.permissions : null);
       setStandings(table);
+      setApproved(teams);
       setTournament(tData);
       setBracketRounds(bData);
       setCourts(cData);
@@ -527,25 +432,6 @@ export default function TournamentDetailPage({
     inProgress: allMatches.filter((match) => match.status === "IN_PROGRESS").length,
     completed: allMatches.filter((match) => match.status === "COMPLETED").length,
   };
-  const officialTeams = new Map();
-  standings.forEach((row) => officialTeams.set(String(row.teamId), { id: row.teamId, name: row.teamName }));
-  allMatches.forEach((match) => {
-    [
-      [match.team1Id, match.team1Name],
-      [match.team2Id, match.team2Name],
-    ].forEach(([id, name]) => {
-      if (id != null || name) {
-        const key = String(id ?? name);
-        if (!officialTeams.has(key)) officialTeams.set(key, { id, name: name || `Đội #${id}` });
-      }
-    });
-  });
-  const standingsByGroup = new Map();
-  standings.forEach((row) => {
-    const groupName = row.group || "Bảng xếp hạng";
-    if (!standingsByGroup.has(groupName)) standingsByGroup.set(groupName, []);
-    standingsByGroup.get(groupName).push(row);
-  });
 
   return (
     <div className={`space-y-4 ${embedded ? "pt-4 sm:pt-6" : ""}`}>
@@ -1079,26 +965,8 @@ export default function TournamentDetailPage({
                   </Button>
                 )}
               </div>
-              {!hasBracket ? (
-                <div className="rounded-xl border border-dashed py-12 text-center text-sm text-muted-foreground">
-                  Chưa có cấu trúc thi đấu.
-                </div>
-              ) : bracketRounds.some((round) => round.groupName) || t.bracketType === "ROUND_ROBIN" ? (
-                <RoundRobinSchedule
-                  rounds={bracketRounds}
-                  venueName={t.venueName}
-                  onSelectMatch={openMatchDialog}
-                />
-              ) : bracketRounds.some((round) => round.matches?.length) ? (
-                <Bracket
-                  bracketRounds={bracketRounds.filter((round) => !round.groupName)}
-                  onSelectMatch={openMatchDialog}
-                />
-              ) : (
-                <p className="rounded-xl border bg-muted/30 p-4 text-sm text-muted-foreground">
-                  Cấu trúc giải đã tạo nhưng chưa có trận để hiển thị.
-                </p>
-              )}
+              <CompetitionPresentation tournament={t} rounds={bracketRounds} approved={approved}
+                standings={standings} management onSelectMatch={canManageMatches || hasPermission("VIEW_MATCHES") ? openMatchDialog : undefined} />
               {t.status === "ONGOING" && (hasPermission("VIEW_MATCHES") || canManageMatches) && (
                 <Button
                   nativeButton={false}
@@ -1164,178 +1032,9 @@ export default function TournamentDetailPage({
               </div>
             ))}
           </section>
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between gap-3">
-              <div>
-                <CardTitle>Đội chính thức</CardTitle>
-                <CardDescription>Các đội đã xuất hiện trong cấu trúc thi đấu.</CardDescription>
-              </div>
-              <span className="shrink-0 rounded-full bg-muted px-3 py-1 text-sm font-semibold">
-                {officialTeams.size} đội
-              </span>
-            </CardHeader>
-            <CardContent>
-              {officialTeams.size ? (
-                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                  {[...officialTeams.values()].map((team, index) => (
-                    <div
-                      key={team.id ?? team.name}
-                      className="flex min-w-0 items-center gap-3 rounded-xl border bg-background p-3 transition-colors hover:bg-muted/30"
-                    >
-                      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-primary/10 text-sm font-bold text-primary">
-                        {String(team.name || "?")
-                          .slice(0, 2)
-                          .toUpperCase()}
-                      </span>
-                      <div className="min-w-0">
-                        <p className="text-xs text-muted-foreground">Đội {index + 1}</p>
-                        <p className="truncate font-semibold">{team.name}</p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
-                  Chưa có đội được xác định trong lịch thi đấu.
-                </p>
-              )}
-            </CardContent>
-          </Card>
-          {standingsByGroup.size > 0 && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Bảng xếp hạng</CardTitle>
-                <CardDescription>
-                  Thứ hạng và thành tích hiện tại của các đội trong từng bảng.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="grid gap-4 xl:grid-cols-2">
-                {[...standingsByGroup].map(([groupName, rows]) => (
-                  <section key={groupName} className="min-w-0 overflow-hidden rounded-xl border">
-                    <div className="flex items-center justify-between border-b bg-muted/40 px-4 py-3">
-                      <h3 className="font-semibold">{groupName}</h3>
-                      <span className="text-xs text-muted-foreground">{rows.length} đội</span>
-                    </div>
-                    <div className="divide-y">
-                      {rows.map((row) => (
-                        <div
-                          key={row.teamId}
-                          className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-4 py-3"
-                        >
-                          <span
-                            className={`grid size-8 place-items-center rounded-full text-sm font-bold ${row.rank === 1 ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}
-                          >
-                            {row.rank}
-                          </span>
-                          <div className="min-w-0">
-                            <p className="truncate font-semibold">{row.teamName}</p>
-                            <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-                              {row.played} trận · {row.wins}T {row.draws}H {row.losses}B · BT {row.goalsFor}–
-                              {row.goalsAgainst} · HS {row.goalDifference}
-                              {row.fairPlay != null && ` · Fair play ${row.fairPlay}`}
-                              {row.drawLot != null && ` · Bốc thăm ${row.drawLot}`}
-                            </p>
-                          </div>
-                          <div className="text-right">
-                            <p className="text-xs text-muted-foreground">Điểm</p>
-                            <p className="text-lg font-bold tabular-nums">{row.points}</p>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </section>
-                ))}
-              </CardContent>
-            </Card>
-          )}
-          {bracketRounds.some((round) => !round.groupName) && t.bracketType !== "ROUND_ROBIN" && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Sơ đồ nhánh đấu loại trực tiếp</CardTitle>
-                <CardDescription>Bấm vào trận để xem chi tiết hoặc cập nhật kết quả.</CardDescription>
-              </CardHeader>
-              <CardContent className="p-0">
-                <Bracket
-                  bracketRounds={bracketRounds.filter((round) => !round.groupName)}
-                  onSelectMatch={openMatchDialog}
-                />
-              </CardContent>
-            </Card>
-          )}
-          <Card>
-            <CardHeader>
-              <CardTitle>Lịch thi đấu & kết quả</CardTitle>
-              <CardDescription>
-                Chọn một trận để xem thông tin, xếp sân hoặc cập nhật kết quả.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              {allMatches.length === 0 ? (
-                <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
-                  Chưa có trận đấu. Vui lòng tạo cấu trúc giải tại tab Thể thức & lịch đấu.
-                </p>
-              ) : (
-                <div className="grid gap-3 xl:grid-cols-2">
-                  {allMatches.map((match) => {
-                    const scheduledStart = match.scheduledStartAt ? new Date(match.scheduledStartAt) : null;
-                    const scheduledEnd = match.scheduledEndAt ? new Date(match.scheduledEndAt) : null;
-                    const timeLabel = scheduledStart
-                      ? `${vietnamDateTime(scheduledStart)}${scheduledEnd ? ` – ${new Intl.DateTimeFormat("vi-VN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Ho_Chi_Minh" }).format(scheduledEnd)}` : ""}`
-                      : "Chưa xếp lịch";
-                    const courtLabel =
-                      match.courtName || (match.courtId ? `Sân #${match.courtId}` : "Chưa xếp sân");
-                    const tone =
-                      match.status === "COMPLETED"
-                        ? "success"
-                        : match.status === "IN_PROGRESS"
-                          ? "warning"
-                          : match.status === "CANCELLED"
-                            ? "destructive"
-                            : "neutral";
-                    const hasScore = match.status === "IN_PROGRESS" || match.status === "COMPLETED";
-                    return (
-                      <button
-                        key={match.id}
-                        type="button"
-                        onClick={() => openMatchDialog(match)}
-                        aria-label={`Quản lý trận ${match.matchNumber}`}
-                        className="group w-full rounded-xl border bg-card p-4 text-left transition-all hover:border-primary/40 hover:bg-muted/20 hover:shadow-sm"
-                      >
-                        <span className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-muted-foreground">
-                            {match.roundName || `Vòng ${match.roundId}`} · Trận {match.matchNumber}
-                          </span>
-                          <StatusBadge tone={tone}>
-                            {matchStates[match.status] || "Chưa xác định"}
-                          </StatusBadge>
-                        </span>
-                        <span className="mt-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2">
-                          <span className="truncate font-semibold">{match.team1Name || "Chờ xác định"}</span>
-                          <span className="font-mono text-lg font-bold tabular-nums">
-                            {hasScore ? (match.team1Score ?? "—") : "—"}
-                          </span>
-                          <span className="truncate font-semibold">{match.team2Name || "Chờ xác định"}</span>
-                          <span className="font-mono text-lg font-bold tabular-nums">
-                            {hasScore ? (match.team2Score ?? "—") : "—"}
-                          </span>
-                        </span>
-                        <span className="mt-4 flex flex-wrap gap-x-4 gap-y-2 border-t pt-3 text-xs text-muted-foreground">
-                          <span className="flex items-center gap-1">
-                            <Clock className="size-3.5" />
-                            {timeLabel}
-                          </span>
-                          <span className="flex items-center gap-1">
-                            <MapPin className="size-3.5" />
-                            {courtLabel} · Cơ sở: {t.venueName || "Chưa chọn cơ sở"}
-                          </span>
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </CardContent>
-          </Card>
+          <CompetitionPresentation tournament={t} rounds={bracketRounds} approved={approved}
+            standings={standings} management onSelectMatch={canManageMatches || hasPermission("VIEW_MATCHES") ? openMatchDialog : undefined}
+            onReload={() => loadData().catch(() => {})} />
         </TabsContent>
       </Tabs>
 
