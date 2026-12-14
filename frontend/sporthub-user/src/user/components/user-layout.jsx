@@ -1,6 +1,6 @@
 import UserAvatar from '@/components/ui/user-avatar';
 import { useLocation, Link, useNavigate } from 'react-router-dom';
-import { useState, useEffect } from 'react';
+import { createContext, useState, useEffect } from 'react';
 import {
   Search,
   Bell,
@@ -41,6 +41,8 @@ function activePath(pathname, href) {
   if (href === "/") return pathname === "/";
   return pathname.startsWith(href);
 }
+
+export const UserSupportContext = createContext(null);
 
 export function UserLayout({ children }) {
   const { pathname } = useLocation();
@@ -110,6 +112,11 @@ export function UserLayout({ children }) {
       return;
     }
     setChatWidgetOpen((value) => !value);
+  };
+
+  const openSupport = () => {
+    if (!getAuthClaims().isAuthenticated) navigate("/login");
+    else setChatWidgetOpen(true);
   };
 
   const [isDark, setIsDark] = useState(() => {
@@ -411,17 +418,12 @@ export function UserLayout({ children }) {
 
       {/* Main Body */}
       <main inert={mobileOpen} className="flex-1 w-full">
-        {children}
+        <UserSupportContext.Provider value={openSupport}>{children}</UserSupportContext.Provider>
       </main>
 
       {/* Footer */}
       <div inert={mobileOpen}>
-        <UserFooter
-          onOpenSupport={() => {
-            if (!getAuthClaims().isAuthenticated) navigate("/login");
-            else setChatWidgetOpen(true);
-          }}
-        />
+        <UserFooter onOpenSupport={openSupport} />
       </div>
 
       <SupportWidget open={chatWidgetOpen} onClose={() => setChatWidgetOpen(false)} inert={mobileOpen} />

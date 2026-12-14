@@ -30,6 +30,7 @@ function openPlayPage({ id, listSessions, getSession, joinSession = async () => 
     'react-router-dom': {
       Link: ({ to, children, ...props }) => element('a', { href: to, ...props }, children),
       useParams: () => ({ id }),
+      useLocation: () => ({ hash: '', state: null }),
     },
     'lucide-react': icons,
     sweetalert2: { __esModule: true, default: { fire: alert } },
@@ -40,6 +41,7 @@ function openPlayPage({ id, listSessions, getSession, joinSession = async () => 
     '@/components/shared/public-list-pagination': pagination,
     '@/components/ui/user-avatar': { __esModule: true, default: ({ name }) => element('span', null, name) },
     '@/components/shared/AddressFilters': { __esModule: true, default: () => null },
+    '@/user/components/assistant-panel': { AssistantPanel: () => null },
     '@/user/components/open-play-edit-dialog': editDialog,
     '../components/venue-location-row': loadComponent('user/components/venue-location-row.jsx', { 'lucide-react': icons }),
     '@/components/shared/SearchableSelect': {

@@ -1,0 +1,20 @@
+.assistant-reply-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-inline-start: 2px;
+  vertical-align: -0.11em;
+  background: currentColor;
+  animation: assistant-caret-blink 0.85s step-end infinite;
+}
+
+@keyframes assistant-caret-blink {
+  50% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .assistant-reply-caret {
+    display: none;
+    animation: none;
+  }
+}

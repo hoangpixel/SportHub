@@ -22,6 +22,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="../../../frontend/sporthub-user/src/content/home-faq.json" LogicalName="SportHub.Assistant.HomeFaq.json" />
+    <EmbeddedResource Include="../../../frontend/sporthub-user/src/content/assistant-knowledge.json" LogicalName="SportHub.Assistant.Knowledge.json" />
     <EmbeddedResource Include="../../../docs/database/versions/V00*.sql" LogicalName="SportHub.Supplemental.%(Filename)%(Extension)" />
     <PackageReference Include="Azure.Storage.Blobs" Version="12.29.2" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.11" />

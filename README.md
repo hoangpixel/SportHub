@@ -49,6 +49,10 @@ Hai lệnh dùng cùng loader và connection string trong `.env`. Nếu chỉ s�
 
 Migration cần quyền triển khai schema/trigger đã được DBA chuẩn bị; lỗi quyền hoặc binary logging phải dừng để DBA review, code không tự cấp quyền/đổi server settings. Mỗi lần `dotnet run` đọc EF migration history và dừng nếu thiếu hoặc có migration ID không thuộc chain hiện tại; ứng dụng không tự áp dụng migration. Nếu kiểm tra đạt, startup mặc định chỉ seed Role/Permission. Workflow legacy vẫn cần opt-in riêng; auto-bootstrap 23 accounts là tùy chọn riêng bên dưới. Giữ Finalization/Scheduler mặc định tắt. Production không đọc database credential từ `.env`. Các mục chi tiết bên dưới vẫn là hướng dẫn thay thế bằng User Secrets/deployment riêng, không cần thực hiện cả hai cách.
 
+### Trợ lý AI với Gemini
+
+Chạy `./scripts/start-local.ps1` trong PowerShell từ thư mục gốc để mở API và frontend. Trợ lý Development dùng Gemini theo cấu hình trong `.env` của backend. [Hướng dẫn cấu hình và kiểm thử](docs/operations/local-ai-assistant.md)
+
 ### Thanh toán payOS thật khi chạy local
 
 Sau khi pull code, chạy `dotnet ef database update` trên database Development của mình. Thêm các biến sau vào `.env` của API, thay placeholder bằng thông tin từ kênh payOS .NET được phép sử dụng.

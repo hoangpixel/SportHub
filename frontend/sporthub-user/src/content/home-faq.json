@@ -1,0 +1,41 @@
+[
+  {
+    "id": "troi-mua",
+    "question": "Nếu trời mưa đối với sân ngoài trời thì được xử lý ra sao?",
+    "answer": "Đối với các sân ngoài trời (bóng đá, tennis, pickleball ngoài trời), nếu thời tiết mưa to không thể thi đấu, hãy liên hệ cơ sở để được hướng dẫn. Nếu cần hỏi về điều kiện hủy hoặc mức hoàn, gửi mã đặt sân qua Liên hệ hỗ trợ.",
+    "keywords": ["mưa", "thời tiết", "ngoài trời", "sân ngập", "chính sách hủy", "chính sách hoàn", "đổi lịch", "dời lịch", "đổi giờ", "đổi khung giờ", "chuyển ngày", "chuyển lịch", "dời buổi", "hủy lịch", "hủy đặt"],
+    "replies": [
+      { "id": "mua-lien-he", "text": "Nếu mưa to khiến sân ngoài trời không thể thi đấu, bạn liên hệ cơ sở để được hướng dẫn." },
+      { "id": "chi-tiet-huy-hoan", "text": "Bạn xem trạng thái trong chi tiết lượt đặt. Nếu cần kiểm tra điều kiện hủy hoặc mức hoàn, gửi mã đặt sân qua Liên hệ hỗ trợ." }
+    ]
+  },
+  {
+    "id": "lich-co-dinh",
+    "question": "Tôi muốn đặt lịch cố định hàng tuần (lịch cứng) được không?",
+    "answer": "Nếu sân hỗ trợ, chọn Đặt sân cố định, chọn lịch mong muốn và gửi yêu cầu. Bạn có thể xem lịch và giá tham khảo trước khi gửi. Mở Lịch đặt cố định để theo dõi lịch và giá chính thức do chủ sân phản hồi, sau đó xác nhận và thanh toán khi được phép.",
+    "keywords": ["cố định", "hàng tuần", "hằng tuần", "lịch cứng", "định kỳ", "thuê dài hạn", "mỗi tuần", "lịch lặp lại"],
+    "replies": [
+      { "id": "lich-xem-truoc", "text": "Ở sân có hỗ trợ, chọn Đặt sân cố định, chọn lịch theo tuần rồi xem lịch và giá tham khảo trước khi gửi yêu cầu." },
+      { "id": "lich-hop-dong", "text": "Mở Lịch đặt cố định để xem lịch và giá chính thức từ chủ sân. Xác nhận và thanh toán khi yêu cầu đã tới bước tương ứng." }
+    ]
+  },
+  {
+    "id": "check-in",
+    "question": "Đến sân thi đấu thì check-in nhận sân như thế nào?",
+    "answer": "Sau khi thanh toán thành công, bạn sẽ nhận được một mã đặt sân kèm mã QR trong mục “Lịch đặt của tôi”. Bạn chỉ cần mở điện thoại đưa mã này cho nhân viên quầy là được nhận sân ngay.",
+    "keywords": ["check-in", "checkin", "nhận sân", "mã qr", "quét mã", "đến sân", "đến nơi", "tới sân", "xuất trình mã", "soát vé"],
+    "replies": [
+      { "id": "checkin-trinh-ma", "text": "Khi đến sân, bạn mở mã QR trong mục “Lịch đặt của tôi” và đưa cho nhân viên quầy để nhận sân." },
+      { "id": "checkin-lay-ma", "text": "Sau khi thanh toán thành công, bạn tìm mã đặt sân và mã QR trong mục “Lịch đặt của tôi”." }
+    ]
+  },
+  {
+    "id": "thieu-nguoi",
+    "question": "Tôi không có đủ người, làm sao để tham gia chơi thể thao?",
+    "answer": "Bạn chỉ cần bấm vào mục “Tìm kèo” (Open Play). Tại đây có rất nhiều hội nhóm đang cần ghép thêm 1-2 người chơi cùng môn và trình độ quanh khu vực bạn ở.",
+    "keywords": ["không có đủ người", "không đủ người", "thiếu người", "thiếu bạn", "tìm bạn chơi", "tìm đồng đội", "ghép kèo", "ghép sân", "tìm kèo", "open play"],
+    "replies": [
+      { "id": "openplay-tim-nhom", "text": "Bạn vào mục Tìm kèo (Open Play) để tìm nhóm đang cần người chơi cùng môn và trình độ ở khu vực của mình." }
+    ]
+  }
+]

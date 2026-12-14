@@ -1,5 +1,8 @@
-import { Link, useNavigate } from 'react-router-dom';
-import { useState, useEffect } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useContext, useState, useEffect } from 'react';
+import faqs from '@/content/home-faq.json';
+import { AssistantPanel } from '@/user/components/assistant-panel';
+import { UserSupportContext } from '@/user/components/user-layout';
 import {
   Search,
   MapPin,
@@ -252,25 +255,14 @@ export default function UserHomePage() {
     role: [review.courtName, review.venueName].filter(Boolean).join(" · "),
   }));
 
-  // Các câu hỏi người chơi thực tế quan tâm
-  const faqs = [
-    {
-      q: "Nếu trời mưa đối với sân ngoài trời thì được xử lý ra sao?",
-      a: "Đối với các sân ngoài trời (bóng đá, tennis, pickleball ngoài trời), nếu thời tiết mưa to không thể thi đấu, hãy liên hệ cơ sở để được hướng dẫn. Bạn có thể kiểm tra điều kiện hủy và mức hoàn trong chi tiết lượt đặt.",
-    },
-    {
-      q: "Tôi muốn đặt lịch cố định hàng tuần (lịch cứng) được không?",
-      a: "Hiện màn đặt sân hỗ trợ xem trước lịch trống và giá của 4 buổi hàng tuần, chưa hỗ trợ lưu hoặc thanh toán cả chuỗi. Đặt từng ngày vẫn dùng luồng đặt sân hiện có; điều kiện hợp đồng thuê cố định cần trao đổi với chủ sân.",
-    },
-    {
-      q: "Đến sân thi đấu thì check-in nhận sân như thế nào?",
-      a: 'Sau khi thanh toán thành công, bạn sẽ nhận được một mã đặt sân kèm mã QR trong mục "Lịch đặt của tôi". Bạn chỉ cần mở điện thoại đưa mã này cho nhân viên quầy là được nhận sân ngay.',
-    },
-    {
-      q: "Tôi không có đủ người, làm sao để tham gia chơi thể thao?",
-      a: 'Bạn chỉ cần bấm vào mục "Tìm kèo" (Open Play). Tại đây có rất nhiều hội nhóm đang cần ghép thêm 1-2 người chơi cùng môn và trình độ quanh khu vực bạn ở.',
-    },
-  ];
+  const openSupport = useContext(UserSupportContext);
+  const { hash } = useLocation();
+  useEffect(() => {
+    const index = faqs.findIndex((faq) => hash === `#faq-${faq.id}`);
+    if (index < 0) return;
+    setOpenFaqIndex(index);
+    document.getElementById(hash.slice(1))?.scrollIntoView();
+  }, [hash]);
 
   return (
     <div className="space-y-14 lg:space-y-20 pb-16 bg-background relative">
@@ -908,24 +900,30 @@ export default function UserHomePage() {
               Câu hỏi thường gặp
             </h2>
             <p className="text-xs sm:text-sm text-muted-foreground">
-              Những thắc mắc phổ biến về quy định đặt sân, dời lịch và chính sách hoàn tiền
+              Hỏi về đặt sân, Open Play, giải đấu, tài khoản và các tính năng SportHub.
             </p>
           </div>
         </ScrollReveal>
 
+        <div className="mb-4">
+          <AssistantPanel scope="faq" onSupport={openSupport}
+            onSource={(id) => setOpenFaqIndex(faqs.findIndex((faq) => faq.id === id))} />
+        </div>
         <div className="space-y-3">
           {faqs.map((faq, idx) => {
             const isOpen = openFaqIndex === idx;
             return (
-              <ScrollReveal key={faq.q} animation="fade-up" delay={idx * 80} duration={550}>
+              <ScrollReveal key={faq.id} animation="fade-up" delay={idx * 80} duration={550}>
                 <div
+                  id={`faq-${faq.id}`}
                   className={cn(
-                    "rounded-2xl border bg-card overflow-hidden transition-all shadow-2xs hover:-translate-y-0.5",
+                    "scroll-mt-24 rounded-2xl border bg-card overflow-hidden transition-all shadow-2xs hover:-translate-y-0.5",
                     isOpen ? "border-foreground/40 shadow-sm" : "border-border hover:border-foreground/30"
                   )}
                 >
                   <button
                     type="button"
+                    aria-expanded={isOpen}
                     onClick={() => setOpenFaqIndex(isOpen ? -1 : idx)}
                     className="w-full p-4.5 text-left flex items-center justify-between gap-4 font-bold text-sm text-foreground cursor-pointer min-h-[58px]"
                   >
@@ -935,7 +933,7 @@ export default function UserHomePage() {
                       </span>
                       <span className="flex-1 text-sm font-bold text-foreground leading-snug">
                         <TypewriterText
-                          text={faq.q}
+                          text={faq.question}
                           speed={36}
                           delay={idx * 220 + 120}
                           cursor={true}
@@ -953,7 +951,7 @@ export default function UserHomePage() {
                   {isOpen && (
                     <div className="px-5 pb-5 text-xs text-muted-foreground leading-relaxed border-t border-border/60 pt-3 animate-in fade-in slide-in-from-top-1 duration-200">
                       <TypewriterText
-                        text={faq.a}
+                        text={faq.answer}
                         speed={14}
                         delay={60}
                         cursor={true}

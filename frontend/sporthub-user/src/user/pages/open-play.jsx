@@ -1,6 +1,6 @@
 import { Select2 } from '@/components/ui/select2';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import Swal from 'sweetalert2';
 import {
   ArrowDown,
@@ -23,6 +23,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import UserAvatar from '@/components/ui/user-avatar';
 import AddressFilters from '@/components/shared/AddressFilters';
+import { AssistantPanel } from '@/user/components/assistant-panel';
 import SearchableSelect from '@/components/shared/SearchableSelect';
 import { PublicListPagination, usePublicListPage } from '@/components/shared/public-list-pagination';
 import { apiError, formatVND, getDefaultSportImage, getSports, getVenues } from '@/services/venueService';
@@ -91,6 +92,12 @@ export default function UserOpenPlayPage() {
 }
 
 function OpenPlayList() {
+  const location = useLocation();
+  const assistantQuestion = typeof location.state?.assistantQuestion === 'string' ? location.state.assistantQuestion : '';
+  useEffect(() => {
+    if (location.hash === '#tim-bang-ai') document.getElementById('tim-bang-ai')?.scrollIntoView();
+  }, [location.hash]);
+
   const auth = getAuthClaims();
   const [sessions, setSessions] = useState([]);
   const [sports, setSports] = useState([]);
@@ -368,6 +375,8 @@ function OpenPlayList() {
         <p className="text-[10px] font-bold tracking-widest text-muted-foreground">TÌM HỘI, VÀO TRẬN</p>
         <h2 className="mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">Kèo hay đang chờ bạn.</h2>
       </div>
+
+      <AssistantPanel scope="openPlay" initialQuestion={assistantQuestion} />
 
       <div className="grid items-start gap-5 lg:grid-cols-[240px_minmax(0,1fr)] xl:grid-cols-[260px_minmax(0,1fr)]">
         <aside aria-label="Bộ lọc tìm kèo">

@@ -33,6 +33,7 @@ async function venuesPage() {
     },
     '@/services/utils': { cn: (...values) => values.filter(Boolean).join(' ') },
     '@/components/shared/AddressFilters': { __esModule: true, default: () => null },
+    '@/user/components/assistant-panel': { AssistantPanel: () => null },
     '@/services/venue-location': { getDistrict: () => '', getWard: () => '', sameLocation: (left, right) => left === right },
     '@/components/shared/ScrollReveal': { ScrollReveal: wrapper },
     '../components/venue-area-map': map,

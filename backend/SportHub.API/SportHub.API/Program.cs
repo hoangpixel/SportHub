@@ -13,6 +13,7 @@ using SportHub.API.Repositories.Interfaces;
 using SportHub.API.Services;
 using SportHub.API.Services.Interfaces;
 using System.Text;
+using SportHub.API.Services.Assistant;
 
 // Strip the standalone command before ASP.NET command-line configuration parsing.
 var builder = WebApplication.CreateBuilder(args.Where(a => a != DevelopmentDemo2026Command.Flag &&
@@ -61,6 +62,7 @@ if (explicitDemoCommand || autoDemoSeedEnabled)
     }
 }
 builder.Services.AddScoped<SportHub.API.Services.CourtUsageReader>();
+builder.Services.AddSportHubAssistant(builder.Configuration);
 builder.Services.AddScoped<CourtBookingStore>();
 builder.Services.AddScoped<PrivateBookingWriter>();
 builder.Services.AddScoped<BookingPaymentReader>();
@@ -346,6 +348,7 @@ app.UseCors("Frontend");
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 app.MapControllers();
 app.MapHealthChecks("/health/live");

@@ -20,6 +20,7 @@ import {
 } from '@/services/venueService';
 import { cn } from '@/services/utils';
 import AddressFilters from '@/components/shared/AddressFilters';
+import { AssistantPanel } from '@/user/components/assistant-panel';
 import { getDistrict, getWard, sameLocation } from '@/services/venue-location';
 import { distanceInKm, formatDistance, venuePosition } from '@/services/venue-map.mjs';
 import { ScrollReveal } from '@/components/shared/ScrollReveal';
@@ -321,6 +322,8 @@ export default function UserVenuesPage() {
             </div>
           </div>
         </ScrollReveal>
+
+        <AssistantPanel scope="venue" />
 
         {/* Main Grid: Filter Sidebar + Content */}
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">

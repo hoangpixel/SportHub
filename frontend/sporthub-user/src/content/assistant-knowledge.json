@@ -1,0 +1,711 @@
+[
+  {
+    "topic": "tournaments",
+    "path": "/tournaments",
+    "title": "Mở trang Giải đấu",
+    "entries": [
+      {
+        "id": "giai-tham-gia",
+        "question": "Tôi muốn tham gia giải đấu",
+        "answer": "Vào Giải đấu, chọn giải còn mở đăng ký rồi mở chi tiết. Đăng nhập, bấm Đăng ký đội, chọn đội bạn đại diện và các thành viên đề cử, sau đó bấm Gửi đăng ký. Bạn có thể theo dõi hồ sơ của đội ngay trên trang giải.",
+        "phrases": ["tham gia giải đấu","đăng ký giải","đăng ký thi đấu","ghi danh giải","đăng kí giải","tôi muốn đi đánh giải","làm sao để thi đấu giải","chỉ mình cách tham gia giải","làm sao để đăng ký tham gia giải đấu"]
+      },
+      {
+        "id": "giai-tim",
+        "question": "Tìm giải đấu theo môn như thế nào?",
+        "answer": "Vào Giải đấu, nhập tên giải nếu biết hoặc chọn Môn thể thao và Trạng thái, rồi bấm Lọc giải đấu. Chọn Đặt lại để xem toàn bộ danh sách.",
+        "phrases": ["danh sách giải đấu","tìm giải theo môn","lọc giải đấu","xem có giải nào","có giải cầu lông nào","xem các giải đang mở"]
+      },
+      {
+        "id": "giai-dieu-kien-doi",
+        "question": "Đội cần điều kiện gì để đăng ký giải?",
+        "answer": "Đội phải đang hoạt động và cùng môn với giải. Chủ đội hoặc đội trưởng đang hoạt động cần có quyền đăng ký và gửi hồ sơ khi giải còn mở.",
+        "phrases": ["điều kiện đăng ký giải","đội đủ điều kiện","không thấy đội để đăng ký","đội khác môn đăng ký được không","đội không hiện trong giải"]
+      },
+      {
+        "id": "giai-ai-gui",
+        "question": "Ai có thể đại diện đội đăng ký giải?",
+        "answer": "Chủ đội hoặc đội trưởng đang hoạt động có quyền đăng ký giải có thể đại diện đội gửi đề cử. Thành viên thường hãy nhờ người đại diện gửi hồ sơ.",
+        "phrases": ["ai được đăng ký giải","ai gửi hồ sơ đội","thành viên có tự đăng ký giải","đội trưởng được đăng ký giải","quyền đăng ký giải đấu"]
+      },
+      {
+        "id": "giai-chua-co-doi",
+        "question": "Chưa có đội có đăng ký giải được không?",
+        "answer": "Hồ sơ giải được gửi theo đội. Vào Đội của tôi để tạo đội đúng môn hoặc nhận lời mời từ một đội, rồi nhờ chủ đội hoặc đội trưởng đủ quyền đề cử bạn.",
+        "phrases": ["chưa có đội muốn tham gia giải","đăng ký giải cá nhân","tham gia giải một mình","không có đội đi đánh giải","thi đấu cá nhân không có đội","tham gia giải đấu nhưng chưa có đội","đăng ký giải mà không có đội"]
+      },
+      {
+        "id": "giai-de-cu",
+        "question": "Tôi chọn người thi đấu trong đội ở đâu?",
+        "answer": "Trong chi tiết giải đang mở, vào Đăng ký đội, chọn đội bạn đại diện rồi đánh dấu các thành viên trong mục Thành viên đề cử. Bấm Gửi đăng ký để nộp danh sách.",
+        "phrases": ["đề cử thành viên giải","chọn đội hình dự giải","chọn người thi đấu","gửi danh sách thi đấu","đăng ký danh sách vận động viên"]
+      },
+      {
+        "id": "giai-sua-de-cu",
+        "question": "Có thể thay đổi đội hình đã đăng ký không?",
+        "answer": "Nếu giải còn mở và hồ sơ đang chờ duyệt, vào Hồ sơ đội của bạn, bấm Sửa đề cử rồi Lưu đề cử. Đội hình của hồ sơ đã duyệt được khóa.",
+        "phrases": ["sửa đề cử","đổi đội hình đã đăng ký","thay người dự giải","sửa danh sách thi đấu","đội hình đã khóa"]
+      },
+      {
+        "id": "giai-rut",
+        "question": "Làm sao rút hồ sơ đăng ký giải?",
+        "answer": "Người đại diện mở Hồ sơ đội của bạn trong chi tiết giải, bấm Hủy đăng ký và xác nhận nếu hồ sơ đang chờ duyệt và giải còn nhận đăng ký.",
+        "phrases": ["hủy đăng ký giải","rút hồ sơ giải đấu","rút đội khỏi giải","không thi đấu nữa hủy đăng ký","xin rút khỏi giải"]
+      },
+      {
+        "id": "giai-ho-so",
+        "question": "Xem trạng thái hồ sơ đăng ký giải ở đâu?",
+        "answer": "Đăng nhập và mở chi tiết giải, sau đó xem Hồ sơ đội của bạn để biết hồ sơ đã gửi và trạng thái duyệt. Phần Đội tham dự hiển thị các đội đã được duyệt.",
+        "phrases": ["xem trạng thái đăng ký giải","hồ sơ đội của bạn","đội đã được duyệt chưa","kiểm tra hồ sơ dự giải","hồ sơ chờ duyệt giải","xem đội tham dự"]
+      },
+      {
+        "id": "giai-tu-choi",
+        "question": "Hồ sơ bị từ chối có gửi lại được không?",
+        "answer": "Mỗi đội có một hồ sơ cho mỗi giải. Hồ sơ bị từ chối vẫn hiện trong Hồ sơ đội của bạn để tra cứu. Luồng đăng ký hiện tại giữ hồ sơ đó và không có nút gửi lại.",
+        "phrases": ["hồ sơ bị từ chối","đội không được duyệt giải","gửi lại hồ sơ bị từ chối","đăng ký lại khi bị loại hồ sơ","đăng ký giải bị từ chối","hồ sơ giải không được duyệt"]
+      },
+      {
+        "id": "giai-han",
+        "question": "Xem hạn đăng ký giải ở đâu?",
+        "answer": "Mở chi tiết giải để xem Hạn đăng ký theo giờ Việt Nam và trạng thái nhận hồ sơ. Nếu giải hiển thị Hiện không nhận đăng ký, bạn có thể dùng bộ lọc Trạng thái để tìm giải khác đang mở.",
+        "phrases": ["hạn đăng ký","bao giờ đóng đăng ký giải","còn đăng ký giải được không","giải đóng đăng ký","hết hạn nộp hồ sơ giải"]
+      },
+      {
+        "id": "giai-phi",
+        "question": "Xem lệ phí dự giải ở đâu?",
+        "answer": "Xem mức phí trên thẻ giải hoặc tại mục Lệ phí đăng ký trong chi tiết giải đang mở. Mỗi giải có thông tin phí riêng.",
+        "phrases": ["lệ phí đăng ký giải","phí dự giải","tham gia giải tốn bao nhiêu","giá đăng ký giải","lệ phí","giải có thu phí không"]
+      },
+      {
+        "id": "giai-lich",
+        "question": "Xem lịch thi đấu hoặc sơ đồ nhánh ở đâu?",
+        "answer": "Vào Giải đấu, mở giải cần xem, rồi chọn Xem lịch thi đấu, Sơ đồ nhánh đấu hoặc mục Vòng đấu, lịch & kết quả. Khi lịch được công bố, bạn có thể xem trận và vòng đấu tại đó.",
+        "phrases": ["xem lịch thi đấu giải","sơ đồ nhánh đấu","đội tôi đấu lúc nào","xem cặp đấu","tìm lịch giải","lịch thi đấu"]
+      },
+      {
+        "id": "giai-ket-qua",
+        "question": "Xem kết quả và bảng xếp hạng của một giải thế nào?",
+        "answer": "Mở chi tiết giải rồi chọn Vòng đấu, lịch & kết quả hoặc Xem kết quả nếu giải đã kết thúc. Chọn vòng đấu để xem kết quả trận và bảng điểm nếu thể thức giải có bảng điểm.",
+        "phrases": ["xem kết quả giải đấu","bảng điểm của giải","kết quả nhánh đấu","xem kết quả trận của giải","ai vô địch giải"]
+      },
+      {
+        "id": "giai-dia-diem",
+        "question": "Xem thể thức và địa điểm giải ở đâu?",
+        "answer": "Trong chi tiết giải, phần Giới thiệu giải đấu hiển thị Thể thức, Địa điểm và Thời lượng trận khi đã được cấu hình. Bạn cũng có thể xem ngày diễn ra trong thông tin giải.",
+        "phrases": ["thể thức giải","thể lệ giải đấu","giải đấu ở đâu","địa điểm tổ chức giải","giải diễn ra ngày nào"]
+      },
+      {
+        "id": "giai-elo-nguoi-moi",
+        "question": "Người mới chưa có Elo có được đăng ký giải xếp hạng không?",
+        "answer": "Người chơi mới vẫn có thể được đội đề cử vào giải Elo nếu đủ điều kiện đăng ký. Hạng được khởi tạo khi người chơi bắt đầu trận Ranked đầu tiên trong mùa đang hoạt động.",
+        "phrases": ["chưa có elo đăng ký giải","người mới tham gia giải elo","không có rank có thi đấu được","chưa xếp hạng có đánh giải được"]
+      }
+    ]
+  },
+  {
+    "topic": "teams",
+    "path": "/my-teams",
+    "title": "Mở Đội của tôi",
+    "entries": [
+      {
+        "id": "doi-tao",
+        "question": "Tạo một đội mới thế nào?",
+        "answer": "Đăng nhập, mở Đội của tôi rồi bấm Tạo đội mới. Điền thông tin và chọn môn của đội, lưu lại rồi gửi lời mời cho những người bạn muốn tham gia.",
+        "phrases": ["tạo đội mới","lập đội","tạo team","tạo nhóm thi đấu","lập đội cầu lông","cách tạo đội"]
+      },
+      {
+        "id": "doi-moi",
+        "question": "Làm sao mời bạn vào đội?",
+        "answer": "Vào Đội của tôi, mở đội mà bạn có quyền quản lý. Trong mục Thành viên của đội, chọn Gửi lời mời, tìm tài khoản của bạn bè và gửi. Người nhận cần tự chấp nhận lời mời.",
+        "phrases": ["mời bạn vào đội","gửi lời mời đội","thêm thành viên vào đội","mời đồng đội","mời người vào team"]
+      },
+      {
+        "id": "doi-chap-nhan",
+        "question": "Chấp nhận lời mời vào đội ở đâu?",
+        "answer": "Mở Đội của tôi, chọn tab Lời mời rồi mở lời mời tham gia đội. Kiểm tra tên đội và bấm Chấp nhận hoặc Từ chối.",
+        "phrases": ["chấp nhận lời mời đội","nhận lời mời vào đội","lời mời tham gia đội ở đâu","từ chối lời mời đội","tôi được mời vào đội"]
+      },
+      {
+        "id": "doi-huy-moi",
+        "question": "Hủy lời mời đã gửi cho thành viên thế nào?",
+        "answer": "Mở đội bạn quản lý trong Đội của tôi. Vào Lời mời trong phần Thành viên của đội, chọn lời mời đang chờ và bấm Hủy lời mời nếu thao tác được hiển thị.",
+        "phrases": ["hủy lời mời đã gửi","xóa lời mời tham gia đội","thu hồi lời mời đội","hủy mời thành viên"]
+      },
+      {
+        "id": "doi-roi",
+        "question": "Tôi muốn rời đội đã tham gia",
+        "answer": "Vào Đội của tôi, mở mục Đội tham gia và chọn đội cần rời. Bấm Rời đội rồi xác nhận nếu thao tác được hiển thị.",
+        "phrases": ["tôi muốn rời đội","cách rời đội","thoát khỏi đội","rời team","không muốn ở trong đội nữa"]
+      },
+      {
+        "id": "doi-loai",
+        "question": "Chủ đội loại thành viên thế nào?",
+        "answer": "Mở đội mình quản lý, vào danh sách Thành viên, chọn thao tác loại ở hàng của người đó và xác nhận. Chỉ dùng thao tác này khi bạn có quyền quản lý thành viên.",
+        "phrases": ["loại thành viên khỏi đội","xóa người khỏi đội","đuổi người khỏi đội","bỏ thành viên trong team"]
+      },
+      {
+        "id": "doi-sua",
+        "question": "Đổi tên đội hoặc logo ở đâu?",
+        "answer": "Vào Đội của tôi, mở đội bạn quản lý và chọn chỉnh sửa đội. Sửa thông tin hoặc chọn logo mới, sau đó lưu thay đổi.",
+        "phrases": ["đổi tên đội","đổi logo đội","chỉnh sửa đội","đổi ảnh đại diện đội","sửa thông tin đội"]
+      },
+      {
+        "id": "doi-an",
+        "question": "Đội bị vô hiệu hóa thì sao?",
+        "answer": "Khi đội bị vô hiệu hóa, thành viên vẫn được giữ lại nhưng thao tác quản lý thành viên tạm dừng. Chủ đội có thể dùng Kích hoạt đội trong trang Đội của tôi nếu muốn mở lại.",
+        "phrases": ["đội bị vô hiệu hóa","kích hoạt lại đội","đội không hoạt động","mở lại đội","vô hiệu hóa đội"]
+      }
+    ]
+  },
+  {
+    "topic": "venues",
+    "path": "/venues",
+    "title": "Mở trang Đặt sân",
+    "entries": [
+      {
+        "id": "san-dat",
+        "question": "Tôi muốn đặt sân chơi thể thao",
+        "answer": "Vào Đặt sân, chọn cơ sở hoặc sân cần chơi rồi bấm Đặt sân. Chọn ngày và khung giờ còn trống, kiểm tra giá và thông tin ở bước xác nhận, sau đó hoàn tất thanh toán theo hướng dẫn.",
+        "phrases": ["tôi muốn đặt sân","đặt sân thế nào","cách đặt sân","đặt sân ở đâu","làm sao để đặt sân","làm thế nào để đặt sân","hướng dẫn đặt sân","cách thuê sân","đặt sân cầu lông","đặt sân bóng đá","đặt sân online","book sân"]
+      },
+      {
+        "id": "san-loc",
+        "question": "Tìm sân theo môn và khu vực thế nào?",
+        "answer": "Trong Đặt sân, chọn môn thể thao và khu vực bằng bộ lọc. Bạn cũng có thể nhập tên sân hoặc địa chỉ vào ô tìm kiếm và mở kết quả phù hợp.",
+        "phrases": ["tìm sân theo môn","tìm sân theo khu vực","lọc sân theo quận","tra sân theo địa chỉ","tìm cơ sở thể thao","tìm sân cầu lông"]
+      },
+      {
+        "id": "san-gan",
+        "question": "Tìm sân gần vị trí của tôi thế nào?",
+        "answer": "Trong Đặt sân, bật Gần bạn và cho phép trình duyệt dùng vị trí. Nếu bạn không muốn chia sẻ vị trí, hãy chọn khu vực hoặc nhập địa chỉ vào ô tìm sân.",
+        "phrases": ["sân gần tôi","tìm sân gần đây","sân gần vị trí","đặt sân gần nhà","bật gần bạn","sắp xếp sân gần nhất"]
+      },
+      {
+        "id": "san-gio",
+        "question": "Kiểm tra giờ trống của sân ở đâu?",
+        "answer": "Mở sân cần đặt, vào màn chọn giờ rồi chọn ngày muốn chơi. Trang này hiển thị khung giờ có thể chọn và các khung không còn trống.",
+        "phrases": ["xem giờ trống","kiểm tra sân còn trống","xem lịch sân","còn khung giờ nào","kiểm tra ngày còn sân","đặt sân vào khung giờ nào"]
+      },
+      {
+        "id": "san-gia",
+        "question": "Xem giá thuê sân ở đâu?",
+        "answer": "Mở sân trong Đặt sân rồi chọn ngày và khung giờ muốn chơi để xem mức giá áp dụng. Bước xác nhận hiển thị báo giá và tổng tiền của các khung đã chọn.",
+        "phrases": ["xem giá thuê sân","giá đặt sân bao nhiêu","xem bảng giá sân","tiền thuê sân","giá theo khung giờ","đặt sân hết bao nhiêu"]
+      },
+      {
+        "id": "san-chi-duong",
+        "question": "Xem địa chỉ và chỉ đường tới sân thế nào?",
+        "answer": "Mở trang chi tiết cơ sở trong Đặt sân, xem phần Vị trí & chỉ đường và bấm Chỉ đường khi cơ sở có thông tin vị trí.",
+        "phrases": ["chỉ đường đến sân","địa chỉ sân ở đâu","xem bản đồ sân","tìm đường tới cơ sở","xem vị trí cơ sở"]
+      },
+      {
+        "id": "san-danh-gia",
+        "question": "Tôi xem đánh giá của một sân ở đâu?",
+        "answer": "Mở chi tiết cơ sở rồi cuộn tới Đánh giá theo sân. Nếu cơ sở có nhiều sân, chọn sân bạn muốn xem trong danh sách.",
+        "phrases": ["xem đánh giá sân","đọc review sân","chất lượng sân xem ở đâu","xem xếp hạng của sân","xem nhận xét về sân"]
+      },
+      {
+        "id": "san-rieng",
+        "question": "Có thể đặt sân riêng cho nhóm mình không?",
+        "answer": "Ở màn chọn giờ, chọn Đặt sân riêng nếu chỉ chơi với nhóm của bạn. Chọn khung giờ, xem báo giá, xác nhận đặt và thanh toán theo hướng dẫn.",
+        "phrases": ["đặt sân riêng","đặt cho nhóm riêng","đặt sân không mở kèo","đặt sân cho bạn bè","chỉ muốn thuê sân cho nhóm"]
+      }
+    ]
+  },
+  {
+    "topic": "bookings",
+    "path": "/my-bookings",
+    "title": "Mở Lịch đặt của tôi",
+    "entries": [
+      {
+        "id": "don-lich",
+        "question": "Tôi xem lịch đặt sân ở đâu?",
+        "answer": "Đăng nhập và mở Lịch đặt của tôi. Mỗi lượt đặt hiển thị sân, khung giờ, mã đơn và trạng thái. Bấm Xem chi tiết đặt sân để xem thêm thông tin.",
+        "phrases": ["xem lịch đặt sân","lịch đặt của tôi","xem sân đã đặt","tìm lịch đặt sân","lịch sử đặt sân","xem đơn đặt sân"]
+      },
+      {
+        "id": "don-ma",
+        "question": "Tìm mã đặt sân ở đâu?",
+        "answer": "Mở Lịch đặt của tôi rồi chọn lượt đặt. Mã đặt sân nằm trên thẻ đơn, cạnh thông tin sân và khung giờ. Nếu bạn cần mã để nhận sân, hãy mở nút mã QR check-in trên lượt đã xác nhận.",
+        "phrases": ["tìm mã đặt sân","mã đơn đặt sân nằm ở đâu","xem mã booking","lấy mã đơn đặt sân","xem mã đặt sân"]
+      },
+      {
+        "id": "don-huy",
+        "question": "Hủy sân như thế nào?",
+        "answer": "Đăng nhập, vào Lịch đặt của tôi và tìm lượt muốn hủy. Nếu đơn đang chờ thanh toán và có nút Hủy đơn chờ, bấm nút đó để hủy. Nếu đã thanh toán, gửi mã đặt sân qua Liên hệ hỗ trợ để SportHub kiểm tra việc hủy và mức hoàn nếu có.",
+        "phrases": ["hủy sân","cách hủy sân","làm sao hủy sân","hủy sân làm sao","hủy sân ở đâu","tôi muốn hủy sân","hủy đặt sân","cách hủy đặt sân","hủy lịch đặt sân","hủy đơn đặt sân","hủy đơn sân","hủy booking","bỏ lịch đặt sân","đặt sân rồi có hủy được không","tôi đã đặt sân giờ muốn hủy"],
+        "action": "support"
+      },
+      {
+        "id": "don-huy-cho",
+        "question": "Hủy đơn đang chờ thanh toán như thế nào?",
+        "answer": "Trong Lịch đặt của tôi, tìm lượt đang chờ thanh toán rồi bấm Hủy đơn chờ nếu nút này xuất hiện. Khi hủy thành công, trạng thái lượt đặt cập nhật và khung giờ được giải phóng.",
+        "phrases": ["hủy đơn chờ thanh toán","hủy đơn chờ","hủy đơn chưa trả tiền","hủy sân chưa thanh toán","bỏ đơn đang giữ chỗ","chưa thanh toán thì hủy sân thế nào","em chưa thanh toán thì hủy sao"]
+      },
+      {
+        "id": "don-huy-da-tra",
+        "question": "Đã thanh toán rồi thì hủy đặt sân thế nào?",
+        "answer": "Vào Lịch đặt của tôi, lấy mã của lượt đã thanh toán rồi gửi qua Liên hệ hỗ trợ. SportHub sẽ kiểm tra việc hủy và khoản hoàn nếu có theo thông tin lượt đặt.",
+        "phrases": ["hủy sân đã thanh toán","hủy đơn đã thanh toán","hủy sân đã trả tiền","đơn xác nhận có hủy được không","hủy sân khi đã thanh toán","mình đã thanh toán rồi muốn hủy sân","đã chuyển tiền rồi có hủy sân được không","không thấy nút hủy đơn đã thanh toán"],
+        "action": "support"
+      },
+      {
+        "id": "don-dieu-kien-hoan",
+        "question": "Mức hoàn tiền khi hủy sân xem ở đâu?",
+        "answer": "Gửi mã đặt sân qua Liên hệ hỗ trợ để kiểm tra điều kiện hủy và mức hoàn nếu có. Để xem giao dịch hoàn tiền đã được SportHub ghi nhận, vào Lịch đặt của tôi rồi mở Lịch sử thanh toán / hoàn tiền.",
+        "phrases": ["mức hoàn tiền","hủy sân được hoàn bao nhiêu","điều kiện hoàn tiền sân","xem chính sách hoàn tiền đặt sân","xem mức hoàn dự kiến","điều kiện hủy sân","hủy sân có được hoàn tiền không"],
+        "action": "support"
+      },
+      {
+        "id": "don-doi-lich",
+        "question": "Tôi muốn đổi giờ hoặc dời ngày đã đặt",
+        "answer": "Vào Lịch đặt của tôi lấy mã lượt đặt. Hỏi cơ sở hoặc Liên hệ hỗ trợ về việc đổi ngày, đổi khung giờ và điều kiện hủy trước khi tạo lượt đặt khác.",
+        "phrases": ["tôi muốn đổi lịch đặt sân","đổi giờ đã đặt","dời ngày đặt sân","chuyển ngày chơi đã đặt","đổi khung giờ của đơn","sửa ngày trên đơn đặt"],
+        "action": "support"
+      },
+      {
+        "id": "don-giu-cho",
+        "question": "Đơn giữ chỗ được bao lâu?",
+        "answer": "Mở Chi tiết / thanh toán của đơn đang chờ để xem đồng hồ giữ chỗ. Hãy theo thời gian hiển thị trên chính đơn đó. Nếu đã hết hạn, chọn lại một khung giờ còn trống.",
+        "phrases": ["đơn giữ chỗ được bao lâu","thời hạn giữ chỗ","đồng hồ giữ chỗ","giữ sân được mấy phút","còn bao lâu để trả tiền sân"]
+      },
+      {
+        "id": "don-het-han",
+        "question": "Đơn đóng vì hết hạn giữ chỗ thì làm sao?",
+        "answer": "Mở đơn hết hạn trong Lịch đặt của tôi và bấm Chọn lại khung giờ. Kiểm tra giờ trống rồi tạo đơn mới. Nếu bạn đã chuyển tiền cho đơn cũ, liên hệ hỗ trợ để kiểm tra trước khi chuyển lại.",
+        "phrases": ["đơn hết hạn giữ chỗ","hết hạn thanh toán sân","đơn đặt sân hết hạn","khung giờ giữ chỗ hết hạn","đặt lại đơn hết hạn"],
+        "action": "support"
+      },
+      {
+        "id": "don-loai",
+        "question": "Đặt sân riêng và tạo kèo Open Play khác nhau thế nào?",
+        "answer": "Ở bước chọn giờ, dùng Đặt sân riêng khi đã có nhóm của mình. Dùng Tạo kèo Open Play khi muốn công khai buổi chơi để người khác đăng ký. Kèo mới được công khai sau khi hoàn tất thanh toán.",
+        "phrases": ["đặt riêng khác open play","khác nhau giữa đặt sân và open play","đặt sân hay tạo kèo","đặt riêng và mở kèo","phân biệt đặt sân riêng và kèo"]
+      },
+      {
+        "id": "don-danh-gia",
+        "question": "Viết đánh giá cho một lượt đặt thế nào?",
+        "answer": "Vào Lịch đặt của tôi, chọn buổi chơi đã hoàn tất rồi bấm Viết đánh giá nếu nút xuất hiện. Chọn số sao, nhập nhận xét và bấm Gửi đánh giá.",
+        "phrases": ["viết đánh giá sân","gửi đánh giá sân","đánh sao sân","đánh giá buổi chơi","review sân của tôi"]
+      },
+      {
+        "id": "don-sua-danh-gia",
+        "question": "Sửa hoặc xem lại đánh giá đã gửi ở đâu?",
+        "answer": "Trong Lịch đặt của tôi, tìm đơn đã có đánh giá rồi chọn Xem đánh giá hoặc Sửa đánh giá. Nếu đánh giá đang bị ẩn, việc chỉnh sửa không tự công khai lại.",
+        "phrases": ["sửa đánh giá sân","chỉnh sửa review sân","xem lại đánh giá đã gửi","đánh giá bị ẩn","đổi số sao đã đánh giá"]
+      },
+      {
+        "id": "don-danh-gia-khong",
+        "question": "Vì sao chưa viết được đánh giá sân?",
+        "answer": "Đánh giá chỉ mở cho lượt đặt của bạn sau khi nhân viên hoàn tất buổi chơi và mọi khung giờ đã kết thúc. Mở đơn trong Lịch đặt của tôi để xem trạng thái.",
+        "phrases": ["không đánh giá được sân","chưa thấy nút viết đánh giá","khi nào được đánh giá sân","không thể review sân","đơn nào được viết đánh giá"]
+      }
+    ]
+  },
+  {
+    "topic": "payments",
+    "path": "/my-bookings",
+    "title": "Mở Chi tiết / thanh toán từ Lịch đặt",
+    "entries": [
+      {
+        "id": "tra-tien",
+        "question": "Thanh toán tiền đặt sân như thế nào?",
+        "answer": "Sau khi xác nhận đặt sân, mở trang thanh toán của lượt đặt. Nếu QR payOS khả dụng, quét mã trong ứng dụng ngân hàng, làm theo số tiền và nội dung hiển thị, rồi chờ SportHub xác nhận.",
+        "phrases": ["thanh toán tiền sân","cách thanh toán đặt sân","trả tiền đặt sân","chuyển khoản tiền sân","thanh toán payos","quét mã qr thanh toán"]
+      },
+      {
+        "id": "tra-qr-loi",
+        "question": "Mã QR thanh toán không hiện, xử lý thế nào?",
+        "answer": "Mở Chi tiết / thanh toán của đơn đang chờ. Tải lại đơn để xem hạn giữ chỗ, rồi bấm Thử lại QR payOS nếu nút còn xuất hiện. Hãy dùng mã thanh toán hiển thị trên chính đơn.",
+        "phrases": ["mã qr thanh toán không hiện","không có mã qr payos","không tạo được qr thanh toán","lỗi mã qr chuyển khoản","thử lại qr payos"]
+      },
+      {
+        "id": "tra-chua-xac-nhan",
+        "question": "Đã chuyển tiền nhưng đơn sân chưa xác nhận thì làm sao?",
+        "answer": "Mở Chi tiết / thanh toán của đơn để tải lại trạng thái. Nếu giao dịch vẫn chưa được xác nhận hoặc cần đối soát, gửi mã đặt sân và mã giao dịch qua Liên hệ hỗ trợ. Tránh chuyển tiền lần nữa khi giao dịch cũ chưa được kiểm tra.",
+        "phrases": ["đã chuyển tiền nhưng chưa xác nhận","đã chuyển khoản nhưng đơn vẫn chờ","đã thanh toán mà đơn chưa cập nhật","bị trừ tiền nhưng đặt sân chưa thành công","payos chưa ghi nhận","chuyển khoản xong vẫn chờ thanh toán"],
+        "action": "support"
+      },
+      {
+        "id": "tra-lich-su",
+        "question": "Xem lịch sử thanh toán đặt sân ở đâu?",
+        "answer": "Vào Lịch đặt của tôi, mở mục Lịch sử thanh toán / hoàn tiền rồi chọn lượt đặt cần xem. Bạn có thể đối chiếu các giao dịch được ghi nhận với thông tin của đơn.",
+        "phrases": ["lịch sử thanh toán","xem lịch sử giao dịch","xem giao dịch của đơn đặt sân","kiểm tra giao dịch đã ghi nhận","xem đã trả tiền sân chưa"]
+      },
+      {
+        "id": "tra-yeu-cau-hoan",
+        "question": "Làm sao để hoàn tiền?",
+        "answer": "Vào Lịch đặt của tôi để lấy mã đặt sân. Chọn Liên hệ hỗ trợ, gửi mã và lý do yêu cầu hoàn tiền để SportHub kiểm tra giao dịch và điều kiện hoàn. Bạn có thể xem giao dịch đã ghi nhận trong Lịch sử thanh toán / hoàn tiền.",
+        "phrases": ["hoàn tiền","làm sao hoàn tiền","làm sao để hoàn tiền ạ","hoàn tiền như thế nào","cách hoàn tiền","cách yêu cầu hoàn tiền","hướng dẫn hoàn tiền","xin hoàn tiền","yêu cầu hoàn tiền","tôi muốn hoàn tiền","làm cách nào để hoàn tiền","làm sao để được hoàn tiền","xin hoàn lại tiền đặt sân","hoàn tiền đặt sân thế nào","gửi yêu cầu hoàn tiền ở đâu","lấy lại tiền đặt sân thế nào","hủy sân rồi xin hoàn tiền"],
+        "action": "support"
+      },
+      {
+        "id": "tra-hoan",
+        "question": "Xem tiến độ hoàn tiền đặt sân ở đâu?",
+        "answer": "Trong Lịch đặt của tôi, mở Lịch sử thanh toán / hoàn tiền và chọn lượt đặt. Nếu giao dịch cần đối soát hoặc chưa có khoản hoàn được xác nhận, dùng Liên hệ hỗ trợ để kiểm tra theo mã đặt sân.",
+        "phrases": ["tiến độ hoàn tiền","kiểm tra trạng thái hoàn tiền","xem đã hoàn tiền chưa","xem lịch sử hoàn tiền","hoàn tiền đến đâu rồi"],
+        "action": "support"
+      },
+      {
+        "id": "tra-voucher",
+        "question": "Nhập mã giảm giá khi đặt sân ở đâu?",
+        "answer": "Sau khi chọn khung giờ, mở bước Xác nhận đặt sân. Nhập mã ở ô Mã giảm giá rồi dùng nút áp dụng để hệ thống tính lại báo giá trước khi thanh toán.",
+        "phrases": ["nhập mã giảm giá","áp dụng voucher","điền voucher ở đâu","dùng mã khuyến mãi đặt sân","voucher"]
+      },
+      {
+        "id": "tra-voucher-loi",
+        "question": "Mã giảm giá không áp dụng được thì làm sao?",
+        "answer": "Kiểm tra lại mã ở bước xác nhận, bấm áp dụng và đọc thông báo của hệ thống. Mã có thể không còn hiệu lực hoặc không phù hợp với đơn hiện tại. Xem lại tổng tiền trước khi xác nhận.",
+        "phrases": ["mã giảm giá không áp dụng được","voucher không dùng được","mã voucher lỗi","mã khuyến mãi không giảm","voucher đã hết hạn"]
+      },
+      {
+        "id": "tra-tong",
+        "question": "Tại sao tổng tiền khác giá tôi thấy trước đó?",
+        "answer": "Mở bước xác nhận để kiểm tra từng khung giờ và mã giảm giá. Hệ thống tính lại báo giá theo khung đã chọn và voucher hợp lệ. Nếu bạn đổi giờ hoặc đổi mã, hãy kiểm tra tổng mới trước khi thanh toán.",
+        "phrases": ["tổng tiền khác giá","giá thay đổi lúc xác nhận","vì sao tiền đặt sân thay đổi","tổng tiền không đúng với giá sân","giá đặt sân bị đổi"]
+      }
+    ]
+  },
+  {
+    "topic": "recurring",
+    "path": "/my-bookings?tab=recurring",
+    "title": "Mở Lịch đặt cố định",
+    "entries": [
+      {
+        "id": "cung-lich-gui",
+        "question": "Gửi yêu cầu đặt sân cố định theo tuần thế nào?",
+        "answer": "Mở màn đặt của sân có hỗ trợ, chọn Đặt sân cố định, điền lịch mong muốn và thông tin liên hệ rồi bấm Gửi yêu cầu. Sau khi chủ sân phản hồi, bạn có thể xem lịch và giá chính thức trước khi xác nhận.",
+        "phrases": ["gửi yêu cầu đặt sân cố định","thuê sân hàng tuần theo lịch","đăng ký khung giờ cố định","gửi lịch cố định cho chủ sân","đặt sân lặp lại mỗi tuần"]
+      },
+      {
+        "id": "cung-lich-xem",
+        "question": "Theo dõi yêu cầu đặt sân cố định ở đâu?",
+        "answer": "Vào Lịch đặt của tôi và mở tab Lịch đặt cố định để xem yêu cầu đã gửi. Mở yêu cầu tương ứng để kiểm tra lịch và phản hồi của chủ sân.",
+        "phrases": ["theo dõi lịch đặt cố định","xem yêu cầu đặt sân định kỳ","kiểm tra lịch cố định đã gửi","chủ sân phản hồi lịch cố định ở đâu"]
+      },
+      {
+        "id": "cung-lich-gia",
+        "question": "Giá tham khảo và giá chính thức của lịch cố định khác nhau thế nào?",
+        "answer": "Trong yêu cầu đặt sân cố định, dùng Xem lịch và giá tham khảo để ước tính theo lịch đã chọn. Giá chính thức và lịch cuối cùng do chủ sân gửi sau khi xem yêu cầu.",
+        "phrases": ["giá tham khảo lịch cố định","giá chính thức lịch định kỳ","báo giá lịch cố định","tính tiền đặt sân theo tuần"]
+      },
+      {
+        "id": "cung-lich-thanh-toan",
+        "question": "Khi nào thanh toán yêu cầu đặt sân cố định?",
+        "answer": "Gửi yêu cầu rồi chờ chủ sân duyệt lịch. Mở Lịch đặt cố định để xem phản hồi, kiểm tra giá và lịch được đề xuất rồi dùng thao tác xác nhận, thanh toán khi hệ thống hiển thị.",
+        "phrases": ["thanh toán lịch đặt cố định","trả tiền thuê sân theo tuần","xác nhận lịch sân định kỳ","khi nào trả tiền lịch sân cố định"]
+      }
+    ]
+  },
+  {
+    "topic": "open-play",
+    "path": "/open-play",
+    "title": "Mở trang Open Play",
+    "entries": [
+      {
+        "id": "keo-tham-gia",
+        "question": "Cách tham gia Open Play thế nào?",
+        "answer": "Vào Open Play, mở một kèo còn chỗ và xem giờ, sân cùng hạn tham gia. Đăng nhập, bấm Tham gia, chọn số người phù hợp với số chỗ còn lại rồi xác nhận.",
+        "phrases": ["cách tham gia open play","tham gia kèo bóng","xin vào kèo","ghép đội chơi","đăng ký open play","làm sao vào kèo","tôi muốn tham gia kèo"]
+      },
+      {
+        "id": "keo-tao",
+        "question": "Làm sao tạo một kèo Open Play?",
+        "answer": "Trong Đặt sân, chọn sân và giờ trống, rồi chọn Tạo kèo Open Play. Điền thông tin kèo, số người và hạn tham gia, sau đó xác nhận đặt sân. Kèo được công khai sau khi thanh toán thành công.",
+        "phrases": ["tạo kèo open play","mở kèo open play","đăng kèo tìm người","tự tạo buổi chơi","đăng kèo rủ người","lập kèo open play"]
+      },
+      {
+        "id": "keo-cung-ban",
+        "question": "Tôi có thể đăng ký Open Play cho bạn đi cùng không?",
+        "answer": "Khi xác nhận tham gia kèo, chọn tổng số người, gồm bạn và người đi cùng, trong giới hạn chỗ còn trống. Chỗ của người đi cùng được giữ theo tài khoản của bạn.",
+        "phrases": ["mang bạn đi cùng open play","đăng ký nhiều người cho kèo","tham gia kèo hai người","chọn số người tham gia","đặt chỗ cho bạn trong kèo","xin vào kèo với bạn mình nhé","tham gia kèo với bạn"]
+      },
+      {
+        "id": "keo-roi",
+        "question": "Rời kèo Open Play đã tham gia thế nào?",
+        "answer": "Mở kèo bạn đã tham gia và bấm Rời buổi chơi nếu còn trước hạn chốt và nút đang khả dụng. Khi rời, các chỗ đặt theo tài khoản của bạn được mở lại.",
+        "phrases": ["rời kèo","rời buổi chơi","hủy tham gia open play","không đi kèo nữa","bỏ chỗ open play"]
+      },
+      {
+        "id": "keo-chu-roi",
+        "question": "Chủ kèo có thể rời buổi chơi không?",
+        "answer": "Chủ kèo không thể dùng nút Rời buổi chơi. Nếu cần hủy, hãy kiểm tra lượt đặt gốc trong Lịch đặt của tôi và liên hệ hỗ trợ khi cần xử lý.",
+        "phrases": ["chủ kèo rời kèo","chủ kèo muốn hủy","người tạo kèo rời buổi chơi","tôi là chủ kèo muốn rời"],
+        "action": "support"
+      },
+      {
+        "id": "keo-con-cho",
+        "question": "Lọc các kèo còn chỗ hoặc theo trình độ thế nào?",
+        "answer": "Trong Open Play, chọn môn, ngày, khu vực hoặc trình độ trong bộ lọc. Bật Chỉ hiện kèo còn chỗ để bỏ qua kèo đã hết chỗ, rồi mở chi tiết để xem số chỗ thực tế.",
+        "phrases": ["tìm kèo còn chỗ","lọc kèo theo trình độ","xem kèo còn suất","tìm kèo theo ngày","chỉ xem kèo còn chỗ","kèo phù hợp trình độ"]
+      },
+      {
+        "id": "keo-het-han",
+        "question": "Vì sao không tham gia được kèo Open Play?",
+        "answer": "Mở chi tiết để kiểm tra hạn tham gia, trạng thái và số chỗ. Nếu kèo đã đầy, đã đóng hoặc đã quá hạn, hãy quay lại Open Play và chọn một kèo còn chỗ.",
+        "phrases": ["không tham gia được kèo","kèo đã đầy","open play hết hạn","không có nút tham gia kèo","vì sao không thể vào kèo","hạn tham gia kèo"]
+      },
+      {
+        "id": "keo-phi",
+        "question": "Xem phí tham gia Open Play như thế nào?",
+        "answer": "Mở chi tiết kèo để xem Phí tham gia hoặc Chi phí ước tính mỗi người. Hãy dựa vào mức hiển thị của kèo bạn chọn. Khi mức phí chưa được đặt, số tiền ước tính có thể thay đổi theo số người.",
+        "phrases": ["phí tham gia open play","open play tốn bao nhiêu","giá mỗi người open play","phí dự kiến một người","kèo miễn phí không"]
+      },
+      {
+        "id": "keo-da-tham-gia",
+        "question": "Tìm lại kèo tôi đã tham gia ở đâu?",
+        "answer": "Đăng nhập, mở Open Play rồi chọn tab Đã tham gia. Với kèo do bạn mở từ lượt đặt sân, bạn cũng có thể mở từ Lịch đặt của tôi.",
+        "phrases": ["kèo tôi đã tham gia","xem lại kèo đã đặt","danh sách kèo của tôi","xem kèo đã tham gia","tôi đã đăng ký kèo nào"]
+      },
+      {
+        "id": "keo-sua",
+        "question": "Chủ kèo chỉnh sửa thông tin Open Play ở đâu?",
+        "answer": "Mở chi tiết kèo do bạn tạo và chọn Chỉnh sửa kèo nếu nút xuất hiện. Các trường được phép sửa và hạn tham gia sẽ được kiểm tra khi bạn lưu.",
+        "phrases": ["chỉnh sửa kèo","sửa thông tin open play","đổi tên kèo","sửa hạn tham gia kèo","cập nhật kèo tôi tạo"]
+      },
+      {
+        "id": "keo-bao-mat",
+        "question": "Người khác thấy thông tin gì khi tôi tham gia kèo?",
+        "answer": "Trang công khai của kèo có thể hiển thị tên người tham gia hoặc tên khách trên danh sách. Danh sách công khai không hiển thị số điện thoại của người tham gia.",
+        "phrases": ["open play có lộ số điện thoại","kèo có hiện số điện thoại không","ai xem danh sách người chơi open play","bảo mật số điện thoại kèo","quyền riêng tư open play"]
+      }
+    ]
+  },
+  {
+    "topic": "signin",
+    "path": "/login",
+    "title": "Mở trang Đăng nhập",
+    "entries": [
+      {
+        "id": "tk-dang-nhap",
+        "question": "Đăng nhập SportHub bằng gì?",
+        "answer": "Ở trang Đăng nhập, nhập tên đăng nhập hoặc email đã đăng ký cùng mật khẩu SportHub. Nếu tài khoản dùng Google, chọn nút Đăng nhập Google khi nút này khả dụng.",
+        "phrases": ["đăng nhập sporthub","đăng nhập bằng email","dùng tên tài khoản đăng nhập","cách vào tài khoản","login sporthub"]
+      },
+      {
+        "id": "tk-google",
+        "question": "Đăng nhập bằng Google thế nào?",
+        "answer": "Mở Đăng nhập rồi chọn nút Google khi có. Chọn đúng tài khoản Google đã dùng với SportHub và làm theo cửa sổ xác nhận của Google.",
+        "phrases": ["đăng nhập bằng google","dùng gmail đăng nhập","đăng nhập với google","login google","vào sporthub bằng google"]
+      },
+      {
+        "id": "tk-google-loi",
+        "question": "Không thấy hoặc không dùng được nút Google",
+        "answer": "Tải lại trang Đăng nhập và đọc thông báo bên dưới nút Google. Nếu trang báo chưa được cấu hình, dùng email hoặc tên đăng nhập cùng mật khẩu SportHub nếu đã có. Nếu tài khoản chỉ dùng Google, hãy liên hệ hỗ trợ.",
+        "phrases": ["không thấy nút google","không đăng nhập google được","đăng nhập google chưa được cấu hình","google sign in bị lỗi","không tải được google"],
+        "action": "support"
+      },
+      {
+        "id": "tk-quen-mk",
+        "question": "Quên mật khẩu thì làm thế nào?",
+        "answer": "Tại trang Đăng nhập, chọn Quên mật khẩu?, nhập email đã đăng ký, xác thực mã gửi qua email rồi đặt mật khẩu mới. Với tài khoản chỉ dùng Google, dùng nút Google để đăng nhập.",
+        "phrases": ["quên mật khẩu","lấy lại mật khẩu","khôi phục mật khẩu","reset mật khẩu","không nhớ mật khẩu sporthub"]
+      },
+      {
+        "id": "tk-otp",
+        "question": "Không nhận được mã xác thực khôi phục mật khẩu",
+        "answer": "Kiểm tra email đã nhập và thư mục thư rác. Chờ hết thời gian chờ hiển thị trên trang rồi chọn Gửi lại mã. Giữ mã xác thực riêng tư.",
+        "phrases": ["không nhận được otp","không nhận email đặt lại mật khẩu","mã xác thực không gửi về","gửi lại mã otp","không thấy mã khôi phục","otp hết hạn"]
+      },
+      {
+        "id": "tk-sai-login",
+        "question": "Tôi không vào được tài khoản bằng mật khẩu",
+        "answer": "Kiểm tra tên đăng nhập hoặc email và mật khẩu đang nhập. Nếu không nhớ mật khẩu, dùng Quên mật khẩu? ở trang Đăng nhập. Nếu đã dùng Google, hãy thử đăng nhập đúng tài khoản Google đó.",
+        "phrases": ["không đăng nhập được","đăng nhập báo sai mật khẩu","không vào được tài khoản","tài khoản đăng nhập lỗi","sai tài khoản hoặc mật khẩu"]
+      },
+      {
+        "id": "tk-dang-xuat",
+        "question": "Đăng xuất khỏi SportHub ở đâu?",
+        "answer": "Mở menu tài khoản rồi chọn Đăng xuất. Bạn cũng có thể dùng nút Đăng xuất trong khu vực quản lý tài khoản.",
+        "phrases": ["đăng xuất","thoát tài khoản","logout","ra khỏi tài khoản sporthub"]
+      }
+    ]
+  },
+  {
+    "topic": "signup",
+    "path": "/register",
+    "title": "Mở trang Đăng ký tài khoản",
+    "entries": [
+      {
+        "id": "tk-dang-ky",
+        "question": "Có thể tạo tài khoản SportHub ở đâu?",
+        "answer": "Mở Đăng ký, điền thông tin được yêu cầu và xác nhận mật khẩu. Sau khi tạo tài khoản thành công, đăng nhập để đặt sân, tham gia kèo hoặc gửi hồ sơ giải đấu.",
+        "phrases": ["tạo tài khoản sporthub","đăng ký tài khoản","lập tài khoản mới","tạo nick sporthub","cách đăng ký thành viên"]
+      },
+      {
+        "id": "tk-email-trung",
+        "question": "Đăng ký báo email đã được sử dụng thì làm sao?",
+        "answer": "Nếu email là của bạn, quay lại Đăng nhập và dùng tài khoản đó. Nếu cần khôi phục, chọn Quên mật khẩu?. Với tài khoản chỉ dùng Google, chọn đăng nhập Google bằng email đó.",
+        "phrases": ["email đã được sử dụng","email bị trùng","đăng ký báo trùng email","đã có tài khoản với email này","email này đã đăng ký"]
+      }
+    ]
+  },
+  {
+    "topic": "profile",
+    "path": "/profile",
+    "title": "Mở Hồ sơ cá nhân",
+    "entries": [
+      {
+        "id": "hs-sua",
+        "question": "Tôi cập nhật thông tin cá nhân ở đâu?",
+        "answer": "Đăng nhập và mở Hồ sơ cá nhân. Sửa họ tên, số điện thoại, ngày sinh hoặc địa chỉ ở các ô tương ứng rồi bấm Lưu thay đổi.",
+        "phrases": ["cập nhật thông tin cá nhân","sửa hồ sơ","đổi số điện thoại tài khoản","đổi họ tên tài khoản","sửa địa chỉ hồ sơ","cập nhật ngày sinh"]
+      },
+      {
+        "id": "hs-anh",
+        "question": "Đổi ảnh đại diện SportHub thế nào?",
+        "answer": "Mở Hồ sơ cá nhân, bấm Chọn ảnh đại diện mới, chọn tệp JPG, PNG hoặc WEBP không quá 5 MB rồi bấm Lưu thay đổi.",
+        "phrases": ["đổi ảnh đại diện","tải avatar","đổi hình đại diện","đổi ảnh hồ sơ","cập nhật avatar"]
+      },
+      {
+        "id": "hs-email",
+        "question": "Vì sao không sửa được email trong hồ sơ?",
+        "answer": "Ô Email trong Hồ sơ cá nhân đang ở chế độ chỉ xem. Nếu bạn cần xử lý email đăng nhập, hãy gửi yêu cầu qua Liên hệ hỗ trợ.",
+        "phrases": ["thay email tài khoản","đổi email đăng nhập","không sửa được email","đổi địa chỉ email sporthub"],
+        "action": "support"
+      },
+      {
+        "id": "hs-google",
+        "question": "Liên kết Google với tài khoản đang có thế nào?",
+        "answer": "Mở Hồ sơ cá nhân. Nếu có tùy chọn liên kết Google, nhập mật khẩu SportHub hiện tại để xác nhận rồi chọn tài khoản Google muốn liên kết.",
+        "phrases": ["liên kết google","gắn gmail với tài khoản","liên kết tài khoản google","kết nối google với sporthub"]
+      }
+    ]
+  },
+  {
+    "topic": "password",
+    "path": "/change-password",
+    "title": "Mở Đổi mật khẩu",
+    "entries": [
+      {
+        "id": "hs-doi-mat-khau",
+        "question": "Đổi mật khẩu khi đang đăng nhập thế nào?",
+        "answer": "Trong quản lý tài khoản, mở Đổi mật khẩu. Nhập mật khẩu hiện tại, mật khẩu mới và phần xác nhận, rồi lưu. Sau khi đổi thành công, đăng nhập lại bằng mật khẩu mới.",
+        "phrases": ["đổi mật khẩu","thay mật khẩu hiện tại","đổi pass sporthub","đổi mật khẩu khi đang đăng nhập"]
+      },
+      {
+        "id": "hs-dat-mat-khau",
+        "question": "Dùng Google có thể tạo thêm mật khẩu SportHub không?",
+        "answer": "Nếu tài khoản Google chưa có mật khẩu SportHub, mở trang Đổi mật khẩu. Khi trang hiển thị Đặt mật khẩu, hãy nhập và xác nhận mật khẩu mới. Bạn vẫn có thể đăng nhập bằng Google.",
+        "phrases": ["đặt mật khẩu cho tài khoản google","tạo mật khẩu sporthub từ google","tài khoản google chưa có mật khẩu","tạo mật khẩu cho gmail đăng nhập"]
+      }
+    ]
+  },
+  {
+    "topic": "leaderboard",
+    "path": "/leaderboard",
+    "title": "Mở Bảng xếp hạng",
+    "entries": [
+      {
+        "id": "hang-xem",
+        "question": "Xem bảng xếp hạng SportHub ở đâu?",
+        "answer": "Mở Bảng xếp hạng rồi chọn môn thể thao và mùa muốn xem. Bạn có thể tìm tên hoặc số mùa trong bộ chọn mùa để xem thứ hạng theo mùa đó.",
+        "phrases": ["bảng xếp hạng","xem thứ hạng theo môn","xem bảng elo","lọc xếp hạng theo mùa","xem người đứng đầu mùa"]
+      },
+      {
+        "id": "hang-mua",
+        "question": "Hạng hiện tại và hạng cuối mùa khác nhau thế nào?",
+        "answer": "Bảng xếp hạng mùa đang diễn ra dùng dữ liệu theo mùa tại thời điểm xem. Hạng cuối mùa lấy từ kết quả đã chốt của mùa đó. Phần Xếp hạng hiện tại trong bảng là dữ liệu tích lũy riêng.",
+        "phrases": ["hạng hiện tại và hạng cuối mùa","điểm elo mùa khác elo hiện tại","xem xếp hạng mùa đã chốt","thành tích cuối mùa","bảng mùa và hạng hiện tại"]
+      },
+      {
+        "id": "hang-elo",
+        "question": "Đặt sân hoặc chơi Open Play có tính Elo không?",
+        "answer": "Điểm Elo gắn với các trận xếp hạng hợp lệ. Việc đặt một khung sân hoặc tham gia Open Play không tự làm thay đổi Elo.",
+        "phrases": ["open play có tính elo","đặt sân có cộng elo","chơi kèo có tăng rank","elo tính ở đâu","trận nào tính elo","chơi sân thường có tính điểm xếp hạng"]
+      }
+    ]
+  },
+  {
+    "topic": "match-history",
+    "path": "/profile/matches",
+    "title": "Mở Lịch sử thi đấu",
+    "entries": [
+      {
+        "id": "hang-lich-su",
+        "question": "Xem lịch sử thi đấu cá nhân ở đâu?",
+        "answer": "Đăng nhập, vào Hồ sơ cá nhân và mở Lịch sử thi đấu. Chọn môn và mùa phù hợp để xem các trận được ghi nhận cùng kết quả.",
+        "phrases": ["lịch sử thi đấu của tôi","xem các trận đã chơi","xem kết quả trận cá nhân","tìm trận đã thi đấu","lịch sử đấu xếp hạng"]
+      }
+    ]
+  },
+  {
+    "topic": "season-history",
+    "path": "/profile/seasons",
+    "title": "Mở Lịch sử mùa giải",
+    "entries": [
+      {
+        "id": "hang-ca-nhan",
+        "question": "Xem thành tích và Elo của tôi theo mùa ở đâu?",
+        "answer": "Mở Hồ sơ cá nhân, vào Lịch sử mùa giải rồi chọn môn và mùa cần xem. Trang chi tiết hiển thị thứ hạng, Elo và thống kê của bạn trong mùa được chọn.",
+        "phrases": ["lịch sử mùa giải của tôi","thành tích cá nhân theo mùa","xem elo của tôi theo mùa","xem thành tích mùa trước","thành tích xếp hạng của tôi"]
+      }
+    ]
+  },
+  {
+    "topic": "support",
+    "path": "/",
+    "title": "Mở trang chủ SportHub",
+    "entries": [
+      {
+        "id": "hotro-gui",
+        "question": "Liên hệ hỗ trợ SportHub như thế nào?",
+        "answer": "Bấm Liên hệ hỗ trợ hoặc nút nhắn tin hỗ trợ. Đăng nhập nếu được yêu cầu, chọn chủ đề rồi gửi tin nhắn mô tả vấn đề. Với lỗi đặt sân, hãy ghi mã đặt sân để hỗ trợ kiểm tra.",
+        "phrases": ["liên hệ hỗ trợ","liên hệ chăm sóc khách hàng","gửi yêu cầu hỗ trợ","báo sự cố sporthub","nhắn cho support","cần người hỗ trợ"],
+        "action": "support"
+      },
+      {
+        "id": "hotro-theo-doi",
+        "question": "Xem trả lời của bộ phận hỗ trợ ở đâu?",
+        "answer": "Đăng nhập và mở lại hộp thoại hỗ trợ. Chọn yêu cầu cũ trong danh sách để đọc phản hồi và gửi bổ sung trong cùng cuộc trao đổi.",
+        "phrases": ["xem trả lời hỗ trợ","theo dõi yêu cầu hỗ trợ","xem tin nhắn hỗ trợ","mở lại hội thoại hỗ trợ","tìm yêu cầu hỗ trợ cũ"],
+        "action": "support"
+      },
+      {
+        "id": "hotro-loi-gui",
+        "question": "Gửi hỗ trợ bị treo thì có nên gửi lại không?",
+        "answer": "Mở danh sách yêu cầu hỗ trợ và kiểm tra xem tin nhắn hoặc yêu cầu vừa tạo đã xuất hiện chưa. Nếu hệ thống chưa xác định được kết quả, giữ bản nháp và đối chiếu trước khi gửi thêm.",
+        "phrases": ["gửi hỗ trợ bị treo","tin nhắn hỗ trợ không gửi được","chưa xác nhận gửi hỗ trợ","không biết yêu cầu hỗ trợ đã gửi chưa"],
+        "action": "support"
+      }
+    ]
+  },
+  {
+    "topic": "assistant-venues",
+    "path": "/venues",
+    "title": "Mở Tìm bằng AI ở Đặt sân",
+    "entries": [
+      {
+        "id": "ai-tim-san",
+        "question": "Dùng AI tìm sân theo giờ và giá thế nào?",
+        "answer": "Vào Đặt sân và dùng ô Tìm bằng AI. Nêu môn, khu vực, ngày giờ và ngân sách nếu có. Ví dụ: “Tìm sân cầu lông ở Gò Vấp tối mai, dưới 200k mỗi giờ”. Bấm Chọn giờ ở kết quả để kiểm tra sân và tiếp tục đặt.",
+        "phrases": ["dùng ai tìm sân","cách tìm bằng ai khi đặt sân","hỏi ai tìm giờ trống","ai tìm sân theo giá","trợ lý tìm sân"]
+      },
+      {
+        "id": "ai-doi-tim",
+        "question": "Sửa điều kiện sau khi AI tìm sân như thế nào?",
+        "answer": "Dùng cùng ô Tìm bằng AI để nói điều kiện muốn đổi. Ví dụ: “Đổi sang Phú Nhuận, còn lại giữ nguyên”. Nếu muốn bắt đầu lượt khác, nhập đầy đủ câu tìm mới.",
+        "phrases": ["đổi điều kiện tìm bằng ai","sửa yêu cầu ai","ai giữ điều kiện cũ","đổi khu vực ai tìm sân","hỏi tiếp trợ lý đặt sân"]
+      },
+      {
+        "id": "ai-dat-ho",
+        "question": "Trợ lý AI có tự đặt sân giúp tôi không?",
+        "answer": "Trợ lý tìm sân và khung giờ để bạn tham khảo. Chọn sân trong kết quả và tiếp tục xác nhận, thanh toán trên trang đặt sân khi bạn muốn đặt.",
+        "phrases": ["ai có tự đặt sân","trợ lý đặt sân hộ","ai thanh toán hộ","đặt sân tự động bằng ai"]
+      }
+    ]
+  },
+  {
+    "topic": "assistant-open-play",
+    "path": "/open-play",
+    "title": "Mở Tìm bằng AI ở Open Play",
+    "entries": [
+      {
+        "id": "ai-tim-keo",
+        "question": "Dùng AI tìm kèo còn đủ chỗ thế nào?",
+        "answer": "Mở Open Play và dùng ô Tìm bằng AI. Nêu môn, khu vực, thời gian và số chỗ cần. Ví dụ: “Tối mai tìm kèo cầu lông ở Gò Vấp còn chỗ cho 2 người”. Mở chi tiết kèo để xem thông tin và xác nhận tham gia.",
+        "phrases": ["dùng ai tìm kèo","ai tìm kèo cho hai người","trợ lý tìm open play","tìm kèo bằng ai","hỏi ai tìm kèo còn chỗ"]
+      }
+    ]
+  }
+]
