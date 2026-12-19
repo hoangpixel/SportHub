@@ -1,722 +1,1557 @@
-// =======================================================
-// SPORTHUB DATABASE - 4 MEMBERS VERSION
-// ASP.NET Core Web API + React + EF Core + LINQ + MySQL
-// Tổng cộng: 24 bảng
-// =======================================================
+// Physical schema read from local MySQL 8.0.46 on 2026-12-06.
+// Latest recorded EF migration: 20261205164447_AddMatchSportsmanship.
+// Includes __efmigrationshistory and local tables from supplemental SQL.
+// BankHub and SePay tables and their relations are omitted from this diagram.
+// Engine InnoDB, character set utf8mb4, default collation utf8mb4_0900_ai_ci.
+// Notes record generated columns, collation overrides and trigger metadata.
 
-
-// =======================================================
-// 1. USERS
-// =======================================================
-
-Table users {
-  id int [pk, increment]
-
-  username varchar(100) [not null, unique]
-  email varchar(150) [not null, unique]
-  password_hash varchar(255) [not null]
-
-  status varchar(30) [not null, default: 'ACTIVE']
-
-  created_at datetime [not null]
-  updated_at datetime
+Project sporthub_dotnet {
+  database_type: 'MySQL'
 }
 
-
-// =======================================================
-// 2. ROLES
-// =======================================================
-
-Table roles {
-  id int [pk, increment]
-
-  name varchar(50) [not null, unique]
-  description varchar(255)
-
-  created_at datetime
+Table "__efmigrationshistory" {
+  "MigrationId" varchar(150) [pk, not null]
+  "ProductVersion" varchar(32) [not null]
 }
 
-
-// =======================================================
-// 3. PERMISSIONS
-// Quyền chi tiết dùng cho Policy-Based Authorization
-// =======================================================
-
-Table permissions {
-  id int [pk, increment]
-
-  name varchar(100) [not null, unique]
-  description varchar(255)
-
-  created_at datetime [not null]
-}
-
-
-// =======================================================
-// 4. USER_ROLES
-// =======================================================
-
-Table user_roles {
-  id int [pk, increment]
-
-  user_id int [not null]
-  role_id int [not null]
-
-  created_at datetime
+Table "booking_attendance" {
+  "booking_detail_id" int [pk, not null]
+  "checked_in_at" datetime(6) [null]
+  "checked_in_by" int [null]
+  "checked_out_at" datetime(6) [null]
+  "checked_out_by" int [null]
+  "no_show_at" datetime(6) [null]
+  "no_show_by" int [null]
 
   indexes {
-    (user_id, role_id) [unique]
+    "checked_in_by" [name: 'IX_booking_attendance_checked_in_by']
+    "checked_out_by" [name: 'IX_booking_attendance_checked_out_by']
+    "no_show_by" [name: 'IX_booking_attendance_no_show_by']
   }
 }
 
-
-// =======================================================
-// 5. ROLE_PERMISSIONS
-// Quan hệ nhiều-nhiều giữa roles và permissions
-// =======================================================
-
-Table role_permissions {
-  id int [pk, increment]
-
-  role_id int [not null]
-  permission_id int [not null]
-
-  created_at datetime [not null]
+Table "booking_details" {
+  "id" int [pk, not null, increment]
+  "booking_id" int [not null]
+  "court_id" int [not null]
+  "time_slot_id" int [not null]
+  "booking_date" date [not null]
+  "unit_price" decimal(12,2) [not null]
+  "created_at" datetime [null]
 
   indexes {
-    (role_id, permission_id) [unique]
-    role_id
-    permission_id
+    "time_slot_id" [name: 'fk_booking_details_time_slot_id']
+    ("court_id", "booking_date", "time_slot_id") [name: 'ix_booking_details_1']
+    "booking_id" [name: 'ix_booking_details_2']
   }
 }
 
-
-// =======================================================
-// 6. USER_PROFILES
-// =======================================================
-
-Table user_profiles {
-  id int [pk, increment]
-
-  user_id int [not null, unique]
-
-  full_name varchar(150)
-  phone varchar(20)
-  gender varchar(20)
-  date_of_birth date
-
-  avatar_url varchar(500)
-
-  address varchar(255)
-  city varchar(100)
-
-  created_at datetime
-  updated_at datetime
-}
-
-
-// =======================================================
-// 7. SPORTS
-// =======================================================
-
-Table sports {
-  id int [pk, increment]
-
-  name varchar(100) [not null, unique]
-  description text
-  icon_url varchar(500)
-
-  status varchar(30) [default: 'ACTIVE']
-
-  created_at datetime
-  updated_at datetime
-}
-
-
-// =======================================================
-// 8. VENUES
-// Cơ sở thể thao
-// =======================================================
-
-Table venues {
-  id int [pk, increment]
-
-  owner_id int [not null]
-
-  name varchar(200) [not null]
-  description text
-
-  // Bản 4 người gộp venue_images vào đây
-  image_url varchar(500)
-
-  address varchar(255) [not null]
-  ward varchar(100)
-  district varchar(100)
-  city varchar(100)
-
-  latitude decimal(10,7)
-  longitude decimal(10,7)
-
-  phone varchar(20)
-
-  open_time time
-  close_time time
-
-  status varchar(30) [default: 'ACTIVE']
-
-  created_at datetime
-  updated_at datetime
-}
-
-
-// =======================================================
-// 9. COURTS
-// Sân cụ thể
-// =======================================================
-
-Table courts {
-  id int [pk, increment]
-
-  venue_id int [not null]
-  sport_id int [not null]
-
-  name varchar(150) [not null]
-  description text
-
-  // Bản 4 người gộp court_images vào đây
-  image_url varchar(500)
-
-  court_type varchar(100)
-  capacity int
-
-  status varchar(30) [default: 'AVAILABLE']
-
-  created_at datetime
-  updated_at datetime
+Table "booking_match_occupancy" {
+  "id" int [pk, not null, increment]
+  "court_id" int [null]
+  "scheduled_start_at" datetime [null]
+  "scheduled_end_at" datetime [null]
+  "status" varchar(30) [not null, default: 'SCHEDULED']
 
   indexes {
-    venue_id
-    sport_id
+    ("court_id", "scheduled_start_at", "scheduled_end_at") [name: 'ix_matches_1']
   }
 }
 
-
-// =======================================================
-// 10. COURT_SCHEDULES
-// Lịch hoạt động của sân
-// day_of_week: 1 -> 7
-// =======================================================
-
-Table court_schedules {
-  id int [pk, increment]
-
-  court_id int [not null]
-
-  day_of_week int [not null]
-
-  open_time time [not null]
-  close_time time [not null]
-
-  is_active boolean [default: true]
-
-  created_at datetime
-  updated_at datetime
+Table "booking_participants" {
+  "id" int [pk, not null, increment]
+  "booking_id" int [not null]
+  "user_id" int [null]
+  "guest_name" varchar(150) [null]
+  "guest_phone" varchar(20) [null]
+  "added_by_user_id" int [null]
+  "status" varchar(30) [not null, default: 'JOINED']
+  "joined_at" datetime(6) [not null]
+  "left_at" datetime(6) [null]
 
   indexes {
-    (court_id, day_of_week) [unique]
+    "booking_id" [name: 'ix_booking_participants_2']
+    "user_id" [name: 'ix_booking_participants_3']
+    "status" [name: 'ix_booking_participants_4']
+    "added_by_user_id" [name: 'ix_booking_participants_added_by_user_id']
+    ("booking_id", "user_id") [unique, name: 'uq_booking_participants_1']
+  }
+
+  checks {
+    `(((user_id is not null) and (guest_name is null) and (guest_phone is null)) or ((user_id is null) and (guest_name is not null) and (guest_phone is not null) and (added_by_user_id is not null)))` [name: 'ck_booking_participants_identity']
   }
 }
 
-
-// =======================================================
-// 11. TIME_SLOTS
-// =======================================================
-
-Table time_slots {
-  id int [pk, increment]
-
-  start_time time [not null]
-  end_time time [not null]
-
-  status varchar(30) [default: 'ACTIVE']
+Table "bookingdetails" {
+  "Id" int [pk, not null, increment]
+  "BookingId" int [not null]
+  "CourtId" int [not null]
+  "TimeSlotId" int [not null]
+  "Date" datetime(6) [not null]
+  "Price" decimal(18,2) [not null]
 
   indexes {
-    (start_time, end_time) [unique]
+    "BookingId" [name: 'IX_BookingDetails_BookingId']
   }
 }
 
-
-// =======================================================
-// 12. COURT_PRICES
-// Giá theo sân + khung giờ
-// =======================================================
-
-Table court_prices {
-  id int [pk, increment]
-
-  court_id int [not null]
-  time_slot_id int [not null]
-
-  day_of_week int
-
-  price decimal(12,2) [not null]
-
-  effective_from date
-  effective_to date
-
-  status varchar(30) [default: 'ACTIVE']
-
-  created_at datetime
-  updated_at datetime
+Table "bookinggroups" {
+  "Id" int [pk, not null, increment]
+  "UserId" int [not null]
+  "CourtId" int [not null]
+  "RequestId" varchar(64) [not null]
+  "RequestFingerprint" varchar(64) [not null]
+  "StartDate" datetime(6) [not null]
+  "EndDate" datetime(6) [not null]
+  "Months" int [not null]
+  "Weekdays" varchar(100) [not null]
+  "FixedSlotIds" varchar(1000) [not null]
+  "Status" varchar(20) [not null]
+  "Subtotal" decimal(18,2) [not null]
+  "DiscountPercent" int [not null]
+  "DiscountAmount" decimal(18,2) [not null]
+  "TotalAmount" decimal(18,2) [not null]
+  "TotalMinutes" int [not null]
+  "ExpiresAt" datetime(6) [not null]
+  "CreatedAt" datetime(6) [not null]
 
   indexes {
-    court_id
-    time_slot_id
+    "CourtId" [name: 'IX_BookingGroups_CourtId']
+    ("Status", "ExpiresAt") [name: 'IX_BookingGroups_Status_ExpiresAt']
+    ("UserId", "RequestId") [unique, name: 'IX_BookingGroups_UserId_RequestId']
   }
 }
 
-
-// =======================================================
-// 13. BOOKINGS
-// Phiếu đặt sân
-// =======================================================
-
-Table bookings {
-  id int [pk, increment]
-
-  user_id int [not null]
-  voucher_id int
-
-  booking_code varchar(50) [not null, unique]
-
-  booking_date date [not null]
-
-  subtotal decimal(12,2) [not null]
-  discount_amount decimal(12,2) [default: 0]
-  total_amount decimal(12,2) [not null]
-
-  status varchar(30) [not null, default: 'PENDING']
-
-  note varchar(500)
-
-  created_at datetime [not null]
-  updated_at datetime
+Table "bookingrefunds" {
+  "Id" int [pk, not null, increment]
+  "BookingId" int [not null]
+  "PaymentId" int [not null]
+  "RequestId" varchar(36) [not null]
+  "Reference" varchar(50) [not null]
+  "PolicyVersion" varchar(30) [not null]
+  "PaidAmount" decimal(18,2) [not null]
+  "Amount" decimal(18,2) [not null]
+  "Percentage" int [not null]
+  "RefundedAtUtc" datetime(6) [not null]
+  "IsMock" tinyint(1) [not null]
 
   indexes {
-    user_id
-    booking_date
-    status
+    "BookingId" [unique, name: 'IX_BookingRefunds_BookingId']
+    "PaymentId" [unique, name: 'IX_BookingRefunds_PaymentId']
+    "Reference" [unique, name: 'IX_BookingRefunds_Reference']
+    "RequestId" [unique, name: 'IX_BookingRefunds_RequestId']
   }
 }
 
+Table "bookings" {
+  "Id" int [pk, not null, increment]
+  "UserId" int [not null]
+  "BookingDate" datetime(6) [not null]
+  "Status" int [not null]
+  "Subtotal" decimal(18,2) [not null]
+  "Discount" decimal(18,2) [not null]
+  "TotalAmount" decimal(18,2) [not null]
+  "BookingCode" varchar(34) [null]
+  "Note" varchar(500) [null]
+  "VoucherCode" varchar(50) [null]
+  "VoucherId" int [null]
+  "CancellationReason" varchar(30) [null]
+  "CancelledAtUtc" datetime(6) [null]
+  "CreatedAtUtc" datetime(6) [null]
+  "DeadlineSource" varchar(30) [null]
+  "HoldExpiresAtUtc" datetime(6) [null]
+  "PriceRevision" int [not null, default: 0]
+  "RequestTotalAmount" decimal(18,2) [null]
+  "RequestVoucherCode" varchar(50) [null]
+  "CreatedByUserId" int [null]
+  "ContactPhone" varchar(20) [null]
+  "open_play_level" varchar(30) [null]
+  "open_play_title" varchar(100) [null]
+  "booking_type" varchar(30) [not null, default: 'PRIVATE']
+  "min_players" int [null]
+  "max_players" int [null]
+  "join_deadline" datetime(6) [null]
+  "BookingGroupId" int [null]
 
-// =======================================================
-// 14. BOOKING_DETAILS
-// Một booking có thể chứa nhiều time slot
-// =======================================================
-
-Table booking_details {
-  id int [pk, increment]
-
-  booking_id int [not null]
-
-  court_id int [not null]
-  time_slot_id int [not null]
-
-  booking_date date [not null]
-
-  unit_price decimal(12,2) [not null]
-
-  created_at datetime
-
-  // Không đặt UNIQUE vì booking Cancelled có thể cần cho đặt lại.
-  // Conflict sẽ được Service kiểm tra bằng LINQ.
   indexes {
-    (court_id, booking_date, time_slot_id)
-    booking_id
+    "BookingCode" [unique, name: 'IX_Bookings_BookingCode']
+    "BookingGroupId" [name: 'IX_Bookings_BookingGroupId']
+    "CreatedByUserId" [name: 'IX_Bookings_CreatedByUserId']
+    ("Status", "HoldExpiresAtUtc") [name: 'IX_Bookings_Status_HoldExpiresAtUtc']
+    "UserId" [name: 'IX_Bookings_UserId']
+    "VoucherId" [name: 'IX_Bookings_VoucherId']
   }
 }
 
+Table "contract_receiving_accounts" {
+  "user_id" int [pk, not null]
+  "bank_bin" char(6) [not null]
+  "account_number" varchar(34) [not null]
+  "account_holder" varchar(150) [not null]
+}
 
-// =======================================================
-// 15. PAYMENTS
-// Payment method được gộp thành field thay vì bảng riêng
-// =======================================================
-
-Table payments {
-  id int [pk, increment]
-
-  booking_id int [not null]
-  user_id int [not null]
-
-  payment_method varchar(50) [not null]
-  transaction_code varchar(100) [unique]
-
-  amount decimal(12,2) [not null]
-
-  status varchar(30) [default: 'PENDING']
-
-  paid_at datetime
-
-  created_at datetime [not null]
-  updated_at datetime
+Table "conversations" {
+  "Id" int [pk, not null, increment]
+  "CustomerId" int [not null]
+  "AssignedStaffId" int [null]
+  "Subject" longtext [null]
+  "Status" int [not null]
+  "CreatedAt" datetime(6) [not null]
+  "UpdatedAt" datetime(6) [not null]
+  "AssignedAt" datetime(6) [null]
+  "ClosedAt" datetime(6) [null]
+  "InitiatedByUserId" int [null]
+  "LastMessageAt" datetime(6) [null]
+  "ResolvedAt" datetime(6) [null]
+  "TournamentId" int [null]
+  "VenueId" int [null]
+  "Version" bigint [not null]
 
   indexes {
-    booking_id
-    user_id
-    status
+    "AssignedStaffId" [name: 'IX_Conversations_AssignedStaffId']
+    ("AssignedStaffId", "LastMessageAt", "Id") [name: 'IX_Conversations_AssignedStaffId_LastMessageAt_Id']
+    "CustomerId" [name: 'IX_Conversations_CustomerId']
+    ("CustomerId", "LastMessageAt", "Id") [name: 'IX_Conversations_CustomerId_LastMessageAt_Id']
+    "InitiatedByUserId" [name: 'IX_Conversations_InitiatedByUserId']
+    ("Status", "LastMessageAt", "Id") [name: 'IX_Conversations_Status_LastMessageAt_Id']
+    "TournamentId" [name: 'IX_Conversations_TournamentId']
+    "VenueId" [name: 'IX_Conversations_VenueId']
+  }
+
+  checks {
+    `((VenueId is null) or (TournamentId is null))` [name: 'CK_Conversations_SupportScope']
   }
 }
 
-
-// =======================================================
-// 16. VOUCHERS
-// =======================================================
-
-Table vouchers {
-  id int [pk, increment]
-
-  created_by int
-
-  code varchar(50) [not null, unique]
-
-  name varchar(150)
-  description varchar(500)
-
-  discount_type varchar(30) [not null]
-  discount_value decimal(12,2) [not null]
-
-  min_order_amount decimal(12,2) [default: 0]
-  max_discount_amount decimal(12,2)
-
-  start_at datetime [not null]
-  end_at datetime [not null]
-
-  usage_limit int
-  per_user_limit int [default: 1]
-
-  status varchar(30) [default: 'ACTIVE']
-
-  created_at datetime
-  updated_at datetime
-}
-
-
-// =======================================================
-// 17. VOUCHER_USAGES
-// =======================================================
-
-Table voucher_usages {
-  id int [pk, increment]
-
-  voucher_id int [not null]
-  user_id int [not null]
-  booking_id int [not null]
-
-  discount_amount decimal(12,2) [not null]
-
-  used_at datetime [not null]
+Table "court_prices" {
+  "id" int [pk, not null, increment]
+  "court_id" int [not null]
+  "time_slot_id" int [not null]
+  "day_of_week" int [null]
+  "price" decimal(12,2) [not null]
+  "effective_from" date [null]
+  "effective_to" date [null]
+  "status" varchar(30) [not null, default: 'ACTIVE']
+  "created_at" datetime(6) [null]
+  "updated_at" datetime(6) [null]
+  "is_peak" tinyint(1) [null]
+  "peak_end_time" time(6) [null]
+  "peak_start_time" time(6) [null]
 
   indexes {
-    (voucher_id, user_id, booking_id) [unique]
-    user_id
+    "court_id" [name: 'IX_court_prices_court_id']
+    "time_slot_id" [name: 'IX_court_prices_time_slot_id']
   }
 }
 
-
-// =======================================================
-// 18. REVIEWS
-// User chỉ review sau booking hoàn tất
-// =======================================================
-
-Table reviews {
-  id int [pk, increment]
-
-  user_id int [not null]
-  court_id int [not null]
-  booking_id int [not null]
-
-  rating int [not null]
-  comment text
-
-  status varchar(30) [default: 'VISIBLE']
-
-  created_at datetime [not null]
-  updated_at datetime
+Table "court_schedules" {
+  "id" int [pk, not null, increment]
+  "court_id" int [not null]
+  "day_of_week" int [not null]
+  "open_time" time(6) [not null]
+  "close_time" time(6) [not null]
+  "is_active" tinyint(1) [not null, default: 1]
+  "created_at" datetime(6) [null]
+  "updated_at" datetime(6) [null]
 
   indexes {
-    booking_id [unique]
-    court_id
-    user_id
+    ("court_id", "day_of_week") [unique, name: 'IX_court_schedules_court_id_day_of_week']
   }
 }
 
-
-// =======================================================
-// 19. TEAMS
-// =======================================================
-
-Table teams {
-  id int [pk, increment]
-
-  owner_user_id int [not null]
-  sport_id int [not null]
-
-  name varchar(150) [not null]
-
-  description text
-  logo_url varchar(500)
-
-  status varchar(30) [default: 'ACTIVE']
-
-  created_at datetime
-  updated_at datetime
+Table "court_use_sessions" {
+  "Id" int [pk, not null, increment]
+  "CourtId" int [not null]
+  "ActiveCourtId" int [null]
+  "BookingDetailId" int [not null]
+  "StartedByUserId" int [not null]
+  "EndedByUserId" int [null]
+  "StartedAt" datetime(6) [not null]
+  "ScheduledEndAt" datetime(6) [not null]
+  "EndedAt" datetime(6) [null]
 
   indexes {
-    owner_user_id
-    sport_id
+    "ActiveCourtId" [unique, name: 'IX_court_use_sessions_ActiveCourtId']
+    "BookingDetailId" [unique, name: 'IX_court_use_sessions_BookingDetailId']
+    "CourtId" [name: 'IX_court_use_sessions_CourtId']
   }
 }
 
-
-// =======================================================
-// 20. TEAM_MEMBERS
-// =======================================================
-
-Table team_members {
-  id int [pk, increment]
-
-  team_id int [not null]
-  user_id int [not null]
-
-  team_role varchar(50) [default: 'MEMBER']
-  status varchar(30) [default: 'ACTIVE']
-
-  joined_at datetime
+Table "courts" {
+  "id" int [pk, not null, increment]
+  "venue_id" int [not null]
+  "sport_id" int [not null]
+  "name" varchar(150) [not null]
+  "description" longtext [null]
+  "image_url" varchar(500) [null]
+  "court_type" varchar(100) [null]
+  "capacity" int [null]
+  "status" varchar(30) [not null, default: 'AVAILABLE']
+  "created_at" datetime(6) [null]
+  "updated_at" datetime(6) [null]
+  "RecurringDiscountOne" int [not null, default: 5]
+  "RecurringDiscountThree" int [not null, default: 15]
+  "RecurringDiscountTwo" int [not null, default: 10]
+  "RecurringEnabled" tinyint(1) [not null, default: 0]
+  "RecurringMinSessions" int [not null, default: 4]
 
   indexes {
-    (team_id, user_id) [unique]
+    "sport_id" [name: 'IX_courts_sport_id']
+    "venue_id" [name: 'IX_courts_venue_id']
   }
 }
 
-
-// =======================================================
-// 21. TOURNAMENTS
-// =======================================================
-
-Table tournaments {
-  id int [pk, increment]
-
-  sport_id int [not null]
-  venue_id int
-
-  created_by int [not null]
-
-  name varchar(200) [not null]
-  description text
-
-  start_date date [not null]
-  end_date date [not null]
-
-  registration_start date
-  registration_end date
-
-  max_teams int
-
-  entry_fee decimal(12,2) [default: 0]
-
-  status varchar(30) [default: 'UPCOMING']
-
-  created_at datetime
-  updated_at datetime
+Table "match_participants" {
+  "id" int [pk, not null, increment]
+  "match_id" int [not null]
+  "user_id" int [not null]
+  "tournament_team_id" int [not null]
+  "result" varchar(20) [not null]
+  "rating_before" int [null]
+  "rating_change" int [not null, default: 0]
+  "rating_after" int [null]
+  "rank_tier_before" varchar(30) [null]
+  "rank_tier_after" varchar(30) [null]
+  "created_at" datetime(6) [not null]
 
   indexes {
-    sport_id
-    venue_id
-    status
+    "user_id" [name: 'ix_match_participants_2']
+    "tournament_team_id" [name: 'ix_match_participants_3']
+    "result" [name: 'ix_match_participants_4']
+    ("match_id", "user_id") [unique, name: 'uq_match_participants_1']
+  }
+
+  Note: 'Trigger TR_match_participants_immutable (BEFORE UPDATE, order 1)'
+}
+
+Table "match_sportsmanship" {
+  "match_id" int [pk, not null]
+  "team1_penalty" int [not null]
+  "team2_penalty" int [not null]
+  "confirmed_at" datetime(6) [not null]
+  "confirmed_by" int [not null]
+
+  indexes {
+    "confirmed_by" [name: 'IX_match_sportsmanship_confirmed_by']
+  }
+
+  checks {
+    `((team1_penalty >= 0) and (team2_penalty >= 0))` [name: 'CK_match_sportsmanship_penalties']
   }
 }
 
-
-// =======================================================
-// 22. TOURNAMENT_TEAMS
-// =======================================================
-
-Table tournament_teams {
-  id int [pk, increment]
-
-  tournament_id int [not null]
-  team_id int [not null]
-
-  registration_status varchar(30) [default: 'PENDING']
-
-  seed_number int
-
-  registered_at datetime
+Table "matches" {
+  "id" int [pk, not null, increment]
+  "tournament_id" int [not null]
+  "round_id" int [not null]
+  "court_id" int [null]
+  "tournament_team1_id" int [null]
+  "tournament_team2_id" int [null]
+  "match_number" int [not null]
+  "scheduled_start_at" datetime(6) [null]
+  "scheduled_end_at" datetime(6) [null]
+  "actual_start_at" datetime(6) [null]
+  "actual_end_at" datetime(6) [null]
+  "team1_score" int [null, default: 0]
+  "team2_score" int [null, default: 0]
+  "winner_tournament_team_id" int [null]
+  "next_match_id" int [null]
+  "next_match_slot" varchar(20) [null]
+  "status" varchar(30) [not null, default: 'SCHEDULED']
+  "result_recorded_by" int [null]
+  "result_recorded_at" datetime(6) [null]
+  "rating_processed_at" datetime(6) [null]
+  "rank_season_id" int [null]
+  "rank_season_version" int [null]
+  "start_roster_count" int [null]
+  "started_by" int [null]
+  "rating_policy" varchar(100) [null]
+  "created_at" datetime(6) [null]
+  "updated_at" datetime(6) [null]
+  "result_kind" varchar(30) [null]
+  "rating_outcome" varchar(20) [null]
+  "result_audited_at" datetime(6) [null]
+  "forfeiting_team_id" int [null]
+  "result_reason" varchar(500) [null]
+  "tiebreak_type" varchar(50) [null]
+  "tiebreak_winner_id" int [null]
+  "tiebreak_recorded_by" int [null]
+  "tiebreak_recorded_at" datetime(6) [null]
+  "result_sequence" bigint [null]
+  "competitive_score" json [null]
+  "loser_next_match_id" int [null]
+  "loser_next_match_slot" varchar(20) [null]
+  "is_third_place" tinyint(1) [not null, default: 0]
 
   indexes {
-    (tournament_id, team_id) [unique]
+    "forfeiting_team_id" [name: 'fk_match_forfeiting_team']
+    "tiebreak_recorded_by" [name: 'fk_match_tiebreak_actor']
+    "tiebreak_winner_id" [name: 'fk_match_tiebreak_winner']
+    "loser_next_match_id" [name: 'fk_matches_loser_target']
+    "result_recorded_by" [name: 'fk_matches_result_recorded_by']
+    "started_by" [name: 'fk_matches_started_by']
+    ("court_id", "scheduled_start_at", "scheduled_end_at") [name: 'ix_matches_1']
+    "tournament_id" [name: 'ix_matches_3']
+    "round_id" [name: 'ix_matches_4']
+    "tournament_team1_id" [name: 'ix_matches_5']
+    "tournament_team2_id" [name: 'ix_matches_6']
+    "winner_tournament_team_id" [name: 'ix_matches_7']
+    "next_match_id" [name: 'ix_matches_8']
+    "status" [name: 'ix_matches_9']
+    ("round_id", "match_number") [unique, name: 'uq_matches_2']
+    ("rank_season_id", "result_sequence") [unique, name: 'uq_season_result_sequence']
+  }
+
+  checks {
+    `((result_sequence is null) or ((result_sequence > 0) and (rank_season_id is not null)))` [name: 'ck_match_result_sequence']
+  }
+
+  Note: 'Trigger TR_matches_provenance_immutable (BEFORE UPDATE, order 1)\nTrigger TR_match_v4_result_immutable (BEFORE UPDATE, order 2)\nTrigger TR_match_result_sequence_immutable (BEFORE UPDATE, order 3)'
+}
+
+Table "messages" {
+  "Id" int [pk, not null, increment]
+  "ConversationId" int [not null]
+  "SenderId" int [not null]
+  "Content" longtext [not null]
+  "SentAt" datetime(6) [not null]
+  "EditedAt" datetime(6) [null]
+  "IsDeleted" tinyint(1) [not null]
+
+  indexes {
+    "ConversationId" [name: 'IX_Messages_ConversationId']
+    ("ConversationId", "IsDeleted", "SentAt", "Id") [name: 'IX_Messages_ConversationId_IsDeleted_SentAt_Id']
+    "SenderId" [name: 'IX_Messages_SenderId']
   }
 }
 
-
-// =======================================================
-// 23. TOURNAMENT_ROUNDS
-// =======================================================
-
-Table tournament_rounds {
-  id int [pk, increment]
-
-  tournament_id int [not null]
-
-  round_number int [not null]
-
-  name varchar(100)
-
-  status varchar(30) [default: 'PENDING']
-
-  start_date date
-  end_date date
-
-  created_at datetime
+Table "owner_platform_contracts" {
+  "id" bigint [pk, not null, increment]
+  "owner_user_id" int [not null]
+  "plan_id" bigint [not null]
+  "term_start_at" datetime(6) [not null]
+  "term_end_at" datetime(6) [not null]
+  "agreed_fee" decimal(18,2) [not null]
+  "currency" char(3) [not null]
+  "billing_cycle" varchar(10) [not null]
+  "status" varchar(24) [not null]
+  "owner_accepted_at" datetime(6) [not null]
+  "approved_by_admin_id" int [null]
+  "admin_approved_at" datetime(6) [null]
+  "terms_snapshot" text [null]
+  "terms_version" varchar(40) [null]
+  "terms_hash" char(64) [null]
+  "terms_accepted_at" datetime(6) [null]
+  "max_venues" int [null]
+  "max_staff" int [null]
 
   indexes {
-    (tournament_id, round_number) [unique]
+    "approved_by_admin_id" [name: 'approved_by_admin_id']
+    ("owner_user_id", "status", "term_start_at", "term_end_at") [name: 'idx_platform_contract_owner']
+    "plan_id" [name: 'plan_id']
+  }
+
+  checks {
+    `(((max_venues is null) or (max_venues >= 0)) and ((max_staff is null) or (max_staff >= 0)))` [name: 'ck_contract_limits']
   }
 }
 
+Table "owner_staff_contracts" {
+  "id" bigint [pk, not null, increment]
+  "owner_user_id" int [not null]
+  "staff_user_id" int [not null]
+  "start_at" datetime(6) [not null]
+  "end_at" datetime(6) [not null]
+  "agreed_rate" decimal(18,2) [not null]
+  "currency" char(3) [not null]
+  "terms" varchar(2000) [not null]
+  "status" varchar(20) [not null]
+  "owner_signed_at" datetime(6) [not null]
+  "staff_signed_at" datetime(6) [null]
+  "terminated_at" datetime(6) [null]
+  "active_staff_id" int [null, note: 'GENERATED ALWAYS AS ((case when (`status` = _utf8mb4\'ACTIVE\') then `staff_user_id` else NULL end)) VIRTUAL']
 
-// =======================================================
-// 24. MATCHES
-// =======================================================
-
-Table matches {
-  id int [pk, increment]
-
-  tournament_id int [not null]
-  round_id int [not null]
-
-  court_id int
-
-  team1_id int
-  team2_id int
-
-  scheduled_date date
-
-  start_time time
-  end_time time
-
-  team1_score int [default: 0]
-  team2_score int [default: 0]
-
-  winner_team_id int
-
-  status varchar(30) [default: 'SCHEDULED']
-
-  created_at datetime
-  updated_at datetime
-
-  // Conflict thời gian xử lý bằng LINQ/Service.
   indexes {
-    (court_id, scheduled_date, start_time, end_time)
-    tournament_id
-    round_id
+    "active_staff_id" [unique, name: 'active_staff_id']
+    ("staff_user_id", "status", "start_at", "end_at") [name: 'idx_staff_contract_interval']
+    "owner_user_id" [name: 'owner_user_id']
+  }
+
+  checks {
+    `(start_at < end_at)` [name: 'owner_staff_contracts_chk_1']
+    `(owner_user_id <> staff_user_id)` [name: 'owner_staff_contracts_chk_2']
   }
 }
 
+Table "passwordresetchallenges" {
+  "Id" int [pk, not null, increment]
+  "UserId" int [not null]
+  "Nonce" varchar(36) [not null, note: 'COLLATE utf8mb4_bin']
+  "EmailMac" varchar(64) [not null, note: 'COLLATE utf8mb4_bin']
+  "CredentialVersion" varchar(128) [not null, note: 'COLLATE utf8mb4_bin']
+  "OtpMac" varchar(64) [null, note: 'COLLATE utf8mb4_bin']
+  "GrantHash" varchar(64) [null, note: 'COLLATE utf8mb4_bin']
+  "CreatedAt" datetime(6) [not null]
+  "ExpiresAt" datetime(6) [not null]
+  "GrantExpiresAt" datetime(6) [null]
+  "ConsumedAt" datetime(6) [null]
+  "RevokedAt" datetime(6) [null]
+  "Attempts" int [not null]
+  "State" varchar(12) [not null, note: 'COLLATE utf8mb4_bin']
 
-// =======================================================
-// RELATIONSHIPS
-// =======================================================
+  indexes {
+    "ExpiresAt" [name: 'IX_PasswordResetChallenges_ExpiresAt']
+    "UserId" [unique, name: 'IX_PasswordResetChallenges_UserId']
+  }
 
+  checks {
+    `((Attempts between 0 and 5) and (ExpiresAt > CreatedAt) and (State in (_utf8mb4'PENDING',_utf8mb4'SENT',_utf8mb4'VERIFIED',_utf8mb4'CONSUMED',_utf8mb4'REVOKED')) and ((State not in (_utf8mb4'PENDING',_utf8mb4'SENT')) or ((OtpMac is not null) and (GrantHash is null))) and ((State <> _utf8mb4'VERIFIED') or ((OtpMac is null) and (GrantHash is not null) and (GrantExpiresAt is not null))) and ((State not in (_utf8mb4'CONSUMED',_utf8mb4'REVOKED')) or ((OtpMac is null) and (GrantHash is null))))` [name: 'CK_PasswordResetChallenges_Values']
+  }
+}
 
-// ---------- USER / AUTH ----------
+Table "passwordresetratebuckets" {
+  "BucketKey" varchar(64) [pk, not null, note: 'COLLATE utf8mb4_bin']
+  "WindowStart" datetime(6) [not null]
+  "NextRequestAt" datetime(6) [null]
+  "RequestCount" int [not null]
+  "VerifyCount" int [not null]
+  "ResetCount" int [not null]
 
-Ref: user_roles.user_id > users.id
-Ref: user_roles.role_id > roles.id
+  indexes {
+    "WindowStart" [name: 'IX_PasswordResetRateBuckets_WindowStart']
+  }
 
-Ref: role_permissions.role_id > roles.id
-Ref: role_permissions.permission_id > permissions.id
+  checks {
+    `((RequestCount >= 0) and (VerifyCount >= 0) and (ResetCount >= 0))` [name: 'CK_PasswordResetRateBuckets_Values']
+  }
+}
 
-Ref: user_profiles.user_id > users.id
+Table "paymentallocations" {
+  "PaymentId" int [not null]
+  "BookingDetailId" int [not null]
+  "OwnerId" int [not null]
+  "VenueId" int [not null]
+  "CourtId" int [not null]
+  "Amount" decimal(18,2) [not null]
 
+  indexes {
+    "BookingDetailId" [name: 'IX_PaymentAllocations_BookingDetailId']
+    ("OwnerId", "VenueId", "CourtId") [name: 'IX_PaymentAllocations_OwnerId_VenueId_CourtId']
+    ("PaymentId", "BookingDetailId") [pk]
+  }
+}
 
-// ---------- SPORT / VENUE / COURT ----------
+Table "paymentreviewnotes" {
+  "Id" int [pk, not null, increment]
+  "PaymentId" int [not null]
+  "AdminId" int [not null]
+  "Note" varchar(1000) [not null]
+  "CreatedAtUtc" datetime(6) [not null]
 
-Ref: venues.owner_id > users.id
+  indexes {
+    "AdminId" [name: 'IX_PaymentReviewNotes_AdminId']
+    "PaymentId" [name: 'IX_PaymentReviewNotes_PaymentId']
+  }
+}
 
-Ref: courts.venue_id > venues.id
-Ref: courts.sport_id > sports.id
+Table "payments" {
+  "Id" int [pk, not null, increment]
+  "BookingId" int [null]
+  "Amount" decimal(18,2) [not null]
+  "PaymentMethod" int [not null]
+  "Status" int [not null]
+  "PaidAt" datetime(6) [null]
+  "IsMock" tinyint(1) [not null, default: 0]
+  "RequestId" varchar(36) [null]
+  "InvalidationReason" varchar(30) [null]
+  "PriceRevision" int [not null, default: 0]
+  "CheckoutUrl" varchar(1000) [null]
+  "IsDemo" tinyint(1) [not null, default: 0]
+  "OrderCode" bigint [null]
+  "PaymentExpiresAtUtc" datetime(6) [null]
+  "PaymentLinkId" varchar(100) [null]
+  "QrCode" longtext [null]
+  "ReceivedAmount" decimal(18,2) [not null, default: 0.00]
+  "ReconciliationReason" varchar(60) [null]
+  "BookingGroupId" int [null]
 
+  indexes {
+    "BookingGroupId" [unique, name: 'IX_Payments_BookingGroupId']
+    ("BookingId", "RequestId") [unique, name: 'IX_Payments_BookingId_RequestId']
+    "OrderCode" [unique, name: 'IX_Payments_OrderCode']
+    "PaymentLinkId" [unique, name: 'IX_Payments_PaymentLinkId']
+  }
+}
 
-// ---------- SCHEDULE / PRICE ----------
+Table "payoswebhookevents" {
+  "Id" int [pk, not null, increment]
+  "PaymentId" int [null]
+  "EventKey" varchar(64) [not null]
+  "OrderCode" bigint [not null]
+  "PaymentLinkId" varchar(100) [not null]
+  "Reference" varchar(200) [not null]
+  "Amount" decimal(18,2) [not null]
+  "Code" varchar(30) [not null]
+  "Currency" varchar(10) [not null]
+  "ReceivedAtUtc" datetime(6) [not null]
+  "ProviderTransactionTime" varchar(100) [not null]
+  "Outcome" varchar(60) [not null]
 
-Ref: court_schedules.court_id > courts.id
+  indexes {
+    "EventKey" [unique, name: 'IX_PayOSWebhookEvents_EventKey']
+    "PaymentId" [name: 'IX_PayOSWebhookEvents_PaymentId']
+  }
+}
 
-Ref: court_prices.court_id > courts.id
-Ref: court_prices.time_slot_id > time_slots.id
+Table "permissions" {
+  "Id" int [pk, not null, increment]
+  "Name" varchar(100) [not null]
+  "Description" varchar(255) [null]
+  "CreatedAt" datetime(6) [not null]
 
+  indexes {
+    "Name" [unique, name: 'IX_Permissions_Name']
+  }
+}
 
-// ---------- BOOKING ----------
+Table "platform_invoice_qr_recipients" {
+  "invoice_id" bigint [pk, not null]
+  "admin_user_id" int [not null]
+  "bank_bin" char(6) [not null]
+  "account_number" varchar(34) [not null]
+  "account_holder" varchar(150) [not null]
+  "issued_at" datetime [not null]
 
-Ref: bookings.user_id > users.id
-Ref: bookings.voucher_id > vouchers.id
+  indexes {
+    "admin_user_id" [name: 'admin_user_id']
+  }
+}
 
-Ref: booking_details.booking_id > bookings.id
-Ref: booking_details.court_id > courts.id
-Ref: booking_details.time_slot_id > time_slots.id
+Table "platform_invoices" {
+  "id" bigint [pk, not null, increment]
+  "contract_id" bigint [not null]
+  "period_start_at" datetime(6) [not null]
+  "period_end_at" datetime(6) [not null]
+  "amount_due" decimal(18,2) [not null]
+  "status" varchar(20) [not null]
 
+  indexes {
+    ("contract_id", "period_start_at") [unique, name: 'contract_id']
+  }
+}
 
-// ---------- PAYMENT ----------
+Table "platform_payments" {
+  "id" bigint [pk, not null, increment]
+  "invoice_id" bigint [not null]
+  "amount" decimal(18,2) [not null]
+  "currency" char(3) [not null]
+  "provider_ref" varchar(100) [not null]
+  "verified_by" int [not null]
+  "verified_at" datetime(6) [not null]
 
-Ref: payments.booking_id > bookings.id
-Ref: payments.user_id > users.id
+  indexes {
+    "invoice_id" [unique, name: 'invoice_id']
+    "provider_ref" [unique, name: 'provider_ref']
+    "verified_by" [name: 'verified_by']
+  }
+}
 
+Table "platform_plans" {
+  "id" bigint [pk, not null, increment]
+  "code" varchar(40) [not null]
+  "name" varchar(150) [not null]
+  "fee_amount" decimal(18,2) [not null]
+  "billing_cycle" varchar(10) [not null]
+  "currency" char(3) [not null]
+  "is_active" tinyint(1) [not null, default: 1]
+  "terms" text [null]
+  "terms_version" varchar(40) [null]
+  "terms_hash" char(64) [null]
+  "max_venues" int [null]
+  "max_staff" int [null]
 
-// ---------- VOUCHER ----------
+  indexes {
+    "code" [unique, name: 'code']
+  }
 
-Ref: vouchers.created_by > users.id
+  checks {
+    `(((max_venues is null) or (max_venues >= 0)) and ((max_staff is null) or (max_staff >= 0)))` [name: 'ck_plan_limits']
+  }
+}
 
-Ref: voucher_usages.voucher_id > vouchers.id
-Ref: voucher_usages.user_id > users.id
-Ref: voucher_usages.booking_id > bookings.id
+Table "rankseasonfinalizationaudits" {
+  "Id" int [pk, not null, increment]
+  "SeasonId" int [not null]
+  "SportId" int [not null]
+  "ActorUserId" int [not null]
+  "PreviousVersion" int [not null]
+  "NewVersion" int [not null]
+  "PolicyId" varchar(50) [not null]
+  "Outcome" varchar(20) [not null]
+  "EvidenceFingerprint" varchar(64) [not null]
+  "SnapshotFingerprint" varchar(64) [not null]
+  "SnapshotCount" int [not null]
+  "FinalizedAt" datetime(6) [not null]
 
+  indexes {
+    "ActorUserId" [name: 'IX_RankSeasonFinalizationAudits_ActorUserId']
+    "SeasonId" [unique, name: 'IX_RankSeasonFinalizationAudits_SeasonId']
+    ("SeasonId", "SportId") [name: 'IX_RankSeasonFinalizationAudits_SeasonId_SportId']
+  }
 
-// ---------- REVIEW ----------
+  checks {
+    `((cast(PolicyId as char charset binary) = _utf8mb4'RANK_SEASON_FINALIZATION_V1') and (cast(Outcome as char charset binary) = _utf8mb4'FINALIZED') and (PreviousVersion > 0) and (NewVersion = (cast(PreviousVersion as signed) + 1)) and (SnapshotCount > 0))` [name: 'CK_FinalizeAudit_Decision']
+    `(regexp_like(EvidenceFingerprint,_utf8mb4'^[0-9A-F]{64}$',_utf8mb4'c') and regexp_like(SnapshotFingerprint,_utf8mb4'^[0-9A-F]{64}$',_utf8mb4'c'))` [name: 'CK_FinalizeAudit_Fingerprints']
+  }
 
-Ref: reviews.user_id > users.id
-Ref: reviews.court_id > courts.id
-Ref: reviews.booking_id > bookings.id
+  Note: 'Trigger TR_FinalizeAudit_Insert (BEFORE INSERT, order 1)\nTrigger TR_FinalizeAudit_Immutable (BEFORE UPDATE, order 1)'
+}
 
+Table "rankseasonlifecycleaudits" {
+  "Id" int [pk, not null, increment]
+  "SeasonId" int [not null]
+  "SportId" int [not null]
+  "PreviousStatus" varchar(30) [null]
+  "NewStatus" varchar(30) [not null]
+  "PreviousVersion" int [not null]
+  "NewVersion" int [not null]
+  "Source" varchar(20) [not null]
+  "ActorUserId" int [null]
+  "OccurredAt" datetime(6) [not null]
 
-// ---------- TEAM ----------
+  indexes {
+    "ActorUserId" [name: 'IX_RankSeasonLifecycleAudits_ActorUserId']
+    ("SeasonId", "NewStatus") [unique, name: 'IX_RankSeasonLifecycleAudits_SeasonId_NewStatus']
+    ("SeasonId", "SportId") [name: 'IX_RankSeasonLifecycleAudits_SeasonId_SportId']
+  }
 
-Ref: teams.owner_user_id > users.id
-Ref: teams.sport_id > sports.id
+  checks {
+    `(((cast(Source as char charset binary) = _utf8mb4'MANUAL') and (ActorUserId is not null)) or ((cast(Source as char charset binary) = _utf8mb4'SCHEDULER') and (ActorUserId is null) and (PreviousStatus is not null)))` [name: 'CK_LifecycleAudit_Source']
+    `(((PreviousStatus is null) and (cast(NewStatus as char charset binary) = _utf8mb4'UPCOMING') and (PreviousVersion = 0) and (NewVersion = 1)) or ((PreviousStatus is not null) and (PreviousVersion > 0) and (NewVersion = (cast(PreviousVersion as signed) + 1)) and (((cast(PreviousStatus as char charset binary) = _utf8mb4'UPCOMING') and (cast(NewStatus as char charset binary) = _utf8mb4'ACTIVE')) or ((cast(PreviousStatus as char charset binary) = _utf8mb4'ACTIVE') and (cast(NewStatus as char charset binary) = _utf8mb4'CLOSING')))))` [name: 'CK_LifecycleAudit_Transition']
+  }
 
-Ref: team_members.team_id > teams.id
-Ref: team_members.user_id > users.id
+  Note: 'Trigger TR_LifecycleAudit_Insert (BEFORE INSERT, order 1)\nTrigger TR_LifecycleAudit_Immutable (BEFORE UPDATE, order 1)'
+}
 
+Table "rankseasons" {
+  "Id" int [pk, not null, increment]
+  "SportId" int [not null]
+  "SeasonNumber" int [not null]
+  "Name" varchar(150) [not null]
+  "StartAt" datetime(6) [not null]
+  "EndAt" datetime(6) [not null]
+  "Status" varchar(30) [not null, default: 'UPCOMING']
+  "ResetRatio" decimal(3,2) [not null, default: 0.50]
+  "ClosedAt" datetime(6) [null]
+  "CreatedAt" datetime(6) [not null]
+  "UpdatedAt" datetime(6) [null]
+  "Version" int [not null, default: 1]
+  "OccupiedSportId" int [null, note: 'GENERATED ALWAYS AS ((case when (`Status` in (_utf8mb4\'ACTIVE\',_utf8mb4\'CLOSING\')) then `SportId` else NULL end)) VIRTUAL']
+  "ResultSequence" bigint [not null, default: 0]
+  "EnrollmentActivatedAt" datetime(6) [null]
+  "VoidedAt" datetime(6) [null]
 
-// ---------- TOURNAMENT ----------
+  indexes {
+    ("Id", "SportId") [unique, name: 'AK_RankSeasons_Id_SportId']
+    "OccupiedSportId" [unique, name: 'IX_RankSeasons_OccupiedSportId']
+    ("SportId", "SeasonNumber") [unique, name: 'IX_RankSeasons_SportId_SeasonNumber']
+    ("SportId", "StartAt", "EndAt") [name: 'IX_RankSeasons_SportId_StartAt_EndAt']
+  }
 
-Ref: tournaments.sport_id > sports.id
-Ref: tournaments.venue_id > venues.id
-Ref: tournaments.created_by > users.id
+  checks {
+    `(((Status = _utf8mb4'CLOSED') and (ClosedAt is not null)) or ((Status <> _utf8mb4'CLOSED') and (ClosedAt is null)))` [name: 'CK_RankSeasons_ClosedAt']
+    `((EnrollmentActivatedAt is null) or ((EnrollmentActivatedAt >= StartAt) and (EnrollmentActivatedAt < EndAt) and (Status <> _utf8mb4'UPCOMING')))` [name: 'CK_RankSeasons_EnrollmentActivation']
+    `(SeasonNumber > 0)` [name: 'CK_RankSeasons_Number']
+    `(StartAt < EndAt)` [name: 'CK_RankSeasons_Period']
+    `(ResetRatio = 0.50)` [name: 'CK_RankSeasons_ResetRatio']
+    `(ResultSequence >= 0)` [name: 'CK_RankSeasons_ResultSequence']
+    `(cast(Status as char charset binary) in (_utf8mb4'UPCOMING',_utf8mb4'ACTIVE',_utf8mb4'CLOSING',_utf8mb4'CLOSED',_utf8mb4'VOIDED'))` [name: 'CK_RankSeasons_Status']
+    `(((Status = _utf8mb4'VOIDED') and (VoidedAt is not null) and (VoidedAt >= EndAt)) or ((Status <> _utf8mb4'VOIDED') and (VoidedAt is null)))` [name: 'CK_RankSeasons_VoidedAt']
+  }
 
-Ref: tournament_teams.tournament_id > tournaments.id
-Ref: tournament_teams.team_id > teams.id
+  Note: 'Trigger TR_RankSeasons_NoInitialVoid (BEFORE INSERT, order 1)\nTrigger TR_RankSeasons_EnrollmentActivation (BEFORE UPDATE, order 1)\nTrigger TR_RankSeasons_VoidDecision (BEFORE UPDATE, order 2)'
+}
 
-Ref: tournament_rounds.tournament_id > tournaments.id
+Table "rankseasonvoidaudits" {
+  "Id" int [pk, not null, increment]
+  "SeasonId" int [not null]
+  "SportId" int [not null]
+  "ActorUserId" int [not null]
+  "PreviousStatus" varchar(30) [not null]
+  "PreviousVersion" int [not null]
+  "PolicyId" varchar(50) [not null]
+  "EmptyClassification" varchar(1) [not null]
+  "Reason" varchar(500) [not null]
+  "VoidedAt" datetime(6) [not null]
+  "CreatedAt" datetime(6) [not null]
+  "EvidenceFingerprint" varchar(64) [not null]
 
+  indexes {
+    "ActorUserId" [name: 'IX_RankSeasonVoidAudits_ActorUserId']
+    "SeasonId" [unique, name: 'IX_RankSeasonVoidAudits_SeasonId']
+    ("SeasonId", "SportId") [name: 'IX_RankSeasonVoidAudits_SeasonId_SportId']
+  }
 
-// ---------- MATCH ----------
+  checks {
+    `((cast(PolicyId as char charset binary) = _utf8mb4'EMPTY_SEASON_VOID_V1') and (((cast(PreviousStatus as char charset binary) = _utf8mb4'CLOSING') and (PreviousVersion > 0) and (cast(EmptyClassification as char charset binary) in (_utf8mb4'A',_utf8mb4'B',_utf8mb4'C'))) or ((cast(PreviousStatus as char charset binary) = _utf8mb4'UPCOMING') and (PreviousVersion = 1) and (cast(EmptyClassification as char charset binary) = _utf8mb4'B'))))` [name: 'CK_VoidAudit_Decision']
+    `((char_length(EvidenceFingerprint) = 64) and regexp_like(EvidenceFingerprint,_utf8mb4'^[0-9A-Fa-f]{64}$'))` [name: 'CK_VoidAudit_Fingerprint']
+    `(char_length(trim(Reason)) between 1 and 500)` [name: 'CK_VoidAudit_Reason']
+    `(CreatedAt = VoidedAt)` [name: 'CK_VoidAudit_Time']
+  }
 
-Ref: matches.tournament_id > tournaments.id
-Ref: matches.round_id > tournament_rounds.id
+  Note: 'Trigger TR_VoidAudit_Insert (BEFORE INSERT, order 1)\nTrigger TR_VoidAudit_Immutable (BEFORE UPDATE, order 1)'
+}
 
-Ref: matches.court_id > courts.id
+Table "recurringbookingrequests" {
+  "Id" int [pk, not null, increment]
+  "UserId" int [not null]
+  "CourtId" int [not null]
+  "BookingGroupId" int [null]
+  "Status" varchar(20) [not null]
+  "OfferVersion" int [not null]
+  "Contact" varchar(60) [not null]
+  "CustomerNote" varchar(1000) [null]
+  "OfferNote" varchar(1000) [null]
+  "RejectionReason" varchar(1000) [null]
+  "RequestedSelection" longtext [not null]
+  "RequestedQuote" longtext [not null]
+  "OfferedSelection" longtext [null]
+  "OfferedQuote" longtext [null]
+  "ExpiresAt" datetime(6) [not null]
+  "CreatedAt" datetime(6) [not null]
 
-Ref: matches.team1_id > teams.id
-Ref: matches.team2_id > teams.id
-Ref: matches.winner_team_id > teams.id
+  indexes {
+    "BookingGroupId" [unique, name: 'IX_RecurringBookingRequests_BookingGroupId']
+    "CourtId" [name: 'IX_RecurringBookingRequests_CourtId']
+    "UserId" [name: 'IX_RecurringBookingRequests_UserId']
+  }
+}
+
+Table "reviews" {
+  "Id" int [pk, not null, increment]
+  "BookingId" int [not null]
+  "CourtId" int [not null]
+  "UserId" int [not null]
+  "Rating" int [not null]
+  "Comment" varchar(2000) [null]
+  "CreatedAt" datetime(6) [not null]
+  "IsHidden" tinyint(1) [not null, default: 0]
+  "ModeratedAtUtc" datetime(6) [null]
+  "ModeratedByUserId" int [null]
+  "ModerationReason" varchar(500) [null]
+  "UpdatedAtUtc" datetime(6) [null]
+
+  indexes {
+    "BookingId" [unique, name: 'IX_Reviews_BookingId']
+    ("CourtId", "IsHidden", "CreatedAt") [name: 'IX_Reviews_CourtId_IsHidden_CreatedAt']
+    "ModeratedByUserId" [name: 'IX_Reviews_ModeratedByUserId']
+    "UserId" [name: 'IX_Reviews_UserId']
+  }
+}
+
+Table "rolepermissions" {
+  "Id" int [pk, not null, increment]
+  "RoleId" int [not null]
+  "PermissionId" int [not null]
+  "CreatedAt" datetime(6) [not null]
+
+  indexes {
+    "PermissionId" [name: 'IX_RolePermissions_PermissionId']
+    ("RoleId", "PermissionId") [unique, name: 'IX_RolePermissions_RoleId_PermissionId']
+  }
+}
+
+Table "roles" {
+  "Id" int [pk, not null, increment]
+  "Name" varchar(50) [not null]
+  "Description" varchar(255) [null]
+  "CreatedAt" datetime(6) [not null]
+
+  indexes {
+    "Name" [unique, name: 'IX_Roles_Name']
+  }
+}
+
+Table "sports" {
+  "Id" int [pk, not null, increment]
+  "Name" varchar(100) [not null]
+  "Description" longtext [null]
+  "IconUrl" varchar(500) [null]
+  "Status" varchar(30) [not null]
+  "CreatedAt" datetime(6) [not null]
+  "UpdatedAt" datetime(6) [null]
+  "DefaultMatchDurationMinutes" int [not null, default: 0]
+
+  indexes {
+    "Name" [unique, name: 'IX_Sports_Name']
+  }
+}
+
+Table "staff_payroll_periods" {
+  "id" bigint [pk, not null, increment]
+  "staff_contract_id" bigint [not null]
+  "period_start_at" datetime(6) [not null]
+  "period_end_at" datetime(6) [not null]
+  "gross_amount" decimal(18,2) [not null]
+  "adjustment_amount" decimal(18,2) [not null]
+  "net_amount" decimal(18,2) [not null]
+  "due_at" datetime(6) [not null]
+  "finalized_by" int [not null]
+  "finalized_at" datetime(6) [not null]
+
+  indexes {
+    "finalized_by" [name: 'finalized_by']
+    ("staff_contract_id", "period_start_at") [unique, name: 'staff_contract_id']
+  }
+}
+
+Table "staff_salary_payments" {
+  "id" bigint [pk, not null, increment]
+  "payroll_period_id" bigint [not null]
+  "amount" decimal(18,2) [not null]
+  "external_ref" varchar(100) [not null]
+  "verified_by" int [not null]
+  "verified_at" datetime(6) [not null]
+
+  indexes {
+    "external_ref" [unique, name: 'external_ref']
+    "payroll_period_id" [name: 'payroll_period_id']
+    "verified_by" [name: 'verified_by']
+  }
+}
+
+Table "supportcontactgrants" {
+  "Id" int [pk, not null, increment]
+  "OperatorId" int [not null]
+  "CustomerId" int [not null]
+  "GrantedByUserId" int [not null]
+  "VenueId" int [null]
+  "TournamentId" int [null]
+  "Reason" varchar(500) [not null]
+  "CreatedAt" datetime(6) [not null]
+
+  indexes {
+    "CustomerId" [name: 'IX_SupportContactGrants_CustomerId']
+    "GrantedByUserId" [name: 'IX_SupportContactGrants_GrantedByUserId']
+    ("OperatorId", "CustomerId") [unique, name: 'IX_SupportContactGrants_OperatorId_CustomerId']
+    "TournamentId" [name: 'IX_SupportContactGrants_TournamentId']
+    "VenueId" [name: 'IX_SupportContactGrants_VenueId']
+  }
+
+  checks {
+    `((VenueId is null) or (TournamentId is null))` [name: 'CK_SupportContactGrants_Scope']
+  }
+}
+
+Table "supportconversationevents" {
+  "Id" int [pk, not null, increment]
+  "ConversationId" int [not null]
+  "ActorUserId" int [not null]
+  "EventType" varchar(30) [not null, note: 'COLLATE utf8mb4_bin']
+  "OldStatus" varchar(30) [null, note: 'COLLATE utf8mb4_bin']
+  "NewStatus" varchar(30) [not null, note: 'COLLATE utf8mb4_bin']
+  "OldAssigneeId" int [null]
+  "NewAssigneeId" int [null]
+  "Note" varchar(500) [null]
+  "CreatedAt" datetime(6) [not null]
+
+  indexes {
+    "ActorUserId" [name: 'IX_SupportConversationEvents_ActorUserId']
+    ("ConversationId", "Id") [name: 'IX_SupportConversationEvents_ConversationId_Id']
+  }
+}
+
+Table "supportnotificationdeliveries" {
+  "Id" bigint [pk, not null, increment]
+  "OutboxId" bigint [not null]
+  "MessageId" int [not null]
+  "RecipientUserId" int [not null]
+  "Channel" varchar(8) [not null, note: 'COLLATE utf8mb4_bin']
+  "Status" varchar(16) [not null, note: 'COLLATE utf8mb4_bin']
+  "Attempts" int [not null]
+  "NextAttemptAt" datetime(6) [not null]
+  "LeaseOwner" varchar(32) [null, note: 'COLLATE utf8mb4_bin']
+  "LeaseExpiresAt" datetime(6) [null]
+  "LastError" varchar(40) [null]
+
+  indexes {
+    ("MessageId", "RecipientUserId", "Channel") [unique, name: 'IX_SupportNotificationDeliveries_MessageId_RecipientUserId_Chan~']
+    ("OutboxId", "MessageId") [name: 'IX_SupportNotificationDeliveries_OutboxId_MessageId']
+    "RecipientUserId" [name: 'IX_SupportNotificationDeliveries_RecipientUserId']
+    ("Status", "LeaseExpiresAt") [name: 'IX_SupportNotificationDeliveries_Status_LeaseExpiresAt']
+    ("Status", "NextAttemptAt", "Id") [name: 'IX_SupportNotificationDeliveries_Status_NextAttemptAt_Id']
+  }
+
+  checks {
+    `(Channel in (_utf8mb4'REALTIME',_utf8mb4'EMAIL'))` [name: 'CK_SupportDelivery_Channel']
+    `((Attempts >= 0) and (Status in (_utf8mb4'PENDING',_utf8mb4'LEASED',_utf8mb4'SENDING',_utf8mb4'AWAITING_ACK',_utf8mb4'SENT',_utf8mb4'SUPPRESSED',_utf8mb4'FAILED',_utf8mb4'AMBIGUOUS')))` [name: 'CK_SupportDelivery_State']
+  }
+}
+
+Table "supportnotificationoutbox" {
+  "Id" bigint [pk, not null, increment]
+  "EventId" varchar(32) [not null, note: 'COLLATE utf8mb4_bin']
+  "MessageId" int [not null]
+  "ConversationId" int [not null]
+  "EventType" varchar(40) [not null, note: 'COLLATE utf8mb4_bin']
+  "CreatedAt" datetime(6) [not null]
+  "State" varchar(16) [not null, note: 'COLLATE utf8mb4_bin']
+
+  indexes {
+    ("Id", "MessageId") [unique, name: 'AK_SupportNotificationOutbox_Id_MessageId']
+    "ConversationId" [name: 'IX_SupportNotificationOutbox_ConversationId']
+    "EventId" [unique, name: 'IX_SupportNotificationOutbox_EventId']
+    "MessageId" [unique, name: 'IX_SupportNotificationOutbox_MessageId']
+    ("State", "Id") [name: 'IX_SupportNotificationOutbox_State_Id']
+  }
+
+  checks {
+    `(State in (_utf8mb4'PENDING',_utf8mb4'EXPANDED'))` [name: 'CK_SupportOutbox_State']
+  }
+}
+
+Table "teaminvitations" {
+  "Id" int [pk, not null, increment]
+  "TeamId" int [not null]
+  "InviterUserId" int [not null]
+  "InviteeUserId" int [not null]
+  "Status" varchar(30) [not null, default: 'PENDING']
+  "CreatedAt" datetime [not null]
+  "RespondedAt" datetime [null]
+
+  indexes {
+    ("InviteeUserId", "Status") [name: 'IX_TeamInvitations_InviteeUserId_Status']
+    "InviterUserId" [name: 'IX_TeamInvitations_InviterUserId']
+    ("TeamId", "InviteeUserId") [unique, name: 'IX_TeamInvitations_TeamId_InviteeUserId']
+  }
+}
+
+Table "teammembers" {
+  "Id" int [pk, not null, increment]
+  "TeamId" int [not null]
+  "UserId" int [not null]
+  "TeamRole" varchar(50) [not null, default: 'MEMBER']
+  "Status" varchar(30) [not null, default: 'ACTIVE']
+  "JoinedAt" datetime [not null]
+
+  indexes {
+    ("TeamId", "UserId") [unique, name: 'IX_TeamMembers_TeamId_UserId']
+    "UserId" [name: 'IX_TeamMembers_UserId']
+  }
+}
+
+Table "teams" {
+  "Id" int [pk, not null, increment]
+  "OwnerUserId" int [not null]
+  "SportId" int [not null]
+  "Name" varchar(150) [not null]
+  "Description" text [null]
+  "LogoUrl" varchar(500) [null]
+  "Status" varchar(30) [not null, default: 'ACTIVE']
+  "CreatedAt" datetime [not null]
+  "UpdatedAt" datetime [null]
+
+  indexes {
+    "OwnerUserId" [name: 'IX_Teams_OwnerUserId']
+    "SportId" [name: 'IX_Teams_SportId']
+  }
+}
+
+Table "time_slots" {
+  "id" int [pk, not null, increment]
+  "start_time" time(6) [not null]
+  "end_time" time(6) [not null]
+  "status" varchar(30) [not null, default: 'ACTIVE']
+
+  indexes {
+    ("start_time", "end_time") [unique, name: 'IX_time_slots_start_time_end_time']
+  }
+}
+
+Table "tournament_roster_nominations" {
+  "id" int [pk, not null, increment]
+  "tournament_team_id" int [not null]
+  "user_id" int [not null]
+  "nominated_by" int [not null]
+  "nominated_at" datetime(6) [not null]
+
+  indexes {
+    "nominated_by" [name: 'fk_nomination_actor']
+    "user_id" [name: 'fk_nomination_user']
+    ("tournament_team_id", "user_id") [unique, name: 'uq_roster_nomination']
+  }
+
+  Note: 'Trigger TR_nomination_insert (BEFORE INSERT, order 1)\nTrigger TR_nomination_no_update (BEFORE UPDATE, order 1)'
+}
+
+Table "tournament_rounds" {
+  "id" int [pk, not null, increment]
+  "tournament_id" int [not null]
+  "round_number" int [not null]
+  "name" varchar(100) [null]
+  "status" varchar(30) [null, default: 'PENDING']
+  "start_date" date [null]
+  "end_date" date [null]
+  "created_at" datetime(6) [null]
+  "group_name" varchar(20) [null]
+
+  indexes {
+    ("tournament_id", "round_number") [unique, name: 'uq_tournament_rounds_1']
+  }
+}
+
+Table "tournament_team_members" {
+  "id" int [pk, not null, increment]
+  "tournament_team_id" int [not null]
+  "user_id" int [not null]
+  "rating_points_snapshot" int [not null]
+  "rank_tier_snapshot" varchar(30) [not null]
+  "registered_at" datetime(6) [not null]
+  "tournament_id" int [not null]
+
+  indexes {
+    ("tournament_team_id", "tournament_id") [name: 'fk_frozen_roster_tournament_team']
+    "user_id" [name: 'ix_tournament_team_members_2']
+    ("tournament_team_id", "user_id") [unique, name: 'uq_tournament_team_members_1']
+    ("tournament_id", "user_id") [unique, name: 'uq_tournament_user']
+  }
+
+  Note: 'Trigger TR_frozen_roster_insert (BEFORE INSERT, order 1)\nTrigger TR_frozen_roster_no_update (BEFORE UPDATE, order 1)'
+}
+
+Table "tournament_teams" {
+  "id" int [pk, not null, increment]
+  "tournament_id" int [not null]
+  "team_id" int [not null]
+  "registration_status" varchar(30) [null, default: 'PENDING']
+  "seed_number" int [null]
+  "registered_at" datetime(6) [null]
+  "nominated_by" int [null]
+  "reviewed_by" int [null]
+  "reviewed_at" datetime(6) [null]
+  "roster_frozen_at" datetime(6) [null]
+  "roster_hash" varchar(64) [null]
+  "roster_count" int [null]
+  "draw_lot" int [null]
+
+  indexes {
+    "nominated_by" [name: 'fk_tournament_teams_nominator']
+    "reviewed_by" [name: 'fk_tournament_teams_reviewer']
+    "team_id" [name: 'fk_tournament_teams_team_id']
+    ("id", "tournament_id") [unique, name: 'uq_tournament_team_identity']
+    ("tournament_id", "team_id") [unique, name: 'uq_tournament_teams_1']
+  }
+
+  Note: 'Trigger TR_frozen_registration_immutable (BEFORE UPDATE, order 1)'
+}
+
+Table "tournaments" {
+  "id" int [pk, not null, increment]
+  "sport_id" int [not null]
+  "venue_id" int [null]
+  "created_by" int [not null]
+  "name" varchar(200) [not null]
+  "description" text [null]
+  "start_date" date [not null]
+  "end_date" date [not null]
+  "registration_start" date [null]
+  "registration_end" date [null]
+  "max_teams" int [null]
+  "entry_fee" decimal(12,2) [null, default: 0.00]
+  "bracket_type" varchar(30) [not null, default: 'SINGLE_ELIMINATION']
+  "auto_generate_bracket" tinyint(1) [not null, default: 1]
+  "match_duration_minutes" int [null]
+  "break_duration_minutes" int [not null, default: 5]
+  "is_ranked" tinyint(1) [not null, default: 1]
+  "min_rating_points" int [null]
+  "max_rating_points" int [null]
+  "rank_eligibility_rule" varchar(30) [not null, default: 'ALL_MEMBERS']
+  "status" varchar(30) [null, default: 'UPCOMING']
+  "created_at" datetime(6) [null]
+  "updated_at" datetime(6) [null]
+  "format_options" json [null]
+  "cancellation_reason" varchar(500) [null]
+
+  indexes {
+    "created_by" [name: 'fk_tournaments_created_by']
+    "sport_id" [name: 'ix_tournaments_1']
+    "venue_id" [name: 'ix_tournaments_2']
+    "status" [name: 'ix_tournaments_3']
+  }
+}
+
+Table "userauthproviders" {
+  "Id" int [pk, not null, increment]
+  "UserId" int [not null]
+  "Provider" varchar(20) [not null, note: 'COLLATE utf8mb4_bin']
+  "ProviderSubject" varchar(255) [not null, note: 'COLLATE utf8mb4_bin']
+  "CreatedAt" datetime(6) [not null]
+
+  indexes {
+    ("Provider", "ProviderSubject") [unique, name: 'IX_UserAuthProviders_Provider_ProviderSubject']
+    ("UserId", "Provider") [unique, name: 'IX_UserAuthProviders_UserId_Provider']
+  }
+}
+
+Table "userprofiles" {
+  "Id" int [pk, not null, increment]
+  "UserId" int [not null]
+  "FullName" varchar(150) [null]
+  "Phone" varchar(20) [null]
+  "Gender" varchar(20) [null]
+  "DateOfBirth" datetime(6) [null]
+  "AvatarUrl" varchar(500) [null]
+  "Address" varchar(255) [null]
+  "City" varchar(100) [null]
+  "CreatedAt" datetime(6) [not null]
+  "UpdatedAt" datetime(6) [null]
+
+  indexes {
+    "UserId" [unique, name: 'IX_UserProfiles_UserId']
+  }
+}
+
+Table "userroles" {
+  "Id" int [pk, not null, increment]
+  "UserId" int [not null]
+  "RoleId" int [not null]
+  "CreatedAt" datetime(6) [not null]
+
+  indexes {
+    "RoleId" [name: 'IX_UserRoles_RoleId']
+    ("UserId", "RoleId") [unique, name: 'IX_UserRoles_UserId_RoleId']
+  }
+}
+
+Table "users" {
+  "Id" int [pk, not null, increment]
+  "Username" varchar(100) [not null]
+  "Email" varchar(150) [not null]
+  "PasswordHash" varchar(255) [null]
+  "Status" int [not null, default: 0]
+  "CreatedAt" datetime(6) [not null]
+  "UpdatedAt" datetime(6) [null]
+
+  indexes {
+    "Email" [unique, name: 'IX_Users_Email']
+    "Username" [unique, name: 'IX_Users_Username']
+  }
+}
+
+Table "userseasonenrollments" {
+  "Id" int [pk, not null, increment]
+  "SeasonId" int [not null]
+  "SportId" int [not null]
+  "UserId" int [not null]
+  "UserSportRankId" int [not null]
+  "ActivationVersion" int [not null]
+  "InitialRating" int [not null]
+  "InitialRankTier" varchar(30) [not null]
+  "BaselineRankedMatches" int [not null]
+  "BaselineWins" int [not null]
+  "BaselineLosses" int [not null]
+  "BaselineDraws" int [not null]
+  "EnrollmentSource" varchar(30) [not null]
+  "EnrolledAt" datetime(6) [not null]
+  "CreatedAt" datetime(6) [not null]
+
+  indexes {
+    ("SeasonId", "SportId") [name: 'IX_UserSeasonEnrollments_SeasonId_SportId']
+    ("SeasonId", "UserId") [unique, name: 'IX_UserSeasonEnrollments_SeasonId_UserId']
+    "UserId" [name: 'IX_UserSeasonEnrollments_UserId']
+    ("UserSportRankId", "UserId", "SportId") [name: 'IX_UserSeasonEnrollments_UserSportRankId_UserId_SportId']
+  }
+
+  checks {
+    `((BaselineRankedMatches >= 0) and (BaselineWins >= 0) and (BaselineLosses >= 0) and (BaselineDraws >= 0) and (cast(BaselineRankedMatches as signed) = ((cast(BaselineWins as signed) + cast(BaselineLosses as signed)) + cast(BaselineDraws as signed))))` [name: 'CK_Enrollments_Counters']
+    `(((cast(EnrollmentSource as char charset binary) in (_utf8mb4'FRESH_START',_utf8mb4'NEW_RANK')) and (BaselineRankedMatches = 0)) or ((cast(EnrollmentSource as char charset binary) = _utf8mb4'LEGACY_CARRY_FORWARD') and (BaselineRankedMatches > 0)))` [name: 'CK_Enrollments_Source']
+    `(cast(InitialRankTier as char charset binary) = (case when (InitialRating < 100) then _utf8mb4'IRON' when (InitialRating < 200) then _utf8mb4'BRONZE' when (InitialRating < 300) then _utf8mb4'SILVER' when (InitialRating < 400) then _utf8mb4'GOLD' when (InitialRating < 500) then _utf8mb4'PLATINUM' when (InitialRating < 600) then _utf8mb4'EMERALD' when (InitialRating < 700) then _utf8mb4'DIAMOND' when (InitialRating < 800) then _utf8mb4'MASTER' when (InitialRating < 900) then _utf8mb4'GRANDMASTER' else _utf8mb4'CHALLENGER' end))` [name: 'CK_Enrollments_Tier']
+    `(CreatedAt = EnrolledAt)` [name: 'CK_Enrollments_Time']
+    `(ActivationVersion > 0)` [name: 'CK_Enrollments_Version']
+  }
+
+  Note: 'Trigger TR_UserSeasonEnrollments_Insert (BEFORE INSERT, order 1)\nTrigger TR_UserSeasonEnrollments_ActivationProof (BEFORE INSERT, order 2)\nTrigger TR_UserSeasonEnrollments_Immutable (BEFORE UPDATE, order 1)'
+}
+
+Table "userseasonrankresults" {
+  "Id" int [pk, not null, increment]
+  "SeasonId" int [not null]
+  "UserId" int [not null]
+  "FinalRating" int [not null]
+  "FinalTier" varchar(30) [not null]
+  "FinalPosition" int [not null]
+  "RankedMatches" int [not null]
+  "Wins" int [not null]
+  "Losses" int [not null]
+  "Draws" int [not null]
+  "NextSeasonInitialRating" int [not null]
+  "ArchivedAt" datetime(6) [not null]
+
+  indexes {
+    ("SeasonId", "FinalPosition") [unique, name: 'IX_UserSeasonRankResults_SeasonId_FinalPosition']
+    ("SeasonId", "UserId") [unique, name: 'IX_UserSeasonRankResults_SeasonId_UserId']
+    "UserId" [name: 'IX_UserSeasonRankResults_UserId']
+  }
+
+  checks {
+    `((RankedMatches >= 0) and (Wins >= 0) and (Losses >= 0) and (Draws >= 0))` [name: 'CK_UserSeasonRankResults_Counters']
+    `(FinalPosition > 0)` [name: 'CK_UserSeasonRankResults_Position']
+    `(NextSeasonInitialRating = floor((FinalRating * 0.50)))` [name: 'CK_UserSeasonRankResults_Reset']
+    `(cast(FinalTier as char charset binary) in (_utf8mb4'IRON',_utf8mb4'BRONZE',_utf8mb4'SILVER',_utf8mb4'GOLD',_utf8mb4'PLATINUM',_utf8mb4'EMERALD',_utf8mb4'DIAMOND',_utf8mb4'MASTER',_utf8mb4'GRANDMASTER',_utf8mb4'CHALLENGER'))` [name: 'CK_UserSeasonRankResults_Tier']
+  }
+
+  Note: 'Trigger TR_Snapshots_NoVoid (BEFORE INSERT, order 1)\nTrigger TR_UserSeasonRankResults_Immutable (BEFORE UPDATE, order 1)'
+}
+
+Table "usersportranks" {
+  "Id" int [pk, not null, increment]
+  "UserId" int [not null]
+  "SportId" int [not null]
+  "RatingPoints" int [not null]
+  "RankTier" varchar(30) [not null]
+  "RankedMatches" int [not null]
+  "Wins" int [not null]
+  "Losses" int [not null]
+  "Draws" int [not null]
+  "CreatedAt" datetime(6) [not null]
+  "UpdatedAt" datetime(6) [not null]
+
+  indexes {
+    ("Id", "UserId", "SportId") [unique, name: 'AK_UserSportRanks_Id_UserId_SportId']
+    "SportId" [name: 'IX_UserSportRanks_SportId']
+    ("UserId", "SportId") [unique, name: 'IX_UserSportRanks_UserId_SportId']
+  }
+}
+
+Table "venue_staff_assignments" {
+  "VenueId" int [not null]
+  "UserId" int [not null]
+  "IsActive" tinyint(1) [not null]
+  "AssignedAt" datetime(6) [not null]
+  "RevokedAt" datetime(6) [null]
+  "staff_contract_id" bigint [null]
+
+  indexes {
+    "staff_contract_id" [name: 'FK_venue_staff_contract']
+    "UserId" [name: 'IX_venue_staff_assignments_UserId']
+    ("VenueId", "UserId") [pk]
+  }
+}
+
+Table "venues" {
+  "id" int [pk, not null, increment]
+  "owner_id" int [not null]
+  "name" varchar(200) [not null]
+  "description" longtext [null]
+  "image_url" varchar(500) [null]
+  "address" varchar(255) [not null]
+  "ward" varchar(100) [null]
+  "district" varchar(100) [null]
+  "city" varchar(100) [null]
+  "latitude" decimal(10,7) [null]
+  "longitude" decimal(10,7) [null]
+  "phone" varchar(20) [null]
+  "open_time" time(6) [null]
+  "close_time" time(6) [null]
+  "status" varchar(30) [not null, default: 'ACTIVE']
+  "created_at" datetime(6) [null]
+  "updated_at" datetime(6) [null]
+
+  indexes {
+    "owner_id" [name: 'IX_venues_owner_id']
+  }
+}
+
+Table "voucherreservations" {
+  "Id" int [pk, not null, increment]
+  "VoucherId" int [not null]
+  "UserId" int [not null]
+  "BookingId" int [not null]
+  "ReservedAtUtc" datetime(6) [not null]
+  "ExpiresAtUtc" datetime(6) [not null]
+
+  indexes {
+    "BookingId" [unique, name: 'IX_VoucherReservations_BookingId']
+    "UserId" [name: 'IX_VoucherReservations_UserId']
+    ("VoucherId", "ExpiresAtUtc") [name: 'IX_VoucherReservations_VoucherId_ExpiresAtUtc']
+    ("VoucherId", "UserId", "ExpiresAtUtc") [name: 'IX_VoucherReservations_VoucherId_UserId_ExpiresAtUtc']
+  }
+}
+
+Table "vouchers" {
+  "Id" int [pk, not null, increment]
+  "Code" varchar(50) [not null]
+  "DiscountType" int [not null]
+  "DiscountValue" decimal(18,2) [not null]
+  "MinAmount" decimal(18,2) [not null]
+  "ExpiryDate" datetime(6) [not null]
+  "UsageLimit" int [not null]
+  "IsActive" tinyint(1) [not null, default: 1]
+  "MaxDiscount" decimal(18,2) [null]
+  "PerUserLimit" int [null]
+  "Revision" longtext [null]
+  "StartDate" datetime(6) [null]
+
+  indexes {
+    "Code" [unique, name: 'IX_Vouchers_Code']
+  }
+}
+
+Table "voucherusages" {
+  "Id" int [pk, not null, increment]
+  "VoucherId" int [not null]
+  "UserId" int [not null]
+  "BookingId" int [not null]
+  "UsedAt" datetime(6) [not null]
+
+  indexes {
+    "BookingId" [unique, name: 'IX_VoucherUsages_BookingId']
+    "UserId" [name: 'IX_VoucherUsages_UserId']
+    "VoucherId" [name: 'IX_VoucherUsages_VoucherId']
+  }
+}
+
+Ref "FK_booking_attendance_BookingDetails_booking_detail_id": "booking_attendance"."booking_detail_id" - "bookingdetails"."Id" [delete: restrict, update: no action]
+Ref "FK_booking_attendance_Users_checked_in_by": "booking_attendance"."checked_in_by" > "users"."Id" [delete: restrict, update: no action]
+Ref "FK_booking_attendance_Users_checked_out_by": "booking_attendance"."checked_out_by" > "users"."Id" [delete: restrict, update: no action]
+Ref "FK_booking_attendance_Users_no_show_by": "booking_attendance"."no_show_by" > "users"."Id" [delete: restrict, update: no action]
+Ref "fk_booking_details_booking_id": "booking_details"."booking_id" > "bookings"."Id" [delete: no action, update: no action]
+Ref "fk_booking_details_court_id": "booking_details"."court_id" > "courts"."id" [delete: no action, update: no action]
+Ref "fk_booking_details_time_slot_id": "booking_details"."time_slot_id" > "time_slots"."id" [delete: no action, update: no action]
+Ref "fk_booking_match_occupancy_court": "booking_match_occupancy"."court_id" > "courts"."id" [delete: no action, update: no action]
+Ref "fk_booking_participants_added_by_user_id": "booking_participants"."added_by_user_id" > "users"."Id" [delete: restrict, update: no action]
+Ref "fk_booking_participants_booking_id": "booking_participants"."booking_id" > "bookings"."Id" [delete: restrict, update: no action]
+Ref "fk_booking_participants_user_id": "booking_participants"."user_id" > "users"."Id" [delete: restrict, update: no action]
+Ref "FK_BookingDetails_Bookings_BookingId": "bookingdetails"."BookingId" > "bookings"."Id" [delete: cascade, update: no action]
+Ref "FK_BookingGroups_courts_CourtId": "bookinggroups"."CourtId" > "courts"."id" [delete: restrict, update: no action]
+Ref "FK_BookingGroups_Users_UserId": "bookinggroups"."UserId" > "users"."Id" [delete: restrict, update: no action]
+Ref "FK_BookingRefunds_Bookings_BookingId": "bookingrefunds"."BookingId" - "bookings"."Id" [delete: restrict, update: no action]
+Ref "FK_BookingRefunds_Payments_PaymentId": "bookingrefunds"."PaymentId" - "payments"."Id" [delete: restrict, update: no action]
+Ref "FK_Bookings_BookingGroups_BookingGroupId": "bookings"."BookingGroupId" > "bookinggroups"."Id" [delete: restrict, update: no action]
+Ref "FK_Bookings_Users_CreatedByUserId": "bookings"."CreatedByUserId" > "users"."Id" [delete: restrict, update: no action]
+Ref "FK_Bookings_Users_UserId": "bookings"."UserId" > "users"."Id" [delete: cascade, update: no action]
+Ref "FK_Bookings_Vouchers_VoucherId": "bookings"."VoucherId" > "vouchers"."Id" [delete: restrict, update: no action]
+Ref "fk_contract_receiving_accounts_user": "contract_receiving_accounts"."user_id" - "users"."Id" [delete: cascade, update: no action]
+Ref "FK_Conversations_tournaments_TournamentId": "conversations"."TournamentId" > "tournaments"."id" [delete: restrict, update: no action]
+Ref "FK_Conversations_Users_AssignedStaffId": "conversations"."AssignedStaffId" > "users"."Id" [delete: set null, update: no action]
+Ref "FK_Conversations_Users_CustomerId": "conversations"."CustomerId" > "users"."Id" [delete: restrict, update: no action]
+Ref "FK_Conversations_Users_InitiatedByUserId": "conversations"."InitiatedByUserId" > "users"."Id" [delete: restrict, update: no action]
+Ref "FK_Conversations_venues_VenueId": "conversations"."VenueId" > "venues"."id" [delete: restrict, update: no action]
+Ref "FK_court_prices_courts_court_id": "court_prices"."court_id" > "courts"."id" [delete: cascade, update: no action]
+Ref "FK_court_prices_time_slots_time_slot_id": "court_prices"."time_slot_id" > "time_slots"."id" [delete: cascade, update: no action]
+Ref "FK_court_schedules_courts_court_id": "court_schedules"."court_id" > "courts"."id" [delete: cascade, update: no action]
+Ref "FK_court_use_sessions_courts_CourtId": "court_use_sessions"."CourtId" > "courts"."id" [delete: restrict, update: no action]
+Ref "FK_courts_Sports_sport_id": "courts"."sport_id" > "sports"."Id" [delete: restrict, update: no action]
+Ref "FK_courts_venues_venue_id": "courts"."venue_id" > "venues"."id" [delete: cascade, update: no action]
+Ref "fk_match_participants_match_id": "match_participants"."match_id" > "matches"."id" [delete: no action, update: no action]
+Ref "fk_match_participants_tournament_team_id": "match_participants"."tournament_team_id" > "tournament_teams"."id" [delete: no action, update: no action]
+Ref "fk_match_participants_user_id": "match_participants"."user_id" > "users"."Id" [delete: no action, update: no action]
+Ref "FK_match_sportsmanship_matches_match_id": "match_sportsmanship"."match_id" - "matches"."id" [delete: restrict, update: no action]
+Ref "FK_match_sportsmanship_Users_confirmed_by": "match_sportsmanship"."confirmed_by" > "users"."Id" [delete: restrict, update: no action]
+Ref "fk_match_forfeiting_team": "matches"."forfeiting_team_id" > "tournament_teams"."id" [delete: restrict, update: no action]
+Ref "fk_match_tiebreak_actor": "matches"."tiebreak_recorded_by" > "users"."Id" [delete: restrict, update: no action]
+Ref "fk_match_tiebreak_winner": "matches"."tiebreak_winner_id" > "tournament_teams"."id" [delete: restrict, update: no action]
+Ref "fk_matches_court_id": "matches"."court_id" > "courts"."id" [delete: no action, update: no action]
+Ref "fk_matches_loser_target": "matches"."loser_next_match_id" > "matches"."id" [delete: no action, update: no action]
+Ref "fk_matches_next_match_id": "matches"."next_match_id" > "matches"."id" [delete: no action, update: no action]
+Ref "fk_matches_rank_season": "matches"."rank_season_id" > "rankseasons"."Id" [delete: restrict, update: no action]
+Ref "fk_matches_result_recorded_by": "matches"."result_recorded_by" > "users"."Id" [delete: no action, update: no action]
+Ref "fk_matches_round_id": "matches"."round_id" > "tournament_rounds"."id" [delete: no action, update: no action]
+Ref "fk_matches_started_by": "matches"."started_by" > "users"."Id" [delete: restrict, update: no action]
+Ref "fk_matches_tournament_id": "matches"."tournament_id" > "tournaments"."id" [delete: no action, update: no action]
+Ref "fk_matches_tournament_team1_id": "matches"."tournament_team1_id" > "tournament_teams"."id" [delete: no action, update: no action]
+Ref "fk_matches_tournament_team2_id": "matches"."tournament_team2_id" > "tournament_teams"."id" [delete: no action, update: no action]
+Ref "fk_matches_winner_tournament_team_id": "matches"."winner_tournament_team_id" > "tournament_teams"."id" [delete: no action, update: no action]
+Ref "FK_Messages_Conversations_ConversationId": "messages"."ConversationId" > "conversations"."Id" [delete: cascade, update: no action]
+Ref "FK_Messages_Users_SenderId": "messages"."SenderId" > "users"."Id" [delete: cascade, update: no action]
+Ref "owner_platform_contracts_ibfk_1": "owner_platform_contracts"."owner_user_id" > "users"."Id" [delete: no action, update: no action]
+Ref "owner_platform_contracts_ibfk_2": "owner_platform_contracts"."plan_id" > "platform_plans"."id" [delete: no action, update: no action]
+Ref "owner_platform_contracts_ibfk_3": "owner_platform_contracts"."approved_by_admin_id" > "users"."Id" [delete: no action, update: no action]
+Ref "owner_staff_contracts_ibfk_1": "owner_staff_contracts"."owner_user_id" > "users"."Id" [delete: no action, update: no action]
+Ref "owner_staff_contracts_ibfk_2": "owner_staff_contracts"."staff_user_id" > "users"."Id" [delete: no action, update: no action]
+Ref "FK_PasswordResetChallenges_Users_UserId": "passwordresetchallenges"."UserId" - "users"."Id" [delete: restrict, update: no action]
+Ref "FK_PaymentAllocations_BookingDetails_BookingDetailId": "paymentallocations"."BookingDetailId" > "bookingdetails"."Id" [delete: restrict, update: no action]
+Ref "FK_PaymentAllocations_Payments_PaymentId": "paymentallocations"."PaymentId" > "payments"."Id" [delete: restrict, update: no action]
+Ref "FK_PaymentAllocations_Users_OwnerId": "paymentallocations"."OwnerId" > "users"."Id" [delete: restrict, update: no action]
+Ref "FK_PaymentReviewNotes_Payments_PaymentId": "paymentreviewnotes"."PaymentId" > "payments"."Id" [delete: restrict, update: no action]
+Ref "FK_PaymentReviewNotes_Users_AdminId": "paymentreviewnotes"."AdminId" > "users"."Id" [delete: restrict, update: no action]
+Ref "FK_Payments_BookingGroups_BookingGroupId": "payments"."BookingGroupId" - "bookinggroups"."Id" [delete: no action, update: no action]
+Ref "FK_Payments_Bookings_BookingId": "payments"."BookingId" > "bookings"."Id" [delete: cascade, update: no action]
+Ref "FK_PayOSWebhookEvents_Payments_PaymentId": "payoswebhookevents"."PaymentId" > "payments"."Id" [delete: restrict, update: no action]
+Ref "platform_invoice_qr_recipients_ibfk_1": "platform_invoice_qr_recipients"."invoice_id" - "platform_invoices"."id" [delete: cascade, update: no action]
+Ref "platform_invoice_qr_recipients_ibfk_2": "platform_invoice_qr_recipients"."admin_user_id" > "users"."Id" [delete: no action, update: no action]
+Ref "platform_invoices_ibfk_1": "platform_invoices"."contract_id" > "owner_platform_contracts"."id" [delete: no action, update: no action]
+Ref "platform_payments_ibfk_1": "platform_payments"."invoice_id" - "platform_invoices"."id" [delete: no action, update: no action]
+Ref "platform_payments_ibfk_2": "platform_payments"."verified_by" > "users"."Id" [delete: no action, update: no action]
+Ref "FK_RankSeasonFinalizationAudits_RankSeasons_SeasonId_SportId": "rankseasonfinalizationaudits".("SeasonId", "SportId") > "rankseasons".("Id", "SportId") [delete: restrict, update: no action]
+Ref "FK_RankSeasonFinalizationAudits_Users_ActorUserId": "rankseasonfinalizationaudits"."ActorUserId" > "users"."Id" [delete: restrict, update: no action]
+Ref "FK_RankSeasonLifecycleAudits_RankSeasons_SeasonId_SportId": "rankseasonlifecycleaudits".("SeasonId", "SportId") > "rankseasons".("Id", "SportId") [delete: restrict, update: no action]
+Ref "FK_RankSeasonLifecycleAudits_Users_ActorUserId": "rankseasonlifecycleaudits"."ActorUserId" > "users"."Id" [delete: restrict, update: no action]
+Ref "FK_RankSeasons_Sports_SportId": "rankseasons"."SportId" > "sports"."Id" [delete: restrict, update: no action]
+Ref "FK_RankSeasonVoidAudits_RankSeasons_SeasonId_SportId": "rankseasonvoidaudits".("SeasonId", "SportId") > "rankseasons".("Id", "SportId") [delete: restrict, update: no action]
+Ref "FK_RankSeasonVoidAudits_Users_ActorUserId": "rankseasonvoidaudits"."ActorUserId" > "users"."Id" [delete: restrict, update: no action]
+Ref "FK_RecurringBookingRequests_BookingGroups_BookingGroupId": "recurringbookingrequests"."BookingGroupId" - "bookinggroups"."Id" [delete: restrict, update: no action]
+Ref "FK_RecurringBookingRequests_courts_CourtId": "recurringbookingrequests"."CourtId" > "courts"."id" [delete: restrict, update: no action]
+Ref "FK_RecurringBookingRequests_Users_UserId": "recurringbookingrequests"."UserId" > "users"."Id" [delete: restrict, update: no action]
+Ref "FK_Reviews_Bookings_BookingId": "reviews"."BookingId" - "bookings"."Id" [delete: cascade, update: no action]
+Ref "FK_Reviews_Users_ModeratedByUserId": "reviews"."ModeratedByUserId" > "users"."Id" [delete: restrict, update: no action]
+Ref "FK_Reviews_Users_UserId": "reviews"."UserId" > "users"."Id" [delete: cascade, update: no action]
+Ref "FK_RolePermissions_Permissions_PermissionId": "rolepermissions"."PermissionId" > "permissions"."Id" [delete: cascade, update: no action]
+Ref "FK_RolePermissions_Roles_RoleId": "rolepermissions"."RoleId" > "roles"."Id" [delete: cascade, update: no action]
+Ref "staff_payroll_periods_ibfk_1": "staff_payroll_periods"."staff_contract_id" > "owner_staff_contracts"."id" [delete: no action, update: no action]
+Ref "staff_payroll_periods_ibfk_2": "staff_payroll_periods"."finalized_by" > "users"."Id" [delete: no action, update: no action]
+Ref "staff_salary_payments_ibfk_1": "staff_salary_payments"."payroll_period_id" > "staff_payroll_periods"."id" [delete: no action, update: no action]
+Ref "staff_salary_payments_ibfk_2": "staff_salary_payments"."verified_by" > "users"."Id" [delete: no action, update: no action]
+Ref "FK_SupportContactGrants_tournaments_TournamentId": "supportcontactgrants"."TournamentId" > "tournaments"."id" [delete: restrict, update: no action]
+Ref "FK_SupportContactGrants_Users_CustomerId": "supportcontactgrants"."CustomerId" > "users"."Id" [delete: restrict, update: no action]
+Ref "FK_SupportContactGrants_Users_GrantedByUserId": "supportcontactgrants"."GrantedByUserId" > "users"."Id" [delete: restrict, update: no action]
+Ref "FK_SupportContactGrants_Users_OperatorId": "supportcontactgrants"."OperatorId" > "users"."Id" [delete: restrict, update: no action]
+Ref "FK_SupportContactGrants_venues_VenueId": "supportcontactgrants"."VenueId" > "venues"."id" [delete: restrict, update: no action]
+Ref "FK_SupportConversationEvents_Conversations_ConversationId": "supportconversationevents"."ConversationId" > "conversations"."Id" [delete: restrict, update: no action]
+Ref "FK_SupportConversationEvents_Users_ActorUserId": "supportconversationevents"."ActorUserId" > "users"."Id" [delete: restrict, update: no action]
+Ref "FK_SupportNotificationDeliveries_SupportNotificationOutbox_Outb~": "supportnotificationdeliveries".("OutboxId", "MessageId") > "supportnotificationoutbox".("Id", "MessageId") [delete: restrict, update: no action]
+Ref "FK_SupportNotificationDeliveries_Users_RecipientUserId": "supportnotificationdeliveries"."RecipientUserId" > "users"."Id" [delete: restrict, update: no action]
+Ref "FK_SupportNotificationOutbox_Conversations_ConversationId": "supportnotificationoutbox"."ConversationId" > "conversations"."Id" [delete: restrict, update: no action]
+Ref "FK_SupportNotificationOutbox_Messages_MessageId": "supportnotificationoutbox"."MessageId" - "messages"."Id" [delete: restrict, update: no action]
+Ref "FK_TeamInvitations_Teams_TeamId": "teaminvitations"."TeamId" > "teams"."Id" [delete: restrict, update: no action]
+Ref "FK_TeamInvitations_Users_InviteeUserId": "teaminvitations"."InviteeUserId" > "users"."Id" [delete: restrict, update: no action]
+Ref "FK_TeamInvitations_Users_InviterUserId": "teaminvitations"."InviterUserId" > "users"."Id" [delete: restrict, update: no action]
+Ref "FK_TeamMembers_Teams_TeamId": "teammembers"."TeamId" > "teams"."Id" [delete: restrict, update: no action]
+Ref "FK_TeamMembers_Users_UserId": "teammembers"."UserId" > "users"."Id" [delete: restrict, update: no action]
+Ref "FK_Teams_Sports_SportId": "teams"."SportId" > "sports"."Id" [delete: restrict, update: no action]
+Ref "FK_Teams_Users_OwnerUserId": "teams"."OwnerUserId" > "users"."Id" [delete: restrict, update: no action]
+Ref "fk_nomination_actor": "tournament_roster_nominations"."nominated_by" > "users"."Id" [delete: restrict, update: no action]
+Ref "fk_nomination_registration": "tournament_roster_nominations"."tournament_team_id" > "tournament_teams"."id" [delete: restrict, update: no action]
+Ref "fk_nomination_user": "tournament_roster_nominations"."user_id" > "users"."Id" [delete: restrict, update: no action]
+Ref "fk_tournament_rounds_tournament_id": "tournament_rounds"."tournament_id" > "tournaments"."id" [delete: no action, update: no action]
+Ref "fk_frozen_roster_tournament_team": "tournament_team_members".("tournament_team_id", "tournament_id") > "tournament_teams".("id", "tournament_id") [delete: restrict, update: no action]
+Ref "fk_tournament_team_members_tournament_team_id": "tournament_team_members"."tournament_team_id" > "tournament_teams"."id" [delete: no action, update: no action]
+Ref "fk_tournament_team_members_user_id": "tournament_team_members"."user_id" > "users"."Id" [delete: no action, update: no action]
+Ref "fk_tournament_teams_nominator": "tournament_teams"."nominated_by" > "users"."Id" [delete: restrict, update: no action]
+Ref "fk_tournament_teams_reviewer": "tournament_teams"."reviewed_by" > "users"."Id" [delete: restrict, update: no action]
+Ref "fk_tournament_teams_team_id": "tournament_teams"."team_id" > "teams"."Id" [delete: no action, update: no action]
+Ref "fk_tournament_teams_tournament_id": "tournament_teams"."tournament_id" > "tournaments"."id" [delete: no action, update: no action]
+Ref "fk_tournaments_created_by": "tournaments"."created_by" > "users"."Id" [delete: no action, update: no action]
+Ref "fk_tournaments_sport_id": "tournaments"."sport_id" > "sports"."Id" [delete: no action, update: no action]
+Ref "fk_tournaments_venue_id": "tournaments"."venue_id" > "venues"."id" [delete: no action, update: no action]
+Ref "FK_UserAuthProviders_Users_UserId": "userauthproviders"."UserId" > "users"."Id" [delete: restrict, update: no action]
+Ref "FK_UserProfiles_Users_UserId": "userprofiles"."UserId" - "users"."Id" [delete: cascade, update: no action]
+Ref "FK_UserRoles_Roles_RoleId": "userroles"."RoleId" > "roles"."Id" [delete: cascade, update: no action]
+Ref "FK_UserRoles_Users_UserId": "userroles"."UserId" > "users"."Id" [delete: cascade, update: no action]
+Ref "FK_UserSeasonEnrollments_RankSeasons_SeasonId_SportId": "userseasonenrollments".("SeasonId", "SportId") > "rankseasons".("Id", "SportId") [delete: restrict, update: no action]
+Ref "FK_UserSeasonEnrollments_Users_UserId": "userseasonenrollments"."UserId" > "users"."Id" [delete: restrict, update: no action]
+Ref "FK_UserSeasonEnrollments_UserSportRanks_UserSportRankId_UserId_~": "userseasonenrollments".("UserSportRankId", "UserId", "SportId") > "usersportranks".("Id", "UserId", "SportId") [delete: restrict, update: no action]
+Ref "FK_UserSeasonRankResults_RankSeasons_SeasonId": "userseasonrankresults"."SeasonId" > "rankseasons"."Id" [delete: restrict, update: no action]
+Ref "FK_UserSeasonRankResults_Users_UserId": "userseasonrankresults"."UserId" > "users"."Id" [delete: restrict, update: no action]
+Ref "FK_UserSportRanks_Sports_SportId": "usersportranks"."SportId" > "sports"."Id" [delete: restrict, update: no action]
+Ref "FK_UserSportRanks_Users_UserId": "usersportranks"."UserId" > "users"."Id" [delete: restrict, update: no action]
+Ref "FK_venue_staff_assignments_Users_UserId": "venue_staff_assignments"."UserId" > "users"."Id" [delete: restrict, update: no action]
+Ref "FK_venue_staff_assignments_venues_VenueId": "venue_staff_assignments"."VenueId" > "venues"."id" [delete: restrict, update: no action]
+Ref "FK_venue_staff_contract": "venue_staff_assignments"."staff_contract_id" > "owner_staff_contracts"."id" [delete: no action, update: no action]
+Ref "FK_venues_Users_owner_id": "venues"."owner_id" > "users"."Id" [delete: restrict, update: no action]
+Ref "FK_VoucherReservations_Bookings_BookingId": "voucherreservations"."BookingId" - "bookings"."Id" [delete: cascade, update: no action]
+Ref "FK_VoucherReservations_Users_UserId": "voucherreservations"."UserId" > "users"."Id" [delete: restrict, update: no action]
+Ref "FK_VoucherReservations_Vouchers_VoucherId": "voucherreservations"."VoucherId" > "vouchers"."Id" [delete: restrict, update: no action]
+Ref "FK_VoucherUsages_Bookings_BookingId": "voucherusages"."BookingId" - "bookings"."Id" [delete: restrict, update: no action]
+Ref "FK_VoucherUsages_Users_UserId": "voucherusages"."UserId" > "users"."Id" [delete: cascade, update: no action]
+Ref "FK_VoucherUsages_Vouchers_VoucherId": "voucherusages"."VoucherId" > "vouchers"."Id" [delete: cascade, update: no action]

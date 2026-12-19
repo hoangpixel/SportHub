@@ -1,0 +1,7 @@
+<Project>
+  <!-- Explicit test-only workaround: the sandbox cache has 10.2.3, not 10.3.0.
+       Never import this file for release validation. -->
+  <ItemGroup>
+    <PackageReference Update="Swashbuckle.AspNetCore" Version="10.2.3" />
+  </ItemGroup>
+</Project>

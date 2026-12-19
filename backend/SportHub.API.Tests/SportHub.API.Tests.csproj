@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../tools/SportHub.SchemaUpgrade/SchemaSnapshot.cs" Link="SchemaUpgrade/SchemaSnapshot.cs" />
+    <Compile Include="../../tools/SportHub.SchemaUpgrade/VerifiedMigrationsAssembly.cs" Link="SchemaUpgrade/VerifiedMigrationsAssembly.cs" />
+    <Compile Include="../../tests/SportHub.RankSeasons.Phase11.Verify/E2EFixtureOwnership.cs" Link="Verification/E2EFixtureOwnership.cs" />
+    <Compile Include="../../tests/SportHub.RankSeasons.Phase11.Verify/Harness*.cs" Link="Verification/%(Filename)%(Extension)" />
+    <Compile Include="../../tests/SportHub.StageA.ReadOnly/StageAReadOnlyPolicy.cs" Link="Verification/StageAReadOnlyPolicy.cs" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.11" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.11" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" Version="10.0.6" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" PrivateAssets="all" />
+    <ProjectReference Include="../SportHub.API/SportHub.API/SportHub.API.csproj" />
+  </ItemGroup>
+</Project>

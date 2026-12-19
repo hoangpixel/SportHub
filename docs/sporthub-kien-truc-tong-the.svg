@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="990" viewBox="0 0 1600 990" role="img" aria-labelledby="title desc"><title id="title">SportHub — Sơ đồ kiến trúc tổng thể</title><desc id="desc">Kiến trúc React và ASP.NET Core, bảy module nghiệp vụ, MySQL và các tích hợp ngoài.</desc><defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#526781"/></marker></defs><style>text{font-family:'Segoe UI',Arial,sans-serif;fill:#132642}.title{font-size:40px;font-weight:750}.subtitle{font-size:19px;fill:#425873}.head{font-size:21px;font-weight:700}.card{font-size:17px;font-weight:700}.body{font-size:15px}.small{font-size:13px;fill:#415674}.label{font-size:14px;font-weight:650;fill:#275075}.white{font-size:20px;font-weight:700;fill:white}</style>
+<rect x="0" y="0" width="1600" height="990" rx="0" fill="#f2f6fb" stroke="#f2f6fb"/>
+<text x="42" y="61" class="title" text-anchor="start">SportHub — Sơ đồ kiến trúc tổng thể</text>
+<text x="44" y="92" class="subtitle" text-anchor="start">7 module nghiệp vụ trong một API dùng chung, từ đặt sân đến tổ chức giải và vận hành nền tảng</text>
+<rect x="42" y="119" width="1086" height="86" rx="12" fill="#dfeeff" stroke="#b1d1f5"/>
+<text x="66" y="151" class="head" text-anchor="start">Giao diện web · React 19 + Vite + React Router + Tailwind CSS</text>
+<text x="66" y="180" class="body" text-anchor="start">USER: tìm và đặt sân, tham gia đội và giải   |   ADMIN / OWNER / STAFF: điều hành theo quyền và phạm vi được cấp</text>
+<path d="M255 205 V271" fill="none" stroke="#526781" stroke-width="1.8" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+<text x="270" y="241" class="label" text-anchor="start">Axios ↔ REST/JSON · JWT Bearer</text>
+<path d="M695 205 V271" fill="none" stroke="#526781" stroke-width="1.8" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+<text x="710" y="241" class="label" text-anchor="start">SignalR ↔ /hubs/support</text>
+<rect x="42" y="272" width="1086" height="492" rx="12" fill="#fff" stroke="#b9cbdf"/>
+<rect x="42" y="272" width="1086" height="48" rx="12" fill="#173659" stroke="#173659"/>
+<text x="64" y="303" class="white" text-anchor="start">ASP.NET Core Web API · .NET 10</text>
+<text x="65" y="347" class="body" text-anchor="start">Controllers → Services → Repository hoặc truy cập AppDbContext trực tiếp</text>
+<text x="65" y="371" class="small" text-anchor="start">JWT, vai trò và quyền áp dụng xuyên suốt · OpenAPI / Swagger / Scalar · BackgroundService xử lý tác vụ nền</text>
+<rect x="65" y="404" width="223" height="103" rx="12" fill="#e9f2ff" stroke="#b7cef1"/>
+<text x="77" y="431" class="card" text-anchor="start">01  Tài khoản &amp; bộ môn</text>
+<text x="77" y="456" class="small" text-anchor="start">Đăng nhập, hồ sơ, phân quyền</text>
+<text x="77" y="475" class="small" text-anchor="start">Quản lý danh mục môn</text>
+<rect x="322" y="404" width="223" height="103" rx="12" fill="#e9f2ff" stroke="#b7cef1"/>
+<text x="334" y="431" class="card" text-anchor="start">02  Cơ sở, sân &amp; lịch</text>
+<text x="334" y="456" class="small" text-anchor="start">Địa điểm, sân, khung giờ</text>
+<text x="334" y="475" class="small" text-anchor="start">Lịch mở sân và kiểm tra sân trống</text>
+<rect x="579" y="404" width="223" height="103" rx="12" fill="#e9f2ff" stroke="#b7cef1"/>
+<text x="591" y="431" class="card" text-anchor="start">03  Đặt sân &amp; thanh toán</text>
+<text x="591" y="456" class="small" text-anchor="start">Giữ chỗ, hủy, voucher, đánh giá</text>
+<text x="591" y="475" class="small" text-anchor="start">PayOS và xử lý giữ chỗ hết hạn</text>
+<rect x="836" y="404" width="223" height="103" rx="12" fill="#e9f2ff" stroke="#b7cef1"/>
+<text x="848" y="431" class="card" text-anchor="start">04  Đội, giải &amp; trận</text>
+<text x="848" y="456" class="small" text-anchor="start">Đội, lời mời, đăng ký giải</text>
+<text x="848" y="475" class="small" text-anchor="start">Nhánh đấu, xếp lịch, nhập kết quả</text>
+<rect x="322" y="607" width="223" height="103" rx="12" fill="#e9f2ff" stroke="#b7cef1"/>
+<text x="334" y="634" class="card" text-anchor="start">07  Hợp đồng &amp; vận hành</text>
+<text x="334" y="659" class="small" text-anchor="start">Nhân sự theo cơ sở, hợp đồng</text>
+<text x="334" y="678" class="small" text-anchor="start">Hóa đơn phí nền tảng</text>
+<rect x="579" y="607" width="223" height="103" rx="12" fill="#e7f7f1" stroke="#a5d5c2"/>
+<text x="591" y="634" class="card" text-anchor="start">06  Hỗ trợ trực tuyến</text>
+<text x="591" y="659" class="small" text-anchor="start">Hội thoại, tin nhắn và lịch sử</text>
+<text x="591" y="678" class="small" text-anchor="start">Phát sự kiện qua SignalR</text>
+<rect x="836" y="607" width="223" height="103" rx="12" fill="#e7f7f1" stroke="#a5d5c2"/>
+<text x="848" y="634" class="card" text-anchor="start">05  Elo &amp; mùa xếp hạng</text>
+<text x="848" y="659" class="small" text-anchor="start">Xếp hạng theo môn và mùa</text>
+<text x="848" y="678" class="small" text-anchor="start">Bảng xếp hạng, chốt mùa</text>
+<path d="M545 456 H579" fill="none" stroke="#526781" stroke-width="1.8" marker-end="url(#arrow)"/>
+<path d="M433 404 V390 H947 V404" fill="none" stroke="#526781" stroke-width="1.8" marker-end="url(#arrow)"/>
+<path d="M433 507 V607" fill="none" stroke="#526781" stroke-width="1.8" marker-end="url(#arrow)"/>
+<path d="M690 507 V607" fill="none" stroke="#526781" stroke-width="1.8" marker-end="url(#arrow)"/>
+<path d="M947 507 V607" fill="none" stroke="#526781" stroke-width="1.8" marker-end="url(#arrow)"/>
+<text x="447" y="565" class="small" text-anchor="start">Phạm vi cơ sở</text>
+<text x="704" y="565" class="small" text-anchor="start">Hỗ trợ đơn đặt sân</text>
+<text x="961" y="565" class="small" text-anchor="start">Kết quả trận → Elo</text>
+<text x="65" y="543" class="label" text-anchor="start">Luồng nghiệp vụ</text>
+<text x="65" y="565" class="small" text-anchor="start">02 → 03  Kiểm tra sân trống</text>
+<text x="65" y="585" class="small" text-anchor="start">02 → 04  Xếp sân thi đấu</text>
+<text x="65" y="742" class="small" text-anchor="start">Chốt mùa tự động theo cấu hình, mặc định tắt.</text>
+<path d="M570 764 V829" fill="none" stroke="#526781" stroke-width="1.8" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+<text x="590" y="800" class="label" text-anchor="start">EF Core 10 + MySql.EntityFrameworkCore</text>
+<rect x="42" y="829" width="1086" height="75" rx="12" fill="#dfeeff" stroke="#b1d1f5"/>
+<text x="65" y="860" class="head" text-anchor="start">MySQL · Cơ sở dữ liệu dùng chung</text>
+<text x="65" y="884" class="body" text-anchor="start">Tài khoản, sân/lịch, đặt sân/thanh toán, đội/giải/trận, Elo theo mùa, hội thoại và hợp đồng</text>
+<rect x="1154" y="119" width="404" height="785" rx="12" fill="#fff" stroke="#b9cbdf"/>
+<text x="1175" y="153" class="head" text-anchor="start">Tích hợp công nghệ</text>
+<rect x="1174" y="176" width="364" height="96" rx="12" fill="#f2f6fb" stroke="#d7e2ef"/>
+<text x="1190" y="202" class="card" text-anchor="start">Google Identity</text>
+<text x="1190" y="227" class="body" text-anchor="start">Web lấy ID token → 01 xác minh token</text>
+<text x="1190" y="249" class="small" text-anchor="start">API cấp JWT của SportHub</text>
+<rect x="1174" y="293" width="364" height="96" rx="12" fill="#f2f6fb" stroke="#d7e2ef"/>
+<text x="1190" y="319" class="card" text-anchor="start">SMTP</text>
+<text x="1190" y="344" class="body" text-anchor="start">01 → hàng đợi mail → máy chủ SMTP</text>
+<text x="1190" y="366" class="small" text-anchor="start">Gửi email đặt lại mật khẩu</text>
+<rect x="1174" y="410" width="364" height="96" rx="12" fill="#f2f6fb" stroke="#d7e2ef"/>
+<text x="1190" y="436" class="card" text-anchor="start">Mapbox</text>
+<text x="1190" y="461" class="body" text-anchor="start">Web → bản đồ Mapbox GL JS</text>
+<text x="1190" y="483" class="small" text-anchor="start">02 → Mapbox Geocoding API → tọa độ</text>
+<rect x="1174" y="527" width="364" height="96" rx="12" fill="#f2f6fb" stroke="#d7e2ef"/>
+<text x="1190" y="553" class="card" text-anchor="start">PayOS</text>
+<text x="1190" y="578" class="body" text-anchor="start">03 → tạo liên kết thanh toán PayOS</text>
+<text x="1190" y="600" class="small" text-anchor="start">PayOS → webhook → cập nhật đơn sân</text>
+<rect x="1174" y="644" width="364" height="96" rx="12" fill="#f2f6fb" stroke="#d7e2ef"/>
+<text x="1190" y="670" class="card" text-anchor="start">Azure Blob Storage / lưu cục bộ</text>
+<text x="1190" y="695" class="body" text-anchor="start">Web → API tải ảnh → lưu theo cấu hình</text>
+<text x="1190" y="717" class="small" text-anchor="start">Dùng cho ảnh nghiệp vụ</text>
+<rect x="1174" y="761" width="364" height="96" rx="12" fill="#f2f6fb" stroke="#d7e2ef"/>
+<text x="1190" y="787" class="card" text-anchor="start">VietQR + SePay</text>
+<text x="1190" y="812" class="body" text-anchor="start">07 → tạo VietQR cho hóa đơn phí</text>
+<text x="1190" y="834" class="small" text-anchor="start">SePay → webhook → đối soát hóa đơn</text>
+<text x="43" y="950" class="small" text-anchor="start">01–04 theo nhóm chức năng trong README. 05–07 được tách riêng theo luồng nghiệp vụ trong mã nguồn.</text>
+<text x="43" y="974" class="small" text-anchor="start">Các dịch vụ ngoài cần cấu hình tương ứng. Sơ đồ thể hiện kiến trúc ở mức mã nguồn.</text>
+</svg>

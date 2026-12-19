@@ -1,0 +1,38 @@
+{
+  "hash": "abe0e71c",
+  "configHash": "600ef768",
+  "lockfileHash": "ce3d00b1",
+  "browserHash": "321332a4",
+  "optimized": {
+    "react-dom": {
+      "src": "../../../node_modules/react-dom/index.js",
+      "file": "react-dom.js",
+      "fileHash": "bd10538e",
+      "needsInterop": true
+    },
+    "react": {
+      "src": "../../../node_modules/react/index.js",
+      "file": "react.js",
+      "fileHash": "9e46a296",
+      "needsInterop": true
+    },
+    "react/jsx-dev-runtime": {
+      "src": "../../../node_modules/react/jsx-dev-runtime.js",
+      "file": "react_jsx-dev-runtime.js",
+      "fileHash": "58859d85",
+      "needsInterop": true
+    },
+    "react/jsx-runtime": {
+      "src": "../../../node_modules/react/jsx-runtime.js",
+      "file": "react_jsx-runtime.js",
+      "fileHash": "2f44b819",
+      "needsInterop": true
+    }
+  },
+  "chunks": {
+    "react-BNFn_ol6": {
+      "file": "react-BNFn_ol6.js",
+      "isDynamicEntry": false
+    }
+  }
+}

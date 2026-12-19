@@ -1,0 +1,15 @@
+.booking-confirm-page th,
+.booking-confirm-page td {
+  padding: 8px;
+}
+.booking-confirm-page textarea {
+  font-size: 14px;
+}
+@media (min-width: 1024px) {
+  .booking-confirm-page label {
+    font-size: 13px;
+  }
+  .booking-confirm-page table {
+    font-size: 13px;
+  }
+}
